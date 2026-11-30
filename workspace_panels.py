@@ -70,7 +70,7 @@ def install_workspaces(app,tabs):
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
         if not path:return
         try:
-            save_show(path,app.patch)
+            save_show(path,app.patch,app.cues)
             status.configure(text=path)
         except Exception as exc:messagebox.showerror("Save show",str(exc))
     def load():
@@ -78,9 +78,9 @@ def install_workspaces(app,tabs):
         if not path:return
         if not messagebox.askyesno("Open show","Replace current preview patch? Unsaved changes will be lost."):return
         try:
-            candidate=load_show(path)
+            candidate,cues=load_show(path,include_cues=True)
             app.patch=candidate
-            app.cues.clear()
+            app.cues=cues
             app.group_selection=None
             app.page=0
             app.target.set("All")
@@ -89,9 +89,9 @@ def install_workspaces(app,tabs):
             draw()
             status.configure(text=path+" | Preview blackout enabled")
         except Exception as exc:messagebox.showerror("Open show",str(exc))
-    ttk.Button(shows,text="Save patch and levels",command=save).pack(anchor="w")
+    ttk.Button(shows,text="Save show and executor cues",command=save).pack(anchor="w")
     ttk.Button(shows,text="Open local show",command=load).pack(anchor="w")
-    ttk.Label(shows,text="Executor cues and physical output settings are not saved yet.").pack(anchor="w")
+    ttk.Label(shows,text="Fixture levels and executor cues saved; physical output settings excluded.").pack(anchor="w")
     network=panel("Network Center")
     for name in ("ENTTEC USB Pro","Art-Net","sACN","RDM"):
         ttk.Label(network,text=name+" — not connected to enterprise preview").pack(anchor="w",pady=8)
