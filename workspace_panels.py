@@ -110,6 +110,50 @@ def install_workspaces(app,tabs):
     network=panel("Network Center")
     for name in ("ENTTEC USB Pro","Art-Net","sACN","RDM"):
         ttk.Label(network,text=name+" — not connected to enterprise preview").pack(anchor="w",pady=8)
+    from bench_output import BenchSession
+    port_name=tk.StringVar()
+    output_universe=tk.IntVar(value=1)
+    session=[None]
+    output_status=ttk.Label(network,text="USB bench output disconnected")
+    output_status.pack(anchor="w")
+    ttk.Label(network,text="Verified single-channel dimmer bench only; moving heads not supported in this mode.").pack(anchor="w")
+    ttk.Entry(network,textvariable=port_name).pack(anchor="w")
+    ttk.Spinbox(network,from_=1,to=256,textvariable=output_universe).pack(anchor="w")
+    def disconnect():
+        old,session[0]=session[0],None
+        if old:
+            try:old.close()
+            except Exception as exc:
+                output_status.configure(text="Disconnect fault: "+str(exc));return
+        output_status.configure(text="USB bench output disconnected")
+    def connect():
+        if session[0]:return
+        if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
+        port=None
+        try:
+            import serial
+            if not app.patch.blackout:raise ValueError("Enable preview blackout before connecting")
+            port=serial.Serial(port_name.get(),57600,timeout=.1,write_timeout=.05)
+            candidate=BenchSession(app.patch,port,output_universe.get())
+            candidate.controller.arm(bench_confirmed=True)
+            session[0]=candidate
+            output_status.configure(text="USB bench armed — unverified hardware")
+        except Exception as exc:
+            if port:port.close()
+            messagebox.showerror("USB bench",str(exc))
+    def output_tick():
+        if session[0]:
+            try:
+                if not session[0].tick(app.patch,app.master.get()):
+                    raise RuntimeError("Output heartbeat expired")
+            except Exception as exc:
+                disconnect()
+                output_status.configure(text="Output stopped: "+str(exc))
+        app.r.after(40,output_tick)
+    ttk.Button(network,text="Connect isolated USB bench",command=connect).pack(anchor="w")
+    ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")
+    app.r.bind("<Destroy>",lambda e:disconnect() if e.widget is app.r else None,add="+")
+    output_tick()
     integrations=panel("Integrations")
     for name in ("ProPresenter","Ableton Live","Dante","MIDI","OSC","Stream Deck"):
         ttk.Label(integrations,text=name+" — adapter not connected").pack(anchor="w",pady=8)
