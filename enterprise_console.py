@@ -1,0 +1,83 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+from full_studio import FullStudio
+
+class EnterpriseConsole(FullStudio):
+    def __init__(self, root):
+        super().__init__(root)
+        root.title("Pulse Lighting Pro | Enterprise")
+        root.geometry("1280x850")
+        self.cues={}
+        self.bank=tk.IntVar(value=1)
+        self.master=tk.IntVar(value=100)
+        self.target=tk.StringVar(value="All")
+        tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
+        panel=ttk.Frame(tabs,padding=10)
+        tabs.insert(0,panel,text="Enterprise programmer")
+        tabs.select(panel)
+        ttk.Label(panel,text="PULSE / ENTERPRISE   •   SIMULATION ONLY",font=("Arial",18,"bold")).pack(anchor="w")
+        body=ttk.Frame(panel); body.pack(fill="both",expand=True)
+        left=ttk.Frame(body); left.pack(side="left",fill="y",padx=6)
+        ttk.Label(left,text="Fixture groups").pack(anchor="w")
+        self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
+        self.groups.pack(fill="x")
+        ttk.Button(left,text="Refresh groups",command=self.refresh_groups).pack(fill="x")
+        self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
+        self.stage=tk.Canvas(body,bg="#101925",highlightthickness=0)
+        self.stage.pack(side="left",fill="both",expand=True,padx=8)
+        right=ttk.Frame(body); right.pack(side="right",fill="y")
+        ttk.Label(right,text="Attribute programmer").pack(anchor="w")
+        self.attributes={}
+        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo"):
+            row=ttk.Frame(right); row.pack(fill="x")
+            ttk.Label(row,text=channel,width=10).pack(side="left")
+            v=tk.IntVar(value=0); self.attributes[channel]=v
+            tk.Scale(row,from_=0,to=255,orient="horizontal",variable=v,length=135).pack(side="left")
+            ttk.Button(row,text="Set",command=lambda k=channel:self.apply_attribute(k)).pack(side="left")
+        ttk.Button(right,text="Preview blackout",command=lambda:self.set_black(True)).pack(fill="x")
+        ttk.Button(right,text="Restore preview",command=lambda:self.set_black(False)).pack(fill="x")
+        bottom=ttk.Frame(panel); bottom.pack(fill="x",pady=8)
+        ttk.Label(bottom,text="Executor bank").pack(side="left")
+        ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
+        ttk.Label(bottom,text="Preview master").pack(side="left",padx=8)
+        tk.Scale(bottom,from_=0,to=100,orient="horizontal",variable=self.master).pack(side="left")
+        self.executor=ttk.Frame(panel); self.executor.pack(fill="x")
+        for i in range(10):
+            col=ttk.Frame(self.executor,padding=4); col.pack(side="left",fill="x",expand=True)
+            ttk.Label(col,text=f"Executor {i+1:02d}").pack()
+            ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
+            ttk.Button(col,text="Go",command=lambda i=i:self.go(i)).pack(fill="x")
+        self.preview_tick()
+    def refresh_groups(self):
+        self.groups.configure(values=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"}))
+    def apply_attribute(self,k):
+        names=[n for n in self.patch.group(self.target.get()) if k in self.patch.levels[n]]
+        self.patch.set_level(names,k,self.attributes[k].get())
+        self.refresh_table()
+    def store(self,i):
+        self.cues[(self.bank.get(),i)]={n:dict(v) for n,v in self.patch.levels.items()}
+    def go(self,i):
+        for n,values in self.cues.get((self.bank.get(),i),{}).items():
+            if n in self.patch.levels:
+                for k,v in values.items():
+                    if k in self.patch.levels[n]: self.patch.levels[n][k]=v
+        self.refresh_table()
+    def preview_tick(self):
+        c=self.stage
+        if c.winfo_ismapped():
+            c.delete("all")
+            w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
+            c.create_rectangle(w*.15,h*.2,w*.85,h*.8,outline="#405369")
+            c.create_text(w/2,20,text="STAGE / SIMULATION",fill="#a9bed5")
+            total, fixtures=self.patch.search(size=64)
+            for i,f in enumerate(fixtures):
+                x=(i%8+.5)*w/8; y=45+(i//8+.5)*max(10,h-65)/8
+                level=0 if self.patch.blackout else self.patch.levels[f.name].get("Dimmer",0)*self.master.get()/100
+                c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if level else "#405369",outline="")
+            self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
+        self.r.after(150,self.preview_tick)
+
+if __name__=="__main__":
+    root=tk.Tk()
+    EnterpriseConsole(root)
+    root.mainloop()
