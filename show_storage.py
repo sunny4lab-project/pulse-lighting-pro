@@ -5,8 +5,9 @@ from pathlib import Path
 from enterprise_pool import EnterprisePatch
 from patch_engine import Fixture
 
-def save_show(path, patch):
+def save_show(path, patch, cues=None):
     data={"version":1,"fixtures":[{"name":f.name,"universe":f.universe,"address":f.address,"footprint":f.footprint,"channels":f.channels,"group":f.group,"levels":patch.levels[f.name]} for f in patch.fixtures.values()]}
+    data["cues"]=[{"bank":b,"slot":s,"levels":v} for (b,s),v in (cues or {}).items()]
     path=Path(path)
     fd,tmp=tempfile.mkstemp(dir=path.parent,prefix=".pulse-",suffix=".tmp")
     try:
@@ -18,7 +19,7 @@ def save_show(path, patch):
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 
-def load_show(path):
+def load_show(path, include_cues=False):
     path=Path(path)
     if path.stat().st_size>64*1024*1024: raise ValueError("Show file too large")
     data=json.loads(path.read_text(encoding="utf-8"))
@@ -30,4 +31,18 @@ def load_show(path):
         for channel,value in item["levels"].items():
             patch.set_level([f.name],channel,value)
     patch.blackout=True
-    return patch
+    cues={}
+    for item in data.get("cues",[]):
+        b,s=item["bank"],item["slot"]
+        if type(b) is not int or type(s) is not int or not 1<=b<=9999 or not 0<=s<10 or (b,s) in cues:
+            raise ValueError("Invalid executor address")
+        levels={}
+        for name,values in item["levels"].items():
+            if name not in patch.fixtures: continue
+            levels[name]={}
+            for k,v in values.items():
+                if k not in patch.levels[name]: continue
+                if type(v) is not int or not 0<=v<=255: raise ValueError("Invalid cue level")
+                levels[name][k]=v
+        cues[b,s]=levels
+    return (patch,cues) if include_cues else patch
