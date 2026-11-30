@@ -1,6 +1,8 @@
 import tkinter as tk
 from tkinter import ttk
 import time
+from audio_input import AudioInput
+from tkinter import messagebox
 from group_studio import GroupStudio
 from automation import Director, SCENES
 
@@ -8,6 +10,7 @@ class FullStudio(GroupStudio):
     def __init__(self,root):
         super().__init__(root)
         self.director=Director()
+        self.audio=AudioInput()
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
         panel=ttk.Frame(tabs,padding=20)
         tabs.add(panel,text="Auto lighting")
@@ -25,11 +28,26 @@ class FullStudio(GroupStudio):
         self.preview.pack(fill="x",pady=15)
         self.summary=ttk.Label(panel,text="")
         self.summary.pack(anchor="w")
+        self.audio_status=ttk.Label(panel,text='Simulation input'); self.audio_status.pack(anchor='w')
+        ttk.Button(panel,text='Start default audio input (preview)',command=self.start_audio).pack(anchor='w')
+        ttk.Button(panel,text='Stop audio input',command=self.audio.stop).pack(anchor='w')
+        root.bind('<Destroy>',lambda e:self.audio.stop() if e.widget is root else None,add='+')
         self.auto_tick()
+    def start_audio(self):
+        try:self.audio.start()
+        except Exception as exc:messagebox.showerror('Audio input',str(exc))
     def auto_tick(self):
         self.director.mode=self.auto_mode.get()
         self.director.select(self.cue.get())
-        v=self.director.suggest(self.energy.get(),time.monotonic())
+        audio=self.audio.poll()
+        if self.audio.stream is not None:
+            energy=audio["energy"] if audio else 0
+            tempo=audio["tempo_estimate"] if audio else None
+            self.audio_status.configure(text=f"Live preview | Energy {energy:.2f} | BPM {tempo:.0f}" if tempo else f"Audio preview | Energy {energy:.2f} | BPM unavailable")
+        else:
+            energy=self.energy.get()
+            self.audio_status.configure(text="Simulation input")
+        v=self.director.suggest(energy,time.monotonic())
         c=self.preview;c.delete("all")
         if v:
             color="#%02x%02x%02x"%tuple(v[k] for k in ("Red","Green","Blue"))
