@@ -6,7 +6,7 @@ from integration_core import CommandQueue
 import time
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show
-from show_engine import fade
+from show_engine import fade, movement_positions
 from fixture_attributes import set_position, set_attributes
 
 class EnterpriseConsole(FullStudio):
@@ -20,6 +20,9 @@ class EnterpriseConsole(FullStudio):
         self.commands=CommandQueue()
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
+        self.effect_rate=tk.DoubleVar(value=.5)
+        self.effect_depth=tk.IntVar(value=32)
+        self.effect_spread=tk.IntVar(value=360)
         self.bank=tk.IntVar(value=1)
         self.master=tk.IntVar(value=100)
         self.target=tk.StringVar(value="All")
@@ -35,7 +38,10 @@ class EnterpriseConsole(FullStudio):
         self.groups.pack(fill="x")
         ttk.Button(left,text="Refresh groups",command=self.refresh_groups).pack(fill="x")
         ttk.Label(left,text="Movement preview").pack(anchor="w")
-        ttk.Combobox(left,textvariable=self.pattern,values=["Static","Wave","Chase"],state="readonly").pack(fill="x")
+        ttk.Combobox(left,textvariable=self.pattern,values=["Static","Wave","Chase","Circle","Figure eight","Sweep"],state="readonly").pack(fill="x")
+        for label,var,maximum in [("Rate",self.effect_rate,4),("Depth",self.effect_depth,127),("Spread",self.effect_spread,360)]:
+            ttk.Label(left,text=label).pack(anchor="w")
+            tk.Scale(left,variable=var,from_=0,to=maximum,resolution=.1 if label=="Rate" else 1,orient="horizontal").pack(fill="x")
         self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
         self.stage=tk.Canvas(body,bg="#101925",highlightthickness=0)
         self.stage.pack(side="left",fill="both",expand=True,padx=8)
@@ -129,11 +135,11 @@ class EnterpriseConsole(FullStudio):
             c.create_rectangle(w*.15,h*.2,w*.85,h*.8,outline="#405369")
             c.create_text(w/2,20,text="STAGE / SIMULATION",fill="#a9bed5")
             total, fixtures=self.patch.search(size=64)
-            motion=effect_values(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get())
+            motion=movement_positions(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get(),self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get())
             for i,f in enumerate(fixtures):
                 x=(i%8+.5)*w/8; y=45+(i//8+.5)*max(10,h-65)/8
                 level=0 if self.patch.blackout else self.patch.levels[f.name].get("Dimmer",0)*self.master.get()/100
-                if level: c.create_line(x,y,x+(motion[i]-128)*.5,y+18,fill="#5de1cb")
+                if level: c.create_line(x,y,x+(motion[i][0]-128)*.5,y+18+(motion[i][1]-128)*.3,fill="#5de1cb")
                 c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if level else "#405369",outline="")
             self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
         self.r.after(150,self.preview_tick)
