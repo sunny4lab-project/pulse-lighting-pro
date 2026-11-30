@@ -8,6 +8,7 @@ from workspace_panels import install_workspaces
 from show_project import save_show, load_show
 from show_engine import fade, movement_positions
 from fixture_attributes import set_position, set_attributes
+from playback_mix import mix_levels
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -15,6 +16,9 @@ class EnterpriseConsole(FullStudio):
         root.title("Pulse Lighting Pro | Enterprise")
         root.geometry("1280x850")
         self.cues={}
+        self.faders={}
+        self.flashes=set()
+        self.group_masters={}
         self.transition=None
         self.fade_seconds=tk.DoubleVar(value=2.0)
         self.commands=CommandQueue()
@@ -68,6 +72,32 @@ class EnterpriseConsole(FullStudio):
             ttk.Label(col,text=f"Executor {i+1:02d}").pack()
             ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
             ttk.Button(col,text="Go",command=lambda i=i:self.go(i)).pack(fill="x")
+        live=ttk.Frame(tabs,padding=12)
+        tabs.add(live,text="Live Console")
+        ttk.Label(live,text="LIVE PLAYBACK / SIMULATION ONLY",font=("Arial",18,"bold")).pack(anchor="w")
+        bar=ttk.Frame(live); bar.pack(fill="x")
+        ttk.Label(bar,text="Executor bank").pack(side="left")
+        ttk.Spinbox(bar,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
+        ttk.Label(bar,text="Grand master").pack(side="left")
+        tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master).pack(side="left")
+        ttk.Button(bar,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
+        ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
+        self.live_vars=[]
+        strip=ttk.Frame(live); strip.pack(fill="both",expand=True)
+        for i in range(10):
+            col=ttk.Frame(strip,padding=4); col.pack(side="left",fill="both",expand=True)
+            ttk.Label(col,text=f"Executor {i+1:02d}").pack()
+            v=tk.IntVar(value=0); self.live_vars.append(v)
+            tk.Scale(col,from_=100,to=0,variable=v,command=lambda value,i=i:self.set_fader(i,value),length=250).pack()
+            ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
+            ttk.Button(col,text="GO",command=lambda i=i:self.go(i)).pack(fill="x")
+            flash=ttk.Button(col,text="FLASH")
+            flash.pack(fill="x")
+            flash.bind("<ButtonPress-1>",lambda event,i=i:self.flash_on(i))
+            flash.bind("<ButtonRelease-1>",lambda event:self.flashes.clear())
+            flash.bind("<Leave>",lambda event:self.flashes.clear())
+        self.bank.trace_add("write",self.sync_faders)
+        root.bind("<FocusOut>",lambda event:self.flashes.clear(),add="+")
         install_workspaces(self,tabs)
         shows=ttk.Frame(tabs,padding=12)
         tabs.add(shows,text='Show Manager')
@@ -76,6 +106,17 @@ class EnterpriseConsole(FullStudio):
         ttk.Label(bottom,text='Fade seconds').pack(side='left')
         ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
         self.preview_tick()
+    def set_fader(self,i,value):
+        try: self.faders[(self.bank.get(),i)]=int(float(value))
+        except (ValueError,tk.TclError): pass
+    def sync_faders(self,*args):
+        self.flashes.clear()
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        for i,v in enumerate(self.live_vars): v.set(self.faders.get((bank,i),0))
+    def flash_on(self,i):
+        try: self.flashes.add((self.bank.get(),i))
+        except tk.TclError: pass
     def refresh_groups(self):
         self.groups.configure(values=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"}))
     def apply_attribute(self,k):
@@ -100,6 +141,10 @@ class EnterpriseConsole(FullStudio):
                 patch,cues=load_show(path)
                 self.transition=None
                 self.patch,self.cues=patch,cues
+                self.faders.clear()
+                self.flashes.clear()
+                self.group_masters.clear()
+                self.sync_faders()
                 self.group_selection=None
                 self.target.set("All")
                 self.refresh_groups()
@@ -136,9 +181,10 @@ class EnterpriseConsole(FullStudio):
             c.create_text(w/2,20,text="STAGE / SIMULATION",fill="#a9bed5")
             total, fixtures=self.patch.search(size=64)
             motion=movement_positions(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get(),self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get())
+            mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,self.master.get())
             for i,f in enumerate(fixtures):
                 x=(i%8+.5)*w/8; y=45+(i//8+.5)*max(10,h-65)/8
-                level=0 if self.patch.blackout else self.patch.levels[f.name].get("Dimmer",0)*self.master.get()/100
+                level=mixed[f.name]
                 if level: c.create_line(x,y,x+(motion[i][0]-128)*.5,y+18+(motion[i][1]-128)*.3,fill="#5de1cb")
                 c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if level else "#405369",outline="")
             self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
