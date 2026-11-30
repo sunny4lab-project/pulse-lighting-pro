@@ -10,6 +10,7 @@ class GroupStudio(Studio):
         self.patch=EnterprisePatch()
         self.page=0
         self.page_size=64
+        self.group_selection=None
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
         panel=ttk.Frame(tabs,padding=12)
         tabs.add(panel,text="Individual / Groups")
@@ -39,6 +40,7 @@ class GroupStudio(Studio):
         for k in ("group","universe","address","dimmer","pan","tilt"):
             self.table.heading(k,text=k.title()); self.table.column(k,width=90)
         self.table.pack(fill="both",expand=True)
+        self.table.bind("<Button-1>",lambda event:setattr(self,"group_selection",None))
         self.group_name=tk.StringVar(value="All")
         row=ttk.Frame(panel); row.pack(fill="x")
         ttk.Entry(row,textvariable=self.group_name).pack(side="left")
@@ -68,16 +70,18 @@ class GroupStudio(Studio):
         names=self.table.selection()
         if names and messagebox.askyesno("Remove fixtures",f"Remove {len(names)} selected fixtures?"):
             self.patch.remove(names)
+            self.group_selection=None
             self.refresh_table()
     def change_page(self,delta,reset=False):
         self.page=0 if reset else max(0,self.page+delta)
         self.refresh_table()
     def select_group(self):
         names=set(self.patch.group(self.group_name.get()))
+        self.group_selection=names
         self.table.selection_set([n for n in self.table.get_children() if n in names])
     def apply_level(self):
         try:
-            self.patch.set_level(self.table.selection(),self.channel.get(),self.level.get())
+            self.patch.set_level(self.group_selection if self.group_selection is not None else self.table.selection(),self.channel.get(),self.level.get())
             self.refresh_table()
         except Exception as e: messagebox.showerror("Control",str(e))
     def set_black(self,value):
@@ -95,7 +99,7 @@ class GroupStudio(Studio):
             n=f.name
             values=[(0 if self.patch.blackout and k=="Dimmer" else self.patch.levels[n][k]) if k in f.channels else "-" for k in ("Dimmer","Pan","Tilt")]
             self.table.insert("","end",iid=n,text=n,values=(f.group,f.universe,f.address,*values))
-        self.table.selection_set([n for n in selected if self.table.exists(n)])
+        self.table.selection_set([n for n in (self.group_selection if self.group_selection is not None else selected) if self.table.exists(n)])
 
 if __name__=="__main__":
     root=tk.Tk()
