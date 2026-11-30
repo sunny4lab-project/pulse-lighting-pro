@@ -43,6 +43,21 @@ def install_workspaces(app,tabs):
             messagebox.showinfo("Profile",f"Structure valid: {d['model']}. Verify offsets against fixture manual before patching.")
         except Exception as exc: messagebox.showerror("Profile",str(exc))
     ttk.Button(profile,text="Validate profile structure",command=validate).pack(anchor="w")
+    from usb_discovery import usb_interfaces
+    devices=ttk.Treeview(profile,columns=("description","candidate"),show="tree headings",height=4)
+    devices.heading("#0",text="USB serial port")
+    devices.heading("description",text="Description")
+    devices.heading("candidate",text="Possible DMX interface")
+    devices.pack(fill="x")
+    def scan_usb():
+        try:
+            rows=usb_interfaces()
+            devices.delete(*devices.get_children())
+            for d in rows:
+                devices.insert("","end",text=d["port"],values=(d["description"],"Candidate — unverified" if d["candidate"] else "Unknown"))
+        except Exception as exc:messagebox.showerror("USB scan",str(exc))
+    ttk.Button(profile,text="Scan USB interfaces",command=scan_usb).pack(anchor="w")
+    ttk.Label(profile,text="USB enumeration only. Active RDM fixture discovery is not yet available.").pack(anchor="w")
     effects=panel("Effects Engine")
     rate=app.effect_rate; depth=app.effect_depth
     ttk.Combobox(effects,textvariable=app.pattern,values=["Static","Wave","Chase","Circle","Figure eight","Sweep"],state="readonly").pack(anchor="w")
