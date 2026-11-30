@@ -61,3 +61,42 @@ def install_workspaces(app,tabs):
             graph.create_line(*points,fill="#57d8c5",width=2)
         app.r.after(200,preview)
     preview()
+
+    from tkinter import filedialog
+    from show_storage import save_show, load_show
+    shows=panel("Show Manager")
+    status=ttk.Label(shows,text="Unsaved local show"); status.pack(anchor="w")
+    def save():
+        path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
+        if not path:return
+        try:
+            save_show(path,app.patch)
+            status.configure(text=path)
+        except Exception as exc:messagebox.showerror("Save show",str(exc))
+    def load():
+        path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
+        if not path:return
+        if not messagebox.askyesno("Open show","Replace current preview patch? Unsaved changes will be lost."):return
+        try:
+            candidate=load_show(path)
+            app.patch=candidate
+            app.cues.clear()
+            app.group_selection=None
+            app.page=0
+            app.target.set("All")
+            app.refresh_groups()
+            app.refresh_table()
+            draw()
+            status.configure(text=path+" | Preview blackout enabled")
+        except Exception as exc:messagebox.showerror("Open show",str(exc))
+    ttk.Button(shows,text="Save patch and levels",command=save).pack(anchor="w")
+    ttk.Button(shows,text="Open local show",command=load).pack(anchor="w")
+    ttk.Label(shows,text="Executor cues and physical output settings are not saved yet.").pack(anchor="w")
+    network=panel("Network Center")
+    for name in ("ENTTEC USB Pro","Art-Net","sACN","RDM"):
+        ttk.Label(network,text=name+" — not connected to enterprise preview").pack(anchor="w",pady=8)
+    integrations=panel("Integrations")
+    for name in ("ProPresenter","Ableton Live","Dante","MIDI","OSC","Stream Deck"):
+        ttk.Label(integrations,text=name+" — adapter not connected").pack(anchor="w",pady=8)
+    remote=panel("Remote Control")
+    ttk.Label(remote,text="Remote server disabled. Pairing and authorization not implemented.").pack(anchor="w")
