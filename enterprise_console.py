@@ -1,10 +1,12 @@
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from full_studio import FullStudio
 from show_engine import effect_values, preview_frames
 from integration_core import CommandQueue
 import time
 from workspace_panels import install_workspaces
+from show_project import save_show, load_show
+from show_engine import fade
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -12,6 +14,8 @@ class EnterpriseConsole(FullStudio):
         root.title("Pulse Lighting Pro | Enterprise")
         root.geometry("1280x850")
         self.cues={}
+        self.transition=None
+        self.fade_seconds=tk.DoubleVar(value=2.0)
         self.commands=CommandQueue()
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
@@ -57,6 +61,12 @@ class EnterpriseConsole(FullStudio):
             ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
             ttk.Button(col,text="Go",command=lambda i=i:self.go(i)).pack(fill="x")
         install_workspaces(self,tabs)
+        shows=ttk.Frame(tabs,padding=12)
+        tabs.add(shows,text='Show Manager')
+        ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
+        ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
+        ttk.Label(bottom,text='Fade seconds').pack(side='left')
+        ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
         self.preview_tick()
     def refresh_groups(self):
         self.groups.configure(values=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"}))
@@ -66,13 +76,42 @@ class EnterpriseConsole(FullStudio):
         self.refresh_table()
     def store(self,i):
         self.cues[(self.bank.get(),i)]={n:dict(v) for n,v in self.patch.levels.items()}
+    def save_project(self):
+        path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
+        if path:
+            try: save_show(path,self.patch,self.cues)
+            except Exception as exc: messagebox.showerror("Save show",str(exc))
+    def open_project(self):
+        path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
+        if path:
+            try:
+                patch,cues=load_show(path)
+                self.transition=None
+                self.patch,self.cues=patch,cues
+                self.group_selection=None
+                self.target.set("All")
+                self.refresh_groups()
+                self.refresh_table()
+            except Exception as exc: messagebox.showerror("Open show",str(exc))
     def go(self,i):
-        for n,values in self.cues.get((self.bank.get(),i),{}).items():
+        target=self.cues.get((self.bank.get(),i))
+        if target is None: return
+        try: duration=max(0,min(60,self.fade_seconds.get()))
+        except tk.TclError: return
+        self.transition=(time.monotonic(),duration,{n:dict(v) for n,v in self.patch.levels.items()},target)
+    def advance_transition(self):
+        if self.transition is None: return
+        start,duration,initial,target=self.transition
+        elapsed=time.monotonic()-start
+        for n,values in fade(initial,target,elapsed,duration).items():
             if n in self.patch.levels:
                 for k,v in values.items():
                     if k in self.patch.levels[n]: self.patch.levels[n][k]=v
-        self.refresh_table()
+        if elapsed>=duration:
+            self.transition=None
+            self.refresh_table()
     def preview_tick(self):
+        self.advance_transition()
         for action,args in self.commands.drain():
             if action=='blackout': self.set_black(True)
             elif action=='master': self.master.set(args['value'])
