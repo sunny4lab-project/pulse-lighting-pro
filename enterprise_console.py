@@ -1,6 +1,9 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from full_studio import FullStudio
+from show_engine import effect_values, preview_frames
+from integration_core import CommandQueue
+import time
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -8,6 +11,9 @@ class EnterpriseConsole(FullStudio):
         root.title("Pulse Lighting Pro | Enterprise")
         root.geometry("1280x850")
         self.cues={}
+        self.commands=CommandQueue()
+        self.pattern=tk.StringVar(value='Static')
+        self.effect_start=time.monotonic()
         self.bank=tk.IntVar(value=1)
         self.master=tk.IntVar(value=100)
         self.target=tk.StringVar(value="All")
@@ -22,6 +28,8 @@ class EnterpriseConsole(FullStudio):
         self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
         self.groups.pack(fill="x")
         ttk.Button(left,text="Refresh groups",command=self.refresh_groups).pack(fill="x")
+        ttk.Label(left,text="Movement preview").pack(anchor="w")
+        ttk.Combobox(left,textvariable=self.pattern,values=["Static","Wave","Chase"],state="readonly").pack(fill="x")
         self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
         self.stage=tk.Canvas(body,bg="#101925",highlightthickness=0)
         self.stage.pack(side="left",fill="both",expand=True,padx=8)
@@ -63,6 +71,10 @@ class EnterpriseConsole(FullStudio):
                     if k in self.patch.levels[n]: self.patch.levels[n][k]=v
         self.refresh_table()
     def preview_tick(self):
+        for action,args in self.commands.drain():
+            if action=='blackout': self.set_black(True)
+            elif action=='master': self.master.set(args['value'])
+            elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
         c=self.stage
         if c.winfo_ismapped():
             c.delete("all")
@@ -70,9 +82,11 @@ class EnterpriseConsole(FullStudio):
             c.create_rectangle(w*.15,h*.2,w*.85,h*.8,outline="#405369")
             c.create_text(w/2,20,text="STAGE / SIMULATION",fill="#a9bed5")
             total, fixtures=self.patch.search(size=64)
+            motion=effect_values(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get())
             for i,f in enumerate(fixtures):
                 x=(i%8+.5)*w/8; y=45+(i//8+.5)*max(10,h-65)/8
                 level=0 if self.patch.blackout else self.patch.levels[f.name].get("Dimmer",0)*self.master.get()/100
+                if level: c.create_line(x,y,x+(motion[i]-128)*.5,y+18,fill="#5de1cb")
                 c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if level else "#405369",outline="")
             self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
         self.r.after(150,self.preview_tick)
