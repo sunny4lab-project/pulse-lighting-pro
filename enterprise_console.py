@@ -7,6 +7,7 @@ import time
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show
 from show_engine import fade
+from fixture_attributes import set_position, set_attributes
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -41,11 +42,12 @@ class EnterpriseConsole(FullStudio):
         right=ttk.Frame(body); right.pack(side="right",fill="y")
         ttk.Label(right,text="Attribute programmer").pack(anchor="w")
         self.attributes={}
-        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo"):
+        self.movement_limits={}
+        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo","Prism","Shutter","White"):
             row=ttk.Frame(right); row.pack(fill="x")
             ttk.Label(row,text=channel,width=10).pack(side="left")
             v=tk.IntVar(value=0); self.attributes[channel]=v
-            tk.Scale(row,from_=0,to=255,orient="horizontal",variable=v,length=135).pack(side="left")
+            tk.Scale(row,from_=0,to=65535 if channel in ("Pan","Tilt") else 255,orient="horizontal",variable=v,length=135).pack(side="left")
             ttk.Button(row,text="Set",command=lambda k=channel:self.apply_attribute(k)).pack(side="left")
         ttk.Button(right,text="Preview blackout",command=lambda:self.set_black(True)).pack(fill="x")
         ttk.Button(right,text="Restore preview",command=lambda:self.set_black(False)).pack(fill="x")
@@ -72,7 +74,11 @@ class EnterpriseConsole(FullStudio):
         self.groups.configure(values=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"}))
     def apply_attribute(self,k):
         names=[n for n in self.patch.group(self.target.get()) if k in self.patch.levels[n]]
-        self.patch.set_level(names,k,self.attributes[k].get())
+        self.transition=None
+        if k in ("Pan","Tilt"):
+            set_position(self.patch,names,k,self.attributes[k].get(),self.movement_limits)
+        else:
+            set_attributes(self.patch,names,{k:self.attributes[k].get()})
         self.refresh_table()
     def store(self,i):
         self.cues[(self.bank.get(),i)]={n:dict(v) for n,v in self.patch.levels.items()}
