@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 import json
 from fixture_intelligence import validate_profile
-from show_engine import effect_values
+from show_engine import movement_positions
 
 def install_workspaces(app,tabs):
     def panel(title):
@@ -44,8 +44,8 @@ def install_workspaces(app,tabs):
         except Exception as exc: messagebox.showerror("Profile",str(exc))
     ttk.Button(profile,text="Validate profile structure",command=validate).pack(anchor="w")
     effects=panel("Effects Engine")
-    rate=tk.DoubleVar(value=.5); depth=tk.IntVar(value=32)
-    ttk.Combobox(effects,textvariable=app.pattern,values=["Static","Wave","Chase"],state="readonly").pack(anchor="w")
+    rate=app.effect_rate; depth=app.effect_depth
+    ttk.Combobox(effects,textvariable=app.pattern,values=["Static","Wave","Chase","Circle","Figure eight","Sweep"],state="readonly").pack(anchor="w")
     for label,var,maximum in [("Rate (Hz)",rate,4),("Depth",depth,127)]:
         ttk.Label(effects,text=label).pack(anchor="w")
         tk.Scale(effects,variable=var,from_=0,to=maximum,resolution=.1 if label.startswith("Rate") else 1,orient="horizontal").pack(fill="x")
@@ -56,7 +56,7 @@ def install_workspaces(app,tabs):
             w,h=graph.winfo_width(),graph.winfo_height()
             points=[]
             for i in range(100):
-                v=effect_values(1,i/50,app.pattern.get(),rate.get(),depth.get())[0]
+                v=movement_positions(1,i/50,app.pattern.get(),rate.get(),depth.get(),app.effect_spread.get())[0][0]
                 points.extend((i*w/99,h-v*h/255))
             graph.create_line(*points,fill="#57d8c5",width=2)
         app.r.after(200,preview)
