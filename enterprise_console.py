@@ -4,6 +4,7 @@ from full_studio import FullStudio
 from show_engine import effect_values, preview_frames
 from integration_core import CommandQueue
 import time
+from workspace_panels import install_workspaces
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -55,6 +56,7 @@ class EnterpriseConsole(FullStudio):
             ttk.Label(col,text=f"Executor {i+1:02d}").pack()
             ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
             ttk.Button(col,text="Go",command=lambda i=i:self.go(i)).pack(fill="x")
+        install_workspaces(self,tabs)
         self.preview_tick()
     def refresh_groups(self):
         self.groups.configure(values=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"}))
