@@ -1,6 +1,7 @@
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import json
+from pathlib import Path
 from fixture_intelligence import validate_profile
 from show_engine import movement_positions
 
@@ -38,16 +39,44 @@ def install_workspaces(app,tabs):
     editor=tk.Text(profile,height=12,bg="#101925",fg="#e6edf8",insertbackground="white")
     editor.pack(fill="both",expand=True)
     editor.insert("1.0",json.dumps({"model":"Example only","footprint":16,"channels":{"Dimmer":1,"Pan":2,"Tilt":3}},indent=2))
+    def editor_profile():
+        return validate_profile(json.loads(editor.get("1.0","end")))
     def validate():
         try:
-            d=validate_profile(json.loads(editor.get("1.0","end")))
+            d=editor_profile()
             messagebox.showinfo("Profile",f"Structure valid: {d['model']}. Verify offsets against fixture manual before patching.")
         except Exception as exc: messagebox.showerror("Profile",str(exc))
-    ttk.Button(profile,text="Validate profile structure",command=validate).pack(anchor="w")
+    profile_files=[("Pulse fixture profile","*.json")]
+    def import_profile():
+        path=filedialog.askopenfilename(filetypes=profile_files,parent=app.r)
+        if path:
+            try:
+                source=Path(path)
+                if source.stat().st_size>256*1024:
+                    raise ValueError("Fixture profile exceeds 256 KiB")
+                data=validate_profile(json.loads(source.read_text(encoding="utf-8")))
+                editor.delete("1.0","end")
+                editor.insert("1.0",json.dumps(data,indent=2))
+            except (OSError,ValueError,TypeError,KeyError) as exc:
+                messagebox.showerror("Import fixture profile",str(exc),parent=app.r)
+    def export_profile():
+        try:
+            data=editor_profile()
+            path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=profile_files,parent=app.r)
+            if path:
+                Path(path).write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            messagebox.showerror("Export fixture profile",str(exc),parent=app.r)
+    profile_actions=ttk.Frame(profile)
+    profile_actions.pack(anchor="w")
+    ttk.Button(profile_actions,text="Validate profile structure",command=validate).pack(side="left")
+    ttk.Button(profile_actions,text="Import profile",command=import_profile).pack(side="left")
+    ttk.Button(profile_actions,text="Export profile",command=export_profile).pack(side="left")
     from usb_discovery import usb_interfaces
-    devices=ttk.Treeview(profile,columns=("description","candidate"),show="tree headings",height=4)
+    devices=ttk.Treeview(profile,columns=("description","identity","candidate"),show="tree headings",height=4)
     devices.heading("#0",text="USB serial port")
     devices.heading("description",text="Description")
+    devices.heading("identity",text="USB identity")
     devices.heading("candidate",text="Possible DMX interface")
     devices.pack(fill="x")
     def scan_usb():
@@ -55,7 +84,9 @@ def install_workspaces(app,tabs):
             rows=usb_interfaces()
             devices.delete(*devices.get_children())
             for d in rows:
-                devices.insert("","end",text=d["port"],values=(d["description"],"Candidate — unverified" if d["candidate"] else "Unknown"))
+                ids = f'{d["vid"]:04X}:{d["pid"]:04X}' if d["vid"] is not None and d["pid"] is not None else ""
+                identity = " · ".join(part for part in (d["manufacturer"], ids, d["serial"]) if part)
+                devices.insert("","end",text=d["port"],values=(d["description"],identity,"Candidate — unverified" if d["candidate"] else "Unknown"))
         except Exception as exc:messagebox.showerror("USB scan",str(exc))
     ttk.Button(profile,text="Scan USB interfaces",command=scan_usb).pack(anchor="w")
     ttk.Label(profile,text="USB enumeration only. Active RDM fixture discovery is not yet available.").pack(anchor="w")
@@ -90,16 +121,16 @@ def install_workspaces(app,tabs):
     ttk.Label(network,text="Verified single-channel dimmer bench only; moving heads not supported in this mode.").pack(anchor="w")
     ttk.Entry(network,textvariable=port_name).pack(anchor="w")
     ttk.Spinbox(network,from_=1,to=256,textvariable=output_universe).pack(anchor="w")
-    def disconnect(*, update_status=True):
+    def disconnect(*, update_status=True, reason=None):
         old,session[0]=session[0],None
-        status_text="USB bench output disconnected"
+        status_text=reason or "USB bench output disconnected"
         if old:
             try:
                 old.close()
             except Exception as exc:
                 if not update_status:
                     raise
-                status_text="Disconnect fault: "+str(exc)
+                status_text=(status_text + " | " if reason else "") + "Disconnect fault: "+str(exc)
         if update_status:
             output_status.configure(text=status_text)
     def connect():
@@ -123,8 +154,7 @@ def install_workspaces(app,tabs):
                 if not session[0].tick(app.patch,app.master.get()):
                     raise RuntimeError("Output heartbeat expired")
             except Exception as exc:
-                disconnect()
-                output_status.configure(text="Output stopped: "+str(exc))
+                disconnect(reason="Output stopped: "+str(exc))
         app.r.after(40,output_tick)
     ttk.Button(network,text="Connect isolated USB bench",command=connect).pack(anchor="w")
     ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")

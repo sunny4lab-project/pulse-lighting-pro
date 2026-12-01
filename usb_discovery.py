@@ -5,7 +5,7 @@ def usb_interfaces():
     from serial.tools import list_ports
     return [{"port":p.device,"description":p.description,"manufacturer":p.manufacturer or "",
              "vid":p.vid,"pid":p.pid,"serial":p.serial_number or "",
-             "candidate":p.vid==0x0403 or "enttec" in (p.description+" "+(p.manufacturer or "")).lower()}
+             "candidate":p.vid==0x0403 or "enttec" in ((p.description or "")+" "+(p.manufacturer or "")).lower()}
             for p in list_ports.comports()]
 
 def parse_rdm_response(packet, expected_uid=None, expected_pid=None):

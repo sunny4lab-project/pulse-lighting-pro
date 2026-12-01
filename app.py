@@ -12,9 +12,13 @@ class Engine:
                 packet=b'Art-Net\0'+struct.pack('<H',0x5000)+struct.pack('>H',14)+bytes([self.seq,0])+struct.pack('<H',base+i)+struct.pack('>H',512)+frame
                 self.sock.sendto(packet,(host,6454))
             elif mode=='ENTTEC USB Pro' and i==0:
-                data=b'\0'+frame; self.serial.write(b'\x7e\x06'+struct.pack('<H',len(data))+data+b'\xe7')
+                data=b'\0'+frame
+                packet=b'\x7e\x06'+struct.pack('<H',len(data))+data+b'\xe7'
+                if self.serial.write(packet)!=len(packet):
+                    raise OSError('Incomplete USB write')
     def close(self):
-        if self.serial: self.serial.close(); self.serial=None
+        port,self.serial=self.serial,None
+        if port is not None: port.close()
 
 class App:
     def __init__(self, root):
@@ -73,14 +77,20 @@ class App:
         return frames
     def disarm(self):
         self.black=True
+        status='Disarmed — verify physical lights'
         if self.armed:
             try: self.engine.send(self.frames(),*self.config)
-            except Exception as e: self.status.set('Blackout transmission failed: '+str(e))
-        self.armed=False; self.engine.close(); self.status.set('Disarmed — verify physical lights')
+            except Exception as e: status='Disarmed — blackout transmission failed: '+str(e)
+        self.armed=False
+        try: self.engine.close()
+        except Exception as e: status+=' | Port close failed: '+str(e)
+        self.status.set(status)
     def tick(self):
         if self.armed:
             try: self.engine.send(self.frames(),*self.config)
-            except Exception as e: self.disarm(); self.status.set('Output error: '+str(e))
+            except Exception as e:
+                self.disarm()
+                self.status.set('Output error: '+str(e)+' | '+self.status.get())
         c=self.canvas; c.delete('all'); w=max(300,c.winfo_width()); n=min(len(self.fixtures) or 32,32); rgb='#%02x%02x%02x'%tuple(self.values[k].get() for k in ('Red','Green','Blue'))
         for i in range(n):
             x=(i+.5)*w/n; c.create_oval(x-6,15,x+6,27,fill='#64748b',outline='');

@@ -10,6 +10,7 @@ class OutputController:
         self.clock=clock
         self.armed=False
         self.fault=None
+        self.shutdown_fault=None
         self.last_send=None
     def arm(self, *, bench_confirmed=False):
         if not bench_confirmed or self.fault: raise RuntimeError("Bench confirmation and fault-free session required")
@@ -32,7 +33,9 @@ class OutputController:
         self.armed=False
         if was_armed:
             try: self.transport.send({u:bytes(512) for u in self.universes})
-            except Exception as exc: self.fault=self.fault or str(exc)
+            except Exception as exc:
+                self.shutdown_fault=str(exc)
+                self.fault=self.fault or self.shutdown_fault
     def check_timeout(self, seconds=.5):
         if self.armed and self.clock()-self.last_send>seconds:
             self.fault="Output heartbeat expired"

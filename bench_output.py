@@ -22,5 +22,9 @@ class BenchSession:
         frame=bytes(round(v*max(0,min(100,master))/100) for v in frame)
         return self.controller.send({self.universe:frame})
     def close(self):
-        try:self.controller.disarm()
-        finally:self.port.close()
+        try:
+            self.controller.disarm()
+            if self.controller.shutdown_fault:
+                raise OSError("USB shutdown frame failed: " + self.controller.shutdown_fault)
+        finally:
+            self.port.close()
