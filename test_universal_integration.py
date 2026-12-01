@@ -6,9 +6,12 @@ import time
 import unittest
 
 from audio_input import AudioInput
+from director_audio_routing import choose_metrics
 from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
 from midi_input import MidiInput
+from preview_websocket import respond
+from remote_control import RemoteState
 from osc_input import decode_command
 from sync_clock import SyncClock
 
@@ -43,6 +46,24 @@ class PCM:
 
 
 class UniversalTests(unittest.TestCase):
+    def test_websocket_protocol_uses_existing_roles_and_revocation(self):
+        queue=CommandQueue()
+        state=RemoteState(queue)
+        token,_=state.pair(state.invite("Operator"))
+        header="Bearer "+token
+        self.assertEqual(respond(state,"", '{"type":"status"}')["status"],401)
+        self.assertEqual(respond(state,header,'{"type":"status"}')["status"],200)
+        self.assertEqual(respond(state,header,'{"type":"action","action":"blackout","args":{}}')["status"],403)
+        self.assertEqual(respond(state,header,'{"type":"action","action":"master","args":{"value":80}}')["status"],202)
+        self.assertEqual(list(queue.drain()),[("master",{"value":80})])
+        state.revoke()
+        self.assertEqual(respond(state,header,'{"type":"status"}')["status"],401)
+    def test_director_routing_uses_explicit_channels_without_fallback(self):
+        levels={"energy":.2,"tempo_estimate":120,"last_onset":2,
+                "channels":{1:{"energy":.2,"tempo_estimate":120,"last_onset":2},
+                            2:{"energy":.8,"tempo_estimate":90,"last_onset":5}}}
+        self.assertEqual(choose_metrics(levels,2,1,2),(.8,120,5))
+        self.assertEqual(choose_metrics(levels,3,0,3),(0,120,None))
     def test_worker_channel_meters_and_safe_manual_reconnect(self):
         backend = Backend()
         audio = AudioInput(backend)

@@ -5,6 +5,8 @@ import time
 from audio_input import AudioInput
 from wave_reference import WaveReference
 from sync_clock import SyncClock
+from director_audio_routing import choose_metrics
+from enterprise_theme import scroll_column
 from tkinter import messagebox
 from group_studio import GroupStudio
 from automation import Director, SCENES, STYLE_RESPONSE
@@ -21,6 +23,8 @@ class FullStudio(GroupStudio):
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
         panel=ttk.Frame(tabs,padding=20)
         tabs.add(panel,text="AI Director")
+        shell,panel=scroll_column(panel,"left",850)
+        shell.pack_configure(fill="both",expand=True)
         ttk.Label(panel,text="Service director — simulation",font=("Arial",22,"bold")).pack(anchor="w")
         ttk.Label(panel,text="Offline rule-based automation for preview.").pack(anchor="w")
         self.auto_mode=tk.StringVar(value="Manual")
@@ -47,6 +51,8 @@ class FullStudio(GroupStudio):
         self.capture_channels=tk.StringVar()
         self.capture_rate=tk.StringVar()
         self.capture_buffer=tk.StringVar(value="1024")
+        self.audio_behavior_channels=[tk.StringVar(value="0") for _ in range(3)]
+        self.audio_routing=(0,0,0)
         self.audio_choices={"System default":None}
         self.audio_selector=ttk.Combobox(row,textvariable=self.audio_device,values=list(self.audio_choices),state="readonly",width=32)
         self.audio_selector.pack(side="left")
@@ -62,6 +68,13 @@ class FullStudio(GroupStudio):
             ttk.Label(settings,text=label).pack(side="left")
             ttk.Entry(settings,textvariable=var,width=8).pack(side="left",padx=(3,8))
         ttk.Button(settings,text="Reconnect audio",command=self.reconnect_audio).pack(side="left")
+        routing=ttk.Frame(panel)
+        routing.pack(anchor="w",pady=3)
+        for label,var in zip(("Energy ch", "BPM ch", "Onset ch"),self.audio_behavior_channels):
+            ttk.Label(routing,text=label).pack(side="left")
+            ttk.Spinbox(routing,from_=0,to=256,textvariable=var,width=5).pack(side="left",padx=(2,6))
+        ttk.Button(routing,text="Apply routing",command=self.apply_audio_routing).pack(side="left")
+        ttk.Label(routing,text="0 = first captured channel").pack(side="left",padx=5)
         file_row=ttk.Frame(panel)
         file_row.pack(anchor="w",pady=4)
         ttk.Button(file_row,text="Analyze Pulse Studio WAV",command=self.start_wave_reference).pack(side="left")
@@ -96,6 +109,17 @@ class FullStudio(GroupStudio):
             self.wave_reference.stop()
         except Exception as exc:
             messagebox.showerror("Audio input",str(exc),parent=self.r)
+    def apply_audio_routing(self):
+        try:
+            channels=tuple(int(value.get()) for value in self.audio_behavior_channels)
+            if not all(0<=channel<=256 for channel in channels):
+                raise ValueError("Behavior channels must be 0–256")
+            if self.audio.stream is not None and any(channel and channel not in self.audio.settings.channels
+                                                       for channel in channels):
+                raise ValueError("Behavior channels must be selected for capture")
+            self.audio_routing=channels
+        except ValueError as exc:
+            messagebox.showerror("Audio routing",str(exc),parent=self.r)
     def detect_audio(self):
         try:
             self.audio_choices={"System default":None}
@@ -127,9 +151,7 @@ class FullStudio(GroupStudio):
                 self.audio_status.configure(text=f"{Path(self.wave_reference.name).name[:36]} · {label}")
         elif self.audio.stream is not None:
             audio=self.audio.poll()
-            energy=audio["energy"] if audio else 0
-            tempo=audio["tempo_estimate"] if audio else None
-            onset=audio["last_onset"] if audio else None
+            energy,tempo,onset=choose_metrics(audio,*self.audio_routing)
             peaks=" ".join(f'{ch}:{meter["peak"]:.2f}' for ch,meter in (audio or {}).get("channels",{}).items())
             self.audio_status.configure(text=f"{self.audio.connection()} · {self.audio.rate:g} Hz · Peak {peaks or '—'}")
         else:

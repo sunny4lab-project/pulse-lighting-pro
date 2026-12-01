@@ -492,6 +492,8 @@ def install_workspaces(app,tabs):
     certificate=tk.StringVar()
     private_key=tk.StringVar()
     role=tk.StringVar(value="Viewer")
+    ws_port=tk.IntVar(value=8444)
+    ws_status=tk.StringVar(value="WebSocket stopped")
     code=tk.StringVar()
     def pick_pem(variable):
         name=filedialog.askopenfilename(parent=app.r,filetypes=[("PEM files","*.pem"),("All files","*")])
@@ -518,6 +520,7 @@ def install_workspaces(app,tabs):
         list(app.commands.drain(limit=256))
         code.set("")
         remote_status.set("Browser remote disabled")
+        ws_status.set("WebSocket stopped")
     def new_pairing():
         if app.preview_remote.server is not None:
             code.set(app.preview_remote.state.invite(role.get()))
@@ -535,6 +538,24 @@ def install_workspaces(app,tabs):
     ttk.Combobox(row,textvariable=role,values=list(ROLES),state="readonly",width=22).pack(side="left")
     ttk.Button(row,text="Generate two-minute code",command=new_pairing).pack(side="left")
     ttk.Entry(row,textvariable=code,state="readonly",width=27).pack(side="left")
+    row=ttk.Frame(remote)
+    row.pack(anchor="w",pady=6)
+    ttk.Label(row,text="Loopback WebSocket port").pack(side="left")
+    ttk.Spinbox(row,from_=1024,to=65535,width=7,textvariable=ws_port).pack(side="left")
+    def start_ws():
+        try:
+            if app.bench_connected or app.armed:
+                raise RuntimeError("Disconnect physical output before enabling the preview WebSocket")
+            number=app.preview_remote.start_websocket(ws_port.get())
+            ws_status.set(f"wss://127.0.0.1:{number}/api/preview")
+        except (OSError,ValueError,RuntimeError,tk.TclError) as exc:
+            messagebox.showerror("Preview WebSocket",str(exc),parent=app.r)
+    def stop_ws():
+        app.preview_remote.websocket.stop()
+        ws_status.set("WebSocket stopped")
+    ttk.Button(row,text="Start WebSocket",command=start_ws).pack(side="left")
+    ttk.Button(row,text="Stop WebSocket",command=stop_ws).pack(side="left")
+    ttk.Label(remote,textvariable=ws_status).pack(anchor="w")
     def update_remote():
         if app.preview_remote.server is not None:
             app.preview_remote.state.update(app.patch.blackout,app.patch.fixtures)

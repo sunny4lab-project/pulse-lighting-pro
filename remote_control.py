@@ -241,6 +241,13 @@ class PreviewRemote:
     def __init__(self, queue):
         self.state = RemoteState(queue)
         self.server = self.worker = None
+        from preview_websocket import PreviewWebSocket
+        self.websocket = PreviewWebSocket(self.state)
+
+    def start_websocket(self, port):
+        if self.server is None:
+            raise RuntimeError("Start HTTPS preview first")
+        return self.websocket.start(port,self.server.context)
 
     def start(self, host, port, certificate, key):
         if self.server is not None:
@@ -265,6 +272,7 @@ class PreviewRemote:
 
     def stop(self):
         self.state.revoke()
+        self.websocket.stop()
         server, self.server = self.server, None
         if server is not None:
             server.shutdown()
