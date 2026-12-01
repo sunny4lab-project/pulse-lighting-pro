@@ -9,6 +9,7 @@ from show_project import save_show, load_show
 from show_engine import fade, movement_positions
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
+from virtual_beams import beam_state, draw_effects
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -49,11 +50,22 @@ class EnterpriseConsole(FullStudio):
         self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
         self.stage=tk.Canvas(body,bg="#101925",highlightthickness=0)
         self.stage.pack(side="left",fill="both",expand=True,padx=8)
+        self.positions={}
+        self.stage_hits=[]
+        self.drag_fixture=None
+        self.stage_page=tk.IntVar(value=1)
+        self.animate_strobe=tk.BooleanVar(value=False)
+        ttk.Checkbutton(left,text="Animate slow strobe preview",variable=self.animate_strobe).pack(anchor="w")
+        ttk.Label(left,text="Stage page (64 fixtures)").pack(anchor="w")
+        ttk.Spinbox(left,from_=1,to=2048,textvariable=self.stage_page,width=6).pack(anchor="w")
+        self.stage.bind("<Button-1>",self.pick_fixture)
+        self.stage.bind("<B1-Motion>",self.move_fixture)
+        self.stage.bind("<ButtonRelease-1>",lambda e:setattr(self,"drag_fixture",None))
         right=ttk.Frame(body); right.pack(side="right",fill="y")
         ttk.Label(right,text="Attribute programmer").pack(anchor="w")
         self.attributes={}
         self.movement_limits={}
-        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo","Prism","Shutter","White"):
+        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo","Prism","Shutter","White","Iris","Frost","Strobe"):
             row=ttk.Frame(right); row.pack(fill="x")
             ttk.Label(row,text=channel,width=10).pack(side="left")
             v=tk.IntVar(value=0); self.attributes[channel]=v
@@ -167,6 +179,14 @@ class EnterpriseConsole(FullStudio):
         if elapsed>=duration:
             self.transition=None
             self.refresh_table()
+    def pick_fixture(self,event):
+        self.drag_fixture=None
+        if self.stage_hits:
+            name,x,y=min(self.stage_hits,key=lambda p:(p[1]-event.x)**2+(p[2]-event.y)**2)
+            if (x-event.x)**2+(y-event.y)**2<=144:self.drag_fixture=name
+    def move_fixture(self,event):
+        if self.drag_fixture:
+            self.positions[self.drag_fixture]=(max(.02,min(.98,event.x/max(1,self.stage.winfo_width()))),max(.06,min(.98,event.y/max(1,self.stage.winfo_height()))))
     def preview_tick(self):
         self.advance_transition()
         for action,args in self.commands.drain():
@@ -179,14 +199,24 @@ class EnterpriseConsole(FullStudio):
             w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
             c.create_rectangle(w*.15,h*.2,w*.85,h*.8,outline="#405369")
             c.create_text(w/2,20,text="STAGE / SIMULATION",fill="#a9bed5")
-            total, fixtures=self.patch.search(size=64)
+            try: page=max(0,self.stage_page.get()-1)
+            except tk.TclError: page=0
+            total, fixtures=self.patch.search(page=page,size=64)
+            self.stage_hits=[]
             motion=movement_positions(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get(),self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get())
             mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,self.master.get())
             for i,f in enumerate(fixtures):
                 x=(i%8+.5)*w/8; y=45+(i//8+.5)*max(10,h-65)/8
+                if f.name in self.positions:
+                    px,py=self.positions[f.name]; x,y=px*w,py*h
                 level=mixed[f.name]
-                if level: c.create_line(x,y,x+(motion[i][0]-128)*.5,y+18+(motion[i][1]-128)*.3,fill="#5de1cb")
-                c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if level else "#405369",outline="")
+                values=self.patch.levels[f.name]
+                state=beam_state(values,level,motion[i] if self.pattern.get()!="Static" else None)
+                draw_effects(c,x,y,min(w,h),state,values,time.monotonic()-self.effect_start,self.animate_strobe.get())
+                self.stage_hits.append((f.name,x,y))
+            for name,x,y in self.stage_hits:
+                c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if mixed[name] else "#405369",outline="")
+                c.create_text(x,y+12,text=name,fill="#a9bed5",font=("Arial",8))
             self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
         self.r.after(150,self.preview_tick)
 
