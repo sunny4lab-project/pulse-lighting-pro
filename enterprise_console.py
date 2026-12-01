@@ -11,6 +11,7 @@ from show_engine import movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
 from automation import preview_overlay
+from enterprise_theme import install_chrome
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
@@ -45,7 +46,6 @@ class EnterpriseConsole(FullStudio):
         panel=ttk.Frame(tabs,padding=10)
         tabs.insert(0,panel,text="Enterprise programmer")
         tabs.select(panel)
-        ttk.Label(panel,text="PULSE / ENTERPRISE   •   SIMULATION ONLY",font=("Arial",18,"bold")).pack(anchor="w")
         body=ttk.Frame(panel); body.pack(fill="both",expand=True)
         left=ttk.Frame(body); left.pack(side="left",fill="y",padx=6)
         ttk.Label(left,text="Fixture groups").pack(anchor="w")
@@ -58,7 +58,7 @@ class EnterpriseConsole(FullStudio):
             ttk.Label(left,text=label).pack(anchor="w")
             tk.Scale(left,variable=var,from_=0,to=maximum,resolution=.1 if label=="Rate" else 1,orient="horizontal").pack(fill="x")
         self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
-        self.stage=tk.Canvas(body,bg="#101925",highlightthickness=0)
+        self.stage=tk.Canvas(body,bg="#0d151f",highlightthickness=0)
         self.stage.pack(side="left",fill="both",expand=True,padx=8)
         self.positions={}
         self.stage_dims=DEFAULT_DIMENSIONS
@@ -159,6 +159,16 @@ class EnterpriseConsole(FullStudio):
         self.show_status.pack(anchor='w')
         ttk.Label(bottom,text='Fade seconds').pack(side='left')
         ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
+        def focus_stage(enabled):
+            if enabled:
+                right.pack_forget()
+                self.executor.pack_forget()
+                bottom.pack_forget()
+            elif not right.winfo_manager():
+                right.pack(side="right",fill="y")
+                bottom.pack(fill="x",pady=8)
+                self.executor.pack(fill="x")
+        install_chrome(self,tabs,str(panel),focus_stage)
         self.preview_tick()
     def set_fader(self,i,value):
         try: self.faders[(self.bank.get(),i)]=int(float(value))
