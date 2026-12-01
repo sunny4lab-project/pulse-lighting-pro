@@ -371,6 +371,10 @@ class EnterpriseConsole(FullStudio):
             if action=='blackout': self.set_black(True)
             elif action=='master': self.master.set(args['value'])
             elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
+            elif action=='intensity' and args['fixture'] in self.patch.fixtures:
+                self.transition=self.hold_started=None
+                self.patch.set_level([args['fixture']],"Dimmer",args['value'])
+                self.refresh_table()
         c=self.stage
         if c.winfo_ismapped():
             c.delete("all")

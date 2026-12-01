@@ -183,7 +183,7 @@ def install_workspaces(app,tabs):
         app.bench_connected=False
     def connect():
         if session[0]:return
-        if app.osc_input.socket is not None:
+        if app.osc_input.socket is not None or app.preview_remote.server is not None:
             messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
             return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
@@ -260,4 +260,66 @@ def install_workspaces(app,tabs):
     for name in ("ProPresenter","Ableton Live","Dante","MIDI","Stream Deck","Bitfocus Companion","OBS Studio","Blackmagic ATEM","Pulse Studio DAW","Behringer WING","Timecode"):
         ttk.Label(integrations,text=name+" — adapter not connected").pack(anchor="w",pady=8)
     remote=panel("Remote Control")
-    ttk.Label(remote,text="Remote server disabled. Pairing and authorization not implemented.").pack(anchor="w")
+    from remote_control import PreviewRemote, ROLES
+    app.preview_remote=PreviewRemote(app.commands)
+    remote_status=tk.StringVar(value="Browser remote disabled")
+    ttk.Label(remote,textvariable=remote_status).pack(anchor="w",pady=6)
+    remote_sessions=tk.StringVar(value="0 paired sessions")
+    ttk.Label(remote,textvariable=remote_sessions).pack(anchor="w")
+    host=tk.StringVar(value="127.0.0.1")
+    port=tk.IntVar(value=8443)
+    certificate=tk.StringVar()
+    private_key=tk.StringVar()
+    role=tk.StringVar(value="Viewer")
+    code=tk.StringVar()
+    def pick_pem(variable):
+        name=filedialog.askopenfilename(parent=app.r,filetypes=[("PEM files","*.pem"),("All files","*")])
+        if name:
+            variable.set(name)
+    for title,variable,file in [("Bind address",host,False),("HTTPS port",port,False),
+                                ("TLS certificate",certificate,True),("TLS private key",private_key,True)]:
+        row=ttk.Frame(remote)
+        row.pack(anchor="w",fill="x",pady=2)
+        ttk.Label(row,text=title,width=18).pack(side="left")
+        ttk.Entry(row,textvariable=variable,width=46).pack(side="left")
+        if file:
+            ttk.Button(row,text="Browse",command=lambda v=variable:pick_pem(v)).pack(side="left")
+    def start_remote():
+        try:
+            if app.bench_connected or app.armed:
+                raise RuntimeError("Disconnect physical output before starting the remote.")
+            address,bound_port=app.preview_remote.start(host.get(),port.get(),certificate.get(),private_key.get())
+            remote_status.set(f"https://{address}:{bound_port} · open on a device that trusts the certificate")
+        except (ValueError,OSError,RuntimeError,tk.TclError) as exc:
+            messagebox.showerror("Browser remote",str(exc),parent=app.r)
+    def stop_remote():
+        app.preview_remote.stop()
+        list(app.commands.drain(limit=256))
+        code.set("")
+        remote_status.set("Browser remote disabled")
+    def new_pairing():
+        if app.preview_remote.server is not None:
+            code.set(app.preview_remote.state.invite(role.get()))
+    def revoke_sessions():
+        app.preview_remote.state.revoke()
+        list(app.commands.drain(limit=256))
+        code.set("")
+    row=ttk.Frame(remote)
+    row.pack(anchor="w",pady=6)
+    ttk.Button(row,text="Start HTTPS",command=start_remote).pack(side="left")
+    ttk.Button(row,text="Stop",command=stop_remote).pack(side="left")
+    ttk.Button(row,text="Revoke all pairings",command=revoke_sessions).pack(side="left")
+    row=ttk.Frame(remote)
+    row.pack(anchor="w")
+    ttk.Combobox(row,textvariable=role,values=list(ROLES),state="readonly",width=22).pack(side="left")
+    ttk.Button(row,text="Generate two-minute code",command=new_pairing).pack(side="left")
+    ttk.Entry(row,textvariable=code,state="readonly",width=27).pack(side="left")
+    def update_remote():
+        if app.preview_remote.server is not None:
+            app.preview_remote.state.update(app.patch.blackout,app.patch.fixtures)
+        count=f"{app.preview_remote.state.active_count()} paired sessions"
+        if remote_sessions.get()!=count:
+            remote_sessions.set(count)
+        app.r.after(500,update_remote)
+    update_remote()
+    app.r.bind("<Destroy>",lambda e:app.preview_remote.stop() if e.widget is app.r else None,add="+")
