@@ -10,6 +10,7 @@ from show_project import save_show, load_show
 from show_engine import movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
+from automation import preview_overlay
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
@@ -388,6 +389,12 @@ class EnterpriseConsole(FullStudio):
                 x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
                 level=mixed[f.name]
                 values=self.patch.levels[f.name]
+                look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
+                if look is not None:
+                    scale=self.master.get()*self.group_masters.get(f.group,100)/10000
+                    values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
+                    if self.patch.blackout:
+                        level=0
                 optics=self.stage_optics.get(f.name)
                 state=beam_state(values,level,motion[i] if self.pattern.get()!="Static" else None,
                                  view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)

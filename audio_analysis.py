@@ -20,7 +20,8 @@ class AudioAnalysis:
             if count>=16384: break
         rms=math.sqrt(total/max(1,count))
         self.energy+=(rms-self.energy)*(.35 if rms>self.energy else .08)
-        if rms>max(.08,self.previous*1.6) and (self.last_onset is None or now-self.last_onset>.25):
+        onset=rms>max(.08,self.previous*1.6) and (self.last_onset is None or now-self.last_onset>.25)
+        if onset:
             if self.last_onset is not None:
                 interval=now-self.last_onset
                 if .25<=interval<=1.5:self.intervals.append(interval)
@@ -28,4 +29,4 @@ class AudioAnalysis:
             self.last_onset=now
         self.previous=rms
         bpm=60/(sum(self.intervals)/len(self.intervals)) if len(self.intervals)>=3 and now-self.last_onset<3 else None
-        return {"energy":self.energy,"tempo_estimate":bpm}
+        return {"energy":self.energy,"tempo_estimate":bpm,"last_onset":self.last_onset}
