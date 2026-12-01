@@ -162,6 +162,7 @@ def install_workspaces(app,tabs):
     port_name=tk.StringVar()
     output_universe=tk.IntVar(value=1)
     session=[None]
+    app.bench_connected=False
     output_status=ttk.Label(network,text="USB bench output disconnected")
     output_status.pack(anchor="w")
     ttk.Label(network,text="Verified single-channel dimmer bench only; moving heads not supported in this mode.").pack(anchor="w")
@@ -179,8 +180,12 @@ def install_workspaces(app,tabs):
                 status_text=(status_text + " | " if reason else "") + "Disconnect fault: "+str(exc)
         if update_status:
             output_status.configure(text=status_text)
+        app.bench_connected=False
     def connect():
         if session[0]:return
+        if app.osc_input.socket is not None:
+            messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
+            return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
         port=None
         candidate=None
@@ -191,6 +196,7 @@ def install_workspaces(app,tabs):
             candidate=BenchSession(app.patch,port,output_universe.get())
             candidate.start(bench_confirmed=True)
             session[0]=candidate
+            app.bench_connected=True
             output_status.configure(text="USB bench armed — unverified hardware")
         except Exception as exc:
             fault=str(exc)
@@ -202,6 +208,7 @@ def install_workspaces(app,tabs):
             except Exception as close_error:
                 fault += " | " + str(close_error)
             session[0]=None
+            app.bench_connected=False
             messagebox.showerror("USB bench",fault)
     def output_tick():
         if session[0]:
@@ -215,7 +222,42 @@ def install_workspaces(app,tabs):
     app.r.bind("<Destroy>",lambda e:disconnect(update_status=False) if e.widget is app.r else None,add="+")
     output_tick()
     integrations=panel("Integrations")
-    for name in ("ProPresenter","Ableton Live","Dante","MIDI","OSC","Stream Deck"):
+    from osc_input import OscInput
+    app.osc_input=OscInput(app.commands)
+    osc_port=tk.IntVar(value=9010)
+    osc_status=ttk.Label(integrations,text="OSC stopped")
+    osc_status.pack(anchor="w")
+    osc_controls=ttk.Frame(integrations)
+    osc_controls.pack(anchor="w")
+    ttk.Spinbox(osc_controls,from_=1024,to=65535,width=7,textvariable=osc_port).pack(side="left")
+    def stop_osc():
+        app.osc_input.stop()
+        list(app.commands.drain(limit=256))
+        osc_status.configure(text="OSC stopped")
+    def start_osc():
+        try:
+            if app.bench_connected or app.armed:
+                raise RuntimeError("Disconnect physical output before starting external preview controls.")
+            port=app.osc_input.start(osc_port.get())
+            osc_status.configure(text=f"Listening on 127.0.0.1:{port} · waiting for OSC")
+        except (ValueError,RuntimeError,OSError,tk.TclError) as exc:
+            messagebox.showerror("OSC",str(exc),parent=app.r)
+    ttk.Button(osc_controls,text="Start local OSC",command=start_osc).pack(side="left")
+    ttk.Button(osc_controls,text="Stop OSC",command=stop_osc).pack(side="left")
+    ttk.Label(integrations,text="/pulse/cue (bank, executor 1–10) · /pulse/master (0–100) · /pulse/blackout").pack(anchor="w")
+    def poll_osc():
+        if app.osc_input.socket is not None:
+            try:
+                app.osc_input.poll()
+                if app.osc_input.accepted or app.osc_input.rejected:
+                    osc_status.configure(text=f"Local OSC · {app.osc_input.accepted} accepted · {app.osc_input.rejected} rejected")
+            except OSError as exc:
+                stop_osc()
+                osc_status.configure(text=f"OSC stopped · {exc}")
+        app.r.after(100,poll_osc)
+    poll_osc()
+    app.r.bind("<Destroy>",lambda e:app.osc_input.stop() if e.widget is app.r else None,add="+")
+    for name in ("ProPresenter","Ableton Live","Dante","MIDI","Stream Deck","Bitfocus Companion","OBS Studio","Blackmagic ATEM","Pulse Studio DAW","Behringer WING","Timecode"):
         ttk.Label(integrations,text=name+" — adapter not connected").pack(anchor="w",pady=8)
     remote=panel("Remote Control")
     ttk.Label(remote,text="Remote server disabled. Pairing and authorization not implemented.").pack(anchor="w")

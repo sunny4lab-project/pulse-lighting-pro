@@ -356,6 +356,8 @@ class EnterpriseConsole(FullStudio):
         self.advance_timeline()
         self.advance_transition()
         for action,args in self.commands.drain():
+            if self.bench_connected or self.armed:
+                continue
             if action=='blackout': self.set_black(True)
             elif action=='master': self.master.set(args['value'])
             elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
