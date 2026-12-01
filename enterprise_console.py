@@ -428,6 +428,20 @@ class EnterpriseConsole(FullStudio):
         self.r.after(max(1,round(1000/int(self.stage_fps.get()))) if c.winfo_ismapped() else 150,self.preview_tick)
 
 if __name__=="__main__":
+    import sys
+
     root=tk.Tk()
-    EnterpriseConsole(root)
-    root.mainloop()
+    app=EnterpriseConsole(root)
+    if sys.argv[1:]==["--smoke-test"]:
+        failures=[]
+        root.report_callback_exception=lambda _,error,trace:failures.append(error)
+        if app.armed or not app.patch.blackout:
+            app.quit()
+            raise RuntimeError("Preview did not start disarmed")
+        root.after(350,root.quit)
+        root.mainloop()
+        app.quit()
+        if failures:
+            raise RuntimeError("Console raised a callback error") from failures[0]
+    else:
+        root.mainloop()

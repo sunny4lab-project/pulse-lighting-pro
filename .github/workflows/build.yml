@@ -16,10 +16,45 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pyinstaller pyserial
-      - run: python -m compileall -q app.py studio.py fixture_library.py patch_engine.py group_studio.py automation.py full_studio.py enterprise_pool.py network_dmx.py enterprise_console.py
+      - run: python -m compileall -q -x '(^|/)[.]git' .
       - run: python -m unittest discover -v
       - run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --hidden-import serial enterprise_console.py
+      - name: Build and exercise Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          & $compiler 'packaging\windows.iss'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $target = Join-Path $env:RUNNER_TEMP 'Pulse Installer Test'
+          $installer = (Resolve-Path 'installers\PulseLightingPro-Windows-x64.exe').Path
+          $install = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
+          if ($install.ExitCode) { exit $install.ExitCode }
+          $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -PassThru -WindowStyle Hidden
+          if (-not $app.WaitForExit(20000)) {
+            $app.Kill()
+            throw 'Installed Windows application did not finish startup smoke test'
+          }
+          if ($app.ExitCode) { exit $app.ExitCode }
+      - name: Build and exercise Ubuntu installer
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          bash packaging/linux.sh
+          sudo apt-get update -qq
+          sudo apt-get install -y ./installers/PulseLightingPro-Ubuntu-x64.deb xvfb xauth
+          timeout 25s xvfb-run -a pulse-lighting-pro --smoke-test
       - uses: actions/upload-artifact@v4
         with:
           name: PulseLightingPro-${{ matrix.os }}
           path: dist/
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'macOS'
+        with:
+          name: PulseLightingPro-installer-${{ matrix.os }}
+          path: installers/
+          if-no-files-found: error

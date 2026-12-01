@@ -55,6 +55,17 @@ jobs:
           ditto dist/PulseLightingPro.app staging/PulseLightingPro.app
           ln -s /Applications staging/Applications
           hdiutil create -volname "Pulse Lighting Pro" -srcfolder staging -format UDZO PulseLightingPro.dmg
+      - name: Verify packaged DMG
+        run: |
+          set -euo pipefail
+          hdiutil verify PulseLightingPro.dmg
+          volume=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" PulseLightingPro.dmg
+          trap 'hdiutil detach "$volume"; if test -d "$volume"; then rmdir "$volume"; fi' EXIT
+          app="$volume/PulseLightingPro.app"
+          test -x "$app/Contents/MacOS/PulseLightingPro"
+          test "$(readlink "$volume/Applications")" = /Applications
+          codesign --verify --deep --strict "$app"
       - name: Sign and notarize
         if: env.CERTIFICATE != ''
         run: |
