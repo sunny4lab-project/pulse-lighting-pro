@@ -90,6 +90,40 @@ def install_workspaces(app,tabs):
         except Exception as exc:messagebox.showerror("USB scan",str(exc))
     ttk.Button(profile,text="Scan USB interfaces",command=scan_usb).pack(anchor="w")
     ttk.Label(profile,text="USB enumeration only. Active RDM fixture discovery is not yet available.").pack(anchor="w")
+    def simulate_rdm():
+        from rdm_discovery import RdmDiscovery, SimulatedRdmBus
+        fixtures = {
+            0x123400000001: dict(model_id=1, footprint=16, address=1, model="Demo head"),
+            0x123400000002: dict(model_id=2, footprint=8, address=17, model="Demo wash"),
+        }
+        bus = SimulatedRdmBus(fixtures)
+        discovery = RdmDiscovery(1, bus.exchange)
+        rows = []
+        for uid in discovery.discover_uids():
+            info = discovery.device_info(uid)
+            rows.append(f'{uid:012X}  {info["model"]}  address {info["address"]}  footprint {info["footprint"]}')
+        messagebox.showinfo("Simulated RDM", "\n".join(rows), parent=app.r)
+    ttk.Button(profile,text="Run simulated RDM discovery",command=simulate_rdm).pack(anchor="w")
+    def guided_identification():
+        from tkinter import simpledialog
+        from fixture_library import identify_candidates
+        label=simpledialog.askstring("Identify from documentation","Enter any model or manufacturer printed on the fixture.",parent=app.r)
+        if label is None:
+            return
+        footprint=simpledialog.askinteger("Fixture personality","Enter the channel count shown by the fixture or manual.",minvalue=1,maxvalue=512,parent=app.r)
+        if footprint is None:
+            return
+        mode=simpledialog.askstring("Fixture personality","Enter the displayed mode name if known.",parent=app.r)
+        if mode is None:
+            return
+        matches=identify_candidates(app.profiles,label,footprint,mode)
+        rows=[f'{fixture["manufacturer"]} / {fixture["name"]} / {candidate["name"]}'
+              for _,fixture,candidate in matches[:12]]
+        messagebox.showinfo("Unverified profile candidates",
+                            ("\n".join(rows) or "No imported profiles match this evidence.") +
+                            "\n\nConfirm the exact personality, dimmer, and shutter offsets from the manual before creating a custom profile.",
+                            parent=app.r)
+    ttk.Button(profile,text="Identify non-RDM fixture from documentation",command=guided_identification).pack(anchor="w")
     effects=panel("Effects Engine")
     rate=app.effect_rate; depth=app.effect_depth
     ttk.Combobox(effects,textvariable=app.pattern,values=["Static","Wave","Chase","Circle","Figure eight","Sweep"],state="readonly").pack(anchor="w")
@@ -110,6 +144,18 @@ def install_workspaces(app,tabs):
     preview()
 
     network=panel("Network Center")
+    def network_preview():
+        from network_preview import simulate_network
+        from playback_mix import mix_levels
+        try:
+            levels=mix_levels(app.patch,app.cues,app.faders,app.flashes,app.group_masters,app.master.get())
+            frames=simulate_network(app.patch,levels)
+            messagebox.showinfo("Simulated network output",
+                                f"{len(frames)//2} patched universes decoded by both simulated receivers.",
+                                parent=app.r)
+        except (ValueError,tk.TclError) as exc:
+            messagebox.showerror("Simulated network output",str(exc),parent=app.r)
+    ttk.Button(network,text="Test Art-Net and sACN in simulation",command=network_preview).pack(anchor="w")
     for name in ("ENTTEC USB Pro","Art-Net","sACN","RDM"):
         ttk.Label(network,text=name+" — not connected to enterprise preview").pack(anchor="w",pady=8)
     from bench_output import BenchSession

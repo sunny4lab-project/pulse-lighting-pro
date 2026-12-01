@@ -8,15 +8,35 @@ def load_profile(path):
     if not isinstance(data.get("name"), str) or not isinstance(data.get("modes"), list):
         raise ValueError("Expected an Open Fixture Library fixture JSON file")
     modes = []
+    rdm = data.get("rdm") or {}
+    channels = data.get("availableChannels") or {}
     for mode in data["modes"]:
-        channels = mode.get("channels", [])
-        if isinstance(channels, list) and 1 <= len(channels) <= 512:
-            modes.append({"name": mode.get("name", "Unnamed"), "channels": channels,
-                          "footprint": len(channels)})
+        keys = mode.get("channels", [])
+        if isinstance(keys, list) and 1 <= len(keys) <= 512:
+            # OFL matrix expansion requires the upstream model. Do not guess its footprint.
+            if any(key is not None and not isinstance(key, str) for key in keys):
+                continue
+            modes.append({"name": mode.get("name", "Unnamed"),
+                          "short_name": mode.get("shortName", ""),
+                          "channels": [key if key is not None else "Unused" for key in keys],
+                          "footprint": len(keys), "personality": mode.get("rdmPersonalityIndex"),
+                          "defined_channels": tuple(key for key in keys if key in channels)})
     if not modes:
         raise ValueError("No valid DMX modes")
     return {"name": data["name"], "categories": data.get("categories", []),
-            "modes": modes, "source": str(path), "manufacturer": Path(path).parent.name}
+            "modes": modes, "source": str(path), "manufacturer": Path(path).parent.name,
+            "model_id": rdm.get("modelId"), "firmware": rdm.get("softwareVersion")}
+
+def identify_candidates(profiles, label="", footprint=None, mode="", model_id=None, personality=None):
+    """Filter evidence; return candidates requiring manual verification."""
+    mode = mode.strip().casefold()
+    return [
+        (score, fixture, candidate)
+        for score, fixture, candidate in match_profiles(profiles, label, footprint)
+        if (not mode or mode in (candidate["name"].casefold(), candidate.get("short_name", "").casefold()))
+        and (model_id is None or fixture.get("model_id") == model_id)
+        and (personality is None or candidate.get("personality") == personality)
+    ]
 
 def match_profiles(profiles, query, footprint=None):
     query = query.strip().casefold()
