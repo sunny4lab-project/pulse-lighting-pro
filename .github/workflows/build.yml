@@ -24,6 +24,8 @@ jobs:
         run: python -m pip install PyAudioWPatch
       - run: python -m compileall -q -x '(^|/)[.]git' .
       - run: python -m unittest discover -v
+      - run: python -m pip install cryptography
+      - run: python verify_preview_websocket.py
       - name: Build Windows or Linux executable
         if: runner.os != 'macOS'
         run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --hidden-import serial --hidden-import mido.backends.rtmidi enterprise_console.py

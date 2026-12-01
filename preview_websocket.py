@@ -2,6 +2,7 @@
 import asyncio
 from http import HTTPStatus
 import json
+import sys
 from queue import Queue
 from threading import Thread
 
@@ -97,7 +98,12 @@ class PreviewWebSocket:
                 ready.put_nowait(server.sockets[0].getsockname()[1])
                 await self._shutdown.wait()
 
-        self._thread = Thread(target=lambda: asyncio.run(run()),name="Pulse preview WebSocket",daemon=True)
+        def worker():
+            loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+            with asyncio.Runner(loop_factory=loop_factory) as runner:
+                runner.run(run())
+
+        self._thread = Thread(target=worker,name="Pulse preview WebSocket",daemon=True)
         self._thread.start()
         result = ready.get()
         if isinstance(result, Exception):

@@ -1,6 +1,8 @@
 import math
 import socket
 import struct
+from threading import Event, Thread
+from time import monotonic, sleep
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +11,7 @@ from types import SimpleNamespace
 from audio_analysis import AudioAnalysis
 from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
-from link_bridge import parse_status
+from link_bridge import LinkBridge, parse_status
 from ltc_input import LTCDecoder
 from midi_input import MidiInput
 from osc_input import OscInput
@@ -35,6 +37,53 @@ class IntegrationCompletionTests(unittest.TestCase):
         self.assertEqual(clock.sample()[0], 132)
         self.assertEqual(clock.active, "Link")
         self.assertIsNone(parse_status("status {:peers 0 :bpm 123 :beat 2}"))
+
+    def test_link_bridge_reads_loopback_and_recovers_from_disconnect(self):
+        bridge = LinkBridge()
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            server.settimeout(3)
+            answered = Event()
+            def serve():
+                connection, _ = server.accept()
+                with connection:
+                    connection.settimeout(3)
+                    with connection.makefile("rb") as requests:
+                        if requests.readline() == b"status\n":
+                            connection.sendall(b"status {:peers 1 :bpm 127 :beat 2}\n")
+                            answered.set()
+                            requests.readline()
+            peer = Thread(target=serve, daemon=True)
+            peer.start()
+            bridge.start(server.getsockname()[1])
+            try:
+                self.assertTrue(answered.wait(3))
+                end = monotonic() + 2
+                while bridge.sample is None and monotonic() < end:
+                    sleep(.01)
+                self.assertEqual(bridge.sample[:2], (127, 2))
+                peer.join(3)
+                end = monotonic() + 2
+                while bridge.sample is not None and monotonic() < end:
+                    sleep(.01)
+                self.assertIsNone(bridge.sample)
+            finally:
+                bridge.stop()
+
+    def test_midi_timecode_reverse_rejects_cross_gap_frames(self):
+        midi = MidiInput(CommandQueue())
+        midi.port = SimpleNamespace(closed=False)
+        now = monotonic()
+        nibbles = (4, 0, 3, 0, 2, 0, 1, 2)
+        for part in reversed(range(8)):
+            midi.accept(SimpleNamespace(type="quarter_frame", frame_type=part, frame_value=nibbles[part]), 1, now)
+        self.assertEqual(str(midi.fresh_timecode()), "01:02:03:04 · 25 fps")
+        midi.timecode_updated = now-1
+        for part in range(8):
+            midi.accept(SimpleNamespace(type="quarter_frame", frame_type=part, frame_value=nibbles[part]), 1,
+                        now-1 if part < 4 else now)
+        self.assertIsNone(midi.fresh_timecode())
 
     def test_ltc_multiblock_pcm_and_sequential_lock(self):
         samples = []

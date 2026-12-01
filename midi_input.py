@@ -33,6 +33,7 @@ class MidiInput:
         self.timecode = None
         self.timecode_updated = None
         self._quarter = []
+        self._quarter_stamp = None
         self.channel = None
         self.clock_receiver = None
         self.event_receiver = None
@@ -84,7 +85,9 @@ class MidiInput:
             self.timecode_updated=time.monotonic() if stamp is None else stamp
 
     def fresh_timecode(self):
-        if self.port is not None and self.timecode_updated is not None and time.monotonic()-self.timecode_updated<=.75:
+        if (self.port is not None and not getattr(self.port, "closed", False)
+                and self.timecode_updated is not None
+                and 0 <= time.monotonic()-self.timecode_updated <= .75):
             return self.timecode
         return None
 
@@ -112,17 +115,24 @@ class MidiInput:
             new_bank=message.program+1
             return new_bank if self.queue.submit("bank",value=new_bank) else None
         elif message.type == "quarter_frame":
-            if message.frame_type == 0:
-                self._quarter.clear()
-            if message.frame_type != len(self._quarter):
-                self._quarter.clear()
+            stamp = time.monotonic() if stamp is None else stamp
+            part = message.frame_type
+            if self._quarter:
+                first = self._quarter[0][0]
+                expected = len(self._quarter) if first == 0 else 7-len(self._quarter)
+                if part != expected or not 0 <= stamp-self._quarter_stamp <= .1:
+                    self._quarter.clear()
+            if not self._quarter and part not in (0, 7):
                 return
-            self._quarter.append(message.frame_value)
+            self._quarter.append((part, message.frame_value))
+            self._quarter_stamp = stamp
             if len(self._quarter) == 8:
-                combined = [self._quarter[index] | (self._quarter[index + 1] << 4) for index in range(0, 8, 2)]
+                ordered = [value for _, value in sorted(self._quarter)]
+                combined = [ordered[index] | (ordered[index + 1] << 4) for index in range(0, 8, 2)]
                 self._decode_time(*reversed(combined),stamp=stamp)
                 self._quarter.clear()
         elif message.type == "sysex":
+            self._quarter.clear()
             data = tuple(message.data)
             if len(data) == 8 and data[0] == 0x7f and data[2:4] == (1, 1):
                 self._decode_time(*data[4:],stamp=stamp)

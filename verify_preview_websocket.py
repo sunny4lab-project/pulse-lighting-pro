@@ -28,15 +28,15 @@ def verify():
             url=f"wss://127.0.0.1:{port}/api/preview"
             ctx=ssl.create_default_context(cafile=str(pem))
             try:
-                with connect(url,ssl=ctx,proxy=None): pass
+                with connect(url,ssl=ctx,proxy=None,open_timeout=3,close_timeout=1): pass
                 raise AssertionError("Accepted unauthenticated handshake")
             except InvalidStatus as e:
                 assert e.response.status_code==401
             token,_=remote.state.pair(remote.state.invite("Operator"))
-            with connect(url,ssl=ctx,proxy=None,additional_headers={"Authorization":"Bearer "+token}) as ws:
+            with connect(url,ssl=ctx,proxy=None,open_timeout=3,close_timeout=1,additional_headers={"Authorization":"Bearer "+token}) as ws:
                 def send(payload):
                     ws.send(json.dumps(payload))
-                    return json.loads(ws.recv())
+                    return json.loads(ws.recv(timeout=3))
                 assert send({"type":"status"})["status"]==200
                 assert send({"type":"action","action":"blackout","args":{}})["status"]==403
                 assert send({"type":"action","action":"master","args":{"value":40}})["status"]==202
