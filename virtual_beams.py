@@ -47,12 +47,12 @@ def calibration(pan_start, pan_end, tilt_start, tilt_end):
 
 def projected_movement(values, motion, yaw, view, limits):
     def fraction(axis, preview):
-        if preview is not None:
-            return preview / 255
         fine = axis + "Fine"
         if fine in values:
-            return (values.get(axis, 128) * 256 + values[fine]) / 65535
-        return values.get(axis, 128) / 255
+            base = (values.get(axis, 128) * 256 + values[fine]) / 65535
+        else:
+            base = values.get(axis, 128) / 255
+        return base if preview is None else max(0, min(1, base + (preview - 128) / 255))
 
     pan, tilt = motion if motion is not None else (None, None)
     pan_start, pan_end, tilt_start, tilt_end = limits

@@ -1,0 +1,93 @@
+"""Preview programming operations. These functions never arm DMX output."""
+from collections import deque
+from copy import deepcopy
+
+PALETTE_ATTRIBUTES = {
+    "Color": {"Red", "Green", "Blue", "White", "ColorWheel"},
+    "Position": {"Pan", "PanFine", "Tilt", "TiltFine"},
+    "Beam": {"Zoom", "Focus", "Iris", "Frost", "Prism", "Shutter", "Strobe"},
+    "Intensity": {"Dimmer", "DimmerFine"},
+    "Gobo": {"Gobo", "GoboRotation"},
+}
+
+
+def apply_attributes(patch, values, targets=None):
+    names = patch.fixtures if targets is None else targets
+    for name in names:
+        channels = patch.levels.get(name)
+        if channels is not None:
+            channels.update({key: value for key, value in values.get(name, {}).items() if key in channels})
+
+
+def capture_palette(kind, patch, names):
+    attributes = PALETTE_ATTRIBUTES[kind]
+    return {name: {key: value for key, value in patch.levels[name].items() if key in attributes}
+            for name in names if name in patch.levels}
+
+
+def validate_palettes(palettes):
+    if not isinstance(palettes, dict) or set(palettes) - PALETTE_ATTRIBUTES.keys():
+        raise ValueError("Invalid palette categories")
+    for kind, bank in palettes.items():
+        if not isinstance(bank, dict):
+            raise ValueError("Invalid palette bank")
+        for title, fixtures in bank.items():
+            if not 1 <= len(title) <= 80 or not isinstance(fixtures, dict):
+                raise ValueError("Invalid palette name or fixture list")
+            for attributes in fixtures.values():
+                if (not isinstance(attributes, dict) or set(attributes) - PALETTE_ATTRIBUTES[kind]
+                        or any(type(value) is not int or not 0 <= value <= 255 for value in attributes.values())):
+                    raise ValueError("Invalid palette attributes")
+    return palettes
+
+
+def validate_timeline(timeline, cues):
+    if not isinstance(timeline, list) or len(timeline) > 1000:
+        raise ValueError("Invalid cue timeline")
+    result = []
+    for entry in timeline:
+        if not isinstance(entry, (tuple, list)) or len(entry) != 3:
+            raise ValueError("Invalid cue timeline entry")
+        bank, slot, delay = entry
+        if (type(bank) is not int or type(slot) is not int or (bank, slot) not in cues
+                or type(delay) not in (int, float) or not 0 <= delay <= 3600):
+            raise ValueError("Invalid cue timeline address or delay")
+        result.append((bank, slot, delay))
+    return result
+
+
+def crossfade(initial, target, elapsed, fade_in, fade_out):
+    return {name: {key: _fade(value, target.get(name, {}).get(key, value), elapsed, fade_in, fade_out)
+                   for key, value in attributes.items()}
+            for name, attributes in initial.items()}
+
+
+def _fade(start, end, elapsed, fade_in, fade_out):
+    duration = fade_out if end < start else fade_in
+    proportion = min(1, max(0, elapsed / duration)) if duration else 1
+    return round(start + (end - start) * proportion)
+
+
+class ProgrammerHistory:
+    """Bounded undo for programmer changes, using immutable snapshots per edit."""
+
+    def __init__(self):
+        self.undo_stack = deque(maxlen=20)
+        self.redo_stack = deque(maxlen=20)
+
+    def record(self, before, after):
+        if before != after:
+            self.undo_stack.append(deepcopy(before))
+            self.redo_stack.clear()
+
+    def undo(self, current):
+        if self.undo_stack:
+            self.redo_stack.append(deepcopy(current))
+            return self.undo_stack.pop()
+        return None
+
+    def redo(self, current):
+        if self.redo_stack:
+            self.undo_stack.append(deepcopy(current))
+            return self.redo_stack.pop()
+        return None

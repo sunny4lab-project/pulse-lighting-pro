@@ -32,13 +32,13 @@ def preview_frames(patch, master=100):
         frames[f.universe][i]=round(frames[f.universe][i]*master/100)
     return frames
 
-def movement_positions(count, elapsed, pattern="Circle", rate=.5, depth=32, spread=360):
+def movement_positions(count, elapsed, pattern="Circle", rate=.5, depth=32, spread=360, phase_offset=0):
     """Return bounded preview pan/tilt pairs, never send physical output."""
-    if type(count) is not int or count<0 or not 0<=rate<=10 or not 0<=depth<=127 or not 0<=spread<=360:
+    if type(count) is not int or count<0 or not 0<=rate<=10 or not 0<=depth<=127 or not 0<=spread<=360 or not 0<=phase_offset<=360:
         raise ValueError("Invalid movement parameters")
     result=[]
     for i in range(count):
-        phase=2*math.pi*elapsed*rate+math.radians(spread)*i/max(1,count)
+        phase=2*math.pi*elapsed*rate+math.radians(phase_offset+spread*i/max(1,count))
         if pattern=="Circle": x,y=math.cos(phase),math.sin(phase)
         elif pattern=="Figure eight": x,y=math.sin(phase),math.sin(2*phase)
         elif pattern=="Sweep": x,y=math.sin(phase),0

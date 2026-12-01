@@ -1,15 +1,17 @@
 import json
 import os
 import tempfile
+import shutil
 from dataclasses import asdict
 from enterprise_pool import EnterprisePatch
 from patch_engine import Fixture
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting
 from show_storage import decode_show as decode_legacy_show
 from virtual_beams import calibration, optical_profile
+from programmer import validate_palettes, validate_timeline
 
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
-              mounts=None, calibrations=None, optics=None):
+              mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     data["positions"]=validate_positions(positions or {},patch)
@@ -18,6 +20,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
                      "mounts": validate_mounts(mounts or {}, patch, stage_dimensions[2]),
                      "calibrations": validate_calibrations(calibrations or {}, patch),
                      "optics": validate_optics(optics or {}, patch)}
+    data["palettes"] = validate_palettes(palettes or {})
+    data["timeline"] = validate_timeline(timeline or [], cues)
     directory=os.path.dirname(os.path.abspath(path))
     fd,tmp=tempfile.mkstemp(dir=directory,prefix=".pulse-",suffix=".tmp")
     try:
@@ -25,17 +29,27 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
             json.dump(data,out,allow_nan=False)
             out.flush()
             os.fsync(out.fileno())
+        if backup and os.path.isfile(path):
+            backup_fd, backup_tmp = tempfile.mkstemp(dir=directory, prefix=".pulse-backup-")
+            os.close(backup_fd)
+            try:
+                shutil.copyfile(path, backup_tmp)
+                os.replace(backup_tmp, os.fspath(path) + ".bak")
+            finally:
+                if os.path.exists(backup_tmp):
+                    os.unlink(backup_tmp)
         os.replace(tmp,path)
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 
-def load_show(path, include_positions=False, *, include_stage=False):
+def load_show(path, include_positions=False, *, include_stage=False, include_programming=False):
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
     if "levels" not in data:
         patch, cues = decode_legacy_show(data, include_cues=True)
-        return show_result(patch, cues, {}, (DEFAULT_DIMENSIONS, {}, {}, {}), include_positions, include_stage)
+        result = show_result(patch, cues, {}, (DEFAULT_DIMENSIONS, {}, {}, {}), include_positions, include_stage)
+        return (*result, {}, []) if include_programming else result
     patch=EnterprisePatch()
     for f in data["fixtures"]: patch.add(Fixture(**f))
     def validate(levels):
@@ -60,7 +74,11 @@ def load_show(path, include_positions=False, *, include_stage=False):
     mounts = validate_mounts(stage.get("mounts", {}), patch, dims[2])
     calibrations = validate_calibrations(stage.get("calibrations", {}), patch)
     optics = validate_optics(stage.get("optics", {}), patch)
-    return show_result(patch, cues, positions, (dims, mounts, calibrations, optics), include_positions, include_stage)
+    result = show_result(patch, cues, positions, (dims, mounts, calibrations, optics), include_positions, include_stage)
+    if include_programming:
+        return (*result, validate_palettes(data.get("palettes", {})),
+                validate_timeline(data.get("timeline", []), cues))
+    return result
 
 def show_result(patch, cues, positions, stage, include_positions, include_stage):
     if include_stage:

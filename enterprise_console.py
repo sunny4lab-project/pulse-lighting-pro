@@ -7,7 +7,9 @@ from integration_core import CommandQueue
 import time
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show
-from show_engine import fade, movement_positions
+from show_engine import movement_positions
+from programmer import ProgrammerHistory, apply_attributes, crossfade
+from programming_panel import install_programming
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
@@ -23,13 +25,18 @@ class EnterpriseConsole(FullStudio):
         self.flashes=set()
         self.group_masters={}
         self.transition=None
+        self.hold_started=None
+        self.palettes={}
+        self.history=ProgrammerHistory()
         self.fade_seconds=tk.DoubleVar(value=2.0)
+        self.fade_out_seconds=tk.DoubleVar(value=2.0)
         self.commands=CommandQueue()
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
         self.effect_rate=tk.DoubleVar(value=.5)
         self.effect_depth=tk.IntVar(value=32)
         self.effect_spread=tk.IntVar(value=360)
+        self.effect_phase=tk.IntVar(value=0)
         self.bank=tk.IntVar(value=1)
         self.master=tk.IntVar(value=100)
         self.target=tk.StringVar(value="All")
@@ -123,6 +130,7 @@ class EnterpriseConsole(FullStudio):
         ttk.Label(bar,text="Grand master").pack(side="left")
         tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master).pack(side="left")
         ttk.Button(bar,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
+        ttk.Button(bar,text="HOLD / Resume",command=self.hold_cue).pack(side="left")
         ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
         self.live_vars=[]
         strip=ttk.Frame(live); strip.pack(fill="both",expand=True)
@@ -141,6 +149,7 @@ class EnterpriseConsole(FullStudio):
         self.bank.trace_add("write",self.sync_faders)
         root.bind("<FocusOut>",lambda event:self.flashes.clear(),add="+")
         install_workspaces(self,tabs)
+        install_programming(self,tabs)
         shows=ttk.Frame(tabs,padding=12)
         tabs.add(shows,text='Show Manager')
         ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
@@ -164,36 +173,62 @@ class EnterpriseConsole(FullStudio):
     def refresh_groups(self):
         self.groups.configure(values=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"}))
     def apply_attribute(self,k):
-        names=[n for n in self.patch.group(self.target.get()) if k in self.patch.levels[n]]
+        names=[n for n in self.programmer_targets() if k in self.patch.levels[n]]
+        before=self.programmer_state()
         self.transition=None
+        self.hold_started=None
         if k in ("Pan","Tilt"):
             set_position(self.patch,names,k,self.attributes[k].get(),self.movement_limits)
         else:
             set_attributes(self.patch,names,{k:self.attributes[k].get()})
+        self.history.record(before,self.programmer_state())
         self.refresh_table()
+    def programmer_targets(self):
+        if self.programmer_selected.get():
+            selected=self.group_selection if self.group_selection is not None else self.table.selection()
+            return tuple(n for n in selected if n in self.patch.fixtures)
+        return self.patch.group(self.target.get())
+    def programmer_state(self):
+        return ({name:dict(values) for name,values in self.patch.levels.items()},dict(self.group_masters))
+    def restore_programmer(self, state):
+        if state is not None:
+            self.transition=None
+            self.hold_started=None
+            apply_attributes(self.patch,state[0])
+            self.group_masters=dict(state[1])
+            self.refresh_table()
     def store(self,i):
         self.cues[(self.bank.get(),i)]={n:dict(v) for n,v in self.patch.levels.items()}
     def save_project(self):
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
         if path:
             try:
-                save_show(path, self.patch, self.cues, self.positions,
-                          stage_dimensions=self.stage_dims, mounts=self.mounts,
-                          calibrations=self.stage_calibrations, optics=self.stage_optics)
+                self.write_project(path,backup=True)
                 self.show_status.configure(text=path)
             except Exception as exc: messagebox.showerror("Save show",str(exc))
+    def write_project(self,path,backup=False):
+        save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
+                  mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
+                  palettes=self.palettes,timeline=self.cue_stack,backup=backup)
     def open_project(self):
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
         if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
             try:
-                patch,cues,positions,dims,mounts,calibrations,optics=load_show(path,include_stage=True)
+                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline=load_show(
+                    path,include_stage=True,include_programming=True)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
+                self.palettes=palettes
+                self.history=ProgrammerHistory()
                 self.stage_page.set(1)
                 self.fit_stage()
                 self.drag_fixture=None
                 self.stage_hits.clear()
                 self.transition=None
+                self.hold_started=None
+                self.timeline_stop()
+                self.cue_stack=timeline
+                self.timeline_refresh()
                 self.patch,self.cues=patch,cues
                 self.faders.clear()
                 self.flashes.clear()
@@ -207,20 +242,32 @@ class EnterpriseConsole(FullStudio):
                 self.show_status.configure(text=path+" | Preview blackout enabled")
             except Exception as exc: messagebox.showerror("Open show",str(exc))
     def go(self,i):
-        target=self.cues.get((self.bank.get(),i))
+        self.go_cue((self.bank.get(),i))
+    def go_cue(self,key):
+        target=self.cues.get(key)
         if target is None: return
-        try: duration=max(0,min(60,self.fade_seconds.get()))
+        try:
+            fade_in=max(0,min(60,self.fade_seconds.get()))
+            fade_out=max(0,min(60,self.fade_out_seconds.get()))
         except tk.TclError: return
-        self.transition=(time.monotonic(),duration,{n:dict(v) for n,v in self.patch.levels.items()},target)
+        self.hold_started=None
+        self.transition=(time.monotonic(),fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
+    def hold_cue(self):
+        if self.transition is None:
+            return
+        now=time.monotonic()
+        if self.hold_started is None:
+            self.hold_started=now
+        else:
+            start,*transition=self.transition
+            self.transition=(start+now-self.hold_started,*transition)
+            self.hold_started=None
     def advance_transition(self):
-        if self.transition is None: return
-        start,duration,initial,target=self.transition
+        if self.transition is None or self.hold_started is not None: return
+        start,fade_in,fade_out,initial,target=self.transition
         elapsed=time.monotonic()-start
-        for n,values in fade(initial,target,elapsed,duration).items():
-            if n in self.patch.levels:
-                for k,v in values.items():
-                    if k in self.patch.levels[n]: self.patch.levels[n][k]=v
-        if elapsed>=duration:
+        apply_attributes(self.patch,crossfade(initial,target,elapsed,fade_in,fade_out))
+        if elapsed>=max(fade_in,fade_out):
             self.transition=None
             self.refresh_table()
     def configure_stage(self):
@@ -305,6 +352,7 @@ class EnterpriseConsole(FullStudio):
             self.stage_offset=x+event.x-old_x,y+event.y-old_y
             self.stage_pan_start=event.x,event.y
     def preview_tick(self):
+        self.advance_timeline()
         self.advance_transition()
         for action,args in self.commands.drain():
             if action=='blackout': self.set_black(True)
@@ -330,7 +378,9 @@ class EnterpriseConsole(FullStudio):
             except tk.TclError: page=0
             total, fixtures=self.patch.search(page=page,size=64)
             self.stage_hits=[]
-            motion=movement_positions(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get(),self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get())
+            motion=movement_positions(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get(),
+                                      self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get(),
+                                      self.effect_phase.get())
             mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,self.master.get())
             for i,f in enumerate(fixtures):
                 px,py=self.positions.get(f.name,((i%8+.5)/8,(i//8+.5)/8))

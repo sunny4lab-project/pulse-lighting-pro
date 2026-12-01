@@ -1,0 +1,190 @@
+"""Tk controls for programming the shared preview patch."""
+import time
+import tkinter as tk
+from tkinter import colorchooser, filedialog, messagebox, ttk
+
+from programmer import PALETTE_ATTRIBUTES, apply_attributes, capture_palette
+
+
+def install_programming(app, tabs):
+    panel = ttk.Frame(tabs, padding=12)
+    tabs.add(panel, text="Scenes and Cues")
+    app.programmer_selected = tk.BooleanVar()
+    ttk.Checkbutton(panel, text="Program fixtures selected in Individual / Groups",
+                    variable=app.programmer_selected).pack(anchor="w")
+
+    row = ttk.Frame(panel)
+    row.pack(fill="x", pady=4)
+    group_master = tk.IntVar(value=100)
+    ttk.Label(row, text="Target group master").pack(side="left")
+    ttk.Spinbox(row, from_=0, to=100, width=5, textvariable=group_master).pack(side="left")
+
+    def set_master():
+        group = app.target.get()
+        if group == "All":
+            messagebox.showinfo("Group master", "Choose a fixture group in the programmer.", parent=app.r)
+            return
+        try:
+            value = group_master.get()
+            if not 0 <= value <= 100:
+                raise ValueError("Enter a value from 0 to 100.")
+        except (ValueError, tk.TclError) as exc:
+            messagebox.showerror("Group master", str(exc), parent=app.r)
+            return
+        before = app.programmer_state()
+        app.group_masters[group] = value
+        app.history.record(before, app.programmer_state())
+
+    ttk.Button(row, text="Set group master", command=set_master).pack(side="left")
+    ttk.Button(row, text="Undo", command=lambda: app.restore_programmer(app.history.undo(app.programmer_state()))).pack(side="left")
+    ttk.Button(row, text="Redo", command=lambda: app.restore_programmer(app.history.redo(app.programmer_state()))).pack(side="left")
+
+    row = ttk.Frame(panel)
+    row.pack(fill="x", pady=4)
+    kind = tk.StringVar(value="Color")
+    title = tk.StringVar()
+    names = ttk.Combobox(row, textvariable=title, width=24)
+    ttk.Combobox(row, textvariable=kind, values=list(PALETTE_ATTRIBUTES),
+                 state="readonly", width=11).pack(side="left")
+    names.pack(side="left")
+
+    def refresh_palettes(*args):
+        names.configure(values=sorted(app.palettes.get(kind.get(), {})))
+
+    kind.trace_add("write", refresh_palettes)
+    panel.bind("<Map>", refresh_palettes)
+
+    def store_palette():
+        name = title.get().strip()
+        if not 1 <= len(name) <= 80:
+            messagebox.showerror("Palette", "Enter a palette name of up to 80 characters.", parent=app.r)
+            return
+        captured = capture_palette(kind.get(), app.patch, app.programmer_targets())
+        if not any(captured.values()):
+            messagebox.showinfo("Palette", "Select fixtures with attributes in this category.", parent=app.r)
+            return
+        app.palettes.setdefault(kind.get(), {})[name] = captured
+        refresh_palettes()
+
+    def recall_palette():
+        values = app.palettes.get(kind.get(), {}).get(title.get().strip())
+        if values is not None:
+            before = app.programmer_state()
+            app.transition = app.hold_started = None
+            apply_attributes(app.patch, values, app.programmer_targets())
+            app.history.record(before, app.programmer_state())
+            app.refresh_table()
+
+    def pick_color():
+        color, _ = colorchooser.askcolor(parent=app.r)
+        if color is not None:
+            before = app.programmer_state()
+            app.transition = app.hold_started = None
+            attrs = dict(zip(("Red", "Green", "Blue"), (round(part) for part in color)))
+            apply_attributes(app.patch, {name: attrs for name in app.programmer_targets()})
+            app.history.record(before, app.programmer_state())
+            app.refresh_table()
+
+    ttk.Button(row, text="Store palette", command=store_palette).pack(side="left")
+    ttk.Button(row, text="Recall palette", command=recall_palette).pack(side="left")
+    ttk.Button(row, text="Pick color", command=pick_color).pack(side="left")
+
+    def snapshot():
+        path = filedialog.asksaveasfilename(parent=app.r, defaultextension=".json",
+                                            filetypes=[("Pulse show snapshot", "*.json")])
+        if path:
+            try:
+                app.write_project(path, backup=True)
+            except (OSError, ValueError) as exc:
+                messagebox.showerror("Save snapshot", str(exc), parent=app.r)
+
+    row = ttk.Frame(panel)
+    row.pack(fill="x", pady=4)
+    for label, var, upper in [("Fade in (s)", app.fade_seconds, 60), ("Fade out (s)", app.fade_out_seconds, 60),
+                              ("Effect phase (°)", app.effect_phase, 360)]:
+        ttk.Label(row, text=label).pack(side="left")
+        ttk.Spinbox(row, textvariable=var, from_=0, to=upper, increment=1, width=6,
+                    state="readonly").pack(side="left")
+    ttk.Button(row, text="HOLD / Resume fade", command=app.hold_cue).pack(side="left")
+    ttk.Button(row, text="Save snapshot", command=snapshot).pack(side="left")
+
+    ttk.Label(panel, text="Cue stack and timeline").pack(anchor="w", pady=(8, 0))
+    listing = tk.Listbox(panel, height=9, exportselection=False)
+    listing.pack(fill="both", expand=True)
+    row = ttk.Frame(panel)
+    row.pack(fill="x", pady=4)
+    bank = tk.IntVar(value=1)
+    slot = tk.IntVar(value=1)
+    delay = tk.DoubleVar(value=2)
+    for label, var, low, high in (("Bank", bank, 1, 9999), ("Executor", slot, 1, 10), ("Delay (s)", delay, 0, 3600)):
+        ttk.Label(row, text=label).pack(side="left")
+        ttk.Spinbox(row, textvariable=var, from_=low, to=high, width=6).pack(side="left")
+
+    app.cue_stack = []
+    current = 0
+    next_at = None
+
+    def refresh():
+        listing.delete(0, tk.END)
+        elapsed = 0
+        for b, s, wait in app.cue_stack:
+            elapsed += wait
+            listing.insert(tk.END, f"{elapsed:7.1f} s     Bank {b}     Executor {s + 1}")
+
+    def add_cue():
+        try:
+            key = bank.get(), slot.get() - 1
+            wait = delay.get()
+            if key not in app.cues or not 0 <= wait <= 3600:
+                raise ValueError("Store the executor cue first and enter a delay from 0 to 3600 seconds.")
+            if len(app.cue_stack) >= 1000:
+                raise ValueError("Cue stack limit reached.")
+        except (ValueError, tk.TclError) as exc:
+            messagebox.showerror("Add cue", str(exc), parent=app.r)
+            return
+        stop()
+        app.cue_stack.append((*key, wait))
+        refresh()
+
+    def remove_cue():
+        if listing.curselection():
+            stop()
+            del app.cue_stack[listing.curselection()[0]]
+            refresh()
+
+    def stop():
+        nonlocal next_at, current
+        next_at, current = None, 0
+
+    def advance():
+        nonlocal current, next_at
+        if not app.cue_stack or current >= len(app.cue_stack):
+            return
+        b, s, _ = app.cue_stack[current]
+        app.go_cue((b, s))
+        current += 1
+
+    def play():
+        nonlocal next_at
+        stop()
+        if app.cue_stack:
+            next_at = time.monotonic() + app.cue_stack[0][2]
+
+    def tick():
+        nonlocal next_at
+        if next_at is None or time.monotonic() < next_at:
+            return
+        advance()
+        next_at = time.monotonic() + app.cue_stack[current][2] if current < len(app.cue_stack) else None
+
+    def manual_go():
+        nonlocal next_at
+        next_at = None
+        advance()
+
+    app.advance_timeline = tick
+    app.timeline_stop = stop
+    app.timeline_refresh = refresh
+    for label, command in (("Add cue", add_cue), ("Remove", remove_cue), ("Stack GO", manual_go),
+                           ("Play timeline", play), ("Reset", stop)):
+        ttk.Button(row, text=label, command=command).pack(side="left")

@@ -137,7 +137,7 @@ def install_workspaces(app,tabs):
             w,h=graph.winfo_width(),graph.winfo_height()
             points=[]
             for i in range(100):
-                v=movement_positions(1,i/50,app.pattern.get(),rate.get(),depth.get(),app.effect_spread.get())[0][0]
+                v=movement_positions(1,i/50,app.pattern.get(),rate.get(),depth.get(),app.effect_spread.get(),app.effect_phase.get())[0][0]
                 points.extend((i*w/99,h-v*h/255))
             graph.create_line(*points,fill="#57d8c5",width=2)
         app.r.after(200,preview)
