@@ -1,0 +1,84 @@
+"""Optional MIDI surface input and MIDI Time Code monitoring."""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Timecode:
+    hour: int
+    minute: int
+    second: int
+    frame: int
+    rate: str
+
+    def __str__(self):
+        return f"{self.hour:02}:{self.minute:02}:{self.second:02}:{self.frame:02} · {self.rate} fps"
+
+
+class MidiInput:
+    def __init__(self, queue, backend=None):
+        self.queue = queue
+        self.backend = backend
+        self.port = None
+        self.messages = 0
+        self.timecode = None
+        self._quarter = []
+
+    def _backend(self):
+        if self.backend is None:
+            import mido
+            self.backend = mido
+        return self.backend
+
+    def devices(self):
+        return self._backend().get_input_names()
+
+    def start(self, name):
+        if self.port is not None:
+            raise RuntimeError("Disconnect MIDI before choosing another port")
+        self.port = self._backend().open_input(name)
+        self.messages = 0
+        self.timecode = None
+        self._quarter.clear()
+
+    def stop(self):
+        port, self.port = self.port, None
+        self._quarter.clear()
+        if port is not None:
+            port.close()
+
+    def _decode_time(self, hours, minutes, seconds, frames):
+        rate, hours = hours >> 5, hours & 31
+        if (rate < 4 and hours < 24 and minutes < 60 and seconds < 60
+                and frames < (24, 25, 30, 30)[rate]):
+            self.timecode = Timecode(hours, minutes, seconds, frames, ("24", "25", "29.97 drop", "30")[rate])
+
+    def accept(self, message, bank):
+        self.messages += 1
+        if message.type == "note_on" and message.velocity and 36 <= message.note <= 45:
+            self.queue.submit("cue", bank=bank, slot=message.note - 36)
+        elif message.type == "control_change" and message.control == 7:
+            self.queue.submit("master", value=round(message.value * 100 / 127))
+        elif message.type == "quarter_frame":
+            if message.frame_type == 0:
+                self._quarter.clear()
+            if message.frame_type != len(self._quarter):
+                self._quarter.clear()
+                return
+            self._quarter.append(message.frame_value)
+            if len(self._quarter) == 8:
+                combined = [self._quarter[index] | (self._quarter[index + 1] << 4) for index in range(0, 8, 2)]
+                self._decode_time(*reversed(combined))
+                self._quarter.clear()
+        elif message.type == "sysex":
+            data = tuple(message.data)
+            if len(data) == 8 and data[0] == 0x7f and data[2:4] == (1, 1):
+                self._decode_time(*data[4:])
+
+    def poll(self, bank):
+        if self.port is None:
+            return
+        for _ in range(32):
+            message = self.port.poll()
+            if message is None:
+                return
+            self.accept(message, bank)

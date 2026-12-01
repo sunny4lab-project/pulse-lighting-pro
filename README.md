@@ -14,6 +14,21 @@ An early engineering prototype for moving-head stage lighting control. **Version
 
 ## Run
 
+The Enterprise Console is the current development entry point. It opens in a window and starts with physical output disarmed.
+
+```bash
+python enterprise_console.py
+python -m unittest discover -v
+```
+
+The Director supports simulated audio without additional dependencies. Source users can install `sounddevice` to select an available PortAudio input. MIDI input uses the optional `mido` and `python-rtmidi` packages. Platform audio and MIDI drivers must be available for those inputs.
+
+Use **Integrations** to start local OSC on loopback or open an input MIDI device. Open **Remote** to enable the browser preview controller. Provide a TLS certificate and private key trusted by the browser, bind to the console's private LAN address, and generate a pairing code for the intended role. Preview integrations and the isolated USB bench cannot run together. Other vendor adapters are shown as disconnected.
+
+Use the **Fixtures** workspace to run simulated RDM discovery or compare manually observed labels, channel counts and mode names against local OFL profiles imported through **Legacy → Fixture intelligence**. The **Network** workspace can decode the current preview slots through simulated Art-Net and sACN receivers. See [physical verification procedures](HARDWARE_VERIFICATION.md) and [measured preview performance](PERFORMANCE.md).
+
+For existing users of the legacy prototype:
+
 Install Python 3.10 or newer with Tkinter support. From the repository directory:
 
 ```bash

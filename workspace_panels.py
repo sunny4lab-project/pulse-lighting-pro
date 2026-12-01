@@ -183,7 +183,7 @@ def install_workspaces(app,tabs):
         app.bench_connected=False
     def connect():
         if session[0]:return
-        if app.osc_input.socket is not None or app.preview_remote.server is not None:
+        if app.osc_input.socket is not None or app.preview_remote.server is not None or app.midi_input.port is not None:
             messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
             return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
@@ -257,7 +257,63 @@ def install_workspaces(app,tabs):
         app.r.after(100,poll_osc)
     poll_osc()
     app.r.bind("<Destroy>",lambda e:app.osc_input.stop() if e.widget is app.r else None,add="+")
-    for name in ("ProPresenter","Ableton Live","Dante","MIDI","Stream Deck","Bitfocus Companion","OBS Studio","Blackmagic ATEM","Pulse Studio DAW","Behringer WING","Timecode"):
+    from midi_input import MidiInput
+    app.midi_input=MidiInput(app.commands)
+    midi_status=tk.StringVar(value="MIDI disconnected")
+    midi_device=tk.StringVar()
+    midi_row=ttk.Frame(integrations)
+    midi_row.pack(anchor="w",pady=6)
+    midi_ports=ttk.Combobox(midi_row,textvariable=midi_device,state="readonly",width=30)
+    midi_ports.pack(side="left")
+    def scan_midi():
+        try:
+            ports=app.midi_input.devices()
+            midi_ports.configure(values=ports)
+            midi_device.set(ports[0] if ports else "")
+            if app.midi_input.port is None:
+                midi_status.set("MIDI disconnected" if ports else "No MIDI input ports found")
+        except (ImportError,OSError,RuntimeError) as exc:
+            midi_status.set(str(exc))
+    def open_midi():
+        try:
+            if app.bench_connected or app.armed:
+                raise RuntimeError("Disconnect physical output before opening an input port.")
+            if not midi_device.get():
+                raise ValueError("Choose a MIDI input port.")
+            app.midi_input.start(midi_device.get())
+            midi_status.set(f"Port open · {midi_device.get()} · waiting for messages")
+        except (ImportError,OSError,RuntimeError,ValueError) as exc:
+            midi_status.set(str(exc))
+    def close_midi():
+        app.midi_input.stop()
+        list(app.commands.drain(limit=256))
+        midi_status.set("MIDI disconnected")
+    def poll_midi():
+        if app.midi_input.port is not None:
+            try:
+                bank=app.bank.get()
+                if 1<=bank<=9999:
+                    app.midi_input.poll(bank)
+                if app.midi_input.messages:
+                    text=f"{app.midi_input.messages} MIDI messages"
+                    if app.midi_input.timecode is not None:
+                        text+=f" · {app.midi_input.timecode}"
+                    if midi_status.get()!=text:
+                        midi_status.set(text)
+            except tk.TclError:
+                pass
+            except (OSError,RuntimeError,ValueError) as exc:
+                close_midi()
+                midi_status.set(f"MIDI disconnected · {exc}")
+        app.r.after(100,poll_midi)
+    ttk.Button(midi_row,text="Find MIDI",command=scan_midi).pack(side="left")
+    ttk.Button(midi_row,text="Open MIDI",command=open_midi).pack(side="left")
+    ttk.Button(midi_row,text="Close MIDI",command=close_midi).pack(side="left")
+    ttk.Label(integrations,textvariable=midi_status).pack(anchor="w")
+    ttk.Label(integrations,text="MIDI notes 36–45: current bank GO · CC 7: master · MTC: monitor").pack(anchor="w")
+    poll_midi()
+    app.r.bind("<Destroy>",lambda e:app.midi_input.stop() if e.widget is app.r else None,add="+")
+    for name in ("ProPresenter","Ableton Live","Dante","Stream Deck","Bitfocus Companion","OBS Studio","Blackmagic ATEM","Pulse Studio DAW","Behringer WING"):
         ttk.Label(integrations,text=name+" — adapter not connected").pack(anchor="w",pady=8)
     remote=panel("Remote Control")
     from remote_control import PreviewRemote, ROLES

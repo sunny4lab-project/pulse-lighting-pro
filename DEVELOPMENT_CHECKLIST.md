@@ -16,5 +16,11 @@ Baseline `953120be794dbbc67af9d1ade2bbf379f27fca76`, development branch `initial
 - [ ] Instrument physical output timing, shutdown, and disconnection behavior. A zero frame is an attempted shutdown output and fixture behavior depends on its verified profile. Legacy output still runs on the GUI thread.
 - [ ] Profile background and rendering work. The legacy preview and service director redraw on timers, the stage rebuilds visible canvas items, and its per-frame mix visits the full patch. Measure CPU, memory, timing, and responsiveness before changing those paths.
 - [ ] Verify optional audio input and supported device selection. The current preview uses the optional `sounddevice` adapter and defaults to the system input.
-- [ ] Implement and verify the remaining integrations and remote pairing. Current workspaces expose disconnected or disabled status.
-- [ ] Build and verify platform installers. The standard workflow currently uploads PyInstaller bundles. The separate distribution workflow handles the macOS DMG.
+- [x] Exercise injected RDM collision resolution, mock USB reconnect, offline fixture matching, and decoded Art-Net/sACN preview frames. Hardware adapters and physical results are tracked in HARDWARE_VERIFICATION.md.
+- [x] Wire palette recall, group masters, independent fades, timeline playback, movement phase, snapshots, programmer undo/redo, and backup-on-save into the preview.
+- [x] Connect the rule-based Director to the 2D preview with manual override, optional audio input and bounded decision history.
+- [x] Add opt-in loopback OSC, optional MIDI input and MIDI timecode monitoring, plus role-based HTTPS remote pairing.
+- [ ] Verify dedicated vendor adapters, timecode-driven cue playback, and phone/tablet browser use on real devices.
+- [ ] Complete visual parity with the approved Figma design. The application has dark workspace navigation and a focused visualizer.
+- [x] Measure the Windows preview with simulated patches of 32 to 1,024 fixtures. Long-run tests and physical output timing remain pending.
+- [ ] Verify the Windows and Ubuntu installers and the macOS DMG on supported physical hosts. GitHub Actions builds and smoke-tests the Windows and Ubuntu packages and checks the mounted macOS distribution.
