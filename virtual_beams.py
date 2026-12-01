@@ -25,3 +25,22 @@ def draw_beam(canvas,x,y,scale,state):
         radius=width*scale*spread
         color="#"+''.join(f"{round(base+(255*c-base)*brightness*gain):02x}" for c,base in zip(rgb,(16,25,37)))
         canvas.create_polygon(x,y,ex-dy*radius,ey+dx*radius,ex+dy*radius,ey-dx*radius,fill=color,outline="")
+
+def draw_effects(canvas,x,y,scale,state,values,elapsed,animate=False):
+    angle,length,width,brightness,rgb,softness=state
+    # Preview-only normalized controls, not manufacturer DMX range mappings.
+    rate=min(2,max(0,values.get("Strobe",0))/255*2)
+    if rate and animate and (elapsed*rate)%1>=.5:return
+    offsets=(-.16,0,.16) if values.get("Prism",0)>0 else (0,)
+    for offset in offsets:
+        a=angle+offset
+        draw_beam(canvas,x,y,scale,(a,length,width,brightness/len(offsets),rgb,softness))
+        if brightness>0 and any(rgb) and values.get("Gobo",0)>0:
+            ex=x+math.sin(a)*length*scale
+            ey=y+math.cos(a)*length*scale
+            radius=max(2,width*scale*.5)
+            for i in range(5):
+                t=i*math.tau/5
+                px=ex+math.cos(t)*radius*.6
+                py=ey+math.sin(t)*radius*.6
+                canvas.create_oval(px-2,py-2,px+2,py+2,fill="#101925",outline="")
