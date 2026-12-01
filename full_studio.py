@@ -4,6 +4,7 @@ from pathlib import Path
 import time
 from audio_input import AudioInput
 from wave_reference import WaveReference
+from sync_clock import SyncClock
 from tkinter import messagebox
 from group_studio import GroupStudio
 from automation import Director, SCENES, STYLE_RESPONSE
@@ -13,6 +14,8 @@ class FullStudio(GroupStudio):
         super().__init__(root)
         self.director=Director()
         self.audio=AudioInput()
+        self.sync=SyncClock()
+        self.detected_bpm=None
         self.wave_reference=WaveReference()
         self.director_look=None
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
@@ -36,11 +39,14 @@ class FullStudio(GroupStudio):
         self.preview.pack(fill="x",pady=15)
         self.summary=ttk.Label(panel,text="")
         self.summary.pack(anchor="w")
-        self.audio_status=ttk.Label(panel,text='Simulation input'); self.audio_status.pack(anchor='w')
+        self.audio_status=ttk.Label(panel,text='Simulation input',wraplength=680); self.audio_status.pack(anchor='w')
         row=ttk.Frame(panel)
         row.pack(anchor="w")
         self.audio_device=tk.StringVar(value="System default")
         self.audio_channel=tk.IntVar(value=1)
+        self.capture_channels=tk.StringVar()
+        self.capture_rate=tk.StringVar()
+        self.capture_buffer=tk.StringVar(value="1024")
         self.audio_choices={"System default":None}
         self.audio_selector=ttk.Combobox(row,textvariable=self.audio_device,values=list(self.audio_choices),state="readonly",width=32)
         self.audio_selector.pack(side="left")
@@ -49,6 +55,13 @@ class FullStudio(GroupStudio):
         ttk.Button(row,text='Detect inputs',command=self.detect_audio).pack(side="left")
         ttk.Button(row,text='Start audio input',command=self.start_audio).pack(side="left")
         ttk.Button(row,text='Stop audio input',command=self.audio.stop).pack(side="left")
+        settings=ttk.Frame(panel)
+        settings.pack(anchor="w",pady=3)
+        for label,var in (("Channels (comma-separated)",self.capture_channels),
+                          ("Rate (blank = native)",self.capture_rate),("Buffer",self.capture_buffer)):
+            ttk.Label(settings,text=label).pack(side="left")
+            ttk.Entry(settings,textvariable=var,width=8).pack(side="left",padx=(3,8))
+        ttk.Button(settings,text="Reconnect audio",command=self.reconnect_audio).pack(side="left")
         file_row=ttk.Frame(panel)
         file_row.pack(anchor="w",pady=4)
         ttk.Button(file_row,text="Analyze Pulse Studio WAV",command=self.start_wave_reference).pack(side="left")
@@ -70,9 +83,19 @@ class FullStudio(GroupStudio):
                 messagebox.showerror("WAV reference",str(exc),parent=self.r)
     def start_audio(self):
         try:
-            self.audio.start(self.audio_choices[self.audio_device.get()],self.audio_channel.get())
+            raw=self.capture_channels.get().strip()
+            channels=tuple(int(part) for part in raw.split(",")) if raw else None
+            rate=int(self.capture_rate.get()) if self.capture_rate.get().strip() else None
+            self.audio.start(self.audio_choices[self.audio_device.get()],self.audio_channel.get(),
+                             channels=channels,rate=rate,blocksize=int(self.capture_buffer.get()))
             self.wave_reference.stop()
         except Exception as exc:messagebox.showerror('Audio input',str(exc))
+    def reconnect_audio(self):
+        try:
+            self.audio.reconnect()
+            self.wave_reference.stop()
+        except Exception as exc:
+            messagebox.showerror("Audio input",str(exc),parent=self.r)
     def detect_audio(self):
         try:
             self.audio_choices={"System default":None}
@@ -107,11 +130,16 @@ class FullStudio(GroupStudio):
             energy=audio["energy"] if audio else 0
             tempo=audio["tempo_estimate"] if audio else None
             onset=audio["last_onset"] if audio else None
-            self.audio_status.configure(text=f"Live preview | Energy {energy:.2f} | BPM {tempo:.0f}" if tempo else f"Audio preview | Energy {energy:.2f} | BPM unavailable")
+            peaks=" ".join(f'{ch}:{meter["peak"]:.2f}' for ch,meter in (audio or {}).get("channels",{}).items())
+            self.audio_status.configure(text=f"{self.audio.connection()} · {self.audio.rate:g} Hz · Peak {peaks or '—'}")
         else:
             energy=self.energy.get()
             self.audio_status.configure(text="Simulation input")
-        v=self.director.suggest(energy,time.monotonic(),tempo=tempo,onset=onset)
+        self.detected_bpm=tempo
+        tempo=self.sync.tempo(tempo)
+        shifted_onset=onset+self.sync.offset if onset is not None else None
+        v=self.director.suggest(energy,time.monotonic()-self.sync.offset if shifted_onset is None else time.monotonic(),
+                                tempo=tempo,onset=shifted_onset)
         self.director_look=v
         c=self.preview
         if not c.winfo_ismapped():

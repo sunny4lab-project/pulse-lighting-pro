@@ -1,49 +1,122 @@
 import time
 from queue import Queue, Empty, Full
+from threading import Event, Thread
+
 from audio_analysis import AudioAnalysis
+from audio_backend import CaptureSettings, PortAudioBackend
+
 
 class AudioInput:
-    def __init__(self):
-        self.blocks=Queue(maxsize=2)
-        self.analysis=AudioAnalysis()
-        self.stream=None
-        self.last=None
+    def __init__(self, backend=None, clock=time.monotonic):
+        self.backend = backend
+        self.clock = clock
+        self.stream = None
+        self.last = None
+        self.settings = None
+        self.rate = None
+        self._stop = None
+        self._worker = None
+        self.identity = None
+        self.overruns = 0
+
+    def _backend(self):
+        return self.backend if self.backend is not None else PortAudioBackend()
+
     def devices(self):
-        import sounddevice as sd
-        return [(i,d["name"]) for i,d in enumerate(sd.query_devices()) if d["max_input_channels"]>0]
-    def start(self,device=None,channel=1):
+        return self._backend().devices()
+
+    def start(self, device=None, channel=1, *, channels=None, rate=None, blocksize=1024):
+        settings = CaptureSettings(device, (channel,) if channels is None else tuple(channels), rate, blocksize)
+        backend = self._backend()
+        identity = self._identity(backend.describe(device))
         self.stop()
-        import sounddevice as sd
-        info=sd.query_devices(device,"input")
-        if type(channel) is not int or not 1<=channel<=info["max_input_channels"]:
-            raise ValueError("Selected input channel is not available on this device")
-        samplerate=info["default_samplerate"]
-        self.analysis=AudioAnalysis()
-        def callback(indata,frames,timing,status):
-            block=(time.monotonic(),indata[:,channel-1].copy())
-            try:self.blocks.put_nowait(block)
-            except Full:pass
-        stream=sd.InputStream(device=device,channels=channel,samplerate=samplerate,blocksize=1024,dtype="float32",callback=callback)
-        try:stream.start()
+        blocks = Queue(maxsize=2)
+        stop = Event()
+        self.overruns = 0
+
+        def callback(indata, frames, timing, status):
+            block = (self.clock(), tuple(indata[:, ch-1].copy() for ch in settings.channels))
+            try:
+                blocks.put_nowait(block)
+            except Full:
+                self.overruns += 1
+                try:
+                    blocks.get_nowait()
+                except Empty:
+                    pass
+                try:
+                    blocks.put_nowait(block)
+                except Full:
+                    pass
+
+        stream, selected_rate = backend.open(settings, callback)
+        try:
+            stream.start()
         except Exception:
             stream.close()
             raise
-        self.stream=stream
+        self.stream, self.settings, self.rate, self.identity = stream, settings, selected_rate, identity
+        self._stop = stop
+
+        def analyze():
+            analyzers = [AudioAnalysis(selected_rate) for _ in settings.channels]
+            while not stop.is_set():
+                try:
+                    stamp, block = blocks.get(timeout=.1)
+                except Empty:
+                    continue
+                levels = {ch: analyzer.feed(samples, stamp) for ch, analyzer, samples
+                          in zip(settings.channels, analyzers, block)}
+                if not stop.is_set():
+                    self.last = stamp, {**levels[settings.channels[0]], "channels": levels}
+
+        self._worker = Thread(target=analyze, name="Pulse audio analysis", daemon=True)
+        self._worker.start()
+
     def poll(self):
-        while True:
-            try:stamp,block=self.blocks.get_nowait()
-            except Empty:break
-            self.last=(stamp,self.analysis.feed(block,stamp))
-        if self.last and time.monotonic()-self.last[0]<.5:return self.last[1]
+        last = self.last
+        if last and self.clock()-last[0]<.5:
+            return last[1]
         return None
-    def stop(self):
-        stream,self.stream=self.stream,None
+
+    def connection(self):
+        if self.stream is None:
+            return "Stopped"
         try:
-            if stream:
-                try:stream.stop()
-                finally:stream.close()
+            if getattr(self.stream, "active", True) is False:
+                return "Disconnected"
+        except Exception:
+            return "Disconnected"
+        if self.last is None or self.poll() is None:
+            return "Waiting for audio"
+        return "Receiving"
+
+    def reconnect(self):
+        saved = self.settings
+        if saved is None:
+            raise ValueError("Start an audio input first")
+        info = self._backend().describe(saved.device)
+        if self._identity(info) != self.identity:
+            raise ValueError("Audio device changed; discover and select it again")
+        self.start(saved.device, channels=saved.channels, rate=saved.rate, blocksize=saved.blocksize)
+
+    @staticmethod
+    def _identity(info):
+        return tuple(info.get(field) for field in ("name","hostapi","max_input_channels"))
+
+    def stop(self):
+        stream, self.stream = self.stream, None
+        worker, self._worker = self._worker, None
+        if self._stop is not None:
+            self._stop.set()
+            self._stop = None
+        try:
+            if stream is not None:
+                try:
+                    stream.stop()
+                finally:
+                    stream.close()
         finally:
-            self.last=None
-            while True:
-                try:self.blocks.get_nowait()
-                except Empty:break
+            if worker is not None:
+                worker.join()
+            self.last = None

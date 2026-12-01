@@ -1,0 +1,125 @@
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from integration_profiles import FIELDS
+
+
+def install_mapping_panel(app, shell):
+    panel = ttk.LabelFrame(shell, text="MIDI and OSC mapping profiles", padding=6)
+    panel.pack(fill="x", pady=8)
+    profile = app.control_profiles
+    row = ttk.Frame(panel)
+    row.pack(fill="x")
+    source = tk.StringVar(value="MIDI")
+    trigger = tk.StringVar()
+    action = tk.StringVar(value="cue")
+    values = [tk.StringVar() for _ in range(3)]
+    ttk.Combobox(row,textvariable=source,values=("MIDI","OSC"),state="readonly",width=6).pack(side="left")
+    ttk.Entry(row,textvariable=trigger,width=24).pack(side="left",padx=3)
+    ttk.Combobox(row,textvariable=action,values=tuple(FIELDS),state="readonly",width=12).pack(side="left")
+    args_row = ttk.Frame(panel)
+    args_row.pack(fill="x",pady=4)
+    listing = ttk.Treeview(panel,columns=("source","trigger","action"),show="headings",height=4)
+    for column in ("source","trigger","action"):
+        listing.heading(column,text=column.title())
+        listing.column(column,width=115 if column!="trigger" else 235)
+    listing.pack(fill="x")
+    status = ttk.Label(panel,text="Select a source and learn or enter a trigger.")
+    status.pack(anchor="w")
+
+    def redraw_args(*_):
+        for child in args_row.winfo_children():
+            child.destroy()
+        for field,var in zip(FIELDS[action.get()],values):
+            label={"slot":"Executor (1–10)"}.get(field,field.title())
+            ttk.Label(args_row,text=label).pack(side="left")
+            ttk.Entry(args_row,textvariable=var,width=15).pack(side="left",padx=(3,8))
+    action.trace_add("write",redraw_args)
+    redraw_args()
+
+    def refresh():
+        listing.delete(*listing.get_children())
+        for (protocol,address),(command,args) in sorted(profile.routes.items()):
+            listing.insert("","end",values=(protocol,address,command))
+
+    def learn():
+        profile.learning=source.get()
+        profile.learned=None
+        status.configure(text=f"Waiting for {source.get()} input…")
+
+    def cancel_learn():
+        profile.learning=profile.learned=None
+        status.configure(text="Learning canceled.")
+
+    def save_mapping():
+        try:
+            args={}
+            for field,var in zip(FIELDS[action.get()],values):
+                raw=var.get().strip()
+                args[field]=int(raw)-(field=="slot") if field in ("bank","slot","value") else raw
+            profile.bind(source.get(),trigger.get().strip(),action.get(),args)
+            profile.learning=None
+            refresh()
+        except ValueError as exc:
+            messagebox.showerror("Mapping",str(exc),parent=app.r)
+
+    def selected():
+        items=listing.selection()
+        return listing.item(items[0],"values") if items else None
+
+    def load_fields(_):
+        item=selected()
+        if item:
+            protocol,address,command=item
+            source.set(protocol)
+            trigger.set(address)
+            action.set(command)
+            args=profile.routes[protocol,address][1]
+            for field,var in zip(FIELDS[command],values):
+                value=args[field]
+                var.set(value+1 if field=="slot" else value)
+    listing.bind("<<TreeviewSelect>>",load_fields)
+
+    def remove():
+        item=selected()
+        if item:
+            profile.routes.pop(tuple(item[:2]),None)
+            refresh()
+
+    def transfer(importing):
+        kwargs={"parent":app.r,"filetypes":[("Integration profile","*.json")]}
+        path=(filedialog.askopenfilename(**kwargs) if importing else
+              filedialog.asksaveasfilename(defaultextension=".json",**kwargs))
+        if path:
+            try:
+                if importing:
+                    profile.load(path)
+                    enabled.set(False)
+                    refresh()
+                else:
+                    profile.save(path)
+            except (ValueError,OSError,TypeError) as exc:
+                messagebox.showerror("Integration profile",str(exc),parent=app.r)
+
+    actions=ttk.Frame(panel)
+    actions.pack(fill="x")
+    for label,callback in (("Learn",learn),("Cancel learn",cancel_learn),("Save mapping",save_mapping),("Remove",remove),
+                           ("Import profile",lambda:transfer(True)),("Export profile",lambda:transfer(False))):
+        ttk.Button(actions,text=label,command=callback).pack(side="left")
+    enabled=tk.BooleanVar()
+    ttk.Checkbutton(panel,text="Authorize mapped preview blackout for this session",variable=enabled,
+                    command=lambda:setattr(profile,"allow_blackout",enabled.get())).pack(anchor="w")
+    def show_activity():
+        rows=[" · ".join(item) for item in list(profile.events)[-15:]]
+        messagebox.showinfo("Mapping activity","\n".join(rows) or "No mapping events received.",parent=app.r)
+    ttk.Button(panel,text="Mapping activity",command=show_activity).pack(anchor="w")
+
+    def poll():
+        if profile.learned is not None:
+            protocol,address=profile.learned
+            profile.learned=None
+            source.set(protocol)
+            trigger.set(address)
+            status.configure(text=f"Learned {address}. Choose an action and save the mapping.")
+        app.r.after(200,poll)
+    poll()

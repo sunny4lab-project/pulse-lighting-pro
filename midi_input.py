@@ -1,5 +1,7 @@
 """Optional MIDI surface input and MIDI Time Code monitoring."""
 from dataclasses import dataclass
+from queue import Queue, Empty, Full
+import time
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,9 @@ class MidiInput:
         self.timecode = None
         self._quarter = []
         self.channel = None
+        self.clock_receiver = None
+        self.event_receiver = None
+        self._incoming = None
 
     def _backend(self):
         if self.backend is None:
@@ -44,13 +49,24 @@ class MidiInput:
     def start(self, name):
         if self.port is not None:
             raise RuntimeError("Disconnect MIDI before choosing another port")
-        self.port = self._backend().open_input(name)
+        if self.clock_receiver is None:
+            self.port = self._backend().open_input(name)
+        else:
+            incoming = Queue(maxsize=256)
+            def receive(message):
+                try:
+                    incoming.put_nowait((message,time.monotonic()))
+                except Full:
+                    pass
+            self.port = self._backend().open_input(name,callback=receive)
+            self._incoming = incoming
         self.messages = 0
         self.timecode = None
         self._quarter.clear()
 
     def stop(self):
         port, self.port = self.port, None
+        self._incoming = None
         self._quarter.clear()
         if port is not None:
             port.close()
@@ -63,12 +79,21 @@ class MidiInput:
                 and frames < (24, 25, 30, 30)[rate]):
             self.timecode = Timecode(hours, minutes, seconds, frames, ("24", "25", "29.97 drop", "30")[rate])
 
-    def accept(self, message, bank):
+    def accept(self, message, bank, stamp=None):
         self.messages += 1
         channel=getattr(message,"channel",None)
         if channel is not None and self.channel is not None and channel!=self.channel:
             return
-        if message.type == "note_on" and message.velocity and 36 <= message.note <= 45:
+        if self.event_receiver is not None and channel is not None:
+            if message.type == "note_on" and message.velocity:
+                if self.event_receiver("MIDI",f"note:{channel+1}:{message.note}"):
+                    return
+            elif message.type == "control_change":
+                if self.event_receiver("MIDI",f"cc:{channel+1}:{message.control}"):
+                    return
+        if message.type=="clock" and self.clock_receiver is not None:
+            self.clock_receiver(stamp)
+        elif message.type == "note_on" and message.velocity and 36 <= message.note <= 45:
             self.queue.submit("cue", bank=bank, slot=message.note - 36)
         elif message.type == "control_change" and message.control == 7:
             self.queue.submit("master", value=round(message.value * 100 / 127))
@@ -97,7 +122,13 @@ class MidiInput:
         if self.port is None:
             return
         for _ in range(32):
-            message = self.port.poll()
+            if self._incoming is None:
+                message,stamp = self.port.poll(),None
+            else:
+                try:
+                    message,stamp = self._incoming.get_nowait()
+                except Empty:
+                    return
             if message is None:
                 return
-            bank=self.accept(message,bank) or bank
+            bank=self.accept(message,bank,stamp) or bank

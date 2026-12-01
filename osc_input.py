@@ -23,6 +23,8 @@ def decode_command(packet):
         return "blackout", {}
     if address == "/pulse/master" and tags == ",i" and len(tail) == 4:
         return "master", {"value": struct.unpack(">i", tail)[0]}
+    if address == "/pulse/tempo" and tags == ",f" and len(tail) == 4:
+        return "tempo", {"value": struct.unpack(">f", tail)[0]}
     if address == "/pulse/cue" and tags == ",ii" and len(tail) == 8:
         bank, slot = struct.unpack(">ii", tail)
         return "cue", {"bank": bank, "slot": slot - 1}
@@ -48,6 +50,7 @@ class OscInput:
         self.socket = None
         self.accepted = 0
         self.rejected = 0
+        self.event_receiver = None
 
     def start(self, port):
         if self.socket is not None:
@@ -74,6 +77,12 @@ class OscInput:
             except BlockingIOError:
                 break
             try:
+                if self.event_receiver is not None and 8<=len(packet)<=256 and len(packet)%4==0:
+                    address,offset=_string(packet,0)
+                    tags,offset=_string(packet,offset)
+                    if tags=="," and offset==len(packet) and self.event_receiver("OSC",address):
+                        self.accepted+=1
+                        continue
                 action, args = decode_command(packet)
                 if self.queue.submit(action, **args):
                     self.accepted += 1

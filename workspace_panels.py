@@ -236,8 +236,35 @@ def install_workspaces(app,tabs):
     output_tick()
     shell,integrations=scroll_column(panel("Integrations"),"left",850)
     shell.pack_configure(fill="both",expand=True)
+    sync_row=ttk.Frame(integrations)
+    sync_row.pack(anchor="w",pady=4)
+    sync_source=tk.StringVar(value=app.sync.source)
+    sync_bpm=tk.DoubleVar(value=app.sync.internal)
+    sync_offset=tk.DoubleVar(value=0)
+    ttk.Label(sync_row,text="Tempo source").pack(side="left")
+    ttk.Combobox(sync_row,textvariable=sync_source,values=app.sync.SOURCES,state="readonly",width=12).pack(side="left")
+    for label,var in (("BPM",sync_bpm),("Offset (s)",sync_offset)):
+        ttk.Label(sync_row,text=label).pack(side="left")
+        ttk.Entry(sync_row,textvariable=var,width=7).pack(side="left")
+    def apply_sync():
+        try:
+            app.sync.configure(sync_source.get(),sync_bpm.get(),sync_offset.get())
+        except (ValueError,tk.TclError) as exc:
+            messagebox.showerror("Synchronization",str(exc),parent=app.r)
+    ttk.Button(sync_row,text="Apply sync",command=apply_sync).pack(side="left")
+    ttk.Button(sync_row,text="Tap tempo",command=app.sync.tap).pack(side="left")
+    sync_status=ttk.Label(integrations)
+    sync_status.pack(anchor="w")
+    def update_sync_status():
+        tempo=app.sync.tempo(app.detected_bpm)
+        text=f"{app.sync.source} · {tempo:.1f} BPM" if tempo is not None else f"{app.sync.source} · Waiting for tempo"
+        if sync_status.cget("text")!=text:
+            sync_status.configure(text=text)
+        app.r.after(400,update_sync_status)
+    update_sync_status()
     from osc_input import OscInput
     app.osc_input=OscInput(app.commands)
+    app.osc_input.event_receiver=app.control_profiles.dispatch
     osc_port=tk.IntVar(value=9010)
     osc_status=ttk.Label(integrations,text="OSC stopped")
     osc_status.pack(anchor="w")
@@ -274,6 +301,8 @@ def install_workspaces(app,tabs):
     app.r.bind("<Destroy>",lambda e:app.osc_input.stop() if e.widget is app.r else None,add="+")
     from midi_input import MidiInput
     app.midi_input=MidiInput(app.commands)
+    app.midi_input.clock_receiver=app.sync.midi_tick
+    app.midi_input.event_receiver=app.control_profiles.dispatch
     midi_status=tk.StringVar(value="MIDI disconnected")
     midi_device=tk.StringVar()
     midi_channel=tk.StringVar(value="Omni")
@@ -449,6 +478,8 @@ def install_workspaces(app,tabs):
     ttk.Button(row,text="Map vendor event",command=map_event).pack(side="left")
     ttk.Label(integrations,text="ATEM via Companion · WING via MIDI or local bridge · Pulse Studio event contract",
               wraplength=780).pack(anchor="w")
+    from mapping_panel import install_mapping_panel
+    install_mapping_panel(app,integrations)
     remote=panel("Remote Control")
     from remote_control import PreviewRemote, ROLES
     app.preview_remote=PreviewRemote(app.commands)

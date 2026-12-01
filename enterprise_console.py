@@ -5,6 +5,7 @@ from collections import deque
 from pathlib import Path
 from full_studio import FullStudio
 from integration_core import CommandQueue
+from integration_profiles import IntegrationProfiles
 from cue_routes import validate_route
 import time
 from workspace_panels import install_workspaces
@@ -40,6 +41,7 @@ class EnterpriseConsole(FullStudio):
         self.fade_seconds=tk.DoubleVar(value=2.0)
         self.fade_out_seconds=tk.DoubleVar(value=2.0)
         self.commands=CommandQueue()
+        self.control_profiles=IntegrationProfiles(self.commands)
         self.integration_routes={}
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
@@ -497,6 +499,7 @@ class EnterpriseConsole(FullStudio):
                 continue
             if action=='blackout': self.set_black(True)
             elif action=='master': self.master.set(args['value'])
+            elif action=='tempo': self.sync.osc(args['value'])
             elif action=='bank': self.bank.set(args['value'])
             elif action=='fader':
                 self.faders[args['bank'],args['slot']]=args['value']
@@ -509,6 +512,22 @@ class EnterpriseConsole(FullStudio):
                 if target:
                     self.bank.set(target[0])
                     self.go_cue(target)
+            elif action=='stack':
+                self.timeline_play()
+            elif action=='group' and args['name'] in self.groups.cget("values"):
+                self.fixture_pool.group(args['name'])
+            elif action=='palette' and args['category'] in ("Color","Position"):
+                values=self.palettes.get(args['category'],{}).get(args['name'])
+                if values is not None:
+                    before=self.programmer_state()
+                    self.transition=self.hold_started=None
+                    apply_attributes(self.patch,values,self.programmer_targets())
+                    self.history.record(before,self.programmer_state())
+                    self.refresh_table()
+            elif action=='effect' and args['name'] in ("Static","Wave","Chase","Circle","Figure eight","Sweep"):
+                self.pattern.set(args['name'])
+            elif action=='automation' and args['name'] in ("Manual","Auto","Hybrid"):
+                self.auto_mode.set(args['name'])
             elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
             elif action=='intensity' and args['fixture'] in self.patch.fixtures:
                 self.transition=self.hold_started=None
