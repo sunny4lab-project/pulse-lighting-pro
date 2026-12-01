@@ -10,6 +10,8 @@ from show_engine import fade, movement_positions
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import beam_state, draw_effects
+from stage_layout import dimensions, mounting, project
+import math
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -51,6 +53,12 @@ class EnterpriseConsole(FullStudio):
         self.stage=tk.Canvas(body,bg="#101925",highlightthickness=0)
         self.stage.pack(side="left",fill="both",expand=True,padx=8)
         self.positions={}
+        self.stage_dims=(12.,8.,5.)
+        self.mounts={}
+        self.stage_view=tk.StringVar(value='Top')
+        ttk.Combobox(left,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=8).pack(anchor='w')
+        ttk.Button(left,text='Stage configuration',command=self.configure_stage).pack(anchor='w')
+        self.stage.bind('<Double-Button-1>',self.configure_mount)
         self.stage_hits=[]
         self.drag_fixture=None
         self.stage_page=tk.IntVar(value=1)
@@ -154,6 +162,8 @@ class EnterpriseConsole(FullStudio):
             try:
                 patch,cues,positions=load_show(path,include_positions=True)
                 self.positions=positions
+                self.mounts={}
+                self.stage_page.set(1)
                 self.transition=None
                 self.patch,self.cues=patch,cues
                 self.faders.clear()
@@ -182,14 +192,36 @@ class EnterpriseConsole(FullStudio):
         if elapsed>=duration:
             self.transition=None
             self.refresh_table()
+    def configure_stage(self):
+        from tkinter import simpledialog
+        raw=simpledialog.askstring("Stage dimensions","Width, depth, height in metres",initialvalue=",".join(map(str,self.stage_dims)),parent=self.r)
+        if raw is None:return
+        try:
+            dims=dimensions(*raw.split(","))
+            if any(m[0]>dims[2] for m in self.mounts.values()):raise ValueError("Existing mounting height exceeds stage height")
+            self.stage_dims=dims
+        except (ValueError,TypeError) as exc:messagebox.showerror("Stage",str(exc))
+    def configure_mount(self,event):
+        from tkinter import simpledialog
+        self.pick_fixture(event)
+        name=self.drag_fixture
+        self.drag_fixture=None
+        if not name:return
+        raw=simpledialog.askstring("Fixture mounting","Height (m), yaw (degrees), type: Floor/Ceiling/Truss/Wall",initialvalue=",".join(map(str,self.mounts.get(name,(0,0,"Floor")))),parent=self.r)
+        if raw is None:return
+        try:self.mounts[name]=mounting(*raw.split(","),self.stage_dims[2])
+        except (ValueError,TypeError) as exc:messagebox.showerror("Mounting",str(exc))
     def pick_fixture(self,event):
         self.drag_fixture=None
         if self.stage_hits:
             name,x,y=min(self.stage_hits,key=lambda p:(p[1]-event.x)**2+(p[2]-event.y)**2)
             if (x-event.x)**2+(y-event.y)**2<=144:self.drag_fixture=name
     def move_fixture(self,event):
-        if self.drag_fixture:
-            self.positions[self.drag_fixture]=(max(.02,min(.98,event.x/max(1,self.stage.winfo_width()))),max(.06,min(.98,event.y/max(1,self.stage.winfo_height()))))
+        if self.drag_fixture and self.stage_view.get()=='Top':
+            w,h=max(100,self.stage.winfo_width()),max(100,self.stage.winfo_height())
+            width,depth,_=self.stage_dims
+            scale=min(w*.8/width,h*.7/depth)
+            self.positions[self.drag_fixture]=(max(0,min(1,.5+(event.x-w/2)/(width*scale))),max(0,min(1,.5+(event.y-h/2)/(depth*scale))))
     def preview_tick(self):
         self.advance_transition()
         for action,args in self.commands.drain():
@@ -200,8 +232,16 @@ class EnterpriseConsole(FullStudio):
         if c.winfo_ismapped():
             c.delete("all")
             w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
-            c.create_rectangle(w*.15,h*.2,w*.85,h*.8,outline="#405369")
-            c.create_text(w/2,20,text="STAGE / SIMULATION",fill="#a9bed5")
+            view=self.stage_view.get()
+            width,depth,height=self.stage_dims
+            vertical=depth if view=="Top" else height
+            scale=min(w*.8/width,h*.7/vertical)
+            x0,y0=w/2-width*scale/2,h/2-vertical*scale/2
+            c.create_rectangle(x0,y0,w-x0,h-y0,outline="#405369")
+            for i in range(1,8):
+                c.create_line(x0+i*width*scale/8,y0,x0+i*width*scale/8,h-y0,fill="#263648")
+                c.create_line(x0,y0+i*vertical*scale/8,w-x0,y0+i*vertical*scale/8,fill="#263648")
+            c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",fill="#a9bed5")
             try: page=max(0,self.stage_page.get()-1)
             except tk.TclError: page=0
             total, fixtures=self.patch.search(page=page,size=64)
@@ -209,12 +249,13 @@ class EnterpriseConsole(FullStudio):
             motion=movement_positions(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get(),self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get())
             mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,self.master.get())
             for i,f in enumerate(fixtures):
-                x=(i%8+.5)*w/8; y=45+(i//8+.5)*max(10,h-65)/8
-                if f.name in self.positions:
-                    px,py=self.positions[f.name]; x,y=px*w,py*h
+                px,py=self.positions.get(f.name,((i%8+.5)/8,(i//8+.5)/8))
+                elevation,yaw,kind=self.mounts.get(f.name,(0,0,"Floor"))
+                x,y=project(px,py,elevation,self.stage_dims,view,w,h)
                 level=mixed[f.name]
                 values=self.patch.levels[f.name]
                 state=beam_state(values,level,motion[i] if self.pattern.get()!="Static" else None)
+                state=(state[0]+math.radians(yaw),*state[1:])
                 draw_effects(c,x,y,min(w,h),state,values,time.monotonic()-self.effect_start,self.animate_strobe.get())
                 self.stage_hits.append((f.name,x,y))
             for name,x,y in self.stage_hits:
