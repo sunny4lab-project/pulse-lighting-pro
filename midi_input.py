@@ -13,6 +13,14 @@ class Timecode:
     def __str__(self):
         return f"{self.hour:02}:{self.minute:02}:{self.second:02}:{self.frame:02} · {self.rate} fps"
 
+    def seconds(self):
+        minutes = self.hour * 60 + self.minute
+        whole = minutes * 60 + self.second
+        if self.rate == "29.97 drop":
+            frames = whole * 30 + self.frame - 2 * (minutes - minutes // 10)
+            return frames * 1001 / 30000
+        return whole + self.frame / int(self.rate)
+
 
 class MidiInput:
     def __init__(self, queue, backend=None):
@@ -48,6 +56,8 @@ class MidiInput:
 
     def _decode_time(self, hours, minutes, seconds, frames):
         rate, hours = hours >> 5, hours & 31
+        if rate == 2 and minutes % 10 and seconds == 0 and frames < 2:
+            return
         if (rate < 4 and hours < 24 and minutes < 60 and seconds < 60
                 and frames < (24, 25, 30, 30)[rate]):
             self.timecode = Timecode(hours, minutes, seconds, frames, ("24", "25", "29.97 drop", "30")[rate])

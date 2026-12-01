@@ -30,6 +30,9 @@ class ProgrammerTests(unittest.TestCase):
         target = {"Head": {"Dimmer": 0, "Red": 200}}
         self.assertEqual(crossfade(initial, target, 1, 2, 4), {"Head": {"Dimmer": 150, "Red": 100}})
         self.assertEqual(movement_positions(1, 0, "Circle", phase_offset=90), [(128, 160)])
+        self.assertEqual(crossfade({"Head": {"Pan": 0, "PanFine": 254}},
+                                   {"Head": {"Pan": 1, "PanFine": 2}}, 1, 2, 4),
+                         {"Head": {"Pan": 1, "PanFine": 0}})
 
     def test_history_and_show_backup(self):
         history = ProgrammerHistory()

@@ -116,6 +116,7 @@ def install_programming(app, tabs):
     bank = tk.IntVar(value=1)
     slot = tk.IntVar(value=1)
     delay = tk.DoubleVar(value=2)
+    use_mtc = tk.BooleanVar()
     for label, var, low, high in (("Bank", bank, 1, 9999), ("Executor", slot, 1, 10), ("Delay (s)", delay, 0, 3600)):
         ttk.Label(row, text=label).pack(side="left")
         ttk.Spinbox(row, textvariable=var, from_=low, to=high, width=6).pack(side="left")
@@ -123,6 +124,10 @@ def install_programming(app, tabs):
     app.cue_stack = []
     current = 0
     next_at = None
+    mtc_origin = None
+    timeline_running = False
+    paused = False
+    paused_at = None
 
     def refresh():
         listing.delete(0, tk.END)
@@ -152,9 +157,40 @@ def install_programming(app, tabs):
             del app.cue_stack[listing.curselection()[0]]
             refresh()
 
+    def move_cue(direction):
+        selected = listing.curselection()
+        if not selected:
+            return
+        index = selected[0]
+        other = index + direction
+        if 0 <= other < len(app.cue_stack):
+            stop()
+            app.cue_stack[index],app.cue_stack[other]=app.cue_stack[other],app.cue_stack[index]
+            refresh()
+            listing.selection_set(other)
+
     def stop():
-        nonlocal next_at, current
-        next_at, current = None, 0
+        nonlocal next_at, current, mtc_origin, timeline_running, paused, paused_at
+        next_at,current,mtc_origin,timeline_running=None,0,None,False
+        paused,paused_at=False,None
+
+    def clock():
+        if not use_mtc.get():
+            return time.monotonic()
+        code=app.midi_input.timecode
+        return code.seconds() if app.midi_input.port is not None and code is not None else None
+
+    def hold():
+        nonlocal paused,paused_at,next_at
+        if not timeline_running:
+            return
+        now=clock()
+        if paused:
+            if now is not None and paused_at is not None and next_at is not None:
+                next_at+=max(0,now-paused_at)
+            paused,paused_at=False,None
+        else:
+            paused,paused_at=True,now
 
     def advance():
         nonlocal current, next_at
@@ -165,26 +201,45 @@ def install_programming(app, tabs):
         current += 1
 
     def play():
-        nonlocal next_at
+        nonlocal next_at, timeline_running
         stop()
         if app.cue_stack:
-            next_at = time.monotonic() + app.cue_stack[0][2]
+            timeline_running=True
+            if not use_mtc.get():
+                next_at=time.monotonic()+app.cue_stack[0][2]
 
     def tick():
-        nonlocal next_at
-        if next_at is None or time.monotonic() < next_at:
+        nonlocal next_at, mtc_origin, timeline_running
+        if not timeline_running or paused:
+            return
+        now=clock()
+        if now is None:
+            return
+        if use_mtc.get():
+            if mtc_origin is None:
+                mtc_origin=now
+                next_at=now+app.cue_stack[0][2]
+        if next_at is None or now<next_at:
             return
         advance()
-        next_at = time.monotonic() + app.cue_stack[current][2] if current < len(app.cue_stack) else None
+        if current < len(app.cue_stack):
+            next_at+=app.cue_stack[current][2]
+        else:
+            timeline_running=False
 
     def manual_go():
-        nonlocal next_at
+        nonlocal next_at, timeline_running
         next_at = None
+        timeline_running=False
         advance()
 
     app.advance_timeline = tick
     app.timeline_stop = stop
+    app.timeline_hold = hold
     app.timeline_refresh = refresh
-    for label, command in (("Add cue", add_cue), ("Remove", remove_cue), ("Stack GO", manual_go),
-                           ("Play timeline", play), ("Reset", stop)):
+    for label, command in (("Add cue", add_cue), ("Remove", remove_cue),
+                           ("Up", lambda: move_cue(-1)), ("Down", lambda: move_cue(1)),
+                           ("Stack GO", manual_go), ("Play timeline", play), ("Reset", stop)):
         ttk.Button(row, text=label, command=command).pack(side="left")
+    ttk.Checkbutton(panel,text="Follow MIDI timecode from the first received frame",
+                    variable=use_mtc,command=stop).pack(anchor="w")

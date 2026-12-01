@@ -264,6 +264,7 @@ class EnterpriseConsole(FullStudio):
         self.hold_started=None
         self.transition=(time.monotonic(),fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
     def hold_cue(self):
+        self.timeline_hold()
         if self.transition is None:
             return
         now=time.monotonic()

@@ -20,7 +20,8 @@ Baseline `953120be794dbbc67af9d1ade2bbf379f27fca76`, development branch `initial
 - [x] Wire palette recall, group masters, independent fades, timeline playback, movement phase, snapshots, programmer undo/redo, and backup-on-save into the preview.
 - [x] Connect the rule-based Director to the 2D preview with manual override, optional audio input and bounded decision history.
 - [x] Add opt-in loopback OSC, optional MIDI input and MIDI timecode monitoring, plus role-based HTTPS remote pairing.
-- [ ] Verify dedicated vendor adapters, timecode-driven cue playback, and phone/tablet browser use on real devices.
+- [x] Exercise OBS scene events and MIDI-timecode timeline playback with simulated sources. Verify HOLD pauses timeline progression.
+- [ ] Verify the OBS adapter, MIDI timecode, and phone/tablet browser use with real devices. Dedicated adapters for the remaining vendors are pending.
 - [ ] Complete visual parity with the approved Figma design. The application has dark workspace navigation and a focused visualizer.
 - [x] Measure the Windows preview with simulated patches of 32 to 1,024 fixtures. Long-run tests and physical output timing remain pending.
 - [ ] Verify the Windows and Ubuntu installers and the macOS DMG on supported physical hosts. GitHub Actions builds and smoke-tests the Windows and Ubuntu packages and checks the mounted macOS distribution.

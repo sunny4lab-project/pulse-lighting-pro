@@ -3,10 +3,14 @@ import unittest
 from unittest.mock import Mock
 
 from integration_core import CommandQueue
-from midi_input import MidiInput
+from midi_input import MidiInput, Timecode
 
 
 class MidiTests(unittest.TestCase):
+    def test_drop_frame_conversion(self):
+        self.assertAlmostEqual(Timecode(0, 10, 0, 0, "29.97 drop").seconds(), 599.9994)
+        self.assertEqual(Timecode(0, 0, 1, 15, "30").seconds(), 1.5)
+
     def test_port_lifecycle_and_mapping(self):
         backend = Mock()
         backend.get_input_names.return_value = ["Virtual MIDI"]

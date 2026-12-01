@@ -57,9 +57,18 @@ def validate_timeline(timeline, cues):
 
 
 def crossfade(initial, target, elapsed, fade_in, fade_out):
-    return {name: {key: _fade(value, target.get(name, {}).get(key, value), elapsed, fade_in, fade_out)
-                   for key, value in attributes.items()}
-            for name, attributes in initial.items()}
+    output = {}
+    for name, attributes in initial.items():
+        destination = target.get(name, {})
+        levels = {key: _fade(value, destination.get(key, value), elapsed, fade_in, fade_out)
+                  for key, value in attributes.items()}
+        for coarse, fine in (("Pan", "PanFine"), ("Tilt", "TiltFine"), ("Dimmer", "DimmerFine")):
+            if coarse in attributes and fine in attributes:
+                start = attributes[coarse] * 256 + attributes[fine]
+                end = destination.get(coarse, attributes[coarse]) * 256 + destination.get(fine, attributes[fine])
+                levels[coarse], levels[fine] = divmod(_fade(start, end, elapsed, fade_in, fade_out), 256)
+        output[name] = levels
+    return output
 
 
 def _fade(start, end, elapsed, fade_in, fade_out):
