@@ -32,6 +32,7 @@ def install_workspaces(app,tabs):
             if w>=24 and h>=16: grid.create_text(x+w/2,y+h/2,text=str(i+1),fill="white",font=("Arial",8))
         info.configure(text=f"Universe {u} | Occupied {len(used)} | Available {512-len(used)}")
     ttk.Button(patch,text="Refresh address map",command=draw).pack(anchor="w")
+    universe.trace_add("write",lambda *_:draw() if grid.winfo_ismapped() else None)
     grid.bind("<Map>",draw)
     grid.bind("<Configure>",draw)
     profile=panel("Fixture Intelligence")
@@ -246,6 +247,7 @@ def install_workspaces(app,tabs):
     ttk.Button(osc_controls,text="Start local OSC",command=start_osc).pack(side="left")
     ttk.Button(osc_controls,text="Stop OSC",command=stop_osc).pack(side="left")
     ttk.Label(integrations,text="/pulse/cue (bank, executor 1–10) · /pulse/master (0–100) · /pulse/blackout").pack(anchor="w")
+    ttk.Label(integrations,text="Companion / Stream Deck: /pulse/cue/1/1 · /pulse/master/75 · /pulse/blackout, with no OSC arguments").pack(anchor="w")
     def poll_osc():
         if app.osc_input.socket is not None:
             try:
@@ -423,7 +425,8 @@ def install_workspaces(app,tabs):
     poll_presenter()
     app.r.bind("<Destroy>",lambda e:app.presenter_input.stop() if e.widget is app.r else None,add="+")
     ttk.Label(integrations,text="Dedicated adapters pending").pack(anchor="w",pady=(12,0))
-    ttk.Label(integrations,text="Ableton Live · Dante · Stream Deck · Bitfocus Companion · Blackmagic ATEM · Pulse Studio DAW · Behringer WING",wraplength=800).pack(anchor="w")
+    ttk.Label(integrations,text="Unavailable: native Stream Deck plugin, Blackmagic ATEM, Pulse Studio DAW and WING mixer control",
+              wraplength=800).pack(anchor="w")
     remote=panel("Remote Control")
     from remote_control import PreviewRemote, ROLES
     app.preview_remote=PreviewRemote(app.commands)

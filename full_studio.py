@@ -37,9 +37,12 @@ class FullStudio(GroupStudio):
         row=ttk.Frame(panel)
         row.pack(anchor="w")
         self.audio_device=tk.StringVar(value="System default")
+        self.audio_channel=tk.IntVar(value=1)
         self.audio_choices={"System default":None}
         self.audio_selector=ttk.Combobox(row,textvariable=self.audio_device,values=list(self.audio_choices),state="readonly",width=32)
         self.audio_selector.pack(side="left")
+        ttk.Label(row,text="Channel").pack(side="left")
+        ttk.Spinbox(row,from_=1,to=256,textvariable=self.audio_channel,width=5).pack(side="left")
         ttk.Button(row,text='Detect inputs',command=self.detect_audio).pack(side="left")
         ttk.Button(row,text='Start audio input',command=self.start_audio).pack(side="left")
         ttk.Button(row,text='Stop audio input',command=self.audio.stop).pack(side="left")
@@ -47,7 +50,7 @@ class FullStudio(GroupStudio):
         root.bind('<Destroy>',lambda e:self.audio.stop() if e.widget is root else None,add='+')
         self.auto_tick()
     def start_audio(self):
-        try:self.audio.start(self.audio_choices[self.audio_device.get()])
+        try:self.audio.start(self.audio_choices[self.audio_device.get()],self.audio_channel.get())
         except Exception as exc:messagebox.showerror('Audio input',str(exc))
     def detect_audio(self):
         try:

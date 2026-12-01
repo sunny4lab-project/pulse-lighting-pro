@@ -25,6 +25,8 @@ The Director supports simulated audio without additional dependencies. Source us
 
 Use **Integrations** to start local OSC on loopback, open a MIDI input, or map local OBS scene changes and ProPresenter slide changes to stored preview cues. Source users need the optional `websocket-client` package for OBS. For ProPresenter, enable its local network API and enter the configured port. Open **Remote** to enable the browser preview controller. Provide a TLS certificate and private key trusted by the browser, bind to the console's private LAN address, and generate a pairing code for the intended role. Preview integrations and the isolated USB bench cannot run together.
 
+See the [integration guide](INTEGRATIONS.md) for Companion and Stream Deck controls, Ableton MIDI, and Dante and WING audio routing.
+
 Use the **Fixtures** workspace to run simulated RDM discovery or compare manually observed labels, channel counts and mode names against local OFL profiles imported through **Legacy → Fixture intelligence**. The **Network** workspace can decode the current preview slots through simulated Art-Net and sACN receivers. See [physical verification procedures](HARDWARE_VERIFICATION.md) and [measured preview performance](PERFORMANCE.md).
 
 For existing users of the legacy prototype:

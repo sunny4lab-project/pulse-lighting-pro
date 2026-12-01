@@ -12,7 +12,7 @@ Section: sound
 Priority: optional
 Architecture: amd64
 Maintainer: Pulse Lighting Pro Project
-Depends: libx11-6, libxext6, libxft2, libxrender1, libxss1, libfontconfig1, libfreetype6
+Depends: libx11-6, libxext6, libxft2, libxrender1, libxss1, libfontconfig1, libfreetype6, libportaudio2, libasound2t64 | libasound2
 Description: Pulse Lighting Pro stage lighting control prototype
  Offline lighting programmer and 2D stage preview.
 CONTROL

@@ -26,6 +26,12 @@ def decode_command(packet):
     if address == "/pulse/cue" and tags == ",ii" and len(tail) == 8:
         bank, slot = struct.unpack(">ii", tail)
         return "cue", {"bank": bank, "slot": slot - 1}
+    if tags == "," and not tail:
+        parts=address.split("/")
+        if len(parts)==5 and parts[:3]==["","pulse","cue"] and all(part.isdecimal() for part in parts[3:]):
+            return "cue", {"bank":int(parts[3]),"slot":int(parts[4])-1}
+        if len(parts)==4 and parts[:3]==["","pulse","master"] and parts[3].isdecimal():
+            return "master", {"value":int(parts[3])}
     raise ValueError("Unsupported OSC message")
 
 

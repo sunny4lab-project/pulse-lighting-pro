@@ -11,7 +11,7 @@ from show_engine import movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
 from automation import preview_overlay
-from enterprise_theme import install_chrome
+from enterprise_theme import install_chrome, scroll_column
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
@@ -47,7 +47,7 @@ class EnterpriseConsole(FullStudio):
         tabs.insert(0,panel,text="Enterprise programmer")
         tabs.select(panel)
         body=ttk.Frame(panel); body.pack(fill="both",expand=True)
-        left=ttk.Frame(body); left.pack(side="left",fill="y",padx=6)
+        _,left=scroll_column(body,"left",194)
         ttk.Label(left,text="Fixture groups").pack(anchor="w")
         self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
         self.groups.pack(fill="x")
@@ -65,6 +65,7 @@ class EnterpriseConsole(FullStudio):
         self.mounts={}
         self.stage_calibrations={}
         self.stage_optics={}
+        self.stage_render_key=None
         self.stage_view=tk.StringVar(value='Top')
         ttk.Combobox(left,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=8).pack(anchor='w')
         self.stage_grid=tk.BooleanVar(value=True)
@@ -99,7 +100,7 @@ class EnterpriseConsole(FullStudio):
         self.stage.bind("<Button-1>",self.pick_fixture)
         self.stage.bind("<B1-Motion>",self.move_fixture)
         self.stage.bind("<ButtonRelease-1>",lambda e:setattr(self,"drag_fixture",None))
-        right=ttk.Frame(body); right.pack(side="right",fill="y")
+        right_column,right=scroll_column(body,"right",244)
         ttk.Label(right,text="Attribute programmer").pack(anchor="w")
         self.attributes={}
         self.movement_limits={}
@@ -161,11 +162,11 @@ class EnterpriseConsole(FullStudio):
         ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
         def focus_stage(enabled):
             if enabled:
-                right.pack_forget()
+                right_column.pack_forget()
                 self.executor.pack_forget()
                 bottom.pack_forget()
-            elif not right.winfo_manager():
-                right.pack(side="right",fill="y")
+            elif not right_column.winfo_manager():
+                right_column.pack(side="right",fill="y",padx=4)
                 bottom.pack(fill="x",pady=8)
                 self.executor.pack(fill="x")
         install_chrome(self,tabs,str(panel),focus_stage)
@@ -182,7 +183,14 @@ class EnterpriseConsole(FullStudio):
         try: self.flashes.add((self.bank.get(),i))
         except tk.TclError: pass
     def refresh_groups(self):
-        self.groups.configure(values=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"}))
+        choices=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"})
+        self.groups.configure(values=choices)
+        if self.target.get() not in choices:
+            self.target.set("All")
+    def refresh_table(self):
+        super().refresh_table()
+        if hasattr(self,"groups"):
+            self.refresh_groups()
     def apply_attribute(self,k):
         names=[n for n in self.programmer_targets() if k in self.patch.levels[n]]
         before=self.programmer_state()
@@ -364,6 +372,12 @@ class EnterpriseConsole(FullStudio):
             self.stage_offset=x+event.x-old_x,y+event.y-old_y
             self.stage_pan_start=event.x,event.y
     def preview_tick(self):
+        self.process_preview_commands()
+        if self.stage.winfo_ismapped():
+            self.render_stage()
+        delay=round(1000/int(self.stage_fps.get())) if self.stage.winfo_ismapped() else 150
+        self.r.after(delay,self.preview_tick)
+    def process_preview_commands(self):
         self.advance_timeline()
         self.advance_transition()
         for action,args in self.commands.drain():
@@ -376,57 +390,74 @@ class EnterpriseConsole(FullStudio):
                 self.transition=self.hold_started=None
                 self.patch.set_level([args['fixture']],"Dimmer",args['value'])
                 self.refresh_table()
+    def render_stage(self):
         c=self.stage
-        if c.winfo_ismapped():
-            c.delete("all")
-            w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
-            view=self.stage_view.get()
-            width,depth,height=self.stage_dims
-            vertical=depth if view=="Top" else height
-            x0,y0,scale=viewport(self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
-            x1,y1=x0+width*scale,y0+vertical*scale
-            c.create_rectangle(x0,y0,x1,y1,outline="#405369")
-            if self.stage_grid.get():
-                for i in range(1,8):
-                    x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
-                    c.create_line(x,y0,x,y1,fill="#263648")
-                    c.create_line(x0,y,x1,y,fill="#263648")
-            c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",fill="#a9bed5")
-            try: page=max(0,self.stage_page.get()-1)
-            except tk.TclError: page=0
-            total, fixtures=self.patch.search(page=page,size=64)
-            self.stage_hits=[]
-            pattern=self.pattern.get()
-            elapsed=time.monotonic()-self.effect_start
-            master=self.master.get()
-            strobe=self.animate_strobe.get()
-            look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
-            motion=movement_positions(len(fixtures),elapsed,pattern,
-                                      self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get(),
-                                      self.effect_phase.get())
-            mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
-            for i,f in enumerate(fixtures):
-                px,py=self.positions.get(f.name,((i%8+.5)/8,(i//8+.5)/8))
-                elevation,yaw,kind=self.mounts.get(f.name,(0,0,"Floor"))
-                x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
-                level=mixed[f.name]
-                values=self.patch.levels[f.name]
-                if look is not None:
-                    scale=master*self.group_masters.get(f.group,100)/10000
-                    values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
-                    if self.patch.blackout:
-                        level=0
-                optics=self.stage_optics.get(f.name)
-                state=beam_state(values,level,motion[i] if pattern!="Static" else None,
-                                 view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
-                draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
-                self.stage_hits.append((f.name,x,y))
-            for name,x,y in self.stage_hits:
-                c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if mixed[name] else "#405369",outline="")
-                group=self.patch.fixtures[name].group
-                c.create_text(x,y+12,text=f"{name} · {group}",fill="#a9bed5",font=("Arial",8))
-            self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
-        self.r.after(max(1,round(1000/int(self.stage_fps.get()))) if c.winfo_ismapped() else 150,self.preview_tick)
+        w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
+        view=self.stage_view.get()
+        grid=self.stage_grid.get()
+        try: page=max(0,self.stage_page.get()-1)
+        except tk.TclError: page=0
+        total, fixtures=self.patch.search(page=page,size=64)
+        pattern=self.pattern.get()
+        master=self.master.get()
+        strobe=self.animate_strobe.get()
+        look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
+        mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
+        universes=len({fixture.universe for fixture in self.patch.fixtures.values()})
+        animated=not self.patch.blackout and (
+            pattern!="Static" or strobe or
+            any(self.patch.levels[f.name].get("GoboRotation") for f in fixtures))
+        key=None
+        if not animated:
+            fixture_key=tuple((f.name,f.group,tuple(self.patch.levels[f.name].items()),mixed[f.name],
+                               self.positions.get(f.name),self.mounts.get(f.name),
+                               self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
+                               self.group_masters.get(f.group)) for f in fixtures)
+            key=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,total,universes,
+                 self.patch.blackout,master,look,self.director.mode,fixture_key)
+            if key==self.stage_render_key:
+                return
+        self.stage_render_key=key
+        c.delete("all")
+        width,depth,height=self.stage_dims
+        vertical=depth if view=="Top" else height
+        x0,y0,scale=viewport(self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
+        x1,y1=x0+width*scale,y0+vertical*scale
+        c.create_rectangle(x0,y0,x1,y1,outline="#405369")
+        if grid:
+            for i in range(1,8):
+                x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
+                c.create_line(x,y0,x,y1,fill="#263648")
+                c.create_line(x0,y,x1,y,fill="#263648")
+        c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",fill="#a9bed5")
+        self.stage_hits=[]
+        elapsed=time.monotonic()-self.effect_start
+        motion=movement_positions(len(fixtures),elapsed,pattern,self.effect_rate.get(),self.effect_depth.get(),
+                                  self.effect_spread.get(),self.effect_phase.get()) if pattern!="Static" else None
+        markers=[]
+        for i,f in enumerate(fixtures):
+            px,py=self.positions.get(f.name,((i%8+.5)/8,(i//8+.5)/8))
+            elevation,yaw,kind=self.mounts.get(f.name,(0,0,"Floor"))
+            x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
+            level=mixed[f.name]
+            values=self.patch.levels[f.name]
+            if look is not None:
+                scale=master*self.group_masters.get(f.group,100)/10000
+                values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
+                if self.patch.blackout:
+                    level=0
+            optics=self.stage_optics.get(f.name)
+            state=beam_state(values,level,motion[i] if motion else None,
+                             view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
+            draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
+            self.stage_hits.append((f.name,x,y))
+            markers.append((f,x,y,level))
+        for fixture,x,y,level in markers:
+            c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if level else "#405369",outline="")
+            c.create_text(x,y+12,text=fixture.name,fill="#a9bed5",font=("Arial",8))
+        monitor=f"{total} fixtures | {universes} universes"
+        if self.monitor.cget("text")!=monitor:
+            self.monitor.configure(text=monitor)
 
 if __name__=="__main__":
     import sys

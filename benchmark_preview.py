@@ -30,13 +30,13 @@ def windows_working_set():
     return round(counters.working_set / (1024 ** 2), 1)
 
 
-def measure(root, app, count, seconds):
+def measure(root, app, count, seconds, pattern="Circle"):
     app.patch.remove(app.patch.fixtures)
     app.patch.bulk_add("Head", count, 8, {"Dimmer": 1, "Pan": 2, "Tilt": 3, "Red": 4}, "Front")
     for channel, level in (("Dimmer", 180), ("Pan", 128), ("Tilt", 128), ("Red", 255)):
         app.patch.set_level(app.patch.fixtures, channel, level)
     app.patch.blackout = False
-    app.pattern.set("Circle")
+    app.pattern.set(pattern)
     app.stage_fps.set("30")
     app.cues = {(1, 0): {name: {"Dimmer": 200} for name in app.patch.fixtures}}
     app.faders = {(1, 0): 80}
@@ -81,6 +81,8 @@ def measure(root, app, count, seconds):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seconds", type=float, default=2)
+    parser.add_argument("--fixtures", type=int, nargs="+", default=(32,64,128,256,512,1024))
+    parser.add_argument("--pattern", choices=("Circle","Static"), default="Circle")
     args = parser.parse_args()
     if args.seconds < .5:
         parser.error("use at least 0.5 seconds per installation")
@@ -88,9 +90,10 @@ def main():
     app = EnterpriseConsole(root)
     try:
         root.update()
-        print(json.dumps({"platform": platform.platform(), "seconds_per_sample": args.seconds}), flush=True)
-        for count in (32, 64, 128, 256, 512, 1024):
-            print(json.dumps(measure(root, app, count, args.seconds)), flush=True)
+        print(json.dumps({"platform": platform.platform(), "seconds_per_sample": args.seconds,
+                          "pattern":args.pattern}), flush=True)
+        for count in args.fixtures:
+            print(json.dumps(measure(root, app, count, args.seconds,args.pattern)), flush=True)
     finally:
         app.quit()
 

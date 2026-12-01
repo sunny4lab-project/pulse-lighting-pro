@@ -11,15 +11,19 @@ class AudioInput:
     def devices(self):
         import sounddevice as sd
         return [(i,d["name"]) for i,d in enumerate(sd.query_devices()) if d["max_input_channels"]>0]
-    def start(self,device=None):
+    def start(self,device=None,channel=1):
         self.stop()
         import sounddevice as sd
+        info=sd.query_devices(device,"input")
+        if type(channel) is not int or not 1<=channel<=info["max_input_channels"]:
+            raise ValueError("Selected input channel is not available on this device")
+        samplerate=info["default_samplerate"]
         self.analysis=AudioAnalysis()
         def callback(indata,frames,timing,status):
-            block=(time.monotonic(),indata[:,0].copy())
+            block=(time.monotonic(),indata[:,channel-1].copy())
             try:self.blocks.put_nowait(block)
             except Full:pass
-        stream=sd.InputStream(device=device,channels=1,samplerate=48000,blocksize=1024,dtype="float32",callback=callback)
+        stream=sd.InputStream(device=device,channels=channel,samplerate=samplerate,blocksize=1024,dtype="float32",callback=callback)
         try:stream.start()
         except Exception:
             stream.close()

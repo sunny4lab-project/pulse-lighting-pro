@@ -39,3 +39,9 @@ class OscTests(unittest.TestCase):
         for packet in (b"A" * 12, osc_string("/pulse/arm") + osc_string(",")):
             with self.assertRaises(ValueError):
                 decode_command(packet)
+
+    def test_companion_path_only_actions(self):
+        self.assertEqual(decode_command(osc_string("/pulse/cue/3/10")+osc_string(",")),
+                         ("cue", {"bank":3,"slot":9}))
+        self.assertEqual(decode_command(osc_string("/pulse/master/75")+osc_string(",")),
+                         ("master", {"value":75}))

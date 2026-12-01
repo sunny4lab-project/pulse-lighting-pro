@@ -16,9 +16,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pyinstaller pyserial websocket-client
+      - name: Install native audio and MIDI support
+        if: runner.os != 'macOS'
+        run: python -m pip install sounddevice mido python-rtmidi
       - run: python -m compileall -q -x '(^|/)[.]git' .
       - run: python -m unittest discover -v
-      - run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --hidden-import serial enterprise_console.py
+      - name: Build Windows or Linux executable
+        if: runner.os != 'macOS'
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --hidden-import serial --hidden-import mido.backends.rtmidi enterprise_console.py
+      - name: Build macOS executable
+        if: runner.os == 'macOS'
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --hidden-import serial enterprise_console.py
       - name: Build and exercise Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -40,6 +48,8 @@ jobs:
             throw 'Installed Windows application did not finish startup smoke test'
           }
           if ($app.ExitCode) { exit $app.ExitCode }
+          python verify_workspaces.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build and exercise Ubuntu installer
         if: runner.os == 'Linux'
         run: |
@@ -48,6 +58,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ./installers/PulseLightingPro-Ubuntu-x64.deb xvfb xauth
           timeout 25s xvfb-run -a pulse-lighting-pro --smoke-test
+          timeout 35s xvfb-run -a python verify_workspaces.py
       - uses: actions/upload-artifact@v4
         with:
           name: PulseLightingPro-${{ matrix.os }}

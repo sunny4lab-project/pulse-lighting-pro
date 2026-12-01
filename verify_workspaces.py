@@ -1,0 +1,171 @@
+"""Exercise the real Tk workspaces with dialog stubs and simulated lighting."""
+import tempfile
+import tkinter as tk
+from pathlib import Path
+from tkinter import ttk
+from unittest.mock import patch
+
+from enterprise_console import EnterpriseConsole
+
+
+def all_widgets(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from all_widgets(child)
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def verify():
+    root=tk.Tk()
+    errors=[]
+    root.report_callback_exception=lambda _,error,trace:errors.append(error)
+    app=EnterpriseConsole(root)
+    notebook=next(widget for widget in root.winfo_children() if isinstance(widget,ttk.Notebook))
+    controls={widget.cget("text"):widget for widget in all_widgets(root)
+              if isinstance(widget,(ttk.Button,ttk.Checkbutton))}
+    workspaces={
+        "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
+        "Fixtures":"Fixture Intelligence","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
+        "Effects":"Effects Engine","Director":"AI Director","Network":"Network Center",
+        "Integrations":"Integrations","Remote":"Remote Control","Shows":"Show Manager","Settings":"Settings",
+    }
+    try:
+        root.update()
+        require(root.state()=="normal" and not root.attributes("-fullscreen"), "Expected windowed startup")
+        require(not app.armed and app.patch.blackout and app.preview_remote.server is None,
+                "Expected hardware disarmed, preview blackout and remote disabled")
+        for name, tab in workspaces.items():
+            controls[name].invoke()
+            root.update()
+            require(notebook.tab(notebook.select(),"text")==tab, f"Navigation failed for {name}")
+            require(bool(app.executor.winfo_manager())==(name!="Visualizer"), "Visualizer panels did not toggle")
+            require(not app.legacy_header.winfo_ismapped(), "Legacy controls leaked into enterprise")
+        controls["Groups"].invoke()
+        app.fields["Offsets"].set("Dimmer:1,Pan:2,Tilt:3,Red:4,Green:5,Blue:6")
+        controls["Add fixture"].invoke()
+        fixture="Head 1"
+        require(fixture in app.patch.fixtures, "Fixture action did not update patch")
+        require("Front" in app.groups.cget("values"), "Fixture group dropdown did not refresh")
+        controls["Patch"].invoke()
+        root.update()
+        patch_panel=notebook.nametowidget(notebook.select())
+        patch_universe=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Spinbox))
+        patch_label=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Label) and "Occupied" in widget.cget("text"))
+        patch_universe.set("2")
+        root.update()
+        require("Universe 2" in patch_label.cget("text"),"Patch map did not follow universe control")
+        patch_universe.set("1")
+        root.update()
+        require("Occupied 16" in patch_label.cget("text"),"Patch map footprint differs from the fixture")
+        app.target.set("Front")
+        app.attributes["Dimmer"].set(180)
+        app.apply_attribute("Dimmer")
+        app.attributes["Tilt"].set(32896)
+        app.apply_attribute("Tilt")
+        require(app.patch.levels[fixture]["Dimmer"]==180,"Attribute programming failed")
+        controls["Timeline"].invoke()
+        with patch("programming_panel.colorchooser.askcolor",return_value=((240,120,60),"#f0783c")):
+            controls["Pick color"].invoke()
+        controls["Undo"].invoke()
+        require(app.patch.levels[fixture]["Red"]==0,"Undo did not restore color")
+        controls["Redo"].invoke()
+        require(app.patch.levels[fixture]["Red"]==240,"Redo did not restore color")
+        panel=notebook.nametowidget(notebook.select())
+        palette=next(widget for widget in all_widgets(panel)
+                     if isinstance(widget,ttk.Combobox) and widget.cget("width")==24)
+        palette.set("Amber")
+        controls["Store palette"].invoke()
+        app.patch.levels[fixture]["Red"]=0
+        controls["Recall palette"].invoke()
+        require(app.patch.levels[fixture]["Red"]==240,"Palette recall failed")
+        controls["Set group master"].invoke()
+        require(app.group_masters["Front"]==100,"Group master was not applied")
+        app.store(0)
+        controls["Add cue"].invoke()
+        require(app.cue_stack==[(1,0,2.0)],"Cue stack entry was not stored")
+        app.fade_seconds.set(0)
+        app.fade_out_seconds.set(0)
+        app.patch.levels[fixture]["Dimmer"]=0
+        controls["Stack GO"].invoke()
+        app.advance_transition()
+        require(app.patch.levels[fixture]["Dimmer"]==180,"Cue playback did not update fixture")
+        controls["Live"].invoke()
+        root.update()
+        live_panel=notebook.nametowidget(notebook.select())
+        faders=[widget for widget in all_widgets(live_panel) if widget.winfo_class()=="Scale"
+                and widget.cget("orient")=="vertical"]
+        require(len(faders)==10,"Expected ten executor faders")
+        for slot,fader in enumerate(faders):
+            fader.set(20+slot)
+        root.update()
+        require([app.faders[(1,slot)] for slot in range(10)]==list(range(20,30)),
+                "A live executor fader did not update its bank")
+        app.bank.set(2)
+        root.update()
+        require(all(var.get()==0 for var in app.live_vars),"Changing bank retained the previous faders")
+        app.bank.set(1)
+        root.update()
+        require([var.get() for var in app.live_vars]==list(range(20,30)),"Bank switching lost fader values")
+        app.faders.clear()
+        app.sync_faders()
+        controls["Programmer"].invoke()
+        root.update()
+        app.patch.blackout=False
+        app.render_stage()
+        count=len(app.stage.find_withtag("all"))
+        ids=app.stage.find_withtag("all")
+        require(app.stage_hits and count>0,"Stage did not render a patched fixture")
+        app.render_stage()
+        require(app.stage.find_withtag("all")==ids,"Static stage redrew unchanged")
+        with patch("enterprise_console.draw_effects") as draw:
+            app.master.set(50)
+            app.render_stage()
+            require(abs(draw.call_args.args[4][3]-90/255)<1e-6,
+                    "Stage beam does not reflect shared fixture and master intensity")
+            controls["BLACKOUT"].invoke()
+            app.render_stage()
+            require(draw.call_args.args[4][3]==0,"Global blackout left a visible beam")
+        with tempfile.TemporaryDirectory() as folder:
+            show=str(Path(folder)/"show.json")
+            snapshot=str(Path(folder)/"snapshot.json")
+            with patch("enterprise_console.filedialog.asksaveasfilename",return_value=show):
+                controls["Save show"].invoke()
+                controls["Save show"].invoke()
+            with patch("programming_panel.filedialog.asksaveasfilename",return_value=snapshot):
+                controls["Save snapshot"].invoke()
+            require(Path(show+".bak").is_file() and Path(snapshot).is_file(),"Backup or snapshot missing")
+            app.patch.levels[fixture]["Red"]=0
+            with patch("enterprise_console.filedialog.askopenfilename",return_value=snapshot), \
+                 patch("enterprise_console.messagebox.askyesno",return_value=True):
+                controls["Open show (disarmed preview)"].invoke()
+            require(app.patch.blackout and app.patch.levels[fixture]["Red"]==240 and app.cue_stack,
+                    "Show recall failed or left preview active")
+        with patch("workspace_panels.messagebox.showinfo") as message:
+            controls["Run simulated RDM discovery"].invoke()
+            controls["Test Art-Net and sACN in simulation"].invoke()
+            require(message.call_count==2,"Simulated fixture or network operation did not complete")
+        controls["Settings"].invoke()
+        controls["Stage grid"].invoke()
+        require(not app.stage_grid.get(),"Stage grid setting did not reach the stage")
+        controls["Director"].invoke()
+        app.auto_mode.set("Auto")
+        app.energy.set(.7)
+        app.auto_tick()
+        require(app.director_look is not None,"Director did not produce a preview look")
+        controls["Manual override"].invoke()
+        app.auto_tick()
+        require(app.director_look is None,"Manual override did not disable the Director preview")
+        root.after(200,root.quit)
+        root.mainloop()
+    finally:
+        app.quit()
+    require(not errors, f"Tk callback error: {errors}")
+    print(f"Verified navigation for {len(workspaces)} enterprise workspaces and fixture-to-preview workflow")
+
+
+if __name__=="__main__":
+    verify()

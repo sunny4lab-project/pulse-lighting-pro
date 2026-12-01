@@ -66,6 +66,7 @@ jobs:
           test -x "$app/Contents/MacOS/PulseLightingPro"
           test "$(readlink "$volume/Applications")" = /Applications
           codesign --verify --deep --strict "$app"
+          python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=25)' "$app/Contents/MacOS/PulseLightingPro"
       - name: Sign and notarize
         if: env.CERTIFICATE != ''
         run: |

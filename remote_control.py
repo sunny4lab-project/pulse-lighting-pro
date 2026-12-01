@@ -18,7 +18,10 @@ PAGE = """<!doctype html><html lang="en"><meta charset="UTF-8">
 <title>Pulse Lighting Pro Remote</title>
 <style>
 body{background:#090f17;color:#f1f6ff;font:1rem system-ui;max-width:38rem;margin:auto;padding:1.25rem}
-button,input,select{font:inherit;padding:.65rem;margin:.2rem;max-width:90%} fieldset{margin:1rem 0}
+button,input,select{box-sizing:border-box;font:inherit;padding:.65rem;margin:.2rem;max-width:100%}
+fieldset{margin:1rem 0;min-inline-size:0} form{display:flex;gap:.25rem;align-items:center;flex-wrap:wrap}
+form[hidden]{display:none} label{min-width:0} #pair input{width:min(17rem,70vw)}
+@media(max-width:400px){body{padding:.75rem} fieldset{padding:.5rem} form{margin:.5rem 0}}
 button{background:#294f51;color:white;border:1px solid #75dac9;border-radius:.3rem}
 #blackout{background:#a22940}
 </style>
@@ -32,13 +35,23 @@ button{background:#294f51;color:white;border:1px solid #75dac9;border-radius:.3r
 <datalist id="fixtures"></datalist>
 <label>Intensity <input name="value" type="number" min="0" max="255" value="128" required></label><button>Set</button></form>
 <button id="blackout">Blackout</button></fieldset><script src="/remote.js" defer></script></html>"""
-SCRIPT = """let token='', actions=[];
+SCRIPT = """const store='pulse-preview-pairing';
+let token=sessionStorage.getItem(store)||'';
 const el=id=>document.getElementById(id), status=el('status');
+function resetPairing(message){
+ token='';sessionStorage.removeItem(store);el('pair').hidden=false;el('controls').hidden=true;
+ status.textContent=message;
+}
+function showControls(actions){
+ el('pair').hidden=true;el('controls').hidden=false;
+ for(const action of ['cue','master','intensity','blackout'])el(action).hidden=!actions.includes(action);
+}
 async function request(path, body){
  const options={headers:{}};
  if(token) options.headers.Authorization='Bearer '+token;
  if(body){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify(body)}
  const response=await fetch(path,options), data=await response.json();
+ if(response.status===401&&token)resetPairing(data.error);
  if(!response.ok) throw Error(data.error);
  return data;
 }
@@ -49,14 +62,14 @@ async function refresh(){
  if(!token)return;
  try{
   const data=await request('/api/status');
+  showControls(data.actions);
   status.textContent=(data.blackout?'Preview blackout':'Preview active')+' · '+data.fixture_count+' fixtures';
   el('fixtures').replaceChildren(...data.fixtures.map(name=>{const item=document.createElement('option');item.value=name;return item}));
  }catch(error){status.textContent=error.message}
 }
 form('pair',async data=>{
- const result=await request('/api/pair',data);token=result.token;actions=result.actions;
- el('pair').hidden=true;el('controls').hidden=false;
- for(const action of ['cue','master','intensity','blackout'])el(action).hidden=!actions.includes(action);
+ const result=await request('/api/pair',data);token=result.token;
+ sessionStorage.setItem(store,token);el('pair').reset();showControls(result.actions);
  await refresh();
 });
 for(const action of ['cue','master','intensity'])form(action,async data=>{
@@ -66,6 +79,7 @@ for(const action of ['cue','master','intensity'])form(action,async data=>{
 });
 el('blackout').onclick=async()=>{try{await request('/api/action',{action:'blackout',args:{}});await refresh()}catch(error){status.textContent=error.message}};
 setInterval(refresh,2000);
+refresh();
 """
 
 
@@ -173,10 +187,11 @@ class _Handler(BaseHTTPRequestHandler):
         elif self.path == "/remote.js":
             self._respond(200, SCRIPT, "text/javascript")
         elif self.path == "/api/status":
-            if state.permissions(self.headers.get("Authorization", "")) is None:
+            permissions=state.permissions(self.headers.get("Authorization", ""))
+            if permissions is None:
                 self._respond(401, {"error": "Pair with the console."})
             else:
-                self._respond(200, state.snapshot())
+                self._respond(200, {**state.snapshot(), "actions": sorted(permissions)})
         else:
             self._respond(404, {"error": "Unknown endpoint."})
 

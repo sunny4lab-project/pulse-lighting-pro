@@ -5,15 +5,37 @@ from tkinter import ttk
 BACKGROUND, PANEL, CONTROL = "#090f17", "#192433", "#263648"
 TEXT, SUBTLE, ACCENT = "#f1f6ff", "#9fb5cb", "#57d8c5"
 
+def scroll_column(parent,side,width):
+    shell=ttk.Frame(parent)
+    shell.pack(side=side,fill="y",padx=4)
+    canvas=tk.Canvas(shell,width=width,background=PANEL,highlightthickness=0)
+    scrollbar=ttk.Scrollbar(shell,orient="vertical",command=canvas.yview)
+    scrollbar.pack(side="right",fill="y")
+    canvas.configure(yscrollcommand=scrollbar.set)
+    canvas.pack(side="left",fill="both",expand=True)
+    content=ttk.Frame(canvas)
+    item=canvas.create_window(0,0,window=content,anchor="nw")
+    canvas.bind("<Configure>",lambda event:canvas.itemconfigure(item,width=event.width))
+    content.bind("<Configure>",lambda _:canvas.configure(scrollregion=canvas.bbox(item)))
+    return shell,content
+
 
 def install_chrome(app, tabs, programmer, collapse):
     root = app.r
     root.configure(background=BACKGROUND)
+    width=min(1280,root.winfo_screenwidth()-36)
+    height=min(850,root.winfo_screenheight()-90)
+    root.minsize(min(940,width),min(600,height))
+    root.geometry(f"{width}x{height}")
+    app.legacy_header.pack_forget()
     style = ttk.Style(root)
     style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=CONTROL,
                     font=("Segoe UI", 10), bordercolor=BACKGROUND, troughcolor=BACKGROUND)
     style.configure("TButton", padding=(9, 5), background=CONTROL)
+    style.configure("TButton",lightcolor=CONTROL,darkcolor=CONTROL,bordercolor=CONTROL)
     style.map("TButton", background=[("active", "#35536c")])
+    style.map("TCombobox",fieldbackground=[("readonly",CONTROL)],foreground=[("readonly",TEXT)],
+              selectbackground=[("readonly",CONTROL)],selectforeground=[("readonly",TEXT)])
     style.configure("Active.TButton", background="#245756", foreground="#c8f5eb")
     style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
     style.map("Blackout.TButton", background=[("active", "#b73752")])
@@ -25,6 +47,13 @@ def install_chrome(app, tabs, programmer, collapse):
     style.layout("Workspace.TNotebook.Tab", [])
     tabs.configure(style="Workspace.TNotebook")
     tabs.pack_configure(padx=10, pady=(3, 4))
+    def theme_scales(widget):
+        for child in widget.winfo_children():
+            if child.winfo_class()=="Scale":
+                child.configure(background=PANEL,foreground=TEXT,troughcolor=CONTROL,
+                                activebackground="#477176",highlightthickness=0,borderwidth=1)
+            theme_scales(child)
+    theme_scales(tabs)
 
     header = ttk.Frame(root, padding=(10, 5))
     header.pack(fill="x", before=tabs)
@@ -60,15 +89,17 @@ def install_chrome(app, tabs, programmer, collapse):
         ("Shows", "Show Manager"), ("Groups", "Individual / Groups"),
     ]
     buttons = {}
-    active = None
+    legacy_captions = ("Live control", "Fixture patch", "Output / integrations", "Fixture intelligence")
 
     def select(label, tab):
-        nonlocal active
         collapse(label == "Visualizer")
         tabs.select(tab)
-        active = label
+        if label in legacy_captions:
+            app.legacy_header.pack(fill="x", before=menu)
+        else:
+            app.legacy_header.pack_forget()
         for name, button in buttons.items():
-            button.configure(style="Active.TButton" if name == active else "TButton")
+            button.configure(style="Active.TButton" if name == label else "TButton")
 
     for index, (label, caption) in enumerate(names):
         if caption not in by_caption:
@@ -80,7 +111,7 @@ def install_chrome(app, tabs, programmer, collapse):
 
     legacy = ttk.Menubutton(menu, text="Legacy")
     choices = tk.Menu(legacy, tearoff=False)
-    for caption in ("Live control", "Fixture patch", "Output / integrations", "Fixture intelligence"):
+    for caption in legacy_captions:
         if caption in by_caption:
             choices.add_command(label=caption, command=lambda c=caption: select(c, by_caption[c]))
     legacy.configure(menu=choices)
