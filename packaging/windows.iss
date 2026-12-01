@@ -12,9 +12,16 @@ OutputBaseFilename=PulseLightingPro-Windows-x64
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayIcon={app}\PulseLightingPro.exe
+#ifdef SignWindows
+SignTool=PulseSigning
+SignedUninstaller=yes
+#endif
 
 [Files]
 Source: "..\dist\PulseLightingPro\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
 Name: "{group}\Pulse Lighting Pro"; Filename: "{app}\PulseLightingPro.exe"
+
+[Run]
+Filename: "{app}\PulseLightingPro.exe"; WorkingDir: "{app}"; Description: "Launch Pulse Lighting Pro"; Flags: nowait postinstall skipifsilent

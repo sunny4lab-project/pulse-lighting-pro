@@ -163,6 +163,9 @@ def verify():
         app.fixture_pool.group("All")
         app.fixture_pool.buttons[fixture].invoke()
         require(app.programmer_targets()==(fixture,),"Fixture tile did not select its fixture")
+        app.fixture_pool.choose("Head 2",toggle=True)
+        require(set(app.programmer_targets())=={fixture,"Head 2"},"Fixture tile multi-selection failed")
+        app.fixture_pool.choose("Head 2",toggle=True)
         dial=app.attribute_panel.knobs["Dimmer"]
         root.update()
         dial.event_generate("<Button-1>",x=dial.winfo_width()-6,y=25)
@@ -185,6 +188,12 @@ def verify():
                 "Output monitor does not reflect patched addresses")
         app.programmer_faders[0].set(42)
         require(app.live_faders[0].variable.get()==42,"Programmer and Live deck faders disagree")
+        flash=next(widget for widget in all_widgets(app.executor) if isinstance(widget,ttk.Button)
+                   and widget.cget("text")=="FLASH")
+        flash.event_generate("<ButtonPress-1>",x=4,y=4)
+        require((1,0) in app.flashes,"FLASH did not reach shared playback")
+        flash.event_generate("<ButtonRelease-1>",x=4,y=4)
+        require(not app.flashes,"FLASH remained active after release")
         app.patch.blackout=False
         app.render_stage()
         count=len(app.stage.find_withtag("all"))
@@ -227,6 +236,9 @@ def verify():
             require(app.active_cue is None and app.patch.blackout,"Vendor cue changed state during a mocked physical session")
         finally:
             app.bench_connected=False
+        app.commands.submit("vendor",source="atem",event="program/2")
+        app.process_preview_commands()
+        require(app.active_cue==(1,0) and app.patch.blackout,"Mapped vendor event did not preserve blackout")
         with patch("workspace_panels.messagebox.showinfo") as message:
             controls["Run simulated RDM discovery"].invoke()
             controls["Test Art-Net and sACN in simulation"].invoke()

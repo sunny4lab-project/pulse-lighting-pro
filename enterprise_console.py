@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import json
+from collections import deque
 from pathlib import Path
 from full_studio import FullStudio
 from integration_core import CommandQueue
@@ -27,6 +28,8 @@ class EnterpriseConsole(FullStudio):
         self.cues={}
         self.cue_names={}
         self.show_name=tk.StringVar(value="Unsaved show")
+        self.stage_rate=tk.StringVar(value="PREVIEW")
+        self.stage_frames=deque(maxlen=90)
         self.faders={}
         self.flashes=set()
         self.group_masters={}
@@ -152,6 +155,7 @@ class EnterpriseConsole(FullStudio):
         lower=ttk.Frame(panel)
         lower.grid(row=2,column=0,sticky="ew")
         lower.columnconfigure(0,weight=1)
+        lower.columnconfigure(1,minsize=310)
         playback=ttk.Frame(lower)
         playback.grid(row=0,column=0,sticky="nsew",padx=(0,5))
         self.executor=ttk.Frame(playback)
@@ -474,8 +478,8 @@ class EnterpriseConsole(FullStudio):
         started=time.perf_counter()
         self.process_preview_commands()
         visible=self.stage.winfo_ismapped()
-        if visible:
-            self.render_stage()
+        if visible and self.render_stage():
+            self.stage_frames.append(started)
         if started>=self.next_readout:
             if self.attribute_panel.winfo_ismapped():
                 self.refresh_programmer_widgets()
@@ -609,6 +613,7 @@ class EnterpriseConsole(FullStudio):
         monitor=f"{total} fixtures | {universes} universes"
         if self.monitor.cget("text")!=monitor:
             self.monitor.configure(text=monitor)
+        return True
 
 if __name__=="__main__":
     import sys

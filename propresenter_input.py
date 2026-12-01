@@ -55,6 +55,7 @@ class PresenterInput:
     def _poll(self,port):
         last=None
         connected=False
+        interval=.35
         while not self._stop.is_set():
             try:
                 slide=self.read(port)
@@ -66,6 +67,7 @@ class PresenterInput:
                         self._change=slide
                 last=slide
                 connected=True
+                interval=.35
             except (OSError,HTTPException,KeyError,TypeError,ValueError):
                 if self._stop.is_set():
                     return
@@ -74,7 +76,8 @@ class PresenterInput:
                     self._change=None
                 last=None
                 connected=False
-            if self._stop.wait(.35):
+                interval=min(2,interval*2)
+            if self._stop.wait(interval):
                 break
 
     def consume(self):

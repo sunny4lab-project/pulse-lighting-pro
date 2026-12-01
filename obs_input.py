@@ -63,8 +63,13 @@ class ObsInput:
 
     def _run(self, port, password):
         delay=.5
+        established=False
+        misses=0
         while not self.stop_event.is_set():
-            if not self._listen(port,password) or not self.reconnect or self.stop_event.is_set():
+            identified=self._listen(port,password)
+            established=established or identified
+            misses=0 if identified else misses+1
+            if not self.reconnect or not established or misses>=5 or self.stop_event.is_set():
                 return
             with self.lock:
                 self.scene=None

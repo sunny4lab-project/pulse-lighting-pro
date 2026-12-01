@@ -15,6 +15,19 @@ jobs:
       APPLE_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate optional signing settings
+        run: |
+          set -euo pipefail
+          if [ -n "$CERTIFICATE" ] && [ -z "$SIGN_IDENTITY" ]; then
+            echo "A signing identity is required when supplying a certificate."
+            exit 1
+          fi
+          if [ -n "$APPLE_ID$APPLE_PASSWORD$APPLE_TEAM_ID" ]; then
+            if [ -z "$CERTIFICATE" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+              echo "Notarization requires a signing certificate and all Apple account settings."
+              exit 1
+            fi
+          fi
       - name: Set up universal Python
         run: |
           set -euo pipefail
@@ -68,7 +81,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=25)' "$app/Contents/MacOS/PulseLightingPro"
       - name: Sign and notarize
-        if: env.CERTIFICATE != ''
+        if: env.CERTIFICATE != '' && env.APPLE_ID != ''
         run: |
           set -euo pipefail
           codesign --force --timestamp --sign "$SIGN_IDENTITY" PulseLightingPro.dmg

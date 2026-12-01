@@ -1,4 +1,5 @@
 """Enterprise workspace chrome for the existing Tk console."""
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -17,13 +18,28 @@ def scroll_column(parent,side,width):
     item=canvas.create_window(0,0,window=content,anchor="nw")
     canvas.bind("<Configure>",lambda event:canvas.itemconfigure(item,width=event.width))
     content.bind("<Configure>",lambda _:canvas.configure(scrollregion=canvas.bbox(item)))
+    def wheel(event):
+        widget=event.widget
+        if isinstance(widget,(ttk.Treeview,tk.Listbox,tk.Text,ttk.Spinbox,ttk.Combobox)):
+            return
+        while widget is not None and widget is not shell:
+            widget=getattr(widget,"master",None)
+        if widget is not shell or canvas.yview()==(0.0,1.0):
+            return
+        delta=getattr(event,"delta",0)
+        step=-1 if event.num==4 or delta>0 else 1
+        canvas.yview_scroll(step*max(1,abs(delta)//120),"units")
+        return "break"
+    root=shell.winfo_toplevel()
+    for sequence in ("<MouseWheel>","<Button-4>","<Button-5>"):
+        root.bind(sequence,wheel,add="+")
     return shell,content
 
 
 def install_chrome(app, tabs, programmer, collapse):
     root = app.r
     root.configure(background=BACKGROUND)
-    width=min(1280,root.winfo_screenwidth()-36)
+    width=min(1536,root.winfo_screenwidth()-36)
     height=min(850,root.winfo_screenheight()-90)
     root.minsize(min(940,width),min(600,height))
     position="+12+8" if root.tk.call("tk","windowingsystem")=="win32" else ""
@@ -79,6 +95,7 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Label(header,textvariable=app.show_name,style="Muted.TLabel").pack(side="left",padx=12)
     output_status = ttk.Label(header, style="Status.TLabel")
     output_status.pack(side="right", padx=10)
+    ttk.Label(header,textvariable=app.stage_rate,style="Accent.TLabel").pack(side="right",padx=5)
     def blackout():
         app.blackout()
         app.set_black(True)
@@ -144,6 +161,11 @@ def install_chrome(app, tabs, programmer, collapse):
             state = "SIMULATION  |  OUTPUT DISARMED"
         if output_status.cget("text") != state:
             output_status.configure(text=state)
+        now=time.perf_counter()
+        frames=sum(now-stamp<=1 for stamp in app.stage_frames)
+        rate=f"{frames} FPS / PREVIEW" if frames>1 and app.stage.winfo_ismapped() else "PREVIEW"
+        if app.stage_rate.get()!=rate:
+            app.stage_rate.set(rate)
         root.after(300, update_status)
 
     select("Programmer", programmer)

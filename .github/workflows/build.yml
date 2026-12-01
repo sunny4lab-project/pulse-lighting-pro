@@ -69,3 +69,21 @@ jobs:
           name: PulseLightingPro-installer-${{ matrix.os }}
           path: installers/
           if-no-files-found: error
+  streamdeck:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test integrations/test_streamdeck.mjs
+      - run: python packaging/stage_streamdeck.py streamdeck-build
+      - run: npm exec --yes --package @elgato/cli@1.10.6 -- streamdeck pack streamdeck-build/io.sunny4lab.pulselighting.sdPlugin --output streamdeck-build --no-update-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseLightingPro-StreamDeck
+          path: streamdeck-build/*.streamDeckPlugin
+          if-no-files-found: error
