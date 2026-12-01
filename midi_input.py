@@ -30,6 +30,7 @@ class MidiInput:
         self.messages = 0
         self.timecode = None
         self._quarter = []
+        self.channel = None
 
     def _backend(self):
         if self.backend is None:
@@ -64,10 +65,18 @@ class MidiInput:
 
     def accept(self, message, bank):
         self.messages += 1
+        channel=getattr(message,"channel",None)
+        if channel is not None and self.channel is not None and channel!=self.channel:
+            return
         if message.type == "note_on" and message.velocity and 36 <= message.note <= 45:
             self.queue.submit("cue", bank=bank, slot=message.note - 36)
         elif message.type == "control_change" and message.control == 7:
             self.queue.submit("master", value=round(message.value * 100 / 127))
+        elif message.type=="control_change" and 20<=message.control<=29:
+            self.queue.submit("fader",bank=bank,slot=message.control-20,value=round(message.value*100/127))
+        elif message.type=="program_change":
+            new_bank=message.program+1
+            return new_bank if self.queue.submit("bank",value=new_bank) else None
         elif message.type == "quarter_frame":
             if message.frame_type == 0:
                 self._quarter.clear()
@@ -91,4 +100,4 @@ class MidiInput:
             message = self.port.poll()
             if message is None:
                 return
-            self.accept(message, bank)
+            bank=self.accept(message,bank) or bank

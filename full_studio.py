@@ -1,7 +1,9 @@
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, filedialog
+from pathlib import Path
 import time
 from audio_input import AudioInput
+from wave_reference import WaveReference
 from tkinter import messagebox
 from group_studio import GroupStudio
 from automation import Director, SCENES, STYLE_RESPONSE
@@ -11,6 +13,7 @@ class FullStudio(GroupStudio):
         super().__init__(root)
         self.director=Director()
         self.audio=AudioInput()
+        self.wave_reference=WaveReference()
         self.director_look=None
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
         panel=ttk.Frame(tabs,padding=20)
@@ -29,7 +32,7 @@ class FullStudio(GroupStudio):
         ttk.Checkbutton(panel,text="Manual override",variable=self.director_override).pack(anchor="w")
         ttk.Label(panel,text="Simulated audio energy").pack(anchor="w")
         ttk.Scale(panel,from_=0,to=1,variable=self.energy).pack(fill="x")
-        self.preview=tk.Canvas(panel,height=220,bg="#101827")
+        self.preview=tk.Canvas(panel,height=160,bg="#101827")
         self.preview.pack(fill="x",pady=15)
         self.summary=ttk.Label(panel,text="")
         self.summary.pack(anchor="w")
@@ -46,11 +49,29 @@ class FullStudio(GroupStudio):
         ttk.Button(row,text='Detect inputs',command=self.detect_audio).pack(side="left")
         ttk.Button(row,text='Start audio input',command=self.start_audio).pack(side="left")
         ttk.Button(row,text='Stop audio input',command=self.audio.stop).pack(side="left")
-        ttk.Button(panel,text="Decision log",command=self.show_decisions).pack(anchor="w")
-        root.bind('<Destroy>',lambda e:self.audio.stop() if e.widget is root else None,add='+')
+        file_row=ttk.Frame(panel)
+        file_row.pack(anchor="w",pady=4)
+        ttk.Button(file_row,text="Analyze Pulse Studio WAV",command=self.start_wave_reference).pack(side="left")
+        ttk.Button(file_row,text="Stop WAV",command=self.wave_reference.stop).pack(side="left")
+        ttk.Button(file_row,text="Decision log",command=self.show_decisions).pack(side="left")
+        root.bind('<Destroy>',lambda e:self.close_audio() if e.widget is root else None,add='+')
         self.auto_tick()
+    def close_audio(self):
+        try:self.audio.stop()
+        finally:self.wave_reference.stop()
+    def start_wave_reference(self):
+        path=filedialog.askopenfilename(parent=self.r,filetypes=[("PCM WAV audio","*.wav")])
+        if path:
+            try:
+                self.wave_reference.start(path,self.audio_channel.get())
+                self.audio.stop()
+            except Exception as exc:
+                self.wave_reference.stop()
+                messagebox.showerror("WAV reference",str(exc),parent=self.r)
     def start_audio(self):
-        try:self.audio.start(self.audio_choices[self.audio_device.get()],self.audio_channel.get())
+        try:
+            self.audio.start(self.audio_choices[self.audio_device.get()],self.audio_channel.get())
+            self.wave_reference.stop()
         except Exception as exc:messagebox.showerror('Audio input',str(exc))
     def detect_audio(self):
         try:
@@ -68,9 +89,21 @@ class FullStudio(GroupStudio):
         self.director.mode="Manual" if self.director_override.get() else self.auto_mode.get()
         self.director.select(self.cue.get())
         self.director.style=self.director_style.get()
-        audio=self.audio.poll()
         tempo=onset=None
-        if self.audio.stream is not None:
+        if self.wave_reference.stream is not None:
+            try: audio=self.wave_reference.poll()
+            except (OSError,ValueError,EOFError) as exc:
+                self.wave_reference.stop()
+                self.audio_status.configure(text=f"WAV stopped · {exc}")
+                audio=None
+            energy=audio["energy"] if audio else 0
+            tempo=audio["tempo_estimate"] if audio else None
+            onset=audio["last_onset"] if audio else None
+            if self.wave_reference.stream is not None:
+                label="WAV finished" if self.wave_reference.finished else f"Energy {energy:.2f}"
+                self.audio_status.configure(text=f"{Path(self.wave_reference.name).name[:36]} · {label}")
+        elif self.audio.stream is not None:
+            audio=self.audio.poll()
             energy=audio["energy"] if audio else 0
             tempo=audio["tempo_estimate"] if audio else None
             onset=audio["last_onset"] if audio else None
@@ -91,7 +124,8 @@ class FullStudio(GroupStudio):
             for i in range(16):
                 x=(i+.5)*w/16
                 dx=(v["Pan"]-128)*2
-                c.create_polygon(x,10,x+dx-18,190,x+dx+18,190,fill=color,stipple="gray50")
+                bottom=max(20,c.winfo_height()-20)
+                c.create_polygon(x,10,x+dx-18,bottom,x+dx+18,bottom,fill=color,stipple="gray50")
             self.summary.configure(text=str(v))
         else:self.summary.configure(text="Manual mode — automation inactive")
         self.r.after(100,self.auto_tick)

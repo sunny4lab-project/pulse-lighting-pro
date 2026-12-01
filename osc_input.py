@@ -32,6 +32,13 @@ def decode_command(packet):
             return "cue", {"bank":int(parts[3]),"slot":int(parts[4])-1}
         if len(parts)==4 and parts[:3]==["","pulse","master"] and parts[3].isdecimal():
             return "master", {"value":int(parts[3])}
+        if len(parts)>=4 and parts[:2]==["","pulse"] and parts[2] in ("atem","wing","pulse-studio"):
+            return "vendor",{"source":parts[2],"event":"/".join(parts[3:])}
+    if address=="/pulse/event" and tags==",ss":
+        source,offset=_string(tail,0)
+        event,end=_string(tail,offset)
+        if end==len(tail) and source in ("atem","wing","pulse-studio"):
+            return "vendor",{"source":source,"event":event}
     raise ValueError("Unsupported OSC message")
 
 

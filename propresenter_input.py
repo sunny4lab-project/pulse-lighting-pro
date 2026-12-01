@@ -19,7 +19,8 @@ def read_slide(port, connection_factory=HTTPConnection):
         if index is None:
             return None
         slide,presentation=index["index"],index["presentation_id"]["name"]
-        if type(slide) is not int or slide<0 or not isinstance(presentation,str) or len(presentation)>256:
+        if (type(slide) is not int or not 0<=slide<=1_000_000 or not isinstance(presentation,str)
+                or not 1<=len(presentation)<=240 or not presentation.isprintable()):
             raise ValueError("Invalid ProPresenter slide index")
         return presentation,slide
     finally:
@@ -57,6 +58,8 @@ class PresenterInput:
         while not self._stop.is_set():
             try:
                 slide=self.read(port)
+                if self._stop.is_set():
+                    return
                 with self._lock:
                     self._status="ProPresenter connected" if slide else "ProPresenter connected · no active slide"
                     if connected and slide!=last:
@@ -64,6 +67,8 @@ class PresenterInput:
                 last=slide
                 connected=True
             except (OSError,HTTPException,KeyError,TypeError,ValueError):
+                if self._stop.is_set():
+                    return
                 with self._lock:
                     self._status="ProPresenter disconnected · no valid API response"
                     self._change=None

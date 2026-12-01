@@ -1,5 +1,6 @@
 from queue import Queue, Full, Empty
 import math
+from cue_routes import route_event
 
 class CommandQueue:
     """Local adapter boundary; no network listener or unauthenticated remote access."""
@@ -14,6 +15,17 @@ class CommandQueue:
         elif action=="master":
             if type(args.get("value")) is not int or not 0<=args["value"]<=100:
                 raise ValueError("Invalid master")
+        elif action=="fader":
+            if (type(args.get("bank")) is not int or not 1<=args["bank"]<=9999
+                    or type(args.get("slot")) is not int or not 0<=args["slot"]<10
+                    or type(args.get("value")) is not int or not 0<=args["value"]<=100):
+                raise ValueError("Invalid executor fader")
+        elif action=="bank":
+            if type(args.get("value")) is not int or not 1<=args["value"]<=9999:
+                raise ValueError("Invalid executor bank")
+        elif action=="vendor":
+            source,event=route_event(args.get("source"),args.get("event"))
+            args={"source":source,"event":event}
         elif action=="intensity":
             name,value=args.get("fixture"),args.get("value")
             if not isinstance(name,str) or not 1<=len(name)<=160 or type(value) is not int or not 0<=value<=255:

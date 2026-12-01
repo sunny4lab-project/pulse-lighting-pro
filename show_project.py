@@ -9,9 +9,11 @@ from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting
 from show_storage import decode_show as decode_legacy_show
 from virtual_beams import calibration, optical_profile
 from programmer import validate_palettes, validate_timeline
+from cue_routes import decode_routes, encode_routes
 
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
-              mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None, backup=False):
+              mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
+              integration_routes=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     data["positions"]=validate_positions(positions or {},patch)
@@ -22,6 +24,9 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
                      "optics": validate_optics(optics or {}, patch)}
     data["palettes"] = validate_palettes(palettes or {})
     data["timeline"] = validate_timeline(timeline or [], cues)
+    data["integration_routes"]=encode_routes(integration_routes or {})
+    if any(target not in cues for target in decode_routes(data["integration_routes"]).values()):
+        raise ValueError("Integration mappings require stored executor cues")
     for cue in data["cues"]:
         label=(cue_names or {}).get((cue["bank"],cue["slot"]))
         if label is not None:
@@ -46,7 +51,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 
-def load_show(path, include_positions=False, *, include_stage=False, include_programming=False, include_cue_names=False):
+def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
+              include_cue_names=False, include_integration_routes=False):
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
@@ -54,7 +60,9 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         patch, cues = decode_legacy_show(data, include_cues=True)
         result = show_result(patch, cues, {}, (DEFAULT_DIMENSIONS, {}, {}, {}), include_positions, include_stage)
         result=(*result,{},[]) if include_programming else result
-        return (*result,{}) if include_cue_names else result
+        if include_cue_names:
+            result=(*result,{})
+        return (*result,{}) if include_integration_routes else result
     patch=EnterprisePatch()
     for f in data["fixtures"]: patch.add(Fixture(**f))
     def validate(levels):
@@ -86,7 +94,14 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
     if include_programming:
         result=(*result,validate_palettes(data.get("palettes", {})),
                 validate_timeline(data.get("timeline", []), cues))
-    return (*result,names) if include_cue_names else result
+    if include_cue_names:
+        result=(*result,names)
+    if include_integration_routes:
+        routes=decode_routes(data.get("integration_routes",[]))
+        if any(target not in cues for target in routes.values()):
+            raise ValueError("Integration mappings require stored executor cues")
+        result=(*result,routes)
+    return result
 
 def validate_cue_name(value):
     if not isinstance(value,str) or not 1<=len(value.strip())<=60 or not value.isprintable():

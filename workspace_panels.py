@@ -2,7 +2,9 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import json
 from pathlib import Path
-from fixture_intelligence import validate_profile
+from fixture_intelligence import compare_rdm_profile, validate_profile
+from cue_routes import presenter_event
+from enterprise_theme import scroll_column
 from show_engine import movement_positions
 
 def install_workspaces(app,tabs):
@@ -100,9 +102,15 @@ def install_workspaces(app,tabs):
         bus = SimulatedRdmBus(fixtures)
         discovery = RdmDiscovery(1, bus.exchange)
         rows = []
+        try:
+            candidate=editor_profile()
+        except (ValueError,TypeError,KeyError):
+            candidate=None
         for uid in discovery.discover_uids():
             info = discovery.device_info(uid)
             rows.append(f'{uid:012X}  {info["model"]}  address {info["address"]}  footprint {info["footprint"]}')
+            if candidate is not None:
+                rows.append("  "+compare_rdm_profile(candidate,info))
         messagebox.showinfo("Simulated RDM", "\n".join(rows), parent=app.r)
     ttk.Button(profile,text="Run simulated RDM discovery",command=simulate_rdm).pack(anchor="w")
     def guided_identification():
@@ -122,7 +130,10 @@ def install_workspaces(app,tabs):
               for _,fixture,candidate in matches[:12]]
         messagebox.showinfo("Unverified profile candidates",
                             ("\n".join(rows) or "No imported profiles match this evidence.") +
-                            "\n\nConfirm the exact personality, dimmer, and shutter offsets from the manual before creating a custom profile.",
+                            "\n\nRecord the mode, footprint and channel chart from the fixture or its documentation. "
+                            "If it is unbranded, use Unknown as the manufacturer and a descriptive local model name. "
+                            "Confirm each dimmer, shutter and movement offset before entering it in the editor. "
+                            "This guide never patches a candidate or probes channels.",
                             parent=app.r)
     ttk.Button(profile,text="Identify non-RDM fixture from documentation",command=guided_identification).pack(anchor="w")
     effects=panel("Effects Engine")
@@ -184,8 +195,7 @@ def install_workspaces(app,tabs):
         app.bench_connected=False
     def connect():
         if session[0]:return
-        if (app.osc_input.socket is not None or app.preview_remote.server is not None
-                or app.midi_input.port is not None or app.obs_input.active or app.presenter_input.active):
+        if app.external_preview_active():
             messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
             return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
@@ -223,7 +233,8 @@ def install_workspaces(app,tabs):
     ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")
     app.r.bind("<Destroy>",lambda e:disconnect(update_status=False) if e.widget is app.r else None,add="+")
     output_tick()
-    integrations=panel("Integrations")
+    shell,integrations=scroll_column(panel("Integrations"),"left",850)
+    shell.pack_configure(fill="both",expand=True)
     from osc_input import OscInput
     app.osc_input=OscInput(app.commands)
     osc_port=tk.IntVar(value=9010)
@@ -264,10 +275,13 @@ def install_workspaces(app,tabs):
     app.midi_input=MidiInput(app.commands)
     midi_status=tk.StringVar(value="MIDI disconnected")
     midi_device=tk.StringVar()
+    midi_channel=tk.StringVar(value="Omni")
     midi_row=ttk.Frame(integrations)
     midi_row.pack(anchor="w",pady=6)
     midi_ports=ttk.Combobox(midi_row,textvariable=midi_device,state="readonly",width=30)
     midi_ports.pack(side="left")
+    ttk.Combobox(midi_row,textvariable=midi_channel,values=["Omni"]+[str(n) for n in range(1,17)],
+                 state="readonly",width=5).pack(side="left")
     def scan_midi():
         try:
             ports=app.midi_input.devices()
@@ -284,6 +298,7 @@ def install_workspaces(app,tabs):
             if not midi_device.get():
                 raise ValueError("Choose a MIDI input port.")
             app.midi_input.start(midi_device.get())
+            app.midi_input.channel=None if midi_channel.get()=="Omni" else int(midi_channel.get())-1
             midi_status.set(f"Port open · {midi_device.get()} · waiting for messages")
         except (ImportError,OSError,RuntimeError,ValueError) as exc:
             midi_status.set(str(exc))
@@ -313,18 +328,17 @@ def install_workspaces(app,tabs):
     ttk.Button(midi_row,text="Open MIDI",command=open_midi).pack(side="left")
     ttk.Button(midi_row,text="Close MIDI",command=close_midi).pack(side="left")
     ttk.Label(integrations,textvariable=midi_status).pack(anchor="w")
-    ttk.Label(integrations,text="MIDI notes 36–45: current bank GO · CC 7: master · MTC: monitor").pack(anchor="w")
+    ttk.Label(integrations,text="MIDI 36–45: GO · CC 7: master · CC 20–29: faders · Program Change: bank · MTC").pack(anchor="w")
     poll_midi()
     app.r.bind("<Destroy>",lambda e:app.midi_input.stop() if e.widget is app.r else None,add="+")
     from obs_input import ObsInput
-    app.obs_input=ObsInput()
+    app.obs_input=ObsInput(reconnect=True)
     obs_status=tk.StringVar(value="OBS disconnected")
     obs_port=tk.IntVar(value=4455)
     obs_password=tk.StringVar()
     obs_scene=tk.StringVar()
     obs_bank=tk.IntVar(value=1)
     obs_slot=tk.IntVar(value=1)
-    obs_routes={}
     ttk.Label(integrations,textvariable=obs_status).pack(anchor="w",pady=(8,0))
     row=ttk.Frame(integrations)
     row.pack(anchor="w")
@@ -348,25 +362,17 @@ def install_workspaces(app,tabs):
         ttk.Label(row,text=label).pack(side="left")
         ttk.Entry(row,textvariable=var,width=width).pack(side="left")
     def map_obs():
-        scene=obs_scene.get().strip()
         try:
-            key=obs_bank.get(),obs_slot.get()-1
-        except tk.TclError:
-            return
-        if not scene or len(scene)>256 or key not in app.cues:
-            messagebox.showerror("OBS scene mapping","Enter a scene name and a stored executor.",parent=app.r)
-            return
-        if scene not in obs_routes and len(obs_routes)>=256:
-            messagebox.showerror("OBS scene mapping","The mapping limit is 256 scenes.",parent=app.r)
-            return
-        obs_routes[scene]=key
+            app.map_integration("obs",obs_scene.get().strip(),obs_bank.get(),obs_slot.get()-1)
+        except (ValueError,tk.TclError) as exc:
+            messagebox.showerror("OBS scene mapping",str(exc),parent=app.r)
     ttk.Button(row,text="Map to preview cue",command=map_obs).pack(side="left")
     def poll_obs():
         status,scene=app.obs_input.consume()
-        if scene in obs_routes and not app.bench_connected and not app.armed:
-            bank,slot=obs_routes[scene]
-            app.commands.submit("cue",bank=bank,slot=slot)
-        text=f"{status} · {len(obs_routes)} scene mappings"
+        if scene and not app.bench_connected and not app.armed:
+            app.commands.submit("vendor",source="obs",event=scene)
+        count=sum(source=="obs" for source,_ in app.integration_routes)
+        text=f"{status} · {count} scene mappings"
         if obs_status.get()!=text:
             obs_status.set(text)
         app.r.after(200,poll_obs)
@@ -380,7 +386,6 @@ def install_workspaces(app,tabs):
     presenter_page=tk.IntVar(value=1)
     presenter_bank=tk.IntVar(value=1)
     presenter_slot=tk.IntVar(value=1)
-    presenter_routes={}
     ttk.Label(integrations,textvariable=presenter_status).pack(anchor="w",pady=(8,0))
     row=ttk.Frame(integrations)
     row.pack(anchor="w")
@@ -403,30 +408,46 @@ def install_workspaces(app,tabs):
         ttk.Entry(row,textvariable=var,width=width).pack(side="left")
     def map_presenter():
         try:
-            route=presenter_name.get().strip(),presenter_page.get()-1
-            target=presenter_bank.get(),presenter_slot.get()-1
-            if not 1<=len(route[0])<=256 or route[1]<0 or target not in app.cues:
+            name,index=presenter_name.get().strip(),presenter_page.get()-1
+            if not name or index<0:
                 raise ValueError("Enter a presentation name, slide number and stored executor.")
-            if route not in presenter_routes and len(presenter_routes)>=256:
-                raise ValueError("The mapping limit is 256 slides.")
-            presenter_routes[route]=target
+            app.map_integration("propresenter",presenter_event(name,index),presenter_bank.get(),presenter_slot.get()-1)
         except (ValueError,tk.TclError) as exc:
             messagebox.showerror("ProPresenter mapping",str(exc),parent=app.r)
     ttk.Button(row,text="Map slide to preview cue",command=map_presenter).pack(side="left")
     def poll_presenter():
         status,slide=app.presenter_input.consume()
-        if slide in presenter_routes and not app.bench_connected and not app.armed:
-            bank,slot=presenter_routes[slide]
-            app.commands.submit("cue",bank=bank,slot=slot)
-        text=f"{status} · {len(presenter_routes)} slide mappings"
+        if slide and not app.bench_connected and not app.armed:
+            try: app.commands.submit("vendor",source="propresenter",event=presenter_event(*slide))
+            except ValueError: pass
+        count=sum(source=="propresenter" for source,_ in app.integration_routes)
+        text=f"{status} · {count} slide mappings"
         if presenter_status.get()!=text:
             presenter_status.set(text)
         app.r.after(200,poll_presenter)
     poll_presenter()
     app.r.bind("<Destroy>",lambda e:app.presenter_input.stop() if e.widget is app.r else None,add="+")
-    ttk.Label(integrations,text="Dedicated adapters pending").pack(anchor="w",pady=(12,0))
-    ttk.Label(integrations,text="Unavailable: native Stream Deck plugin, Blackmagic ATEM, Pulse Studio DAW and WING mixer control",
-              wraplength=800).pack(anchor="w")
+    ttk.Label(integrations,text="LOCAL VENDOR EVENTS",style="Section.TLabel").pack(anchor="w",pady=(10,0))
+    row=ttk.Frame(integrations)
+    row.pack(anchor="w")
+    source=tk.StringVar(value="atem")
+    event=tk.StringVar()
+    event_bank=tk.IntVar(value=1)
+    event_slot=tk.IntVar(value=1)
+    ttk.Combobox(row,textvariable=source,values=["atem","wing","pulse-studio"],state="readonly",width=12).pack(side="left")
+    for caption,var,width in [("Event",event,20),("Bank",event_bank,5),("Executor",event_slot,5)]:
+        ttk.Label(row,text=caption).pack(side="left")
+        ttk.Entry(row,textvariable=var,width=width).pack(side="left")
+    def map_event():
+        try:
+            app.map_integration(source.get(),event.get().strip(),event_bank.get(),event_slot.get()-1)
+        except (ValueError,tk.TclError) as exc:
+            messagebox.showerror("Vendor event",str(exc),parent=app.r)
+        else:
+            messagebox.showinfo("Vendor event","Mapping saved with the next show save.",parent=app.r)
+    ttk.Button(row,text="Map vendor event",command=map_event).pack(side="left")
+    ttk.Label(integrations,text="ATEM via Companion · WING via MIDI or local bridge · Pulse Studio event contract",
+              wraplength=780).pack(anchor="w")
     remote=panel("Remote Control")
     from remote_control import PreviewRemote, ROLES
     app.preview_remote=PreviewRemote(app.commands)

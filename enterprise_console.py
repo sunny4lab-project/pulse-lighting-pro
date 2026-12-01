@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from full_studio import FullStudio
 from integration_core import CommandQueue
+from cue_routes import validate_route
 import time
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
@@ -36,6 +37,7 @@ class EnterpriseConsole(FullStudio):
         self.fade_seconds=tk.DoubleVar(value=2.0)
         self.fade_out_seconds=tk.DoubleVar(value=2.0)
         self.commands=CommandQueue()
+        self.integration_routes={}
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
         self.effect_rate=tk.DoubleVar(value=.5)
@@ -313,13 +315,15 @@ class EnterpriseConsole(FullStudio):
     def write_project(self,path,backup=False):
         save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
                   mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
-                  palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,backup=backup)
+                  palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
+                  integration_routes=self.integration_routes,backup=backup)
     def open_project(self):
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
         if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
             try:
-                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names=load_show(
-                    path,include_stage=True,include_programming=True,include_cue_names=True)
+                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes=load_show(
+                    path,include_stage=True,include_programming=True,include_cue_names=True,
+                    include_integration_routes=True)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.palettes=palettes
@@ -335,6 +339,8 @@ class EnterpriseConsole(FullStudio):
                 self.timeline_refresh()
                 self.patch,self.cues=patch,cues
                 self.cue_names=cue_names
+                self.integration_routes=routes
+                self.clear_integration_events()
                 self.active_cue=None
                 self.faders.clear()
                 self.flashes.clear()
@@ -487,11 +493,43 @@ class EnterpriseConsole(FullStudio):
                 continue
             if action=='blackout': self.set_black(True)
             elif action=='master': self.master.set(args['value'])
+            elif action=='bank': self.bank.set(args['value'])
+            elif action=='fader':
+                self.faders[args['bank'],args['slot']]=args['value']
+                try: current=self.bank.get()
+                except tk.TclError: continue
+                if current==args['bank']:
+                    self.live_vars[args['slot']].set(args['value'])
+            elif action=='vendor':
+                target=self.integration_routes.get((args['source'],args['event']))
+                if target:
+                    self.bank.set(target[0])
+                    self.go_cue(target)
             elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
             elif action=='intensity' and args['fixture'] in self.patch.fixtures:
                 self.transition=self.hold_started=None
                 self.patch.set_level([args['fixture']],"Dimmer",args['value'])
                 self.refresh_table()
+    def clear_integration_events(self):
+        list(self.commands.drain(limit=256))
+        self.obs_input.consume()
+        self.presenter_input.consume()
+    def external_preview_active(self):
+        return (self.osc_input.socket is not None or self.preview_remote.server is not None
+                or self.midi_input.port is not None or self.obs_input.active or self.presenter_input.active)
+    def arm(self):
+        if self.bench_connected or self.external_preview_active():
+            messagebox.showerror("Output","Stop the USB bench and external preview integrations before arming.",parent=self.r)
+            return
+        self.clear_integration_events()
+        super().arm()
+    def map_integration(self,source,event,bank,slot):
+        key,target=validate_route(source,event,bank,slot)
+        if target not in self.cues:
+            raise ValueError("Store the target executor cue first")
+        if key not in self.integration_routes and len(self.integration_routes)>=1024:
+            raise ValueError("Integration mapping limit reached")
+        self.integration_routes[key]=target
     def render_stage(self):
         c=self.stage
         w=max(100,c.winfo_width()); h=max(100,c.winfo_height())

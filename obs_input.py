@@ -20,18 +20,20 @@ def scene_event(message):
     data = message.get("d")
     if message.get("op") != 5 or not isinstance(data, dict) or data.get("eventType") != "CurrentProgramSceneChanged":
         return None
-    scene = data.get("eventData", {}).get("sceneName")
-    return scene if isinstance(scene, str) and len(scene) <= 256 else None
+    event=data.get("eventData")
+    scene=event.get("sceneName") if isinstance(event,dict) else None
+    return scene if isinstance(scene,str) and 1<=len(scene)<=256 and scene.isprintable() else None
 
 
 class ObsInput:
-    def __init__(self, connector=None):
+    def __init__(self, connector=None, *, reconnect=False):
         self.connector = connector
         self.worker = None
         self.lock = Lock()
         self.stop_event = Event()
         self.status = "OBS disconnected"
         self.scene = None
+        self.reconnect=reconnect
 
     @property
     def active(self):
@@ -60,7 +62,20 @@ class ObsInput:
         return message
 
     def _run(self, port, password):
+        delay=.5
+        while not self.stop_event.is_set():
+            if not self._listen(port,password) or not self.reconnect or self.stop_event.is_set():
+                return
+            with self.lock:
+                self.scene=None
+                self.status="OBS disconnected · retrying"
+            if self.stop_event.wait(delay):
+                return
+            delay=min(4,delay*2)
+
+    def _listen(self, port, password):
         connection = None
+        identified=False
         try:
             if self.connector is None:
                 import websocket
@@ -76,6 +91,7 @@ class ObsInput:
             response = self._receive(connection)
             if response.get("op") != 2:
                 raise ValueError("OBS did not accept identification")
+            identified=True
             self.status = "OBS connected · waiting for a scene change"
             while not self.stop_event.is_set():
                 try:
@@ -83,7 +99,7 @@ class ObsInput:
                 except timeout:
                     continue
                 scene = scene_event(message)
-                if scene:
+                if scene and not self.stop_event.is_set():
                     with self.lock:
                         self.scene = scene
                         self.status = "OBS connected"
@@ -99,6 +115,7 @@ class ObsInput:
                     connection.close(timeout=.1)
                 except OSError:
                     pass
+        return identified
 
     def consume(self):
         with self.lock:

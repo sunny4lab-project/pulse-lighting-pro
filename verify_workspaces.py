@@ -125,6 +125,7 @@ def verify():
         controls["Set group master"].invoke()
         require(app.group_masters["Front"]==100,"Group master was not applied")
         app.store(0)
+        app.map_integration("atem","program/2",1,0)
         controls["Add cue"].invoke()
         require(app.cue_stack==[(1,0,2.0)],"Cue stack entry was not stored")
         app.fade_seconds.set(0)
@@ -217,6 +218,15 @@ def verify():
             require(app.patch.blackout and app.patch.levels[fixture]["Red"]==240 and app.cue_stack,
                     "Show recall failed or left preview active")
             require(app.cue_names[(1,0)]=="Opening","Cue name was lost on show recall")
+            require(app.integration_routes[("atem","program/2")]==(1,0),"Vendor route was lost on show recall")
+        app.patch.levels[fixture]["Dimmer"]=0
+        app.bench_connected=True
+        try:
+            app.commands.submit("vendor",source="atem",event="program/2")
+            app.process_preview_commands()
+            require(app.active_cue is None and app.patch.blackout,"Vendor cue changed state during a mocked physical session")
+        finally:
+            app.bench_connected=False
         with patch("workspace_panels.messagebox.showinfo") as message:
             controls["Run simulated RDM discovery"].invoke()
             controls["Test Art-Net and sACN in simulation"].invoke()
