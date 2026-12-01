@@ -1,11 +1,16 @@
 """Exercise the real Tk workspaces with dialog stubs and simulated lighting."""
 import tempfile
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from bench_output import BenchSession
 from enterprise_console import EnterpriseConsole
+from enterprise_pool import EnterprisePatch
+from obs_input import scene_event
+from patch_engine import Fixture
 
 
 def all_widgets(widget):
@@ -17,6 +22,41 @@ def all_widgets(widget):
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+def set_mapping(button,*values):
+    fields=[widget for widget in button.master.winfo_children() if isinstance(widget,ttk.Entry)]
+    require(len(fields)==len(values),"Unexpected integration mapping fields")
+    for field,value in zip(fields,values):
+        field.delete(0,tk.END)
+        field.insert(0,str(value))
+    button.invoke()
+
+
+def verify_bench_clock():
+    patch=EnterprisePatch()
+    patch.add(Fixture("Bench",1,1,1,{"Dimmer":1}))
+    patch.set_level(["Bench"],"Dimmer",120)
+    patch.blackout=False
+    writes=[]
+    port=Mock()
+    def write(packet):
+        writes.append((time.monotonic(),packet[5]))
+        return len(packet)
+    port.write.side_effect=write
+    bench=BenchSession(patch,port,1)
+    bench.start(bench_confirmed=True)
+    try:
+        bench.submit(patch,100)
+        before=time.monotonic()
+        time.sleep(.75)
+        resumed=time.monotonic()
+        during=[(stamp,value) for stamp,value in writes if before<=stamp<resumed]
+        require(sum(value==120 for _,value in during)>=3,"Worker stalled with the GUI thread")
+        require(during[-1][1]==0,"Watchdog did not send zero before GUI resumed")
+        print(f"Mock bench wrote {len(during)} frames while Tk was blocked; final slot was zero")
+    finally:
+        bench.close()
 
 
 def verify():
@@ -98,7 +138,8 @@ def verify():
         live_panel=notebook.nametowidget(notebook.select())
         faders=[widget for widget in all_widgets(live_panel) if widget.winfo_class()=="Scale"
                 and widget.cget("orient")=="vertical"]
-        require(len(faders)==10,"Expected ten executor faders")
+        require(len(faders)==10 and all(fader.winfo_ismapped() for fader in faders),
+                "Expected all ten executor faders to be visible")
         for slot,fader in enumerate(faders):
             fader.set(20+slot)
         root.update()
@@ -159,6 +200,19 @@ def verify():
         controls["Manual override"].invoke()
         app.auto_tick()
         require(app.director_look is None,"Manual override did not disable the Director preview")
+        controls["Integrations"].invoke()
+        set_mapping(controls["Map to preview cue"],"Opening camera",1,1)
+        set_mapping(controls["Map slide to preview cue"],"Opening slides",2,1,1)
+        scene=scene_event({"op":5,"d":{"eventType":"CurrentProgramSceneChanged",
+                                      "eventData":{"sceneName":"Opening camera"}}})
+        for adapter,event in ((app.obs_input,scene),(app.presenter_input,("Opening slides",1))):
+            app.patch.levels[fixture]["Dimmer"]=0
+            with patch.object(adapter,"consume",side_effect=[("Simulated",event)]+[("Simulated",None)]*12):
+                root.after(600,root.quit)
+                root.mainloop()
+            require(app.patch.levels[fixture]["Dimmer"]==180,
+                    f"{type(adapter).__name__} did not trigger the mapped executor")
+        verify_bench_clock()
         root.after(200,root.quit)
         root.mainloop()
     finally:

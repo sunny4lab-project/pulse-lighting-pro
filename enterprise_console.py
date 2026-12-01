@@ -135,12 +135,16 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(bar,text="HOLD / Resume",command=self.hold_cue).pack(side="left")
         ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
         self.live_vars=[]
+        self.syncing_faders=False
         strip=ttk.Frame(live); strip.pack(fill="both",expand=True)
         for i in range(10):
-            col=ttk.Frame(strip,padding=4); col.pack(side="left",fill="both",expand=True)
-            ttk.Label(col,text=f"Executor {i+1:02d}").pack()
+            col=ttk.Frame(strip,padding=2)
+            col.grid(row=0,column=i,sticky="nsew")
+            strip.columnconfigure(i,weight=1,uniform="executor")
+            ttk.Label(col,text=f"Exec {i+1:02d}").pack()
             v=tk.IntVar(value=0); self.live_vars.append(v)
-            tk.Scale(col,from_=100,to=0,variable=v,command=lambda value,i=i:self.set_fader(i,value),length=250).pack()
+            v.trace_add("write",lambda *_,i=i,var=v:self.set_fader(i,var.get()))
+            tk.Scale(col,from_=100,to=0,variable=v,length=190).pack()
             ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
             ttk.Button(col,text="GO",command=lambda i=i:self.go(i)).pack(fill="x")
             flash=ttk.Button(col,text="FLASH")
@@ -172,13 +176,20 @@ class EnterpriseConsole(FullStudio):
         install_chrome(self,tabs,str(panel),focus_stage)
         self.preview_tick()
     def set_fader(self,i,value):
+        if self.syncing_faders:
+            return
         try: self.faders[(self.bank.get(),i)]=int(float(value))
         except (ValueError,tk.TclError): pass
     def sync_faders(self,*args):
         self.flashes.clear()
         try: bank=self.bank.get()
         except tk.TclError: return
-        for i,v in enumerate(self.live_vars): v.set(self.faders.get((bank,i),0))
+        self.syncing_faders=True
+        try:
+            for i,v in enumerate(self.live_vars):
+                v.set(self.faders.get((bank,i),0))
+        finally:
+            self.syncing_faders=False
     def flash_on(self,i):
         try: self.flashes.add((self.bank.get(),i))
         except tk.TclError: pass
@@ -372,10 +383,13 @@ class EnterpriseConsole(FullStudio):
             self.stage_offset=x+event.x-old_x,y+event.y-old_y
             self.stage_pan_start=event.x,event.y
     def preview_tick(self):
+        started=time.perf_counter()
         self.process_preview_commands()
-        if self.stage.winfo_ismapped():
+        visible=self.stage.winfo_ismapped()
+        if visible:
             self.render_stage()
-        delay=round(1000/int(self.stage_fps.get())) if self.stage.winfo_ismapped() else 150
+        period=1000/int(self.stage_fps.get()) if visible else 150
+        delay=max(1,round(period-1000*(time.perf_counter()-started)))
         self.r.after(delay,self.preview_tick)
     def process_preview_commands(self):
         self.advance_timeline()
@@ -453,7 +467,9 @@ class EnterpriseConsole(FullStudio):
             self.stage_hits.append((f.name,x,y))
             markers.append((f,x,y,level))
         for fixture,x,y,level in markers:
-            c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if level else "#405369",outline="")
+            colors=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
+            group_color=colors[sum(fixture.group.encode())%len(colors)]
+            c.create_oval(x-7,y-7,x+7,y+7,fill=group_color if level else "#263648",outline=group_color)
             c.create_text(x,y+12,text=fixture.name,fill="#a9bed5",font=("Arial",8))
         monitor=f"{total} fixtures | {universes} universes"
         if self.monitor.cget("text")!=monitor:
