@@ -24,7 +24,7 @@ jobs:
           pkgutil --check-signature "$package"
           sudo installer -pkg "$package" -target /
           python=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
-          lipo -verify_arch arm64 x86_64 "$python"
+          lipo "$python" -verify_arch arm64 x86_64
           "$python" -m venv "$RUNNER_TEMP/pulse-python"
           echo "$RUNNER_TEMP/pulse-python/bin" >> "$GITHUB_PATH"
       - run: python -m pip install pyinstaller pyserial
@@ -47,7 +47,7 @@ jobs:
           args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --hidden-import serial)
           if [ -n "$CERTIFICATE" ]; then args+=(--codesign-identity "$SIGN_IDENTITY"); fi
           python -m PyInstaller "${args[@]}" enterprise_console.py
-          lipo -verify_arch arm64 x86_64 dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
+          lipo dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro -verify_arch arm64 x86_64
           codesign --verify --deep --strict dist/PulseLightingPro.app
       - name: Package DMG
         run: |
