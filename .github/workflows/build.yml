@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install pyinstaller pyserial
+      - run: python -m pip install pyinstaller pyserial websocket-client
       - run: python -m compileall -q -x '(^|/)[.]git' .
       - run: python -m unittest discover -v
       - run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --hidden-import serial enterprise_console.py

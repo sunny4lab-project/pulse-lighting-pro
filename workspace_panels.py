@@ -183,7 +183,8 @@ def install_workspaces(app,tabs):
         app.bench_connected=False
     def connect():
         if session[0]:return
-        if app.osc_input.socket is not None or app.preview_remote.server is not None or app.midi_input.port is not None:
+        if (app.osc_input.socket is not None or app.preview_remote.server is not None
+                or app.midi_input.port is not None or app.obs_input.active):
             messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
             return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
@@ -313,7 +314,63 @@ def install_workspaces(app,tabs):
     ttk.Label(integrations,text="MIDI notes 36–45: current bank GO · CC 7: master · MTC: monitor").pack(anchor="w")
     poll_midi()
     app.r.bind("<Destroy>",lambda e:app.midi_input.stop() if e.widget is app.r else None,add="+")
-    for name in ("ProPresenter","Ableton Live","Dante","Stream Deck","Bitfocus Companion","OBS Studio","Blackmagic ATEM","Pulse Studio DAW","Behringer WING"):
+    from obs_input import ObsInput
+    app.obs_input=ObsInput()
+    obs_status=tk.StringVar(value="OBS disconnected")
+    obs_port=tk.IntVar(value=4455)
+    obs_password=tk.StringVar()
+    obs_scene=tk.StringVar()
+    obs_bank=tk.IntVar(value=1)
+    obs_slot=tk.IntVar(value=1)
+    obs_routes={}
+    ttk.Label(integrations,textvariable=obs_status).pack(anchor="w",pady=(8,0))
+    row=ttk.Frame(integrations)
+    row.pack(anchor="w")
+    ttk.Label(row,text="Local OBS port").pack(side="left")
+    ttk.Entry(row,textvariable=obs_port,width=6).pack(side="left")
+    ttk.Label(row,text="Password").pack(side="left")
+    ttk.Entry(row,textvariable=obs_password,width=22,show="•").pack(side="left")
+    def connect_obs():
+        try:
+            if app.bench_connected or app.armed:
+                raise RuntimeError("Disconnect physical output before connecting OBS.")
+            app.obs_input.start(obs_port.get(),obs_password.get())
+            obs_password.set("")
+        except (ValueError,RuntimeError,tk.TclError) as exc:
+            obs_status.set(str(exc))
+    ttk.Button(row,text="Connect OBS",command=connect_obs).pack(side="left")
+    ttk.Button(row,text="Disconnect OBS",command=app.obs_input.stop).pack(side="left")
+    row=ttk.Frame(integrations)
+    row.pack(anchor="w")
+    for label,var,width in [("OBS scene",obs_scene,24),("Bank",obs_bank,5),("Executor",obs_slot,5)]:
+        ttk.Label(row,text=label).pack(side="left")
+        ttk.Entry(row,textvariable=var,width=width).pack(side="left")
+    def map_obs():
+        scene=obs_scene.get().strip()
+        try:
+            key=obs_bank.get(),obs_slot.get()-1
+        except tk.TclError:
+            return
+        if not scene or len(scene)>256 or key not in app.cues:
+            messagebox.showerror("OBS scene mapping","Enter a scene name and a stored executor.",parent=app.r)
+            return
+        if scene not in obs_routes and len(obs_routes)>=256:
+            messagebox.showerror("OBS scene mapping","The mapping limit is 256 scenes.",parent=app.r)
+            return
+        obs_routes[scene]=key
+    ttk.Button(row,text="Map to preview cue",command=map_obs).pack(side="left")
+    def poll_obs():
+        status,scene=app.obs_input.consume()
+        if scene in obs_routes and not app.bench_connected and not app.armed:
+            bank,slot=obs_routes[scene]
+            app.commands.submit("cue",bank=bank,slot=slot)
+        text=f"{status} · {len(obs_routes)} scene mappings"
+        if obs_status.get()!=text:
+            obs_status.set(text)
+        app.r.after(200,poll_obs)
+    poll_obs()
+    app.r.bind("<Destroy>",lambda e:app.obs_input.stop() if e.widget is app.r else None,add="+")
+    for name in ("ProPresenter","Ableton Live","Dante","Stream Deck","Bitfocus Companion","Blackmagic ATEM","Pulse Studio DAW","Behringer WING"):
         ttk.Label(integrations,text=name+" — adapter not connected").pack(anchor="w",pady=8)
     remote=panel("Remote Control")
     from remote_control import PreviewRemote, ROLES
