@@ -184,7 +184,7 @@ def install_workspaces(app,tabs):
     def connect():
         if session[0]:return
         if (app.osc_input.socket is not None or app.preview_remote.server is not None
-                or app.midi_input.port is not None or app.obs_input.active):
+                or app.midi_input.port is not None or app.obs_input.active or app.presenter_input.active):
             messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
             return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
@@ -370,8 +370,60 @@ def install_workspaces(app,tabs):
         app.r.after(200,poll_obs)
     poll_obs()
     app.r.bind("<Destroy>",lambda e:app.obs_input.stop() if e.widget is app.r else None,add="+")
-    for name in ("ProPresenter","Ableton Live","Dante","Stream Deck","Bitfocus Companion","Blackmagic ATEM","Pulse Studio DAW","Behringer WING"):
-        ttk.Label(integrations,text=name+" — adapter not connected").pack(anchor="w",pady=8)
+    from propresenter_input import PresenterInput
+    app.presenter_input=PresenterInput()
+    presenter_status=tk.StringVar(value="ProPresenter disconnected")
+    presenter_port=tk.IntVar(value=50001)
+    presenter_name=tk.StringVar()
+    presenter_page=tk.IntVar(value=1)
+    presenter_bank=tk.IntVar(value=1)
+    presenter_slot=tk.IntVar(value=1)
+    presenter_routes={}
+    ttk.Label(integrations,textvariable=presenter_status).pack(anchor="w",pady=(8,0))
+    row=ttk.Frame(integrations)
+    row.pack(anchor="w")
+    ttk.Label(row,text="Local ProPresenter port").pack(side="left")
+    ttk.Entry(row,textvariable=presenter_port,width=7).pack(side="left")
+    def connect_presenter():
+        try:
+            if app.bench_connected or app.armed:
+                raise RuntimeError("Disconnect physical output before connecting ProPresenter.")
+            app.presenter_input.start(presenter_port.get())
+        except (ValueError,RuntimeError,tk.TclError) as exc:
+            messagebox.showerror("ProPresenter",str(exc),parent=app.r)
+    ttk.Button(row,text="Connect ProPresenter",command=connect_presenter).pack(side="left")
+    ttk.Button(row,text="Disconnect",command=app.presenter_input.stop).pack(side="left")
+    row=ttk.Frame(integrations)
+    row.pack(anchor="w")
+    for label,var,width in [("Presentation",presenter_name,22),("Slide",presenter_page,5),
+                            ("Bank",presenter_bank,5),("Executor",presenter_slot,5)]:
+        ttk.Label(row,text=label).pack(side="left")
+        ttk.Entry(row,textvariable=var,width=width).pack(side="left")
+    def map_presenter():
+        try:
+            route=presenter_name.get().strip(),presenter_page.get()-1
+            target=presenter_bank.get(),presenter_slot.get()-1
+            if not 1<=len(route[0])<=256 or route[1]<0 or target not in app.cues:
+                raise ValueError("Enter a presentation name, slide number and stored executor.")
+            if route not in presenter_routes and len(presenter_routes)>=256:
+                raise ValueError("The mapping limit is 256 slides.")
+            presenter_routes[route]=target
+        except (ValueError,tk.TclError) as exc:
+            messagebox.showerror("ProPresenter mapping",str(exc),parent=app.r)
+    ttk.Button(row,text="Map slide to preview cue",command=map_presenter).pack(side="left")
+    def poll_presenter():
+        status,slide=app.presenter_input.consume()
+        if slide in presenter_routes and not app.bench_connected and not app.armed:
+            bank,slot=presenter_routes[slide]
+            app.commands.submit("cue",bank=bank,slot=slot)
+        text=f"{status} · {len(presenter_routes)} slide mappings"
+        if presenter_status.get()!=text:
+            presenter_status.set(text)
+        app.r.after(200,poll_presenter)
+    poll_presenter()
+    app.r.bind("<Destroy>",lambda e:app.presenter_input.stop() if e.widget is app.r else None,add="+")
+    ttk.Label(integrations,text="Dedicated adapters pending").pack(anchor="w",pady=(12,0))
+    ttk.Label(integrations,text="Ableton Live · Dante · Stream Deck · Bitfocus Companion · Blackmagic ATEM · Pulse Studio DAW · Behringer WING",wraplength=800).pack(anchor="w")
     remote=panel("Remote Control")
     from remote_control import PreviewRemote, ROLES
     app.preview_remote=PreviewRemote(app.commands)
