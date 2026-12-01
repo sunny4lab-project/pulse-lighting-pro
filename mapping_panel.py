@@ -19,6 +19,14 @@ def install_mapping_panel(app, shell):
     ttk.Combobox(row,textvariable=action,values=tuple(FIELDS),state="readonly",width=12).pack(side="left")
     args_row = ttk.Frame(panel)
     args_row.pack(fill="x",pady=4)
+    scale_row = ttk.Frame(panel)
+    scale_row.pack(fill="x")
+    continuous = tk.BooleanVar()
+    scale_values = [tk.StringVar(value=v) for v in ("1","0","127","0","100")]
+    ttk.Checkbutton(scale_row,text="Continuous",variable=continuous).pack(side="left")
+    for label,var in zip(("Arg","In min","In max","Out min","Out max"),scale_values):
+        ttk.Label(scale_row,text=label).pack(side="left",padx=(5,2))
+        ttk.Entry(scale_row,textvariable=var,width=6).pack(side="left")
     listing = ttk.Treeview(panel,columns=("source","trigger","action"),show="headings",height=4)
     for column in ("source","trigger","action"):
         listing.heading(column,text=column.title())
@@ -56,8 +64,16 @@ def install_mapping_panel(app, shell):
             args={}
             for field,var in zip(FIELDS[action.get()],values):
                 raw=var.get().strip()
-                args[field]=int(raw)-(field=="slot") if field in ("bank","slot","value") else raw
-            profile.bind(source.get(),trigger.get().strip(),action.get(),args)
+                args[field]=int(raw or ("0" if field=="value" and continuous.get() else ""))-(field=="slot") if field in ("bank","slot","value") else raw
+            from integration_profiles import validate_trigger
+            key=validate_trigger(source.get(),trigger.get().strip())
+            scale=None
+            if continuous.get():
+                scale=[int(scale_values[0].get())-1,*(float(var.get()) for var in scale_values[1:])]
+            replace=key in profile.routes
+            if replace and not messagebox.askyesno("Mapping conflict",f"Replace the mapping for {key[1]}?",parent=app.r):
+                return
+            profile.bind(*key,action.get(),args,scale=scale,replace=replace)
             profile.learning=None
             refresh()
         except ValueError as exc:
@@ -74,6 +90,11 @@ def install_mapping_panel(app, shell):
             source.set(protocol)
             trigger.set(address)
             action.set(command)
+            scale=profile.scales.get((protocol,address))
+            continuous.set(scale is not None)
+            if scale is not None:
+                for var,value in zip(scale_values,(scale[0]+1,*scale[1:])):
+                    var.set(value)
             args=profile.routes[protocol,address][1]
             for field,var in zip(FIELDS[command],values):
                 value=args[field]
@@ -84,6 +105,7 @@ def install_mapping_panel(app, shell):
         item=selected()
         if item:
             profile.routes.pop(tuple(item[:2]),None)
+            profile.scales.pop(tuple(item[:2]),None)
             refresh()
 
     def transfer(importing):

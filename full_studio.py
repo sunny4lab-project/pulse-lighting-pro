@@ -53,6 +53,8 @@ class FullStudio(GroupStudio):
         self.capture_buffer=tk.StringVar(value="1024")
         self.audio_behavior_channels=[tk.StringVar(value="0") for _ in range(3)]
         self.audio_routing=(0,0,0)
+        ltc_channel=tk.IntVar(value=0)
+        ltc_rate=tk.StringVar(value="30")
         self.audio_choices={"System default":None}
         self.audio_selector=ttk.Combobox(row,textvariable=self.audio_device,values=list(self.audio_choices),state="readonly",width=32)
         self.audio_selector.pack(side="left")
@@ -75,6 +77,26 @@ class FullStudio(GroupStudio):
             ttk.Spinbox(routing,from_=0,to=256,textvariable=var,width=5).pack(side="left",padx=(2,6))
         ttk.Button(routing,text="Apply routing",command=self.apply_audio_routing).pack(side="left")
         ttk.Label(routing,text="0 = first captured channel").pack(side="left",padx=5)
+        timecode=ttk.Frame(panel)
+        timecode.pack(anchor="w",pady=2)
+        ttk.Label(timecode,text="LTC channel (0 = off)").pack(side="left")
+        ttk.Spinbox(timecode,from_=0,to=256,width=5,textvariable=ltc_channel).pack(side="left")
+        ttk.Combobox(timecode,textvariable=ltc_rate,values=("24","25","29.97 drop","30"),
+                     state="readonly",width=10).pack(side="left")
+        def apply_ltc():
+            try:
+                self.audio.configure_ltc(ltc_channel.get(),ltc_rate.get())
+            except (ValueError,tk.TclError) as exc:
+                messagebox.showerror("LTC input",str(exc),parent=self.r)
+        ttk.Button(timecode,text="Apply LTC",command=apply_ltc).pack(side="left")
+        sensitivity=tk.DoubleVar(value=1.0)
+        ttk.Label(timecode,text="Sensitivity").pack(side="left",padx=(8,2))
+        ttk.Spinbox(timecode,from_=.25,to=4,increment=.25,textvariable=sensitivity,width=5).pack(side="left")
+        def apply_sensitivity():
+            try: self.audio.configure_sensitivity(sensitivity.get())
+            except (ValueError,tk.TclError) as exc:
+                messagebox.showerror("Audio sensitivity",str(exc),parent=self.r)
+        ttk.Button(timecode,text="Apply sensitivity",command=apply_sensitivity).pack(side="left")
         file_row=ttk.Frame(panel)
         file_row.pack(anchor="w",pady=4)
         ttk.Button(file_row,text="Analyze Pulse Studio WAV",command=self.start_wave_reference).pack(side="left")
@@ -153,15 +175,19 @@ class FullStudio(GroupStudio):
             audio=self.audio.poll()
             energy,tempo,onset=choose_metrics(audio,*self.audio_routing)
             peaks=" ".join(f'{ch}:{meter["peak"]:.2f}' for ch,meter in (audio or {}).get("channels",{}).items())
-            self.audio_status.configure(text=f"{self.audio.connection()} · {self.audio.rate:g} Hz · Peak {peaks or '—'}")
+            metrics=audio or {}
+            detail=(f" · Bass {metrics['bass']:.2f} · Vocal est. {metrics['vocal_activity']:.2f}"
+                    + "".join(f" · {label}" for key,label in (("kick","Kick"),("onset","Onset"),("section_change","Section change"))
+                              if metrics[key])) if metrics else ""
+            self.audio_status.configure(text=f"{self.audio.connection()} · {self.audio.rate:g} Hz · Peak {peaks or '—'}{detail}")
         else:
             energy=self.energy.get()
             self.audio_status.configure(text="Simulation input")
         self.detected_bpm=tempo
-        tempo=self.sync.tempo(tempo)
+        tempo,phase=self.sync.sample(tempo,onset)
         shifted_onset=onset+self.sync.offset if onset is not None else None
         v=self.director.suggest(energy,time.monotonic()-self.sync.offset if shifted_onset is None else time.monotonic(),
-                                tempo=tempo,onset=shifted_onset)
+                                tempo=tempo,onset=shifted_onset,phase=phase)
         self.director_look=v
         c=self.preview
         if not c.winfo_ismapped():

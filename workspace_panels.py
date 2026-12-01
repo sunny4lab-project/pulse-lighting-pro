@@ -255,9 +255,28 @@ def install_workspaces(app,tabs):
     ttk.Button(sync_row,text="Tap tempo",command=app.sync.tap).pack(side="left")
     sync_status=ttk.Label(integrations)
     sync_status.pack(anchor="w")
+    from link_bridge import LinkBridge
+    app.sync.link=LinkBridge()
+    link_row=ttk.Frame(integrations)
+    link_row.pack(anchor="w")
+    link_port=tk.IntVar(value=17000)
+    ttk.Label(link_row,text="Carabiner port (local Link bridge)").pack(side="left")
+    ttk.Spinbox(link_row,from_=1,to=65535,width=8,textvariable=link_port).pack(side="left")
+    def start_link():
+        try: app.sync.link.start(link_port.get())
+        except (ValueError,RuntimeError,tk.TclError) as exc:
+            messagebox.showerror("Link bridge",str(exc),parent=app.r)
+    ttk.Button(link_row,text="Connect Link",command=start_link).pack(side="left")
+    ttk.Button(link_row,text="Disconnect Link",command=app.sync.link.stop).pack(side="left")
+    app.r.bind("<Destroy>",lambda e:app.sync.link.stop() if e.widget is app.r else None,add="+")
     def update_sync_status():
         tempo=app.sync.tempo(app.detected_bpm)
-        text=f"{app.sync.source} · {tempo:.1f} BPM" if tempo is not None else f"{app.sync.source} · Waiting for tempo"
+        text=(f"{app.sync.source} · {tempo:.1f} BPM" if tempo is not None else
+              f"{app.sync.source} lost · Internal {app.sync.internal:g} BPM")
+        if app.sync.drift_ms is not None:
+            text+=f" · phase error {app.sync.drift_ms:+.0f} ms"
+        if app.sync.source=="Link":
+            text+=f" · {app.sync.link.status}"
         if sync_status.cget("text")!=text:
             sync_status.configure(text=text)
         app.r.after(400,update_sync_status)
@@ -480,6 +499,8 @@ def install_workspaces(app,tabs):
               wraplength=780).pack(anchor="w")
     from mapping_panel import install_mapping_panel
     install_mapping_panel(app,integrations)
+    from integration_monitor import open_monitor
+    ttk.Button(integrations,text='Open Integration Monitor',command=lambda:open_monitor(app)).pack(anchor='w',pady=4)
     remote=panel("Remote Control")
     from remote_control import PreviewRemote, ROLES
     app.preview_remote=PreviewRemote(app.commands)

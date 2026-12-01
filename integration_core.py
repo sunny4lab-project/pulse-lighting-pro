@@ -1,5 +1,7 @@
 from queue import Queue, Full, Empty
 import math
+import time
+from collections import deque
 from cue_routes import route_event
 
 def validate_command(action, args):
@@ -33,6 +35,18 @@ def validate_command(action, args):
         if not isinstance(name,str) or not 1<=len(name)<=160 or type(value) is not int or not 0<=value<=255:
             raise ValueError("Invalid fixture intensity")
         args={"fixture":name,"value":value}
+    elif action in ("group_master", "attribute", "effect_depth"):
+        fields, limit = {
+            "group_master": (("name",), 100), "attribute": (("fixture", "attribute"), 255),
+            "effect_depth": ((), 100),
+        }[action]
+        if (set(args) != {*fields, "value"} or type(args["value"]) is not int
+                or not 0 <= args["value"] <= limit
+                or any(not isinstance(args[key], str) or not 1 <= len(args[key]) <= 160
+                       or not args[key].isprintable() for key in fields)):
+            raise ValueError("Invalid continuous lighting target")
+        if action == "attribute" and args["attribute"] not in {"Dimmer", "Red", "Green", "Blue", "White", "Amber", "UV", "Pan", "Tilt"}:
+            raise ValueError("Unsupported continuous fixture attribute")
     elif action in ("stack","group","palette","effect","automation"):
         fields={"stack":(), "group":("name",), "palette":("category","name"),
                 "effect":("name",), "automation":("name",)}[action]
@@ -46,10 +60,16 @@ class CommandQueue:
     """Local adapter boundary; no network listener or unauthenticated remote access."""
     def __init__(self, capacity=256):
         self.queue=Queue(maxsize=capacity)
+        self.events=deque(maxlen=160)
+    def log(self,direction,action,status):
+        self.events.append((time.time(),direction,action,status))
     def submit(self, action, **args):
         args=validate_command(action,args)
         try: self.queue.put_nowait((action,args))
-        except Full: return False
+        except Full:
+            self.log('Input',action,'Queue full')
+            return False
+        self.log('Input',action,'Accepted')
         return True
     def drain(self, limit=32):
         for _ in range(limit):

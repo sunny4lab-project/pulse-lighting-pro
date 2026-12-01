@@ -180,6 +180,11 @@ def verify():
         app.program_attributes({"Dimmer":180})
         with patch("enterprise_console.simpledialog.askstring",return_value="Opening"):
             app.rename_cue(0)
+        from integration_monitor import open_monitor
+        integration_window = open_monitor(app)
+        root.update()
+        require(integration_window.winfo_exists(),"Integration Monitor did not open")
+        integration_window.destroy()
         app.output_monitor.refresh()
         require(app.output_monitor.cues.item("1:0","values")[0]=="Opening",
                 "Cue name is absent from output monitor")

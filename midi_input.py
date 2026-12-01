@@ -31,6 +31,7 @@ class MidiInput:
         self.port = None
         self.messages = 0
         self.timecode = None
+        self.timecode_updated = None
         self._quarter = []
         self.channel = None
         self.clock_receiver = None
@@ -62,22 +63,30 @@ class MidiInput:
             self._incoming = incoming
         self.messages = 0
         self.timecode = None
+        self.timecode_updated = None
         self._quarter.clear()
 
     def stop(self):
         port, self.port = self.port, None
         self._incoming = None
+        self.timecode = self.timecode_updated = None
         self._quarter.clear()
         if port is not None:
             port.close()
 
-    def _decode_time(self, hours, minutes, seconds, frames):
+    def _decode_time(self, hours, minutes, seconds, frames, stamp=None):
         rate, hours = hours >> 5, hours & 31
         if rate == 2 and minutes % 10 and seconds == 0 and frames < 2:
             return
         if (rate < 4 and hours < 24 and minutes < 60 and seconds < 60
                 and frames < (24, 25, 30, 30)[rate]):
             self.timecode = Timecode(hours, minutes, seconds, frames, ("24", "25", "29.97 drop", "30")[rate])
+            self.timecode_updated=time.monotonic() if stamp is None else stamp
+
+    def fresh_timecode(self):
+        if self.port is not None and self.timecode_updated is not None and time.monotonic()-self.timecode_updated<=.75:
+            return self.timecode
+        return None
 
     def accept(self, message, bank, stamp=None):
         self.messages += 1
@@ -86,10 +95,10 @@ class MidiInput:
             return
         if self.event_receiver is not None and channel is not None:
             if message.type == "note_on" and message.velocity:
-                if self.event_receiver("MIDI",f"note:{channel+1}:{message.note}"):
+                if self.event_receiver("MIDI",f"note:{channel+1}:{message.note}", (message.velocity,)):
                     return
             elif message.type == "control_change":
-                if self.event_receiver("MIDI",f"cc:{channel+1}:{message.control}"):
+                if self.event_receiver("MIDI",f"cc:{channel+1}:{message.control}", (message.value,)):
                     return
         if message.type=="clock" and self.clock_receiver is not None:
             self.clock_receiver(stamp)
@@ -111,12 +120,12 @@ class MidiInput:
             self._quarter.append(message.frame_value)
             if len(self._quarter) == 8:
                 combined = [self._quarter[index] | (self._quarter[index + 1] << 4) for index in range(0, 8, 2)]
-                self._decode_time(*reversed(combined))
+                self._decode_time(*reversed(combined),stamp=stamp)
                 self._quarter.clear()
         elif message.type == "sysex":
             data = tuple(message.data)
             if len(data) == 8 and data[0] == 0x7f and data[2:4] == (1, 1):
-                self._decode_time(*data[4:])
+                self._decode_time(*data[4:],stamp=stamp)
 
     def poll(self, bank):
         if self.port is None:

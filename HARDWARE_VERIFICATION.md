@@ -14,3 +14,12 @@ All procedures below are pending. Software simulation is recorded in the automat
 | Audio and Dante | Supported audio interface, known test signal, Dante Virtual Soundcard where applicable | Measure clipping, latency, tempo and onset behavior, disconnect and device selection with repeatable audio signals. | Capture and recovery are observable. Manual override remains available during failure. |
 | Surfaces and timing | Stream Deck 7.6+, Companion host, ATEM switcher, WING or MIDI interface, Ableton Live, OBS and ProPresenter hosts, phone/tablet, managed network, analyzer | Test the native Stream Deck installer, Companion ATEM program events, Ableton notes/program changes/faders, WING MIDI and audio, OBS and ProPresenter reconnect, MIDI timecode, and role-scoped pairing over a trusted HTTPS certificate. Repeat with a device disconnect and sustained UI load. | Only mapped preview cues fire. Permissions and blackout survive reconnect, and measured timing and loss are documented. |
 | Installation and launch | Windows x64, macOS Apple Silicon and Intel where supported, Ubuntu x64 | Install or mount the distribution, launch, smoke-test preview, close, and remove. Confirm signing and notarization separately from build success. | App starts disarmed and closes cleanly. Platform and signature status are recorded. |
+
+
+## External synchronization and audio
+
+| Equipment | Procedure | Expected result | Status |
+| --- | --- | --- | --- |
+| Link-capable application and Carabiner, with optional second host | Connect the bridge and join a Link session. Change tempo, disconnect and then rejoin while observing the Integration Monitor. | Peer tempo updates, drift is visible, internal tempo takes over on loss, then Link resumes. | Pending real Link peer |
+| SMPTE LTC generator and multichannel interface | Route LTC and program audio to separate channels. Exercise 24, 25, 29.97 drop and 30 fps, remove and reconnect the signal, and cross a drop-frame minute boundary. | Timecode locks at the configured rate, cue progression pauses on loss and re-anchors on the recovered frame without replaying missed cues. Program meters ignore the dedicated LTC channel when routed accordingly. | Pending physical capture |
+| MIDI clock/MTC controller and supported interface | Run tempo and timecode, introduce a rate change, disconnect and reopen the input. Learn a CC and sweep it at both endpoints in preview. | Clock recovers, stale timecode is rejected, fader reaches its mapped values and DMX remains disarmed. | Pending physical controller |

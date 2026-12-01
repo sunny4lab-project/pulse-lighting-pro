@@ -35,7 +35,7 @@ class Director:
     def select(self,cue):
         if cue not in SCENES: raise ValueError("Unknown cue")
         self.cue=cue
-    def suggest(self, rms=0.0, seconds=0.0, *, tempo=None, onset=None):
+    def suggest(self, rms=0.0, seconds=0.0, *, tempo=None, onset=None, phase=None):
         decision=(self.mode,self.cue,self.style)
         if self._last_decision != decision:
             self.decisions.append((seconds,*decision))
@@ -51,7 +51,7 @@ class Director:
         response=STYLE_RESPONSE[self.style]
         rate=tempo/60 if tempo and 40<=tempo<=240 else .12
         elapsed=seconds-onset if onset is not None else seconds
-        movement=s.movement*self.energy*response*math.sin(elapsed*rate*math.tau)
+        movement=s.movement*self.energy*response*math.sin((elapsed*rate if phase is None else phase)*math.tau)
         pulse=max(0,1-elapsed/.3) if onset is not None and elapsed>=0 else 0
         intensity=min(255,s.intensity+response*(self.energy*25+pulse*12)) if s.movement else s.intensity
         target=dict(zip(("Red","Green","Blue"),s.rgb)) | {"Dimmer":intensity,"Pan":128+movement,"Tilt":128}

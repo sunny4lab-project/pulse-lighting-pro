@@ -37,6 +37,11 @@ class PresenterInput:
         self._change=None
 
     @property
+    def status(self):
+        with self._lock:
+            return self._status
+
+    @property
     def active(self):
         return self.worker is not None and self.worker.is_alive()
 

@@ -80,7 +80,11 @@ class OscInput:
                 if self.event_receiver is not None and 8<=len(packet)<=256 and len(packet)%4==0:
                     address,offset=_string(packet,0)
                     tags,offset=_string(packet,offset)
-                    if tags=="," and offset==len(packet) and self.event_receiver("OSC",address):
+                    types = tags[1:]
+                    if (tags.startswith(",") and len(types) <= 8
+                            and all(kind in "if" for kind in types)
+                            and len(packet) - offset == len(types) * 4
+                            and self.event_receiver("OSC", address, struct.unpack_from(">" + types, packet, offset))):
                         self.accepted+=1
                         continue
                 action, args = decode_command(packet)

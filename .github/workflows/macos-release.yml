@@ -41,6 +41,9 @@ jobs:
           "$python" -m venv "$RUNNER_TEMP/pulse-python"
           echo "$RUNNER_TEMP/pulse-python/bin" >> "$GITHUB_PATH"
       - run: python -m pip install pyinstaller pyserial websocket-client
+      - run: python -m pip install --no-binary websockets 'websockets>=15,<18'
+        env:
+          WEBSOCKETS_NO_EXTENSIONS: '1'
       - run: python -m unittest discover -v
       - name: Prepare signing
         if: env.CERTIFICATE != ''

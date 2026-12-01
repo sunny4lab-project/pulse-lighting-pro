@@ -496,7 +496,9 @@ class EnterpriseConsole(FullStudio):
         self.advance_transition()
         for action,args in self.commands.drain():
             if self.bench_connected or self.armed:
+                self.commands.log("Output",action,"Blocked by physical-output interlock")
                 continue
+            self.commands.log("Output",action,"Dispatched to preview engine")
             if action=='blackout': self.set_black(True)
             elif action=='master': self.master.set(args['value'])
             elif action=='tempo': self.sync.osc(args['value'])
@@ -529,6 +531,14 @@ class EnterpriseConsole(FullStudio):
             elif action=='automation' and args['name'] in ("Manual","Auto","Hybrid"):
                 self.auto_mode.set(args['name'])
             elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
+            elif action=='group_master' and args['name'] in self.groups.cget("values"):
+                self.group_masters[args['name']]=args['value']
+            elif action=='effect_depth':
+                self.effect_depth.set(round(args['value']*127/100))
+            elif action=='attribute' and args['attribute'] in self.patch.levels.get(args['fixture'],{}):
+                self.transition=self.hold_started=None
+                self.patch.set_level([args['fixture']],args['attribute'],args['value'])
+                self.refresh_table()
             elif action=='intensity' and args['fixture'] in self.patch.fixtures:
                 self.transition=self.hold_started=None
                 self.patch.set_level([args['fixture']],"Dimmer",args['value'])
@@ -645,6 +655,13 @@ if __name__=="__main__":
         if app.armed or not app.patch.blackout:
             app.quit()
             raise RuntimeError("Preview did not start disarmed")
+        if getattr(sys,"frozen",False):
+            from websockets.asyncio.server import serve
+            if sys.platform in ("win32","linux"):
+                import sounddevice
+                import mido.backends.rtmidi
+            if sys.platform=="win32":
+                import pyaudiowpatch
         root.after(350,root.quit)
         root.mainloop()
         app.quit()

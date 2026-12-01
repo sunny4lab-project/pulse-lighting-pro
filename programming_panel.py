@@ -116,7 +116,7 @@ def install_programming(app, tabs):
     bank = tk.IntVar(value=1)
     slot = tk.IntVar(value=1)
     delay = tk.DoubleVar(value=2)
-    use_mtc = tk.BooleanVar()
+    clock_source = tk.StringVar(value="Internal")
     for label, var, low, high in (("Bank", bank, 1, 9999), ("Executor", slot, 1, 10), ("Delay (s)", delay, 0, 3600)):
         ttk.Label(row, text=label).pack(side="left")
         ttk.Spinbox(row, textvariable=var, from_=low, to=high, width=6).pack(side="left")
@@ -128,6 +128,8 @@ def install_programming(app, tabs):
     timeline_running = False
     paused = False
     paused_at = None
+    last_external = None
+    lost_external = False
 
     def refresh():
         listing.delete(0, tk.END)
@@ -170,15 +172,16 @@ def install_programming(app, tabs):
             listing.selection_set(other)
 
     def stop():
-        nonlocal next_at, current, mtc_origin, timeline_running, paused, paused_at
+        nonlocal next_at, current, mtc_origin, timeline_running, paused, paused_at, last_external, lost_external
         next_at,current,mtc_origin,timeline_running=None,0,None,False
         paused,paused_at=False,None
+        last_external,lost_external=None,False
 
     def clock():
-        if not use_mtc.get():
+        if clock_source.get()=="Internal":
             return time.monotonic()
-        code=app.midi_input.timecode
-        return code.seconds() if app.midi_input.port is not None and code is not None else None
+        code=app.midi_input.fresh_timecode() if clock_source.get()=="MIDI Timecode" else app.audio.ltc_timecode()
+        return code.seconds() if code is not None else None
 
     def hold():
         nonlocal paused,paused_at,next_at
@@ -205,20 +208,24 @@ def install_programming(app, tabs):
         stop()
         if app.cue_stack:
             timeline_running=True
-            if not use_mtc.get():
+            if clock_source.get()=="Internal":
                 next_at=time.monotonic()+app.cue_stack[0][2]
 
     def tick():
-        nonlocal next_at, mtc_origin, timeline_running
+        nonlocal next_at, mtc_origin, timeline_running, last_external, lost_external
         if not timeline_running or paused:
             return
         now=clock()
         if now is None:
+            lost_external=True
             return
-        if use_mtc.get():
+        if clock_source.get()!="Internal":
             if mtc_origin is None:
                 mtc_origin=now
-                next_at=now+app.cue_stack[0][2]
+                next_at=now+max(0,app.cue_stack[0][2]+app.sync.offset)
+            elif last_external is not None and (lost_external or now<last_external or now-last_external>2):
+                next_at+=now-last_external
+            last_external,lost_external=now,False
         if next_at is None or now<next_at:
             return
         advance()
@@ -242,5 +249,8 @@ def install_programming(app, tabs):
                            ("Up", lambda: move_cue(-1)), ("Down", lambda: move_cue(1)),
                            ("Stack GO", manual_go), ("Play timeline", play), ("Reset", stop)):
         ttk.Button(row, text=label, command=command).pack(side="left")
-    ttk.Checkbutton(panel,text="Follow MIDI timecode from the first received frame",
-                    variable=use_mtc,command=stop).pack(anchor="w")
+    ttk.Label(panel,text="Timeline clock · external playback waits for valid timecode").pack(anchor="w")
+    selector=ttk.Combobox(panel,textvariable=clock_source,state="readonly",
+                          values=("Internal","MIDI Timecode","SMPTE LTC"),width=18)
+    selector.pack(anchor="w")
+    selector.bind("<<ComboboxSelected>>",lambda _:stop())
