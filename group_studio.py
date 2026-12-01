@@ -46,7 +46,7 @@ class GroupStudio(Studio):
         ttk.Entry(row,textvariable=self.group_name).pack(side="left")
         ttk.Button(row,text="Select group",command=self.select_group).pack(side="left")
         self.channel=tk.StringVar(value="Dimmer")
-        ttk.Combobox(row,textvariable=self.channel,values=["Dimmer","Pan","Tilt","Red","Green","Blue","White"],state="readonly",width=12).pack(side="left")
+        ttk.Combobox(row,textvariable=self.channel,values=["Dimmer","Pan","Tilt","Red","Green","Blue","White","ColorWheel","GoboRotation"],state="readonly",width=12).pack(side="left")
         self.level=tk.IntVar(value=0)
         tk.Scale(row,from_=0,to=255,orient="horizontal",variable=self.level).pack(side="left")
         ttk.Button(row,text="Apply to selection",command=self.apply_level).pack(side="left")

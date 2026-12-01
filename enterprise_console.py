@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+import json
 from full_studio import FullStudio
 from show_engine import effect_values, preview_frames
 from integration_core import CommandQueue
@@ -9,9 +10,8 @@ from show_project import save_show, load_show
 from show_engine import fade, movement_positions
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
-from virtual_beams import beam_state, draw_effects
-from stage_layout import dimensions, mounting, project
-import math
+from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
+from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, project, viewport
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -53,12 +53,32 @@ class EnterpriseConsole(FullStudio):
         self.stage=tk.Canvas(body,bg="#101925",highlightthickness=0)
         self.stage.pack(side="left",fill="both",expand=True,padx=8)
         self.positions={}
-        self.stage_dims=(12.,8.,5.)
+        self.stage_dims=DEFAULT_DIMENSIONS
         self.mounts={}
+        self.stage_calibrations={}
+        self.stage_optics={}
         self.stage_view=tk.StringVar(value='Top')
         ttk.Combobox(left,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=8).pack(anchor='w')
+        self.stage_grid=tk.BooleanVar(value=True)
+        self.stage_snap=tk.BooleanVar(value=False)
+        self.stage_zoom=1.0
+        self.stage_offset=(0,0)
+        self.stage_pan_start=None
+        ttk.Checkbutton(left,text='Grid',variable=self.stage_grid).pack(anchor='w')
+        ttk.Checkbutton(left,text='Snap to grid',variable=self.stage_snap).pack(anchor='w')
+        navigation=ttk.Frame(left)
+        navigation.pack(anchor='w')
+        ttk.Button(navigation,text='−',width=3,command=lambda:self.zoom_stage(1/1.25)).pack(side='left')
+        ttk.Button(navigation,text='+',width=3,command=lambda:self.zoom_stage(1.25)).pack(side='left')
+        ttk.Button(navigation,text='Fit',width=4,command=self.fit_stage).pack(side='left')
+        self.stage.bind('<ButtonPress-2>',self.start_stage_pan)
+        self.stage.bind('<B2-Motion>',self.pan_stage)
+        self.stage.bind('<Shift-ButtonPress-1>',self.start_stage_pan)
+        self.stage.bind('<Shift-B1-Motion>',self.pan_stage)
         ttk.Button(left,text='Stage configuration',command=self.configure_stage).pack(anchor='w')
         self.stage.bind('<Double-Button-1>',self.configure_mount)
+        self.fixture_menu=tk.Menu(self.stage,tearoff=False)
+        self.stage.bind('<Button-3>',self.stage_fixture_menu)
         self.stage_hits=[]
         self.drag_fixture=None
         self.stage_page=tk.IntVar(value=1)
@@ -125,6 +145,8 @@ class EnterpriseConsole(FullStudio):
         tabs.add(shows,text='Show Manager')
         ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
         ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
+        self.show_status=ttk.Label(shows,text='Unsaved local show')
+        self.show_status.pack(anchor='w')
         ttk.Label(bottom,text='Fade seconds').pack(side='left')
         ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
         self.preview_tick()
@@ -154,16 +176,23 @@ class EnterpriseConsole(FullStudio):
     def save_project(self):
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
         if path:
-            try: save_show(path,self.patch,self.cues,self.positions)
+            try:
+                save_show(path, self.patch, self.cues, self.positions,
+                          stage_dimensions=self.stage_dims, mounts=self.mounts,
+                          calibrations=self.stage_calibrations, optics=self.stage_optics)
+                self.show_status.configure(text=path)
             except Exception as exc: messagebox.showerror("Save show",str(exc))
     def open_project(self):
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
-        if path:
+        if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
             try:
-                patch,cues,positions=load_show(path,include_positions=True)
-                self.positions=positions
-                self.mounts={}
+                patch,cues,positions,dims,mounts,calibrations,optics=load_show(path,include_stage=True)
+                self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
+                self.stage_optics=optics
                 self.stage_page.set(1)
+                self.fit_stage()
+                self.drag_fixture=None
+                self.stage_hits.clear()
                 self.transition=None
                 self.patch,self.cues=patch,cues
                 self.faders.clear()
@@ -171,9 +200,11 @@ class EnterpriseConsole(FullStudio):
                 self.group_masters.clear()
                 self.sync_faders()
                 self.group_selection=None
+                self.page=0
                 self.target.set("All")
                 self.refresh_groups()
                 self.refresh_table()
+                self.show_status.configure(text=path+" | Preview blackout enabled")
             except Exception as exc: messagebox.showerror("Open show",str(exc))
     def go(self,i):
         target=self.cues.get((self.bank.get(),i))
@@ -216,12 +247,63 @@ class EnterpriseConsole(FullStudio):
         if self.stage_hits:
             name,x,y=min(self.stage_hits,key=lambda p:(p[1]-event.x)**2+(p[2]-event.y)**2)
             if (x-event.x)**2+(y-event.y)**2<=144:self.drag_fixture=name
+    def stage_fixture_menu(self,event):
+        self.pick_fixture(event)
+        name,self.drag_fixture=self.drag_fixture,None
+        if name is None:
+            return
+        menu=self.fixture_menu
+        menu.delete(0,'end')
+        menu.add_command(label="Calibrate preview movement",command=lambda:self.configure_calibration(name))
+        menu.add_command(label="Edit preview optical mapping",command=lambda:self.configure_optics(name))
+        try:
+            menu.tk_popup(event.x_root,event.y_root)
+        finally:
+            menu.grab_release()
+    def configure_calibration(self,name):
+        from tkinter import simpledialog
+        current=self.stage_calibrations.get(name,DEFAULT_CALIBRATION)
+        raw=simpledialog.askstring("Preview movement calibration", "Pan start, pan end, tilt start, tilt end (degrees)",
+                                   initialvalue=",".join(map(str,current)),parent=self.r)
+        if raw is not None:
+            try:
+                self.stage_calibrations[name]=calibration(*raw.split(','))
+            except (ValueError,TypeError) as exc:
+                messagebox.showerror("Preview movement calibration",str(exc),parent=self.r)
+    def configure_optics(self,name):
+        from tkinter import simpledialog
+        raw=simpledialog.askstring("Preview optical mapping",
+                                   'Enter JSON ranges from the fixture manual. Example: {"Shutter": [[0, 7, "closed"]]}',
+                                   initialvalue=json.dumps(self.stage_optics.get(name,{})),parent=self.r)
+        if raw is not None:
+            try:
+                self.stage_optics[name]=optical_profile(json.loads(raw),self.patch.fixtures[name].channels)
+            except (ValueError,TypeError) as exc:
+                messagebox.showerror("Preview optical mapping",str(exc),parent=self.r)
     def move_fixture(self,event):
         if self.drag_fixture and self.stage_view.get()=='Top':
             w,h=max(100,self.stage.winfo_width()),max(100,self.stage.winfo_height())
             width,depth,_=self.stage_dims
-            scale=min(w*.8/width,h*.7/depth)
-            self.positions[self.drag_fixture]=(max(0,min(1,.5+(event.x-w/2)/(width*scale))),max(0,min(1,.5+(event.y-h/2)/(depth*scale))))
+            left,top,scale=viewport(self.stage_dims,'Top',w,h,self.stage_zoom,self.stage_offset)
+            x,y=(event.x-left)/(width*scale),(event.y-top)/(depth*scale)
+            if self.stage_snap.get():
+                x,y=round(x*8)/8,round(y*8)/8
+            self.positions[self.drag_fixture]=(max(0,min(1,x)),max(0,min(1,y)))
+    def zoom_stage(self,factor):
+        self.stage_zoom=max(.5,min(4,self.stage_zoom*factor))
+    def fit_stage(self):
+        self.stage_zoom=1.0
+        self.stage_offset=(0,0)
+        self.stage_pan_start=None
+    def start_stage_pan(self,event):
+        self.drag_fixture=None
+        self.stage_pan_start=event.x,event.y
+    def pan_stage(self,event):
+        if self.stage_pan_start is not None:
+            old_x,old_y=self.stage_pan_start
+            x,y=self.stage_offset
+            self.stage_offset=x+event.x-old_x,y+event.y-old_y
+            self.stage_pan_start=event.x,event.y
     def preview_tick(self):
         self.advance_transition()
         for action,args in self.commands.drain():
@@ -235,12 +317,14 @@ class EnterpriseConsole(FullStudio):
             view=self.stage_view.get()
             width,depth,height=self.stage_dims
             vertical=depth if view=="Top" else height
-            scale=min(w*.8/width,h*.7/vertical)
-            x0,y0=w/2-width*scale/2,h/2-vertical*scale/2
-            c.create_rectangle(x0,y0,w-x0,h-y0,outline="#405369")
-            for i in range(1,8):
-                c.create_line(x0+i*width*scale/8,y0,x0+i*width*scale/8,h-y0,fill="#263648")
-                c.create_line(x0,y0+i*vertical*scale/8,w-x0,y0+i*vertical*scale/8,fill="#263648")
+            x0,y0,scale=viewport(self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
+            x1,y1=x0+width*scale,y0+vertical*scale
+            c.create_rectangle(x0,y0,x1,y1,outline="#405369")
+            if self.stage_grid.get():
+                for i in range(1,8):
+                    x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
+                    c.create_line(x,y0,x,y1,fill="#263648")
+                    c.create_line(x0,y,x1,y,fill="#263648")
             c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",fill="#a9bed5")
             try: page=max(0,self.stage_page.get()-1)
             except tk.TclError: page=0
@@ -251,16 +335,19 @@ class EnterpriseConsole(FullStudio):
             for i,f in enumerate(fixtures):
                 px,py=self.positions.get(f.name,((i%8+.5)/8,(i//8+.5)/8))
                 elevation,yaw,kind=self.mounts.get(f.name,(0,0,"Floor"))
-                x,y=project(px,py,elevation,self.stage_dims,view,w,h)
+                x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
                 level=mixed[f.name]
                 values=self.patch.levels[f.name]
-                state=beam_state(values,level,motion[i] if self.pattern.get()!="Static" else None)
-                state=(state[0]+math.radians(yaw),*state[1:])
-                draw_effects(c,x,y,min(w,h),state,values,time.monotonic()-self.effect_start,self.animate_strobe.get())
+                optics=self.stage_optics.get(f.name)
+                state=beam_state(values,level,motion[i] if self.pattern.get()!="Static" else None,
+                                 view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
+                draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,time.monotonic()-self.effect_start,
+                             self.animate_strobe.get(),optics=optics)
                 self.stage_hits.append((f.name,x,y))
             for name,x,y in self.stage_hits:
                 c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if mixed[name] else "#405369",outline="")
-                c.create_text(x,y+12,text=name,fill="#a9bed5",font=("Arial",8))
+                group=self.patch.fixtures[name].group
+                c.create_text(x,y+12,text=f"{name} · {group}",fill="#a9bed5",font=("Arial",8))
             self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
         self.r.after(max(1,round(1000/int(self.stage_fps.get()))) if c.winfo_ismapped() else 150,self.preview_tick)
 

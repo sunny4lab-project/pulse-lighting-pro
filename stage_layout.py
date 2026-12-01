@@ -1,5 +1,7 @@
 import math
 
+DEFAULT_DIMENSIONS = (12.0, 8.0, 5.0)
+
 def dimensions(width,depth,height):
     values=tuple(float(v) for v in (width,depth,height))
     if any(not math.isfinite(v) or not .1<=v<=500 for v in values):
@@ -13,8 +15,13 @@ def mounting(height,yaw,kind,stage_height):
     if kind not in ("Floor","Ceiling","Truss","Wall"):raise ValueError("Invalid mounting type")
     return height,yaw%360,kind
 
-def project(x,y,elevation,dims,view,w,h):
+def viewport(dims, view, w, h, zoom=1, offset=(0, 0)):
     width,depth,height=dims
     vertical=depth if view=="Top" else height
-    scale=min(w*.8/width,h*.7/vertical)
-    return w/2+(x-.5)*width*scale,h/2+((y-.5)*depth if view=="Top" else height/2-elevation)*scale
+    scale=min(w*.8/width,h*.7/vertical)*zoom
+    return w/2+offset[0]-width*scale/2, h/2+offset[1]-vertical*scale/2, scale
+
+def project(x,y,elevation,dims,view,w,h,zoom=1,offset=(0, 0)):
+    width,depth,height=dims
+    left,top,scale=viewport(dims,view,w,h,zoom,offset)
+    return left+x*width*scale, top+(y*depth if view=="Top" else height-elevation)*scale

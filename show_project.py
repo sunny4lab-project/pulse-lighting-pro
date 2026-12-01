@@ -4,11 +4,20 @@ import tempfile
 from dataclasses import asdict
 from enterprise_pool import EnterprisePatch
 from patch_engine import Fixture
+from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting
+from show_storage import decode_show as decode_legacy_show
+from virtual_beams import calibration, optical_profile
 
-def save_show(path, patch, cues, positions=None):
+def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
+              mounts=None, calibrations=None, optics=None):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     data["positions"]=validate_positions(positions or {},patch)
+    stage_dimensions = dimensions(*stage_dimensions)
+    data["stage"] = {"dimensions": stage_dimensions,
+                     "mounts": validate_mounts(mounts or {}, patch, stage_dimensions[2]),
+                     "calibrations": validate_calibrations(calibrations or {}, patch),
+                     "optics": validate_optics(optics or {}, patch)}
     directory=os.path.dirname(os.path.abspath(path))
     fd,tmp=tempfile.mkstemp(dir=directory,prefix=".pulse-",suffix=".tmp")
     try:
@@ -20,10 +29,13 @@ def save_show(path, patch, cues, positions=None):
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 
-def load_show(path, include_positions=False):
+def load_show(path, include_positions=False, *, include_stage=False):
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
+    if "levels" not in data:
+        patch, cues = decode_legacy_show(data, include_cues=True)
+        return show_result(patch, cues, {}, (DEFAULT_DIMENSIONS, {}, {}, {}), include_positions, include_stage)
     patch=EnterprisePatch()
     for f in data["fixtures"]: patch.add(Fixture(**f))
     def validate(levels):
@@ -43,7 +55,28 @@ def load_show(path, include_positions=False):
         cues[b,s]=validate(c["levels"])
     patch.blackout=True
     positions=validate_positions(data.get("positions",{}),patch)
+    stage = data.get("stage", {})
+    dims = dimensions(*stage.get("dimensions", DEFAULT_DIMENSIONS))
+    mounts = validate_mounts(stage.get("mounts", {}), patch, dims[2])
+    calibrations = validate_calibrations(stage.get("calibrations", {}), patch)
+    optics = validate_optics(stage.get("optics", {}), patch)
+    return show_result(patch, cues, positions, (dims, mounts, calibrations, optics), include_positions, include_stage)
+
+def show_result(patch, cues, positions, stage, include_positions, include_stage):
+    if include_stage:
+        return patch, cues, positions, *stage
     return (patch,cues,positions) if include_positions else (patch,cues)
+
+def validate_mounts(mounts, patch, stage_height):
+    return {name: mounting(*values, stage_height) for name, values in mounts.items()
+            if name in patch.fixtures}
+
+def validate_calibrations(calibrations, patch):
+    return {name: calibration(*values) for name, values in calibrations.items() if name in patch.fixtures}
+
+def validate_optics(optics, patch):
+    return {name: optical_profile(profile, patch.fixtures[name].channels) for name, profile in optics.items()
+            if name in patch.fixtures}
 
 def validate_positions(positions,patch):
     result={}

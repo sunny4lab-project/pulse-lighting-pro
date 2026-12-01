@@ -31,6 +31,7 @@ def install_workspaces(app,tabs):
             if w>=24 and h>=16: grid.create_text(x+w/2,y+h/2,text=str(i+1),fill="white",font=("Arial",8))
         info.configure(text=f"Universe {u} | Occupied {len(used)} | Available {512-len(used)}")
     ttk.Button(patch,text="Refresh address map",command=draw).pack(anchor="w")
+    grid.bind("<Map>",draw)
     grid.bind("<Configure>",draw)
     profile=panel("Fixture Intelligence")
     ttk.Label(profile,text="Paste a verified fixture profile JSON. Validation does not identify physical hardware.").pack(anchor="w")
@@ -77,36 +78,6 @@ def install_workspaces(app,tabs):
         app.r.after(200,preview)
     preview()
 
-    from tkinter import filedialog
-    from show_storage import save_show, load_show
-    shows=panel("Show Manager")
-    status=ttk.Label(shows,text="Unsaved local show"); status.pack(anchor="w")
-    def save():
-        path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
-        if not path:return
-        try:
-            save_show(path,app.patch,app.cues)
-            status.configure(text=path)
-        except Exception as exc:messagebox.showerror("Save show",str(exc))
-    def load():
-        path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
-        if not path:return
-        if not messagebox.askyesno("Open show","Replace current preview patch? Unsaved changes will be lost."):return
-        try:
-            candidate,cues=load_show(path,include_cues=True)
-            app.patch=candidate
-            app.cues=cues
-            app.group_selection=None
-            app.page=0
-            app.target.set("All")
-            app.refresh_groups()
-            app.refresh_table()
-            draw()
-            status.configure(text=path+" | Preview blackout enabled")
-        except Exception as exc:messagebox.showerror("Open show",str(exc))
-    ttk.Button(shows,text="Save show and executor cues",command=save).pack(anchor="w")
-    ttk.Button(shows,text="Open local show",command=load).pack(anchor="w")
-    ttk.Label(shows,text="Fixture levels and executor cues saved; physical output settings excluded.").pack(anchor="w")
     network=panel("Network Center")
     for name in ("ENTTEC USB Pro","Art-Net","sACN","RDM"):
         ttk.Label(network,text=name+" — not connected to enterprise preview").pack(anchor="w",pady=8)

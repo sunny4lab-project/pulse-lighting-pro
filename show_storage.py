@@ -23,6 +23,9 @@ def load_show(path, include_cues=False):
     path=Path(path)
     if path.stat().st_size>64*1024*1024: raise ValueError("Show file too large")
     data=json.loads(path.read_text(encoding="utf-8"))
+    return decode_show(data, include_cues)
+
+def decode_show(data, include_cues=False):
     if data.get("version")!=1: raise ValueError("Unsupported show format")
     patch=EnterprisePatch()
     for item in data["fixtures"]:
