@@ -1,5 +1,6 @@
 import math
 import socket
+from select import select
 import struct
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -134,6 +135,8 @@ class IntegrationCompletionTests(unittest.TestCase):
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
                 sender.sendto(b"/fader\0\0,if\0" + struct.pack(">if", 31, .75), ("127.0.0.1", port))
+            ready, _, _ = select([osc.socket], [], [], 2)
+            self.assertTrue(ready, "Loopback OSC packet did not reach the listener")
             osc.poll()
         finally:
             osc.stop()

@@ -658,9 +658,13 @@ if __name__=="__main__":
         if getattr(sys,"frozen",False):
             from websockets.asyncio.server import serve
             if sys.platform in ("win32","linux"):
-                import sounddevice
+                from importlib.util import find_spec
                 import mido.backends.rtmidi
+                # A headless runner may have the module but no running host audio server.
+                if find_spec("sounddevice") is None:
+                    raise RuntimeError("Packaged preview is missing the sounddevice module")
             if sys.platform=="win32":
+                import sounddevice
                 import pyaudiowpatch
         root.after(350,root.quit)
         root.mainloop()
