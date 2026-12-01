@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-BACKGROUND, PANEL, CONTROL = "#090f17", "#192433", "#263648"
+BACKGROUND, PANEL, CONTROL = "#090f17", "#151e2a", "#263648"
 TEXT, SUBTLE, ACCENT = "#f1f6ff", "#9fb5cb", "#57d8c5"
 
 def scroll_column(parent,side,width):
@@ -38,6 +38,22 @@ def install_chrome(app, tabs, programmer, collapse):
     style.map("TCombobox",fieldbackground=[("readonly",CONTROL)],foreground=[("readonly",TEXT)],
               selectbackground=[("readonly",CONTROL)],selectforeground=[("readonly",TEXT)])
     style.configure("Active.TButton", background="#245756", foreground="#c8f5eb")
+    style.configure("Compact.TButton",padding=(4,2),font=("Segoe UI",8))
+    style.configure("Nav.TButton",padding=(6,2),font=("Segoe UI",9))
+    style.configure("Active.Nav.TButton",background="#245756",foreground="#c8f5eb")
+    style.configure("Tile.TButton",padding=(1,1),font=("Segoe UI",7),anchor="w",background=CONTROL)
+    style.configure("Selected.Tile.TButton",background="#245756",foreground="#c8f5eb")
+    style.map("Selected.Tile.TButton",background=[("active","#316764")])
+    style.configure("Go.TButton",background="#294f51",foreground="#c8f5eb",padding=(4,2),font=("Segoe UI",8,"bold"))
+    style.map("Go.TButton",background=[("active","#386b67")])
+    style.configure("Executor.TFrame",background="#202d3d")
+    style.configure("Executor.TLabel",background="#202d3d",font=("Segoe UI",8))
+    style.configure("Active.Executor.TLabel",background="#245756",foreground="#c8f5eb")
+    style.configure("ExecutorIndex.TLabel",background="#202d3d",foreground=ACCENT,font=("Segoe UI",8,"bold"))
+    style.configure("Section.TLabel",foreground=TEXT,font=("Segoe UI",9,"bold"))
+    style.configure("Muted.TLabel",foreground=SUBTLE,font=("Segoe UI",8))
+    style.configure("Monitor.Treeview",background="#202d3d",fieldbackground="#202d3d",rowheight=17)
+    style.configure("Monitor.Horizontal.TProgressbar",background=ACCENT,troughcolor="#263648",bordercolor=PANEL)
     style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
     style.map("Blackout.TButton", background=[("active", "#b73752")])
     style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
@@ -60,6 +76,7 @@ def install_chrome(app, tabs, programmer, collapse):
     header.pack(fill="x", before=tabs)
     ttk.Label(header, text="PULSE", style="Header.TLabel").pack(side="left")
     ttk.Label(header, text="LIGHTING / ENTERPRISE", style="Accent.TLabel").pack(side="left", padx=9)
+    ttk.Label(header,textvariable=app.show_name,style="Muted.TLabel").pack(side="left",padx=12)
     output_status = ttk.Label(header, style="Status.TLabel")
     output_status.pack(side="right", padx=10)
     def blackout():
@@ -100,7 +117,7 @@ def install_chrome(app, tabs, programmer, collapse):
         else:
             app.legacy_header.pack_forget()
         for name, button in buttons.items():
-            button.configure(style="Active.TButton" if name == label else "TButton")
+            button.configure(style="Active.Nav.TButton" if name == label else "Nav.TButton")
 
     for index, (label, caption) in enumerate(names):
         if caption not in by_caption:

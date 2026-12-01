@@ -1,17 +1,18 @@
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 import json
+from pathlib import Path
 from full_studio import FullStudio
-from show_engine import effect_values, preview_frames
 from integration_core import CommandQueue
 import time
 from workspace_panels import install_workspaces
-from show_project import save_show, load_show
+from show_project import save_show, load_show, validate_cue_name
 from show_engine import movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
 from automation import preview_overlay
 from enterprise_theme import install_chrome, scroll_column
+from enterprise_controls import AttributePanel, FixturePool, OutputMonitor, build_deck
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
@@ -23,6 +24,8 @@ class EnterpriseConsole(FullStudio):
         root.title("Pulse Lighting Pro | Enterprise")
         root.geometry("1280x850")
         self.cues={}
+        self.cue_names={}
+        self.show_name=tk.StringVar(value="Unsaved show")
         self.faders={}
         self.flashes=set()
         self.group_masters={}
@@ -42,6 +45,13 @@ class EnterpriseConsole(FullStudio):
         self.bank=tk.IntVar(value=1)
         self.master=tk.IntVar(value=100)
         self.target=tk.StringVar(value="All")
+        self.active_cue=None
+        self.next_readout=0
+        self.syncing_faders=False
+        self.live_vars=[tk.IntVar(value=0) for _ in range(10)]
+        self.executor_labels=[[] for _ in self.live_vars]
+        for slot,var in enumerate(self.live_vars):
+            var.trace_add("write",lambda *_,slot=slot,v=var:self.set_fader(slot,v.get()))
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
         panel=ttk.Frame(tabs,padding=10)
         tabs.insert(0,panel,text="Enterprise programmer")
@@ -49,19 +59,25 @@ class EnterpriseConsole(FullStudio):
         panel.rowconfigure(0,weight=1)
         panel.columnconfigure(0,weight=1)
         body=ttk.Frame(panel); body.grid(row=0,column=0,sticky="nsew")
-        _,left=scroll_column(body,"left",194)
-        ttk.Label(left,text="Fixture groups").pack(anchor="w")
+        _,left=scroll_column(body,"left",232)
+        ttk.Label(left,text="GROUPS / FIXTURE POOL",style="Section.TLabel").pack(anchor="w",pady=(0,2))
         self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
         self.groups.pack(fill="x")
-        ttk.Button(left,text="Refresh groups",command=self.refresh_groups).pack(fill="x")
+        self.fixture_pool=FixturePool(left,self)
+        self.fixture_pool.pack(fill="x",pady=(2,5))
         ttk.Label(left,text="Movement preview").pack(anchor="w")
         ttk.Combobox(left,textvariable=self.pattern,values=["Static","Wave","Chase","Circle","Figure eight","Sweep"],state="readonly").pack(fill="x")
         for label,var,maximum in [("Rate",self.effect_rate,4),("Depth",self.effect_depth,127),("Spread",self.effect_spread,360)]:
             ttk.Label(left,text=label).pack(anchor="w")
             tk.Scale(left,variable=var,from_=0,to=maximum,resolution=.1 if label=="Rate" else 1,orient="horizontal").pack(fill="x")
         self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
-        self.stage=tk.Canvas(body,bg="#0d151f",highlightthickness=0)
-        self.stage.pack(side="left",fill="both",expand=True,padx=8)
+        stage_panel=ttk.Frame(body,padding=(3,0,3,3))
+        toolbar=ttk.Frame(stage_panel)
+        toolbar.pack(fill="x",pady=(0,3))
+        ttk.Label(toolbar,text="STAGE VISUALIZER",style="Section.TLabel").pack(side="left")
+        self.stage=tk.Canvas(stage_panel,bg="#0d151f",highlightthickness=0)
+        self.stage.pack(fill="both",expand=True)
+        stage_panel.pack(side="left",fill="both",expand=True,padx=4)
         self.positions={}
         self.stage_dims=DEFAULT_DIMENSIONS
         self.mounts={}
@@ -69,19 +85,19 @@ class EnterpriseConsole(FullStudio):
         self.stage_optics={}
         self.stage_render_key=None
         self.stage_view=tk.StringVar(value='Top')
-        ttk.Combobox(left,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=8).pack(anchor='w')
+        ttk.Combobox(toolbar,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=6).pack(side='left',padx=7)
         self.stage_grid=tk.BooleanVar(value=True)
         self.stage_snap=tk.BooleanVar(value=False)
         self.stage_zoom=1.0
         self.stage_offset=(0,0)
         self.stage_pan_start=None
-        ttk.Checkbutton(left,text='Grid',variable=self.stage_grid).pack(anchor='w')
+        ttk.Checkbutton(toolbar,text='Grid',variable=self.stage_grid).pack(side='right')
         ttk.Checkbutton(left,text='Snap to grid',variable=self.stage_snap).pack(anchor='w')
         navigation=ttk.Frame(left)
         navigation.pack(anchor='w')
         ttk.Button(navigation,text='−',width=3,command=lambda:self.zoom_stage(1/1.25)).pack(side='left')
         ttk.Button(navigation,text='+',width=3,command=lambda:self.zoom_stage(1.25)).pack(side='left')
-        ttk.Button(navigation,text='Fit',width=4,command=self.fit_stage).pack(side='left')
+        ttk.Button(toolbar,text='Fit',style='Compact.TButton',command=self.fit_stage).pack(side='right')
         self.stage.bind('<ButtonPress-2>',self.start_stage_pan)
         self.stage.bind('<B2-Motion>',self.pan_stage)
         self.stage.bind('<Shift-ButtonPress-1>',self.start_stage_pan)
@@ -102,34 +118,48 @@ class EnterpriseConsole(FullStudio):
         self.stage.bind("<Button-1>",self.pick_fixture)
         self.stage.bind("<B1-Motion>",self.move_fixture)
         self.stage.bind("<ButtonRelease-1>",lambda e:setattr(self,"drag_fixture",None))
-        right_column,right=scroll_column(body,"right",244)
-        ttk.Label(right,text="Attribute programmer").pack(anchor="w")
+        right_column,right=scroll_column(body,"right",300)
+        right_column.pack_configure(before=stage_panel)
+        ttk.Label(right,text="ATTRIBUTE PROGRAMMER",style="Section.TLabel").pack(anchor="w",pady=(0,4))
         self.attributes={}
         self.movement_limits={}
-        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo","Prism","Shutter","White","Iris","Frost","Strobe"):
-            row=ttk.Frame(right); row.pack(fill="x")
+        self.attribute_panel=AttributePanel(right,self)
+        self.attribute_panel.pack(fill="x")
+        advanced=ttk.Frame(right)
+        def toggle_advanced():
+            if advanced.winfo_manager():
+                advanced.pack_forget()
+            else:
+                advanced.pack(fill="x")
+        ttk.Button(right,text="Exact DMX values",style="Compact.TButton",command=toggle_advanced).pack(anchor="w")
+        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo","Prism","Shutter","White","Iris","Frost","Strobe","ColorWheel","GoboRotation"):
+            row=ttk.Frame(advanced); row.pack(fill="x")
             ttk.Label(row,text=channel,width=9).pack(side="left")
             v=tk.IntVar(value=0); self.attributes[channel]=v
             tk.Scale(row,from_=0,to=65535 if channel in ("Pan","Tilt") else 255,orient="horizontal",variable=v,length=105).pack(side="left")
             ttk.Button(row,text="Set",command=lambda k=channel:self.apply_attribute(k)).pack(side="left")
-        ttk.Button(right,text="Preview blackout",command=lambda:self.set_black(True)).pack(fill="x")
-        ttk.Button(right,text="Restore preview",command=lambda:self.set_black(False)).pack(fill="x")
-        bottom=ttk.Frame(panel); bottom.grid(row=1,column=0,sticky="ew",pady=8)
-        ttk.Label(bottom,text="Executor bank").pack(side="left")
+        restore=ttk.Frame(right)
+        restore.pack(fill="x",pady=2)
+        ttk.Button(restore,text="Preview blackout",style="Compact.TButton",command=lambda:self.set_black(True)).pack(side="left")
+        ttk.Button(restore,text="Restore preview",style="Compact.TButton",command=lambda:self.set_black(False)).pack(side="left")
+        bottom=ttk.Frame(panel); bottom.grid(row=1,column=0,sticky="ew",pady=(4,2))
+        ttk.Label(bottom,text="EXECUTOR BANK",style="Section.TLabel").pack(side="left",padx=(0,5))
         ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
         ttk.Label(bottom,text="Preview master").pack(side="left",padx=8)
-        tk.Scale(bottom,from_=0,to=100,orient="horizontal",variable=self.master).pack(side="left")
-        self.executor=ttk.Frame(panel); self.executor.grid(row=2,column=0,sticky="ew")
-        for i in range(10):
-            col=ttk.Frame(self.executor,padding=2)
-            col.grid(row=0,column=i,sticky="nsew")
-            self.executor.columnconfigure(i,weight=1,uniform="programmer-executor")
-            ttk.Label(col,text=f"Exec {i+1:02d}").pack()
-            ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
-            ttk.Button(col,text="Go",command=lambda i=i:self.go(i)).pack(fill="x")
+        ttk.Spinbox(bottom,from_=0,to=100,textvariable=self.master,width=5,state="readonly").pack(side="left")
+        lower=ttk.Frame(panel)
+        lower.grid(row=2,column=0,sticky="ew")
+        lower.columnconfigure(0,weight=1)
+        playback=ttk.Frame(lower)
+        playback.grid(row=0,column=0,sticky="nsew",padx=(0,5))
+        self.executor=ttk.Frame(playback)
+        self.executor.pack(fill="x")
+        self.programmer_faders=build_deck(self.executor,self,compact=True)
+        self.output_monitor=OutputMonitor(lower,self)
+        self.output_monitor.grid(row=0,column=1,sticky="nsew")
         live=ttk.Frame(tabs,padding=12)
         tabs.add(live,text="Live Console")
-        ttk.Label(live,text="LIVE PLAYBACK / SIMULATION ONLY",font=("Arial",18,"bold")).pack(anchor="w")
+        ttk.Label(live,text="LIVE PLAYBACK",style="Section.TLabel").pack(anchor="w",pady=(0,5))
         bar=ttk.Frame(live); bar.pack(fill="x")
         ttk.Label(bar,text="Executor bank").pack(side="left")
         ttk.Spinbox(bar,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
@@ -138,28 +168,14 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(bar,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
         ttk.Button(bar,text="HOLD / Resume",command=self.hold_cue).pack(side="left")
         ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
-        self.live_vars=[]
-        self.syncing_faders=False
-        strip=ttk.Frame(live); strip.pack(fill="both",expand=True)
-        for i in range(10):
-            col=ttk.Frame(strip,padding=2)
-            col.grid(row=0,column=i,sticky="nsew")
-            strip.columnconfigure(i,weight=1,uniform="executor")
-            ttk.Label(col,text=f"Exec {i+1:02d}").pack()
-            v=tk.IntVar(value=0); self.live_vars.append(v)
-            v.trace_add("write",lambda *_,i=i,var=v:self.set_fader(i,var.get()))
-            tk.Scale(col,from_=100,to=0,variable=v,length=190).pack()
-            ttk.Button(col,text="Store",command=lambda i=i:self.store(i)).pack(fill="x")
-            ttk.Button(col,text="GO",command=lambda i=i:self.go(i)).pack(fill="x")
-            flash=ttk.Button(col,text="FLASH")
-            flash.pack(fill="x")
-            flash.bind("<ButtonPress-1>",lambda event,i=i:self.flash_on(i))
-            flash.bind("<ButtonRelease-1>",lambda event:self.flashes.clear())
-            flash.bind("<Leave>",lambda event:self.flashes.clear())
+        strip=ttk.Frame(live); strip.pack(fill="x",pady=8)
+        self.live_faders=build_deck(strip,self)
         self.bank.trace_add("write",self.sync_faders)
         root.bind("<FocusOut>",lambda event:self.flashes.clear(),add="+")
         install_workspaces(self,tabs)
         install_programming(self,tabs)
+        self.target.trace_add("write",lambda *_:self.fixture_pool.refresh())
+        self.programmer_selected.trace_add("write",lambda *_:self.refresh_programmer_widgets())
         shows=ttk.Frame(tabs,padding=12)
         tabs.add(shows,text='Show Manager')
         ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
@@ -171,12 +187,14 @@ class EnterpriseConsole(FullStudio):
         def focus_stage(enabled):
             if enabled:
                 right_column.pack_forget()
-                self.executor.grid_remove()
+                self.executor.pack_forget()
+                lower.grid_remove()
                 bottom.grid_remove()
             elif not right_column.winfo_manager():
-                right_column.pack(side="right",fill="y",padx=4)
+                right_column.pack(side="right",fill="y",padx=4,before=stage_panel)
                 bottom.grid()
-                self.executor.grid()
+                lower.grid()
+                self.executor.pack(fill="x")
         install_chrome(self,tabs,str(panel),focus_stage)
         self.preview_tick()
     def set_fader(self,i,value):
@@ -194,27 +212,46 @@ class EnterpriseConsole(FullStudio):
                 v.set(self.faders.get((bank,i),0))
         finally:
             self.syncing_faders=False
+        self.refresh_executor_labels()
     def flash_on(self,i):
         try: self.flashes.add((self.bank.get(),i))
         except tk.TclError: pass
     def refresh_groups(self):
         choices=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"})
-        self.groups.configure(values=choices)
+        if tuple(choices)!=tuple(self.groups.cget("values")):
+            self.groups.configure(values=choices)
         if self.target.get() not in choices:
             self.target.set("All")
     def refresh_table(self):
         super().refresh_table()
         if hasattr(self,"groups"):
             self.refresh_groups()
+        if hasattr(self,"programmer_selected"):
+            self.refresh_programmer_widgets()
+    def refresh_programmer_widgets(self):
+        self.fixture_pool.refresh()
+        self.attribute_panel.refresh()
+    def choose_programmer_fixture(self,name,toggle=False):
+        if name not in self.patch.fixtures:
+            return
+        chosen=set(self.programmer_targets()) if toggle and self.programmer_selected.get() else set()
+        chosen.symmetric_difference_update({name})
+        self.group_selection=chosen
+        self.table.selection_set([name for name in chosen if self.table.exists(name)])
+        self.programmer_selected.set(bool(chosen))
     def apply_attribute(self,k):
-        names=[n for n in self.programmer_targets() if k in self.patch.levels[n]]
+        self.program_attributes({k:self.attributes[k].get()})
+    def program_attributes(self,values):
+        names=self.programmer_targets()
+        if not any(key in self.patch.levels[name] for name in names for key in values):
+            return
         before=self.programmer_state()
         self.transition=None
         self.hold_started=None
-        if k in ("Pan","Tilt"):
-            set_position(self.patch,names,k,self.attributes[k].get(),self.movement_limits)
-        else:
-            set_attributes(self.patch,names,{k:self.attributes[k].get()})
+        for axis in ("Pan","Tilt"):
+            if axis in values:
+                set_position(self.patch,names,axis,values[axis],self.movement_limits)
+        set_attributes(self.patch,names,{key:value for key,value in values.items() if key not in ("Pan","Tilt")})
         self.history.record(before,self.programmer_state())
         self.refresh_table()
     def programmer_targets(self):
@@ -232,24 +269,57 @@ class EnterpriseConsole(FullStudio):
             self.group_masters=dict(state[1])
             self.refresh_table()
     def store(self,i):
-        self.cues[(self.bank.get(),i)]={n:dict(v) for n,v in self.patch.levels.items()}
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        if 1<=bank<=9999:
+            self.cues[(bank,i)]={n:dict(v) for n,v in self.patch.levels.items()}
+            self.refresh_executor_labels()
+    def refresh_executor_labels(self):
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        for slot,labels in enumerate(self.executor_labels):
+            key=(bank,slot)
+            name=self.cue_names.get(key,"Stored" if key in self.cues else "Empty")
+            state=name if len(name)<=13 else name[:12]+"…"
+            for label in labels:
+                if label.cget("text")!=state:
+                    label.configure(text=state)
+                label.configure(style="Active.Executor.TLabel" if key==self.active_cue else "Executor.TLabel")
+    def rename_cue(self,slot):
+        try: key=self.bank.get(),slot
+        except tk.TclError: return
+        if key not in self.cues:
+            return
+        label=simpledialog.askstring("Cue name","Name for this stored executor",parent=self.r,
+                                     initialvalue=self.cue_names.get(key,""))
+        if label is None:
+            return
+        try:
+            if label.strip():
+                self.cue_names[key]=validate_cue_name(label)
+            else:
+                self.cue_names.pop(key,None)
+        except ValueError as exc:
+            messagebox.showerror("Cue name",str(exc),parent=self.r)
+        self.refresh_executor_labels()
     def save_project(self):
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
         if path:
             try:
                 self.write_project(path,backup=True)
+                self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path)
             except Exception as exc: messagebox.showerror("Save show",str(exc))
     def write_project(self,path,backup=False):
         save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
                   mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
-                  palettes=self.palettes,timeline=self.cue_stack,backup=backup)
+                  palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,backup=backup)
     def open_project(self):
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
         if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
             try:
-                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline=load_show(
-                    path,include_stage=True,include_programming=True)
+                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names=load_show(
+                    path,include_stage=True,include_programming=True,include_cue_names=True)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.palettes=palettes
@@ -264,19 +334,25 @@ class EnterpriseConsole(FullStudio):
                 self.cue_stack=timeline
                 self.timeline_refresh()
                 self.patch,self.cues=patch,cues
+                self.cue_names=cue_names
+                self.active_cue=None
                 self.faders.clear()
                 self.flashes.clear()
                 self.group_masters.clear()
                 self.sync_faders()
                 self.group_selection=None
+                self.programmer_selected.set(False)
                 self.page=0
                 self.target.set("All")
                 self.refresh_groups()
                 self.refresh_table()
+                self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path+" | Preview blackout enabled")
             except Exception as exc: messagebox.showerror("Open show",str(exc))
     def go(self,i):
-        self.go_cue((self.bank.get(),i))
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        self.go_cue((bank,i))
     def go_cue(self,key):
         target=self.cues.get(key)
         if target is None: return
@@ -285,6 +361,8 @@ class EnterpriseConsole(FullStudio):
             fade_out=max(0,min(60,self.fade_out_seconds.get()))
         except tk.TclError: return
         self.hold_started=None
+        self.active_cue=key
+        self.refresh_executor_labels()
         self.transition=(time.monotonic(),fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
     def hold_cue(self):
         self.timeline_hold()
@@ -392,6 +470,12 @@ class EnterpriseConsole(FullStudio):
         visible=self.stage.winfo_ismapped()
         if visible:
             self.render_stage()
+        if started>=self.next_readout:
+            if self.attribute_panel.winfo_ismapped():
+                self.refresh_programmer_widgets()
+            if self.output_monitor.winfo_ismapped():
+                self.output_monitor.refresh()
+            self.next_readout=started+.25
         period=1000/int(self.stage_fps.get()) if visible else 150
         delay=max(1,round(period-1000*(time.perf_counter()-started)))
         self.r.after(delay,self.preview_tick)
@@ -447,14 +531,21 @@ class EnterpriseConsole(FullStudio):
                 x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
                 c.create_line(x,y0,x,y1,fill="#263648")
                 c.create_line(x0,y,x1,y,fill="#263648")
+        if view=="Top":
+            c.create_rectangle(x0+(x1-x0)*.19,y0+(y1-y0)*.26,x1-(x1-x0)*.19,y1-(y1-y0)*.26,
+                               fill="#243244",outline="")
+            c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
+                          font=("Segoe UI",8,"bold"))
         c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",fill="#a9bed5")
         self.stage_hits=[]
         elapsed=time.monotonic()-self.effect_start
         motion=movement_positions(len(fixtures),elapsed,pattern,self.effect_rate.get(),self.effect_depth.get(),
                                   self.effect_spread.get(),self.effect_phase.get()) if pattern!="Static" else None
         markers=[]
+        rows=max(1,(len(fixtures)+7)//8)
         for i,f in enumerate(fixtures):
-            px,py=self.positions.get(f.name,((i%8+.5)/8,(i//8+.5)/8))
+            auto_y=.12+.76*(i//8)/max(1,rows-1)
+            px,py=self.positions.get(f.name,((i%8+.5)/8,auto_y))
             elevation,yaw,kind=self.mounts.get(f.name,(0,0,"Floor"))
             x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
             level=mixed[f.name]
@@ -474,7 +565,9 @@ class EnterpriseConsole(FullStudio):
             colors=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
             group_color=colors[sum(fixture.group.encode())%len(colors)]
             c.create_oval(x-7,y-7,x+7,y+7,fill=group_color if level else "#263648",outline=group_color)
-            c.create_text(x,y+12,text=fixture.name,fill="#a9bed5",font=("Arial",8))
+            suffix=fixture.name.rsplit(" ",1)[-1]
+            label=suffix if suffix.isdigit() else fixture.name[:9]
+            c.create_text(x+9,y,text=label,anchor="w",fill="#a9bed5",font=("Segoe UI",7))
         monitor=f"{total} fixtures | {universes} universes"
         if self.monitor.cget("text")!=monitor:
             self.monitor.configure(text=monitor)

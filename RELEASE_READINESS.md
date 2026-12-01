@@ -38,7 +38,7 @@ The audit exercises representative controls and intentionally mocks destructive,
 
 ## Figma comparison
 
-Compared the Windows Programmer view with the approved Enterprise frame. The release aligns the dark palette, product header, prominent blackout action, navigation, and central stage framing. The Windows window fits a 1280 × 720 desktop and uses scrolling programmer columns. The reference fixture tile grid, circular attribute widgets, and cue/output monitor arrangement are not fully replicated. [Approved Enterprise frame](https://www.figma.com/design/Jskv4kOlpFENqQ7bgIGAkX?node-id=3-78)
+Compared actual Windows Programmer and Live Playback screenshots with the approved Enterprise frame. The Programmer includes a paged four-column fixture pool, a position pad, circular attribute dials, RGB swatches, a ten-channel playback deck and a cue/output monitor. Compact windows page the fixture pool and retain scrolling programmer columns. The stage retains its physical aspect ratio and supported top/front projections. The reference's 3D toggle and command line remain deferred. [Approved Enterprise frame](https://www.figma.com/design/Jskv4kOlpFENqQ7bgIGAkX?node-id=3-78)
 
 ## Reproduce
 

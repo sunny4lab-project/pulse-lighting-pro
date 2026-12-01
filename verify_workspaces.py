@@ -136,8 +136,7 @@ def verify():
         controls["Live"].invoke()
         root.update()
         live_panel=notebook.nametowidget(notebook.select())
-        faders=[widget for widget in all_widgets(live_panel) if widget.winfo_class()=="Scale"
-                and widget.cget("orient")=="vertical"]
+        faders=app.live_faders
         require(len(faders)==10 and all(fader.winfo_ismapped() for fader in faders),
                 "Expected all ten executor faders to be visible")
         for slot,fader in enumerate(faders):
@@ -157,6 +156,34 @@ def verify():
         root.update()
         require(all(widget.winfo_ismapped() for widget in all_widgets(app.executor)
                     if isinstance(widget,ttk.Button)),"Programmer executor buttons are clipped")
+        other=Fixture("Head 2",2,1,16,app.patch.fixtures[fixture].channels,"Rear")
+        app.patch.add(other)
+        app.refresh_table()
+        app.fixture_pool.group("All")
+        app.fixture_pool.buttons[fixture].invoke()
+        require(app.programmer_targets()==(fixture,),"Fixture tile did not select its fixture")
+        dial=app.attribute_panel.knobs["Dimmer"]
+        root.update()
+        dial.event_generate("<Button-1>",x=dial.winfo_width()-6,y=25)
+        dial.event_generate("<ButtonRelease-1>",x=dial.winfo_width()-6,y=25)
+        require(app.patch.levels[fixture]["Dimmer"]==64 and app.patch.levels["Head 2"]["Dimmer"]==0,
+                "Dial did not program only the selected fixture")
+        pad=app.attribute_panel.xy
+        pad.event_generate("<Button-1>",x=pad.winfo_width()//2,y=pad.winfo_height()//2)
+        pad.event_generate("<ButtonRelease-1>",x=pad.winfo_width()//2,y=pad.winfo_height()//2)
+        require(abs(app.patch.levels[fixture]["Pan"]-128)<=1 and abs(app.patch.levels[fixture]["Tilt"]-128)<=1,
+                "Position pad did not update the selected pan and tilt")
+        app.program_attributes({"Dimmer":180})
+        with patch("enterprise_console.simpledialog.askstring",return_value="Opening"):
+            app.rename_cue(0)
+        app.output_monitor.refresh()
+        require(app.output_monitor.cues.item("1:0","values")[0]=="Opening",
+                "Cue name is absent from output monitor")
+        require(float(app.output_monitor.bars[0][1].cget("value"))==16 and
+                float(app.output_monitor.bars[1][1].cget("value"))==16,
+                "Output monitor does not reflect patched addresses")
+        app.programmer_faders[0].set(42)
+        require(app.live_faders[0].variable.get()==42,"Programmer and Live deck faders disagree")
         app.patch.blackout=False
         app.render_stage()
         count=len(app.stage.find_withtag("all"))
@@ -167,11 +194,13 @@ def verify():
         with patch("enterprise_console.draw_effects") as draw:
             app.master.set(50)
             app.render_stage()
-            require(abs(draw.call_args.args[4][3]-90/255)<1e-6,
+            require(abs(draw.call_args_list[0].args[4][3]-90/255)<1e-6,
                     "Stage beam does not reflect shared fixture and master intensity")
+            draw.reset_mock()
             controls["BLACKOUT"].invoke()
             app.render_stage()
-            require(draw.call_args.args[4][3]==0,"Global blackout left a visible beam")
+            require(draw.call_count==2 and all(call.args[4][3]==0 for call in draw.call_args_list),
+                    "Global blackout left a visible beam")
         with tempfile.TemporaryDirectory() as folder:
             show=str(Path(folder)/"show.json")
             snapshot=str(Path(folder)/"snapshot.json")
@@ -187,6 +216,7 @@ def verify():
                 controls["Open show (disarmed preview)"].invoke()
             require(app.patch.blackout and app.patch.levels[fixture]["Red"]==240 and app.cue_stack,
                     "Show recall failed or left preview active")
+            require(app.cue_names[(1,0)]=="Opening","Cue name was lost on show recall")
         with patch("workspace_panels.messagebox.showinfo") as message:
             controls["Run simulated RDM discovery"].invoke()
             controls["Test Art-Net and sACN in simulation"].invoke()

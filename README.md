@@ -16,6 +16,8 @@ An early engineering prototype for moving-head stage lighting control. **Version
 
 The Enterprise Console is the current development entry point. It opens in a window and starts with physical output disarmed.
 
+In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or removes individual targets. Drag the position pad or an attribute dial and release to apply the change. Dials and faders support arrow keys. Use **Exact DMX values** for numeric programming. The Programmer and Live decks share the same executor bank and levels. Double-click a stored executor label to name it, or select a cue in the output monitor and press Enter to play it.
+
 ```bash
 python enterprise_console.py
 python -m unittest discover -v
