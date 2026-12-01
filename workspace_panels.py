@@ -119,13 +119,18 @@ def install_workspaces(app,tabs):
     ttk.Label(network,text="Verified single-channel dimmer bench only; moving heads not supported in this mode.").pack(anchor="w")
     ttk.Entry(network,textvariable=port_name).pack(anchor="w")
     ttk.Spinbox(network,from_=1,to=256,textvariable=output_universe).pack(anchor="w")
-    def disconnect():
+    def disconnect(*, update_status=True):
         old,session[0]=session[0],None
+        status_text="USB bench output disconnected"
         if old:
-            try:old.close()
+            try:
+                old.close()
             except Exception as exc:
-                output_status.configure(text="Disconnect fault: "+str(exc));return
-        output_status.configure(text="USB bench output disconnected")
+                if not update_status:
+                    raise
+                status_text="Disconnect fault: "+str(exc)
+        if update_status:
+            output_status.configure(text=status_text)
     def connect():
         if session[0]:return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
@@ -152,7 +157,7 @@ def install_workspaces(app,tabs):
         app.r.after(40,output_tick)
     ttk.Button(network,text="Connect isolated USB bench",command=connect).pack(anchor="w")
     ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")
-    app.r.bind("<Destroy>",lambda e:disconnect() if e.widget is app.r else None,add="+")
+    app.r.bind("<Destroy>",lambda e:disconnect(update_status=False) if e.widget is app.r else None,add="+")
     output_tick()
     integrations=panel("Integrations")
     for name in ("ProPresenter","Ableton Live","Dante","MIDI","OSC","Stream Deck"):

@@ -37,17 +37,27 @@ class App:
     def apply(self):
         if self.armed: return messagebox.showerror('Patch','Disarm first')
         try:
-            n,w=self.count.get(),self.width.get(); m={k:v.get() for k,v in self.mapping.items()}; used=[v for v in m.values() if v]; assert 1<=n<=256 and 1<=w<=512 and all(0<=v<=w for v in m.values()) and len(set(used))==len(used) and m['Dimmer']>0
+            n,w=self.count.get(),self.width.get(); m={k:v.get() for k,v in self.mapping.items()}; used=[v for v in m.values() if v]
+            if not (1<=n<=256 and 1<=w<=512 and all(0<=v<=w for v in m.values()) and len(set(used))==len(used) and m['Dimmer']>0):
+                raise ValueError('Invalid fixture patch')
             per=512//w; self.fixtures=[(i//per,(i%per)*w,dict(m)) for i in range(n)]; self.patchinfo.config(text=f'{n} fixtures / {self.fixtures[-1][0]+1} universes'); self.black=True
         except Exception: messagebox.showerror('Patch','Invalid mapping. Unique offsets and a verified dimmer channel required.')
     def arm(self):
         if self.armed: return
         try:
-            mode=self.mode.get(); assert mode!='Simulation' and self.fixtures; assert 0<=self.base.get()<=32767 and self.base.get()+self.fixtures[-1][0]<=32767
+            mode=self.mode.get()
+            if mode not in ('Art-Net','ENTTEC USB Pro') or not self.fixtures:
+                raise ValueError('Select a physical output mode and apply a verified patch first')
+            base=self.base.get()
+            if not 0<=base<=32767-self.fixtures[-1][0]:
+                raise ValueError('Patch exceeds the configured output universe range')
             if mode=='ENTTEC USB Pro':
-                assert self.fixtures[-1][0]==0; import serial; self.engine.serial=serial.Serial(self.port.get(),57600,timeout=.1,write_timeout=.1)
+                if self.fixtures[-1][0]!=0:
+                    raise ValueError('ENTTEC USB Pro supports one universe')
+                import serial
+                self.engine.serial=serial.Serial(self.port.get(),57600,timeout=.1,write_timeout=.1)
             else: socket.inet_aton(self.host.get())
-            self.config=(mode,self.host.get(),self.base.get()); self.black=True; self.armed=True; self.status.set('Armed — blackout active')
+            self.config=(mode,self.host.get(),base); self.black=True; self.armed=True; self.status.set('Armed — blackout active')
         except Exception as e: self.engine.close(); messagebox.showerror('Output',str(e) or 'Check patch, universe count and output settings')
     def blackout(self): self.black=True
     def restore(self): self.black=False
@@ -98,6 +108,11 @@ class App:
                 for k,v in self.mapping.items(): v.set(int(d['mapping'].get(k,0)))
                 self.fixtures=[]; self.apply()
             except Exception as e: messagebox.showerror('Import',str(e))
-    def quit(self): self.disarm(); self.r.destroy()
+    def quit(self):
+        try:
+            self.disarm()
+        finally:
+            self.engine.sock.close()
+            self.r.destroy()
 if __name__=='__main__':
     root=tk.Tk(); App(root); root.mainloop()
