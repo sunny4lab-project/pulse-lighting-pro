@@ -395,27 +395,30 @@ class EnterpriseConsole(FullStudio):
             except tk.TclError: page=0
             total, fixtures=self.patch.search(page=page,size=64)
             self.stage_hits=[]
-            motion=movement_positions(len(fixtures),time.monotonic()-self.effect_start,self.pattern.get(),
+            pattern=self.pattern.get()
+            elapsed=time.monotonic()-self.effect_start
+            master=self.master.get()
+            strobe=self.animate_strobe.get()
+            look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
+            motion=movement_positions(len(fixtures),elapsed,pattern,
                                       self.effect_rate.get(),self.effect_depth.get(),self.effect_spread.get(),
                                       self.effect_phase.get())
-            mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,self.master.get())
+            mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
             for i,f in enumerate(fixtures):
                 px,py=self.positions.get(f.name,((i%8+.5)/8,(i//8+.5)/8))
                 elevation,yaw,kind=self.mounts.get(f.name,(0,0,"Floor"))
                 x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
                 level=mixed[f.name]
                 values=self.patch.levels[f.name]
-                look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
                 if look is not None:
-                    scale=self.master.get()*self.group_masters.get(f.group,100)/10000
+                    scale=master*self.group_masters.get(f.group,100)/10000
                     values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
                     if self.patch.blackout:
                         level=0
                 optics=self.stage_optics.get(f.name)
-                state=beam_state(values,level,motion[i] if self.pattern.get()!="Static" else None,
+                state=beam_state(values,level,motion[i] if pattern!="Static" else None,
                                  view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
-                draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,time.monotonic()-self.effect_start,
-                             self.animate_strobe.get(),optics=optics)
+                draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
                 self.stage_hits.append((f.name,x,y))
             for name,x,y in self.stage_hits:
                 c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if mixed[name] else "#405369",outline="")

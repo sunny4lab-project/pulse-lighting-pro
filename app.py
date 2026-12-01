@@ -91,6 +91,9 @@ class App:
             except Exception as e:
                 self.disarm()
                 self.status.set('Output error: '+str(e)+' | '+self.status.get())
+        if not self.canvas.winfo_ismapped():
+            self.r.after(33 if self.armed else 150,self.tick)
+            return
         c=self.canvas; c.delete('all'); w=max(300,c.winfo_width()); n=min(len(self.fixtures) or 32,32); rgb='#%02x%02x%02x'%tuple(self.values[k].get() for k in ('Red','Green','Blue'))
         for i in range(n):
             x=(i+.5)*w/n; c.create_oval(x-6,15,x+6,27,fill='#64748b',outline='');

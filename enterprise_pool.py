@@ -1,3 +1,4 @@
+from itertools import islice
 from patch_engine import Patch, Fixture
 
 class EnterprisePatch(Patch):
@@ -55,6 +56,8 @@ class EnterprisePatch(Patch):
     def search(self, query="", group="", universe=None, page=0, size=64):
         if page < 0 or not 1 <= size <= 256:
             raise ValueError("Invalid page")
+        if not query and not group and universe is None:
+            return len(self.fixtures), list(islice(self.fixtures.values(),page*size,(page+1)*size))
         q = query.casefold()
         matches = [f for f in self.fixtures.values()
                    if q in f.name.casefold() and (not group or f.group == group)
