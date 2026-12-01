@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import json
 
 @dataclass(frozen=True)
 class Device:
@@ -60,6 +61,17 @@ def validate_profile(profile):
                 raise ValueError(f"Invalid RDM {key}")
         result["rdm"]=dict(rdm)
     return result
+
+
+def parse_profile(text):
+    def unique_object(pairs):
+        result={}
+        for key,value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate fixture profile field: {key}")
+            result[key]=value
+        return result
+    return validate_profile(json.loads(text,object_pairs_hook=unique_object))
 
 
 def compare_rdm_profile(profile, device):

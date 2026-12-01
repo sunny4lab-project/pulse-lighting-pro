@@ -7,7 +7,7 @@ from threading import Event
 from types import SimpleNamespace
 
 from enterprise_pool import EnterprisePatch
-from fixture_intelligence import compare_rdm_profile, validate_profile
+from fixture_intelligence import compare_rdm_profile, parse_profile, validate_profile
 from integration_core import CommandQueue
 from midi_input import MidiInput
 from obs_input import ObsInput
@@ -50,6 +50,8 @@ class IntegrationTests(unittest.TestCase):
                        {"channels":{"Dimmer":1,"DIMMER":2}},{"rdm":{"personality":1}}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate_profile({**profile,**change})
+        with self.assertRaisesRegex(ValueError,"Duplicate fixture profile field"):
+            parse_profile('{"model":"Example","footprint":8,"channels":{"Dimmer":1,"Dimmer":5}}')
 
     def test_vendor_routes_persist_and_cannot_refer_to_missing_cues(self):
         queue=CommandQueue()

@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import json
 from pathlib import Path
-from fixture_intelligence import compare_rdm_profile, validate_profile
+from fixture_intelligence import compare_rdm_profile, parse_profile
 from cue_routes import presenter_event
 from enterprise_theme import scroll_column
 from show_engine import movement_positions
@@ -44,7 +44,7 @@ def install_workspaces(app,tabs):
     editor.pack(fill="both",expand=True)
     editor.insert("1.0",json.dumps({"model":"Example only","footprint":16,"channels":{"Dimmer":1,"Pan":2,"Tilt":3}},indent=2))
     def editor_profile():
-        return validate_profile(json.loads(editor.get("1.0","end")))
+        return parse_profile(editor.get("1.0","end"))
     def validate():
         try:
             d=editor_profile()
@@ -58,7 +58,7 @@ def install_workspaces(app,tabs):
                 source=Path(path)
                 if source.stat().st_size>256*1024:
                     raise ValueError("Fixture profile exceeds 256 KiB")
-                data=validate_profile(json.loads(source.read_text(encoding="utf-8")))
+                data=parse_profile(source.read_text(encoding="utf-8"))
                 editor.delete("1.0","end")
                 editor.insert("1.0",json.dumps(data,indent=2))
             except (OSError,ValueError,TypeError,KeyError) as exc:
