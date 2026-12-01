@@ -1,5 +1,6 @@
 import socket
 import struct
+import time
 import unittest
 
 from integration_core import CommandQueue
@@ -24,7 +25,11 @@ class OscTests(unittest.TestCase):
                 sender.sendto(command, ("127.0.0.1", port))
                 invalid = osc_string("/pulse/master") + osc_string(",i") + struct.pack(">i", 105)
                 sender.sendto(invalid, ("127.0.0.1", port))
-                listener.poll()
+                deadline = time.monotonic() + 2
+                while listener.accepted + listener.rejected < 2 and time.monotonic() < deadline:
+                    listener.poll()
+                    if listener.accepted + listener.rejected < 2:
+                        time.sleep(.01)
             self.assertEqual(list(queue.drain()), [("cue", {"bank": 2, "slot": 9})])
             self.assertEqual((listener.accepted, listener.rejected), (1, 1))
         finally:
