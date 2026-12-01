@@ -106,9 +106,9 @@ class EnterpriseConsole(FullStudio):
         self.movement_limits={}
         for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo","Prism","Shutter","White","Iris","Frost","Strobe"):
             row=ttk.Frame(right); row.pack(fill="x")
-            ttk.Label(row,text=channel,width=10).pack(side="left")
+            ttk.Label(row,text=channel,width=9).pack(side="left")
             v=tk.IntVar(value=0); self.attributes[channel]=v
-            tk.Scale(row,from_=0,to=65535 if channel in ("Pan","Tilt") else 255,orient="horizontal",variable=v,length=135).pack(side="left")
+            tk.Scale(row,from_=0,to=65535 if channel in ("Pan","Tilt") else 255,orient="horizontal",variable=v,length=105).pack(side="left")
             ttk.Button(row,text="Set",command=lambda k=channel:self.apply_attribute(k)).pack(side="left")
         ttk.Button(right,text="Preview blackout",command=lambda:self.set_black(True)).pack(fill="x")
         ttk.Button(right,text="Restore preview",command=lambda:self.set_black(False)).pack(fill="x")

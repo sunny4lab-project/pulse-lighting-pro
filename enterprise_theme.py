@@ -26,7 +26,8 @@ def install_chrome(app, tabs, programmer, collapse):
     width=min(1280,root.winfo_screenwidth()-36)
     height=min(850,root.winfo_screenheight()-90)
     root.minsize(min(940,width),min(600,height))
-    root.geometry(f"{width}x{height}")
+    position="+12+8" if root.tk.call("tk","windowingsystem")=="win32" else ""
+    root.geometry(f"{width}x{height}{position}")
     app.legacy_header.pack_forget()
     style = ttk.Style(root)
     style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=CONTROL,

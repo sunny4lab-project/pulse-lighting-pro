@@ -155,6 +155,8 @@ def verify():
         app.sync_faders()
         controls["Programmer"].invoke()
         root.update()
+        require(all(widget.winfo_ismapped() for widget in all_widgets(app.executor)
+                    if isinstance(widget,ttk.Button)),"Programmer executor buttons are clipped")
         app.patch.blackout=False
         app.render_stage()
         count=len(app.stage.find_withtag("all"))
