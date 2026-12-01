@@ -137,22 +137,30 @@ def install_workspaces(app,tabs):
         if session[0]:return
         if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
         port=None
+        candidate=None
         try:
             import serial
             if not app.patch.blackout:raise ValueError("Enable preview blackout before connecting")
             port=serial.Serial(port_name.get(),57600,timeout=.1,write_timeout=.05)
             candidate=BenchSession(app.patch,port,output_universe.get())
-            candidate.controller.arm(bench_confirmed=True)
+            candidate.start(bench_confirmed=True)
             session[0]=candidate
             output_status.configure(text="USB bench armed — unverified hardware")
         except Exception as exc:
-            if port:port.close()
-            messagebox.showerror("USB bench",str(exc))
+            fault=str(exc)
+            try:
+                if candidate is not None:
+                    candidate.close()
+                elif port is not None:
+                    port.close()
+            except Exception as close_error:
+                fault += " | " + str(close_error)
+            session[0]=None
+            messagebox.showerror("USB bench",fault)
     def output_tick():
         if session[0]:
             try:
-                if not session[0].tick(app.patch,app.master.get()):
-                    raise RuntimeError("Output heartbeat expired")
+                session[0].submit(app.patch,app.master.get())
             except Exception as exc:
                 disconnect(reason="Output stopped: "+str(exc))
         app.r.after(40,output_tick)

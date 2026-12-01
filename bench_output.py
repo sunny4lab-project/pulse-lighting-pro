@@ -1,8 +1,14 @@
+from threading import Event, Lock, Thread
+import time
+
 from output_transport import UsbOutput
 from output_controller import OutputController
 
 class BenchSession:
     """Isolated dimmer-only bench test, not a live show output."""
+    INTERVAL=.04
+    HEARTBEAT_TIMEOUT=.5
+
     def __init__(self,patch,port,universe):
         fixtures=[f for f in patch.fixtures.values() if f.universe==universe]
         if not fixtures or any(f.footprint!=1 or f.channels!={"Dimmer":1} for f in fixtures):
@@ -12,18 +18,58 @@ class BenchSession:
         self.universe=universe
         self.signature=tuple((f.name,f.address,f.footprint,tuple(f.channels.items())) for f in fixtures)
         self.controller=OutputController(UsbOutput(port,universe),[universe])
-    def tick(self,patch,master):
+        self._stop=Event()
+        self._lock=Lock()
+        self._worker=None
+        self._latest=(time.monotonic(),bytes(512))
+        self._error=None
+    def start(self,*,bench_confirmed=False):
+        if self._worker is not None or self._stop.is_set():
+            raise RuntimeError("Create a new USB bench session before reconnecting")
+        self.controller.arm(bench_confirmed=bench_confirmed)
+        self._latest=(time.monotonic(),bytes(512))
+        self._worker=Thread(target=self._run,name="Pulse USB bench",daemon=True)
+        try:
+            self._worker.start()
+        except Exception:
+            self._worker=None
+            raise
+    def submit(self,patch,master):
         current=tuple((f.name,f.address,f.footprint,tuple(f.channels.items())) for f in patch.fixtures.values() if f.universe==self.universe)
         if patch is not self.patch or current!=self.signature:
-            self.controller.disarm()
             raise RuntimeError("Patch changed; reconnect bench session")
-        if not self.controller.check_timeout():return False
-        frame=patch.frames()[self.universe]
-        frame=bytes(round(v*max(0,min(100,master))/100) for v in frame)
-        return self.controller.send({self.universe:frame})
-    def close(self):
+        frame=bytearray(512)
+        if not patch.blackout:
+            factor=max(0,min(100,master))/100
+            for name,address,_,_ in self.signature:
+                frame[address-1]=round(patch.levels[name]["Dimmer"]*factor)
+        with self._lock:
+            if self._error is not None:
+                raise RuntimeError(str(self._error)) from self._error
+            stamp=time.monotonic()
+            if stamp-self._latest[0]>self.HEARTBEAT_TIMEOUT:
+                raise RuntimeError("Preview heartbeat expired")
+            self._latest=(stamp,bytes(frame))
+    def _run(self):
         try:
+            while not self._stop.wait(self.INTERVAL):
+                with self._lock:
+                    stamp,frame=self._latest
+                if time.monotonic()-stamp>self.HEARTBEAT_TIMEOUT:
+                    raise RuntimeError("Preview heartbeat expired")
+                self.controller.send({self.universe:frame})
+        except Exception as exc:
+            with self._lock:
+                self._error=exc
+        finally:
             self.controller.disarm()
+    def close(self):
+        self._stop.set()
+        try:
+            if self._worker is None:
+                self.controller.disarm()
+            else:
+                self._worker.join()
             if self.controller.shutdown_fault:
                 raise OSError("USB shutdown frame failed: " + self.controller.shutdown_fault)
         finally:
