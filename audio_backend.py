@@ -1,5 +1,6 @@
 """Manufacturer-independent capture interface and PortAudio implementation."""
 from dataclasses import dataclass
+import sys
 
 
 @dataclass(frozen=True)
@@ -45,3 +46,31 @@ class PortAudioBackend:
         stream = self.driver.InputStream(device=settings.device, channels=channels, samplerate=rate,
                                          blocksize=settings.blocksize, dtype="float32", callback=callback)
         return stream, rate
+
+
+class SystemAudioBackend:
+    def __init__(self):
+        self.capture = PortAudioBackend()
+        self.loopback = None
+        if sys.platform == "win32":
+            try:
+                from wasapi_loopback import WasapiLoopbackBackend
+                self.loopback = WasapiLoopbackBackend()
+            except ImportError:
+                pass
+
+    def devices(self):
+        return self.capture.devices() + (self.loopback.devices() if self.loopback is not None else [])
+
+    def _choose(self, device):
+        if isinstance(device, tuple) and len(device) == 2 and device[0] == "wasapi-loopback":
+            if self.loopback is None:
+                raise ValueError("WASAPI loopback needs optional PyAudioWPatch on Windows")
+            return self.loopback
+        return self.capture
+
+    def describe(self, device):
+        return self._choose(device).describe(device)
+
+    def open(self, settings, callback):
+        return self._choose(settings.device).open(settings,callback)

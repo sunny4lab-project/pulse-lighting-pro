@@ -3,7 +3,7 @@ from queue import Queue, Empty, Full
 from threading import Event, Thread
 
 from audio_analysis import AudioAnalysis
-from audio_backend import CaptureSettings, PortAudioBackend
+from audio_backend import CaptureSettings, SystemAudioBackend
 
 
 class AudioInput:
@@ -20,7 +20,7 @@ class AudioInput:
         self.overruns = 0
 
     def _backend(self):
-        return self.backend if self.backend is not None else PortAudioBackend()
+        return self.backend if self.backend is not None else SystemAudioBackend()
 
     def devices(self):
         return self._backend().devices()

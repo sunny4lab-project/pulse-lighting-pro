@@ -14,6 +14,8 @@ from preview_websocket import respond
 from remote_control import RemoteState
 from osc_input import decode_command
 from sync_clock import SyncClock
+from wasapi_loopback import WasapiLoopbackBackend
+from audio_backend import CaptureSettings
 
 
 class Stream:
@@ -46,6 +48,25 @@ class PCM:
 
 
 class UniversalTests(unittest.TestCase):
+    def test_wasapi_loopback_selects_render_endpoint_and_deinterleaves(self):
+        from unittest.mock import Mock
+        driver=Mock()
+        api=driver.PyAudio.return_value
+        endpoint={"name":"Speakers","index":4,"maxInputChannels":2,"isLoopbackDevice":True,
+                  "defaultSampleRate":48000}
+        api.get_loopback_device_info_generator.return_value=iter([endpoint])
+        api.get_device_info_by_index.return_value=endpoint
+        backend=WasapiLoopbackBackend(driver)
+        device,label=backend.devices()[0]
+        self.assertIn("WASAPI loopback",label)
+        stream,rate=backend.open(CaptureSettings(device,(1,2)),
+                                 lambda data,*_: self.assertEqual(list(data[:,1].copy()),[.5,.75]))
+        args=api.open.call_args.kwargs
+        self.assertEqual((args["input_device_index"],args["channels"],rate),(4,2,48000))
+        self.assertEqual(args["stream_callback"](struct.pack("<ffff",0,.5,0,.75),2,None,0),
+                         (None,driver.paContinue))
+        stream.close()
+        self.assertEqual(api.terminate.call_count,2)
     def test_websocket_protocol_uses_existing_roles_and_revocation(self):
         queue=CommandQueue()
         state=RemoteState(queue)

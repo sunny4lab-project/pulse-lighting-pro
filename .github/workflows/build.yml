@@ -19,6 +19,9 @@ jobs:
       - name: Install native audio and MIDI support
         if: runner.os != 'macOS'
         run: python -m pip install sounddevice mido python-rtmidi
+      - name: Install WASAPI loopback backend
+        if: runner.os == 'Windows'
+        run: python -m pip install PyAudioWPatch
       - run: python -m compileall -q -x '(^|/)[.]git' .
       - run: python -m unittest discover -v
       - name: Build Windows or Linux executable
