@@ -55,6 +55,8 @@ class EnterpriseConsole(FullStudio):
         self.drag_fixture=None
         self.stage_page=tk.IntVar(value=1)
         self.animate_strobe=tk.BooleanVar(value=False)
+        self.stage_fps=tk.StringVar(value='10')
+        ttk.Combobox(left,textvariable=self.stage_fps,values=['10','20','30'],state='readonly',width=5).pack(anchor='w')
         ttk.Checkbutton(left,text="Animate slow strobe preview",variable=self.animate_strobe).pack(anchor="w")
         ttk.Label(left,text="Stage page (64 fixtures)").pack(anchor="w")
         ttk.Spinbox(left,from_=1,to=2048,textvariable=self.stage_page,width=6).pack(anchor="w")
@@ -144,13 +146,14 @@ class EnterpriseConsole(FullStudio):
     def save_project(self):
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
         if path:
-            try: save_show(path,self.patch,self.cues)
+            try: save_show(path,self.patch,self.cues,self.positions)
             except Exception as exc: messagebox.showerror("Save show",str(exc))
     def open_project(self):
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
         if path:
             try:
-                patch,cues=load_show(path)
+                patch,cues,positions=load_show(path,include_positions=True)
+                self.positions=positions
                 self.transition=None
                 self.patch,self.cues=patch,cues
                 self.faders.clear()
@@ -218,7 +221,7 @@ class EnterpriseConsole(FullStudio):
                 c.create_oval(x-7,y-7,x+7,y+7,fill="#5de1cb" if mixed[name] else "#405369",outline="")
                 c.create_text(x,y+12,text=name,fill="#a9bed5",font=("Arial",8))
             self.monitor.configure(text=f"{total} fixtures | {len({f.universe for f in self.patch.fixtures.values()})} universes")
-        self.r.after(150,self.preview_tick)
+        self.r.after(max(1,round(1000/int(self.stage_fps.get()))) if c.winfo_ismapped() else 150,self.preview_tick)
 
 if __name__=="__main__":
     root=tk.Tk()
