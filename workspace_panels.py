@@ -176,6 +176,10 @@ def install_workspaces(app,tabs):
     output_universe=tk.IntVar(value=1)
     session=[None]
     app.bench_connected=False
+    def blackout_bench():
+        if session[0] is not None:
+            session[0].blackout()
+    app.blackout_bench=blackout_bench
     output_status=ttk.Label(network,text="USB bench output disconnected")
     output_status.pack(anchor="w")
     ttk.Label(network,text="Verified single-channel dimmer bench only; moving heads not supported in this mode.").pack(anchor="w")

@@ -19,10 +19,12 @@ class BenchSession:
         self.signature=tuple((f.name,f.address,f.footprint,tuple(f.channels.items())) for f in fixtures)
         self.controller=OutputController(UsbOutput(port,universe),[universe])
         self._stop=Event()
+        self._wake=Event()
         self._lock=Lock()
         self._worker=None
         self._latest=(time.monotonic(),bytes(512))
         self._error=None
+        self._pending_blackout=False
     def start(self,*,bench_confirmed=False):
         if self._worker is not None or self._stop.is_set():
             raise RuntimeError("Create a new USB bench session before reconnecting")
@@ -50,14 +52,29 @@ class BenchSession:
             if stamp-self._latest[0]>self.HEARTBEAT_TIMEOUT:
                 raise RuntimeError("Preview heartbeat expired")
             self._latest=(stamp,bytes(frame))
+    def blackout(self):
+        with self._lock:
+            stamp,_=self._latest
+            self._latest=(stamp,bytes(512))
+            self._pending_blackout=True
+            self._wake.set()
     def _run(self):
         try:
-            while not self._stop.wait(self.INTERVAL):
+            deadline=time.monotonic()
+            while not self._stop.is_set():
+                self._wake.wait(max(0,deadline-time.monotonic()))
                 with self._lock:
+                    self._wake.clear()
                     stamp,frame=self._latest
+                    if self._pending_blackout:
+                        frame=bytes(512)
+                        self._pending_blackout=False
+                if self._stop.is_set():
+                    break
                 if time.monotonic()-stamp>self.HEARTBEAT_TIMEOUT:
                     raise RuntimeError("Preview heartbeat expired")
                 self.controller.send({self.universe:frame})
+                deadline=max(deadline+self.INTERVAL,time.monotonic())
         except Exception as exc:
             with self._lock:
                 self._error=exc
@@ -65,6 +82,7 @@ class BenchSession:
             self.controller.disarm()
     def close(self):
         self._stop.set()
+        self._wake.set()
         try:
             if self._worker is None:
                 self.controller.disarm()

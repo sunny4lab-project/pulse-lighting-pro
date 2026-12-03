@@ -1,6 +1,8 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import json
+import colorsys
+import math
 from collections import deque
 from pathlib import Path
 from full_studio import FullStudio
@@ -45,6 +47,7 @@ class EnterpriseConsole(FullStudio):
         self.integration_routes={}
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
+        self.preview_effect_name=None
         self.effect_rate=tk.DoubleVar(value=.5)
         self.effect_depth=tk.IntVar(value=32)
         self.effect_spread=tk.IntVar(value=360)
@@ -205,6 +208,32 @@ class EnterpriseConsole(FullStudio):
                 self.executor.pack(fill="x")
         install_chrome(self,tabs,str(panel),focus_stage)
         self.preview_tick()
+    def set_black(self,value):
+        if value and hasattr(self,"blackout_bench"):
+            self.blackout_bench()
+        super().set_black(value)
+    def open_dashboard(self):
+        dashboard=getattr(self,"reference_dashboard",None)
+        if dashboard is None:
+            from reference_dashboard import ReferenceDashboard
+            tabs=next(w for w in self.r.winfo_children() if isinstance(w,ttk.Notebook))
+            dashboard=self.reference_dashboard=ReferenceDashboard(self,tabs)
+            self.r.bind("<F12>",lambda _:dashboard.show())
+        else:
+            dashboard.show()
+    def preview_effect(self,values,level,index,elapsed):
+        effect=self.preview_effect_name
+        if effect=="Pulse":
+            return values,round(level*(.55+.45*math.cos(elapsed*math.tau*self.effect_rate.get())))
+        if effect in ("Color Fade","Rainbow","Random"):
+            hue=elapsed*self.effect_rate.get()
+            if effect=="Rainbow":
+                hue+=index*.137
+            elif effect=="Random":
+                hue=math.floor(hue*3)*.618034+index*.381966
+            rgb=tuple(round(channel*255) for channel in colorsys.hsv_to_rgb(hue%1,.91,1))
+            values={**values,**dict(zip(("Red","Green","Blue"),rgb))}
+        return values,level
     def set_fader(self,i,value):
         if self.syncing_faders:
             return
@@ -578,7 +607,7 @@ class EnterpriseConsole(FullStudio):
         mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
         universes=len({fixture.universe for fixture in self.patch.fixtures.values()})
         animated=not self.patch.blackout and (
-            pattern!="Static" or strobe or
+            pattern!="Static" or strobe or self.preview_effect_name or
             any(self.patch.levels[f.name].get("GoboRotation") for f in fixtures))
         key=None
         if not animated:
@@ -626,6 +655,7 @@ class EnterpriseConsole(FullStudio):
                 values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
                 if self.patch.blackout:
                     level=0
+            values,level=self.preview_effect(values,level,i,elapsed)
             optics=self.stage_optics.get(f.name)
             state=beam_state(values,level,motion[i] if motion else None,
                              view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
@@ -649,6 +679,7 @@ if __name__=="__main__":
 
     root=tk.Tk()
     app=EnterpriseConsole(root)
+    app.open_dashboard()
     if sys.argv[1:]==["--smoke-test"]:
         failures=[]
         root.report_callback_exception=lambda _,error,trace:failures.append(error)

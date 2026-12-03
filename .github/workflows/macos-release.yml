@@ -60,7 +60,7 @@ jobs:
       - name: Build application
         run: |
           set -euo pipefail
-          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --hidden-import serial)
+          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial)
           if [ -n "$CERTIFICATE" ]; then args+=(--codesign-identity "$SIGN_IDENTITY"); fi
           python -m PyInstaller "${args[@]}" enterprise_console.py
           lipo dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro -verify_arch arm64 x86_64

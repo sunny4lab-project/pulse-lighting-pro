@@ -243,6 +243,7 @@ def install_programming(app, tabs):
     app.advance_timeline = tick
     app.timeline_stop = stop
     app.timeline_play = play
+    app.timeline_go = manual_go
     app.timeline_hold = hold
     app.timeline_refresh = refresh
     for label, command in (("Add cue", add_cue), ("Remove", remove_cue),

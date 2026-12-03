@@ -90,6 +90,7 @@ def install_chrome(app, tabs, programmer, collapse):
 
     header = ttk.Frame(root, padding=(10, 5))
     header.pack(fill="x", before=tabs)
+    ttk.Button(header,text="Dashboard",command=app.open_dashboard).pack(side="right")
     ttk.Label(header, text="PULSE", style="Header.TLabel").pack(side="left")
     ttk.Label(header, text="LIGHTING / ENTERPRISE", style="Accent.TLabel").pack(side="left", padx=9)
     ttk.Label(header,textvariable=app.show_name,style="Muted.TLabel").pack(side="left",padx=12)
