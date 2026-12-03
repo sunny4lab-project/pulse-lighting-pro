@@ -47,7 +47,19 @@ jobs:
           $installer = (Resolve-Path 'installers\PulseLightingPro-Windows-x64.exe').Path
           $install = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
           if ($install.ExitCode) { exit $install.ExitCode }
-          $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -PassThru -WindowStyle Hidden
+          $savedPath = $env:Path
+          $savedPythonHome = $env:PYTHONHOME
+          $savedPythonPath = $env:PYTHONPATH
+          try {
+            $env:Path = "$env:WINDIR\System32;$env:WINDIR"
+            $env:PYTHONHOME = $null
+            $env:PYTHONPATH = $null
+            $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -WorkingDirectory $target -PassThru -WindowStyle Hidden
+          } finally {
+            $env:Path = $savedPath
+            $env:PYTHONHOME = $savedPythonHome
+            $env:PYTHONPATH = $savedPythonPath
+          }
           if (-not $app.WaitForExit(20000)) {
             $app.Kill()
             throw 'Installed Windows application did not finish startup smoke test'

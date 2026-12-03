@@ -756,6 +756,8 @@ if __name__=="__main__":
             app.quit()
             raise RuntimeError("Preview did not start disarmed")
         if getattr(sys,"frozen",False):
+            import serial
+            import websocket
             from websockets.asyncio.server import serve
             if sys.platform in ("win32","linux"):
                 from importlib.util import find_spec
@@ -766,6 +768,10 @@ if __name__=="__main__":
             if sys.platform=="win32":
                 import sounddevice
                 import pyaudiowpatch
+                from PIL import Image, ImageTk
+                smoke_image=ImageTk.PhotoImage(Image.new("RGB",(2,2)),master=root)
+                if smoke_image.width()!=2:
+                    raise RuntimeError("Packaged Pillow/Tk renderer failed")
         root.after(350,root.quit)
         root.mainloop()
         app.quit()
