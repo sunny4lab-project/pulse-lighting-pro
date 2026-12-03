@@ -13,7 +13,8 @@ import time
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
 from show_recovery import recovery_directory, save_snapshot, snapshots
-from show_engine import movement_positions
+from operator_preferences import load_preferences, save_preferences
+from show_engine import MOVEMENT_PATTERNS, movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
 from automation import preview_overlay
@@ -77,7 +78,7 @@ class EnterpriseConsole(FullStudio):
         self.fixture_pool=FixturePool(left,self)
         self.fixture_pool.pack(fill="x",pady=(2,5))
         ttk.Label(left,text="Movement preview").pack(anchor="w")
-        ttk.Combobox(left,textvariable=self.pattern,values=["Static","Wave","Chase","Circle","Figure eight","Sweep"],state="readonly").pack(fill="x")
+        ttk.Combobox(left,textvariable=self.pattern,values=MOVEMENT_PATTERNS,state="readonly").pack(fill="x")
         for label,var,maximum in [("Rate",self.effect_rate,4),("Depth",self.effect_depth,127),("Spread",self.effect_spread,360)]:
             ttk.Label(left,text=label).pack(anchor="w")
             tk.Scale(left,variable=var,from_=0,to=maximum,resolution=.1 if label=="Rate" else 1,orient="horizontal").pack(fill="x")
@@ -195,8 +196,10 @@ class EnterpriseConsole(FullStudio):
         self.show_status=ttk.Label(shows,text='Unsaved local show')
         self.show_status.pack(anchor='w')
         self.autosave_project=None
-        self.autosave_seconds=tk.IntVar(value=120)
-        self.autosave_versions=tk.IntVar(value=5)
+        self.operator_preferences=load_preferences()
+        self.autosave_seconds=tk.IntVar(value=self.operator_preferences["autosave_seconds"])
+        self.autosave_versions=tk.IntVar(value=self.operator_preferences["autosave_versions"])
+        self.audio_device.set(self.operator_preferences["audio_device"])
         self.recovery_status=ttk.Label(shows,text="Autosave starts after saving or opening a show.")
         recovery=ttk.Frame(shows)
         recovery.pack(anchor="w",pady=8)
@@ -223,7 +226,22 @@ class EnterpriseConsole(FullStudio):
                 lower.grid()
                 self.executor.pack(fill="x")
         install_chrome(self,tabs,str(panel),focus_stage)
+        root.bind("<F2>",lambda _:self.open_easy_mode())
         self.preview_tick()
+    def open_easy_mode(self):
+        from rehearsal_controls import open_rehearsal
+        open_rehearsal(self)
+    def save_operator_preferences(self):
+        try:
+            quality=getattr(getattr(self,"reference_dashboard",None),"quality",
+                            self.operator_preferences["stage_quality"])
+            values={"stage_quality":quality,"autosave_seconds":self.autosave_seconds.get(),
+                    "autosave_versions":self.autosave_versions.get(),"audio_device":self.audio_device.get()}
+            save_preferences(values)
+            self.operator_preferences=load_preferences()
+            messagebox.showinfo("Operator preferences","Saved local preview preferences.",parent=self.r)
+        except (OSError,tk.TclError) as exc:
+            messagebox.showerror("Operator preferences",str(exc),parent=self.r)
     def set_black(self,value,*,bench_confirmed=False):
         if not value and self.bench_connected and not bench_confirmed:
             return
@@ -277,6 +295,9 @@ class EnterpriseConsole(FullStudio):
             self.groups.configure(values=choices)
         if self.target.get() not in choices:
             self.target.set("All")
+        scope=("All preview groups",*choices[1:])
+        if tuple(self.director_group_picker.cget("values"))!=scope:
+            self.director_group_picker.configure(values=scope)
     def refresh_table(self):
         super().refresh_table()
         if hasattr(self,"groups"):
@@ -624,7 +645,7 @@ class EnterpriseConsole(FullStudio):
                     apply_attributes(self.patch,values,self.programmer_targets())
                     self.history.record(before,self.programmer_state())
                     self.refresh_table()
-            elif action=='effect' and args['name'] in ("Static","Wave","Chase","Circle","Figure eight","Sweep"):
+            elif action=='effect' and args['name'] in MOVEMENT_PATTERNS:
                 self.pattern.set(args['name'])
             elif action=='automation' and args['name'] in ("Manual","Auto","Hybrid"):
                 self.auto_mode.set(args['name'])
@@ -685,7 +706,7 @@ class EnterpriseConsole(FullStudio):
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
                                self.group_masters.get(f.group)) for f in fixtures)
             key=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,total,universes,
-                 self.patch.blackout,master,look,self.director.mode,fixture_key)
+                 self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key)
             if key==self.stage_render_key:
                 return
         self.stage_render_key=key
@@ -719,7 +740,7 @@ class EnterpriseConsole(FullStudio):
             x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
             level=mixed[f.name]
             values=self.patch.levels[f.name]
-            if look is not None:
+            if look is not None and self.director_group.get() in ("All preview groups",f.group):
                 scale=master*self.group_masters.get(f.group,100)/10000
                 values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
                 if self.patch.blackout:

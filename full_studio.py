@@ -32,11 +32,16 @@ class FullStudio(GroupStudio):
         self.energy=tk.DoubleVar(value=0)
         self.director_style=tk.StringVar(value="Balanced")
         self.director_override=tk.BooleanVar()
+        self.director_group=tk.StringVar(value="All preview groups")
         for label,var,values in [("Mode",self.auto_mode,["Manual","Auto","Hybrid"]),
                                  ("Service cue",self.cue,list(SCENES)),("Style",self.director_style,list(STYLE_RESPONSE))]:
             ttk.Label(panel,text=label).pack(anchor="w")
             ttk.Combobox(panel,textvariable=var,values=values,state="readonly").pack(anchor="w")
         ttk.Checkbutton(panel,text="Manual override",variable=self.director_override).pack(anchor="w")
+        ttk.Label(panel,text="Director fixture group").pack(anchor="w")
+        self.director_group_picker=ttk.Combobox(panel,textvariable=self.director_group,
+                    values=("All preview groups",),state="readonly")
+        self.director_group_picker.pack(anchor="w")
         ttk.Label(panel,text="Simulated audio energy").pack(anchor="w")
         ttk.Scale(panel,from_=0,to=1,variable=self.energy).pack(fill="x")
         self.preview=tk.Canvas(panel,height=160,bg="#101827")
@@ -173,6 +178,8 @@ class FullStudio(GroupStudio):
                 self.audio_status.configure(text=f"{Path(self.wave_reference.name).name[:36]} · {label}")
         elif self.audio.stream is not None:
             audio=self.audio.poll()
+            if not audio:
+                self.director.mode="Manual"
             energy,tempo,onset=choose_metrics(audio,*self.audio_routing)
             peaks=" ".join(f'{ch}:{meter["peak"]:.2f}' for ch,meter in (audio or {}).get("channels",{}).items())
             metrics=audio or {}
@@ -203,7 +210,7 @@ class FullStudio(GroupStudio):
                 bottom=max(20,c.winfo_height()-20)
                 c.create_polygon(x,10,x+dx-18,bottom,x+dx+18,bottom,fill=color,stipple="gray50")
             self.summary.configure(text=str(v))
-        else:self.summary.configure(text="Manual mode — automation inactive")
+        else:self.summary.configure(text="Automation inactive")
         self.r.after(100,self.auto_tick)
 
 if __name__=="__main__":

@@ -5,7 +5,7 @@ from pathlib import Path
 from fixture_intelligence import compare_rdm_profile, parse_profile
 from cue_routes import presenter_event
 from enterprise_theme import scroll_column
-from show_engine import movement_positions
+from show_engine import MOVEMENT_PATTERNS, movement_positions
 
 def install_workspaces(app,tabs):
     def panel(title):
@@ -76,6 +76,46 @@ def install_workspaces(app,tabs):
     ttk.Button(profile_actions,text="Validate profile structure",command=validate).pack(side="left")
     ttk.Button(profile_actions,text="Import profile",command=import_profile).pack(side="left")
     ttk.Button(profile_actions,text="Export profile",command=export_profile).pack(side="left")
+    def add_verified_lights():
+        from tkinter import simpledialog
+        if app.armed or app.bench_connected:
+            messagebox.showerror("Add Lights","Disconnect physical output before changing the patch.",parent=app.r)
+            return
+        try:
+            verified=editor_profile()
+        except (ValueError,TypeError) as exc:
+            messagebox.showerror("Add Lights",f"Load or enter a verified fixture profile first. {exc}",parent=app.r)
+            return
+        model=verified["model"]
+        if model=="Example only":
+            messagebox.showerror("Add Lights","Replace the example with the real fixture's documented profile.",parent=app.r)
+            return
+        if not messagebox.askyesno("Verify fixture personality",
+                f"Confirm that all fixtures use the documented {model} personality with "
+                f"{verified['footprint']} channels and the displayed channel offsets.",parent=app.r):
+            return
+        count=simpledialog.askinteger("Add Lights","Number of identical fixtures",initialvalue=1,minvalue=1,maxvalue=512,parent=app.r)
+        if count is None:
+            return
+        group=simpledialog.askstring("Add Lights","Fixture group",initialvalue="Stage",parent=app.r)
+        if not group or not group.strip():
+            return
+        universe=simpledialog.askinteger("Add Lights","First universe to search for free addresses",
+                                         initialvalue=1,minvalue=1,maxvalue=256,parent=app.r)
+        if universe is None:
+            return
+        try:
+            names=app.patch.bulk_add(model,count,verified["footprint"],verified["channels"],
+                                      group.strip(),start_universe=universe)
+            app.refresh_table()
+            first=app.patch.fixtures[names[0]]
+            last=app.patch.fixtures[names[-1]]
+            messagebox.showinfo("Add Lights",f"Patched {len(names)} fixtures from universe "
+                                f"{first.universe}, slot {first.address} to universe "
+                                f"{last.universe}, slot {last.address}. Verify addresses on the fixtures.",parent=app.r)
+        except ValueError as exc:
+            messagebox.showerror("Add Lights",str(exc),parent=app.r)
+    ttk.Button(profile,text="Add Lights from verified profile",command=add_verified_lights).pack(anchor="w",pady=4)
     from usb_discovery import usb_interfaces
     devices=ttk.Treeview(profile,columns=("description","identity","candidate"),show="tree headings",height=4)
     devices.heading("#0",text="USB serial port")
@@ -139,7 +179,7 @@ def install_workspaces(app,tabs):
     ttk.Button(profile,text="Identify non-RDM fixture from documentation",command=guided_identification).pack(anchor="w")
     effects=panel("Effects Engine")
     rate=app.effect_rate; depth=app.effect_depth
-    ttk.Combobox(effects,textvariable=app.pattern,values=["Static","Wave","Chase","Circle","Figure eight","Sweep"],state="readonly").pack(anchor="w")
+    ttk.Combobox(effects,textvariable=app.pattern,values=MOVEMENT_PATTERNS,state="readonly").pack(anchor="w")
     for label,var,maximum in [("Rate (Hz)",rate,4),("Depth",depth,127)]:
         ttk.Label(effects,text=label).pack(anchor="w")
         tk.Scale(effects,variable=var,from_=0,to=maximum,resolution=.1 if label.startswith("Rate") else 1,orient="horizontal").pack(fill="x")

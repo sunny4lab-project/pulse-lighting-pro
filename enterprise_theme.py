@@ -112,6 +112,8 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Checkbutton(settings, text="Stage grid", variable=app.stage_grid).pack(anchor="w")
     ttk.Checkbutton(settings, text="Snap fixture positions to grid", variable=app.stage_snap).pack(anchor="w")
     ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")
+    ttk.Button(settings,text="Easy Mode · disarmed rehearsal",command=app.open_easy_mode).pack(anchor="w",pady=4)
+    ttk.Button(settings,text="Save operator preferences",command=app.save_operator_preferences).pack(anchor="w")
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     menu = ttk.Frame(root, padding=(10, 4))

@@ -20,3 +20,5 @@ This is a control inventory and evidence record. **Verified** requires an observ
 | Dashboard | All six navigation shortcuts open their intended workspace, and the dashboard can be restored. Intensity, master, Tilt, blackout and GO retain prior verification. | Stage context menu combinations and ancillary shortcuts still need separate coverage. Macros opens Programmer and Pixel Map is unavailable. |
 
 This inventory does not certify every individual visible control. The acceptance status remains suitable for disarmed rehearsal only. [Volunteer guide](SUNDAY_VOLUNTEER_GUIDE.md)
+
+Saturday additions were exercised separately. Add Lights rejects the example profile and safely allocates identical fixtures from a documented mapping. Easy Mode cue recall, preview restore, blackout and return to Professional controls change shared state while disarmed. Preferences persist only an allowlisted set of operator values. The new Director controls scope fixture preview and revert automation to manual state when live capture supplies no data; actual audio devices remain a physical dependency. Fan and Random movement have bounded-value and page-phase tests.

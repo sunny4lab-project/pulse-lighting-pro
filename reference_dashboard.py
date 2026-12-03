@@ -45,7 +45,7 @@ class ReferenceDashboard(tk.Canvas):
         self.stage_background = None
         self.fitted_background = None
         self.background_key = None
-        self.quality = "Realistic"
+        self.quality = app.operator_preferences["stage_quality"]
         self.edit_stage = False
         self.stage_page = 0
         self.stage_selection = None

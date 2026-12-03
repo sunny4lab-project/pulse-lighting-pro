@@ -32,18 +32,31 @@ def preview_frames(patch, master=100):
         frames[f.universe][i]=round(frames[f.universe][i]*master/100)
     return frames
 
-def movement_positions(count, elapsed, pattern="Circle", rate=.5, depth=32, spread=360, phase_offset=0):
+MOVEMENT_PATTERNS=("Static","Wave","Chase","Circle","Figure eight","Sweep","Fan","Random movement")
+
+def movement_positions(count, elapsed, pattern="Circle", rate=.5, depth=32, spread=360, phase_offset=0,
+                       *, start=0,total=None):
     """Return bounded preview pan/tilt pairs, never send physical output."""
     if type(count) is not int or count<0 or not 0<=rate<=10 or not 0<=depth<=127 or not 0<=spread<=360 or not 0<=phase_offset<=360:
         raise ValueError("Invalid movement parameters")
+    total=count if total is None else total
+    if type(start) is not int or type(total) is not int or start<0 or total<start+count:
+        raise ValueError("Invalid fixture range")
     result=[]
     for i in range(count):
-        phase=2*math.pi*elapsed*rate+math.radians(phase_offset+spread*i/max(1,count))
+        index=i+start
+        phase=2*math.pi*elapsed*rate+math.radians(phase_offset+spread*index/max(1,total))
         if pattern=="Circle": x,y=math.cos(phase),math.sin(phase)
         elif pattern=="Figure eight": x,y=math.sin(phase),math.sin(2*phase)
         elif pattern=="Sweep": x,y=math.sin(phase),0
         elif pattern=="Wave": x,y=math.sin(phase),math.cos(phase)*.5
         elif pattern=="Chase": x,y=(1 if phase%(2*math.pi)<math.pi/2 else -1),0
+        elif pattern=="Fan":
+            separation=(2*index/max(1,total-1)-1)*spread/360 if total>1 else 0
+            x,y=separation,.45*math.sin(phase)*abs(separation)
+        elif pattern=="Random movement":
+            x=math.sin(phase*.73+index*2.399)*math.cos(phase*.19+index)
+            y=math.cos(phase*.47+index*1.618)*math.sin(phase*.27+index)
         elif pattern=="Static": x,y=0,0
         else: raise ValueError("Unknown movement pattern")
         result.append(tuple(max(0,min(255,round(128+depth*v))) for v in (x,y)))

@@ -13,6 +13,8 @@ Pulse Lighting Pro must interoperate through supported protocols, independently 
 
 ## Compatibility matrix
 
+The production-shaped multi-attribute worker can exercise ENTTEC USB Pro framing, Art-Net and sACN against in-memory receivers. This verifies software encoding, fixture-safe slot values and failure handling. It grants no permission to transmit on physical hardware. The separately gated real USB bench continues to accept only a verified single-channel dimmer patch. See [Saturday hardware acceptance](SATURDAY_HARDWARE_ACCEPTANCE.md).
+
 No physical input or output hardware was verified in this implementation. OS rows below describe the capabilities of a configured host, not a promise that a particular packaged driver or device is available.
 
 | Protocol or path | Operating systems | Software-verified scope | External dependency or remaining work |

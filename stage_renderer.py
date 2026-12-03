@@ -50,7 +50,7 @@ def stage_signature(app,fixtures):
     blackout=app.patch.blackout
     look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
     return (blackout,app.master.get(),app.pattern.get(),app.animate_strobe.get(),app.preview_effect_name,
-            str(look),app.stage_dims, tuple((f.name,tuple(app.patch.levels[f.name].items()),
+            str(look),app.director_group.get(),app.stage_dims, tuple((f.name,tuple(app.patch.levels[f.name].items()),
             app.positions.get(f.name),app.mounts.get(f.name),app.stage_optics.get(f.name),
             app.stage_calibrations.get(f.name),app.group_masters.get(f.group)) for f in fixtures),
             tuple(app.faders.items()),frozenset(app.flashes))
@@ -82,14 +82,15 @@ def render(canvas,now):
     count=len(fixtures)
     stage_height=app.stage_dims[2]
     motion=movement_positions(count,elapsed,app.pattern.get(),app.effect_rate.get(),app.effect_depth.get(),
-                              app.effect_spread.get(),app.effect_phase.get()) if active else ()
+                              app.effect_spread.get(),app.effect_phase.get(),start=canvas.stage_page*budget,
+                              total=len(app.patch.fixtures)) if active else ()
     look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
     heads=[]
     for i,f in enumerate(fixtures):
         index=canvas.stage_page*budget+i
         levels=app.patch.levels[f.name]
         dim=mixed[f.name]
-        if look is not None:
+        if look is not None and app.director_group.get() in ("All preview groups",f.group):
             factor=master*app.group_masters.get(f.group,100)/10000
             levels,dim=preview_overlay(levels,dim,look,app.director.mode,scale=factor)
         levels,dim=app.preview_effect(levels,dim,index,elapsed)
