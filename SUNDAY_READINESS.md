@@ -33,6 +33,18 @@ In **Show Manager**, autosave begins after saving or opening a named show. Set t
 
 ## Preview downloads and test evidence
 
+The acceptance suite uses observable results for key workflows across the console. It checks stored fixture attributes and patch footprints, group and individual selection, fader-bank isolation, momentary flash release, cue and palette recall, undo/redo, stage blackout and grid state, an audio-reactive Director look and manual override, OBS and ProPresenter cue routing, network packet decoding, and show recovery. Workspace navigation is checked for all 13 destinations. Individual control coverage is still incomplete, particularly physical discovery and vendor-specific device paths, and this run is not a certification of every visible control.
+
+The three-hour service simulation uses the Windows desktop app, repeating synthetic PCM, alternating cues, fader adjustments and two simulated protocol receivers. It logs cumulative CPU, RAM, recalls and errors each minute and timing percentiles at completion. A running test is not a completed soak.
+
+Acceptance build `5d29570` passed 77 local regressions, dashboard and workspace checks, browser and TLS WebSocket tests. A fresh process recovered Choir on bank 2 executor 4, including the cue-stack assignment. The device identity, startup zero, deliberate enablement, slot isolation, blackout and disconnect were exercised with a mocked port.
+
+In a completed 45.2-second acceptance run with 32 fixtures, 15 recalls and 180 audio-reactive preview samples passed without errors. UI callback lateness was 4.1 ms p95 and simulated decoder time was 0.29 ms p95. It averaged 29.5 FPS, used 26.5% of one CPU core and held 49.3 MiB working memory.
+
+At the 240-second checkpoint of the ongoing three-hour run, it had completed 80 cue recalls and 958 decode checks with zero reported errors. Cumulative CPU was 22.5% of one core and working memory was 49.3 MiB. The full-duration result is pending.
+
+Acceptance installers for `5d29570`: [Windows x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47141619155/artifacts/15744037523), [Ubuntu x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47141619155/artifacts/15743032641), and [macOS universal](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47141619158/artifacts/15744034060).
+
 Preview build `871b1cd` passed Windows and Ubuntu install/start checks and the universal macOS DMG mount and startup check. Download the [Windows x64 installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47139033726/artifacts/15743090814), [macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47139033704/artifacts/15745390167), or [Ubuntu x64 installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47139033726/artifacts/15743990456).
 
 Locally, 76 regression tests, navigation across 13 workspaces, and the dashboard checks at two sizes passed. With a mock serial port, the USB UI rejected an unsuitable patch before opening the port, then sent startup zero, required explicit test-level enablement, wrote only slot 37, and returned to zero on blackout. The Prayer service look was saved and reopened from its backup while disarmed and blacked out.
