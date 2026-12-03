@@ -97,12 +97,13 @@ class OutputPlan:
 
 class SimulatedOutput:
     """Scheduled packet exercise with a single-use arm, safe states and watchdog."""
-    def __init__(self,plan,refresh_hz=25,watchdog=.5):
+    def __init__(self,plan,refresh_hz=25,watchdog=.5,*,clock=time.monotonic):
         if not 5<=refresh_hz<=40 or not .1<=watchdog<=5:
             raise ValueError("Unsupported simulation timing")
         self.plan=plan
         self.interval=1/refresh_hz
         self.watchdog=watchdog
+        self._clock=clock
         self.receivers=SimulatedReceivers()
         self.usb_packets={}
         self._lock=Lock()
@@ -117,7 +118,7 @@ class SimulatedOutput:
     def arm(self,*,confirm_simulated=False):
         if not confirm_simulated or self._thread is not None or self._stop.is_set():
             raise RuntimeError("Explicit confirmation and a fresh simulation session required")
-        self._last=time.monotonic(),self.plan.safe_frames()
+        self._last=self._clock(),self.plan.safe_frames()
         self._thread=Thread(target=self._run,daemon=True,name="Pulse packet acceptance")
         self._thread.start()
 
@@ -126,7 +127,7 @@ class SimulatedOutput:
         with self._lock:
             if self._thread is None or self._stop.is_set() or self.fault:
                 raise RuntimeError("Simulation is not armed")
-            self._last=time.monotonic(),frames
+            self._last=self._clock(),frames
 
     def blackout(self):
         with self._lock:
@@ -151,7 +152,7 @@ class SimulatedOutput:
                     if self._safe_pending:
                         frames=self.plan.safe_frames()
                         self._safe_pending=False
-                if time.monotonic()-stamp>self.watchdog:
+                if self._clock()-stamp>self.watchdog:
                     raise TimeoutError("Simulation heartbeat expired")
                 self._emit(frames)
                 self._wake.wait(self.interval)

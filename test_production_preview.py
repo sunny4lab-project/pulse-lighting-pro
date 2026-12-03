@@ -33,14 +33,18 @@ class ProductionPreviewTests(unittest.TestCase):
 
     def test_worker_blackout_watchdog_and_explicit_rearm(self):
         plan=OutputPlan([ENTRY])
-        session=SimulatedOutput(plan,refresh_hz=40,watchdog=.15)
+        clock=[0.0]
+        session=SimulatedOutput(plan,refresh_hz=40,watchdog=.15,clock=lambda:clock[0])
         packets=[]
         received=Event()
+        received_active=Event()
         emit=session._emit
         def capture(frames):
             emit(frames)
             packets.append(session.usb_packets[1])
             received.set()
+            if packets[-1][9]==100:
+                received_active.set()
         with patch.object(session,"_emit",side_effect=capture):
             with self.assertRaises(RuntimeError):
                 session.arm()
@@ -50,6 +54,8 @@ class ProductionPreviewTests(unittest.TestCase):
                 self.assertEqual(packets[0][9:14],bytes(ENTRY.safe_slots))
                 session.blackout()
                 session.submit({"Left":{"Dimmer":100}})
+                self.assertTrue(received_active.wait(2))
+                clock[0]=1.0
                 deadline=time.monotonic()+1
                 while not session.fault and time.monotonic()<deadline:
                     time.sleep(.01)
