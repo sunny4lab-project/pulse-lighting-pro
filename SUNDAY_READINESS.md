@@ -13,6 +13,8 @@
 
 The priority control pass exercised all 20 executor cards across the two decks, the Live grand master and HOLD/Resume, 17 exact fixture attribute setters, all five palette types, timeline editing and playback, six dashboard navigation shortcuts, and corrupt recovery rejection. OSC was tested over loopback. MIDI discovery/open/close and OBS and ProPresenter connection controls exercised the adapters with simulated peers. The remaining control and hardware gaps are listed in the workspace inventory.
 
+For the church computer, use preview build `a88c5b5`. The hosted Windows and Ubuntu jobs passed installation, packaged startup and the expanded control and fresh-process recovery checks. The macOS distribution job passed mounted DMG startup. [Windows x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47144705254/artifacts/15746465202) · [Ubuntu x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47144705254/artifacts/15745957494) · [macOS universal](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47144705210/artifacts/15744229794)
+
 ## Install and rehearse
 
 In **Show Manager**, autosave begins after saving or opening a named show. Set the interval to 15–3600 seconds, or 0 to disable it, and retain 1–20 versions. Use **Recover an autosave**, select the original show and choose a completed snapshot. Recovery opens in blackout with physical output disarmed. Save the recovered copy to a named show before autosave resumes. Autosave pauses while the USB bench is connected or a transition is active.
