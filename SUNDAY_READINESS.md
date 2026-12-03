@@ -4,6 +4,8 @@
 
 ## Install and rehearse
 
+In **Show Manager**, autosave begins after saving or opening a named show. Set the interval to 15–3600 seconds, or 0 to disable it, and retain 1–20 versions. Use **Recover an autosave**, select the original show and choose a completed snapshot. Recovery opens in blackout with physical output disarmed. Save the recovered copy to a named show before autosave resumes. Autosave pauses while the USB bench is connected or a transition is active.
+
 1. Download the appropriate preview artifact and extract the GitHub ZIP. Run the Windows x64 installer, open the macOS universal DMG and copy the app to Applications, or install the Ubuntu x64 DEB. The Windows preview is unsigned and macOS production notarization remains pending.
 2. Start Pulse Lighting Pro. Confirm the dashboard says **DISARMED**. In **Show**, open a prepared show or its last-known-good JSON backup. Opening a show keeps blackout enabled and never arms physical output.
 3. In disarmed preview, release blackout and click a scene card or **GO**. Use the master slider for overall brightness and the fixture faders for individual levels. **PAUSE** holds a transition and **STOP** cancels program playback. Press **F1** for help. Right-click the stage and choose **Off** if the visualization competes with rehearsing the show.
@@ -18,7 +20,7 @@
 | Controls and show workflow | Prior runs exercised shared preview programming, faders, colors, movement, optics, cues, fades and preview effects. Service look names use existing saved cues. | No production authorization for physical moving-head controls. Pixel Map is unavailable. The audit does not certify every control across all workspaces. |
 | Beginner operation | Existing dashboard, F1 help, local placement editing, cue recall, master and simulated stage are retained. | Dedicated Easy/Professional lock, favorites, guided end-to-end patch wizard and local operator audit logging remain outstanding. |
 | Audio | Device enumeration, simulated multichannel analysis and reconnect, timing, and audio-reactive preview have software coverage. A previous Windows WASAPI loopback test captured two channels before and after reopening. Manual mode needs no audio device. | Test Sunday's actual devices and routing. |
-| Recovery | Validated show import/export, atomic saves, one previous-version backup, snapshots and disarmed restore. Prior fresh-process trial recovered a backup. | Periodic autosave, multi-version recovery retention and crash fault injection remain outstanding. |
+| Recovery | Periodic project autosave retains configurable completed versions. A subprocess crash during a snapshot write left the original show and older completed versions available. The Tk recovery flow checks disarmed blackout and restored cue contents. | Retention and timing settings are set per application session. Unsaved, unnamed shows do not autosave. |
 | Performance | Benchmark utility runs Performance and Realistic modes at 32, 64, 128, 256, 512 and 1,024 patched fixtures using a mock USB writer. Workspaces and dashboard have scripted regression checks. | Three-hour service soak and physical timing remain pending. |
 
 ## Acceptance sequence

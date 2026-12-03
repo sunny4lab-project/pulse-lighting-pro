@@ -1,5 +1,13 @@
 # Hardware verification
 
+### ENTTEC candidate identity and acceptance record
+
+In **Network Center → Find USB interfaces**, record the port, manufacturer, description and USB serial from the arming dialog. Compare them with the operating-system USB enumeration and the label on the intended interface. Unplug and reconnect that unit and confirm the same serial and the newly assigned port, if it changed. An FTDI match is only an interface candidate. Stop if two candidates cannot be distinguished.
+
+Start with a DMX analyzer or verified single-channel dimmer on an isolated cable. Patch one documented slot and confirm startup zero before pressing **Enable isolated test levels**. Record the analyzer slot, start code, observed refresh intervals, blackout behavior, and whether the receiver holds any level during USB or DMX loss. Return to zero and disconnect the bench after each test. Repeat after reconnecting to prove a fresh manual arm is required. Record the app build, device serial, operator and date with the trace.
+
+A moving head must pass the separate [isolated moving-head acceptance](#isolated-moving-head-acceptance) gate on a controller and fixture profile approved for its actual personality. Pulse's dimmer-only bench is unsuitable for that test.
+
 All procedures below are pending. Software simulation is recorded in the automated test suite. Use isolated equipment, an independent physical disconnect, a DMX analyzer, and manufacturer-verified personalities. Begin disarmed and with blackout active. Never scan unknown fixture channels or test on a live rig.
 
 | Test | Required equipment | Procedure | Expected result |

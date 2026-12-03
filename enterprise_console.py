@@ -12,6 +12,7 @@ from cue_routes import validate_route
 import time
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
+from show_recovery import recovery_directory, save_snapshot, snapshots
 from show_engine import movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
@@ -193,6 +194,21 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
         self.show_status=ttk.Label(shows,text='Unsaved local show')
         self.show_status.pack(anchor='w')
+        self.autosave_project=None
+        self.autosave_seconds=tk.IntVar(value=120)
+        self.autosave_versions=tk.IntVar(value=5)
+        self.recovery_status=ttk.Label(shows,text="Autosave starts after saving or opening a show.")
+        recovery=ttk.Frame(shows)
+        recovery.pack(anchor="w",pady=8)
+        ttk.Label(recovery,text="Autosave seconds (0 to disable)").pack(side="left")
+        ttk.Spinbox(recovery,from_=0,to=3600,width=6,textvariable=self.autosave_seconds).pack(side="left")
+        ttk.Label(recovery,text="Versions to keep").pack(side="left",padx=(8,0))
+        ttk.Spinbox(recovery,from_=1,to=20,width=4,textvariable=self.autosave_versions).pack(side="left")
+        ttk.Button(shows,text="Recover an autosave",command=self.recover_project).pack(anchor="w")
+        self.recovery_status.pack(anchor="w")
+        self.autosave_due=0
+        self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
+        self.r.after(1000,self.autosave_tick)
         ttk.Label(bottom,text='Fade seconds').pack(side='left')
         ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
         def focus_stage(enabled):
@@ -346,6 +362,8 @@ class EnterpriseConsole(FullStudio):
         if path:
             try:
                 self.write_project(path,backup=True)
+                self.autosave_project=Path(path)
+                self.autosave_due=0
                 self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path)
             except Exception as exc: messagebox.showerror("Save show",str(exc))
@@ -355,10 +373,52 @@ class EnterpriseConsole(FullStudio):
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
                   integration_routes=self.integration_routes,backup=backup)
     def open_project(self):
-        if self.bench_connected:
+        if self.bench_connected or self.armed:
             messagebox.showerror("Open show","Disconnect the isolated USB bench before opening a show.",parent=self.r)
             return
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
+        self.restore_project(path,recovery=False)
+    def recover_project(self):
+        if self.bench_connected or self.armed:
+            messagebox.showerror("Recover show","Disconnect physical output before recovering a show.",parent=self.r)
+            return
+        project=filedialog.askopenfilename(title="Choose the original saved show",
+                                           filetypes=[("Pulse show","*.json")],parent=self.r)
+        if not project:
+            return
+        directory=recovery_directory(project)
+        try:
+            versions=snapshots(directory)
+        except OSError:
+            versions=[]
+        if not versions:
+            messagebox.showinfo("Recover show","No completed autosaves found for this show.",parent=self.r)
+            return
+        path=filedialog.askopenfilename(title="Choose a recovery version",initialdir=directory,
+                                        initialfile=versions[0].name,filetypes=[("Pulse autosave","snapshot-*.json")],parent=self.r)
+        if path and Path(path).resolve() in {p.resolve() for p in versions}:
+            self.restore_project(path,recovery=True)
+    def autosave_tick(self):
+        try:
+            now=time.monotonic()
+            interval,retain=self.autosave_seconds.get(),self.autosave_versions.get()
+            if not (interval==0 or 15<=interval<=3600) or not 1<=retain<=20:
+                self.recovery_status.configure(text="Use 0 or 15–3600 seconds and 1–20 retained versions.")
+            elif self.autosave_project and interval and not self.bench_connected and not self.armed and self.transition is None:
+                if not self.autosave_due:
+                    self.autosave_due=now+interval
+                if now>=self.autosave_due:
+                    self.autosave_due=now+interval
+                    count=save_snapshot(self.autosave_project,self.write_project,retain)
+                    self.recovery_status.configure(text=f"Recovery folder checked at {time.strftime('%H:%M:%S')} · {count} versions")
+        except (ValueError,OSError,tk.TclError) as exc:
+            self.recovery_status.configure(text=f"Autosave skipped: {exc}")
+        finally:
+            self.r.after(1000,self.autosave_tick)
+
+    def restore_project(self,path,*,recovery):
+        if self.bench_connected or self.armed:
+            return
         if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
             try:
                 patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes=load_show(
@@ -394,6 +454,10 @@ class EnterpriseConsole(FullStudio):
                 self.refresh_table()
                 self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path+" | Preview blackout enabled")
+                self.autosave_project=None if recovery or Path(path).parent.name.endswith(".recovery") else Path(path)
+                self.autosave_due=0
+                if recovery:
+                    self.recovery_status.configure(text="Recovered preview. Save as a new show to resume autosave.")
             except Exception as exc: messagebox.showerror("Open show",str(exc))
     def go(self,i):
         try: bank=self.bank.get()

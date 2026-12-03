@@ -216,7 +216,6 @@ def install_workspaces(app,tabs):
         if app.external_preview_active():
             messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
             return
-        if not messagebox.askyesno("Isolated bench only","Confirm this is an isolated verified single-channel dimmer test rig, not moving heads or live fixtures."):return
         port=None
         candidate=None
         try:
@@ -224,7 +223,19 @@ def install_workspaces(app,tabs):
             if not app.patch.blackout:raise ValueError("Enable preview blackout before connecting")
             universe=output_universe.get()
             BenchSession.verify_patch(app.patch,universe)
-            port=serial.Serial(port_name.get(),57600,timeout=.1,write_timeout=.05)
+            selected=next((item for item in usb_interfaces() if item["port"]==port_name.get().strip()),None)
+            if selected is None:
+                raise ValueError("Select a currently enumerated USB serial port.")
+            if not selected["candidate"]:
+                raise ValueError("The selected port has no compatible USB interface indication.")
+            details=" · ".join(str(part) for part in (selected["port"],selected["description"],
+                             selected["manufacturer"],selected["serial"]) if part)
+            if not messagebox.askyesno("Isolated bench only",
+                  f"Candidate device: {details}\n\n"
+                  "Confirm its identity independently and that only an isolated analyzer or verified single-channel dimmer is attached.",
+                  parent=app.r):
+                return
+            port=serial.Serial(selected["port"],57600,timeout=.1,write_timeout=.05)
             candidate=BenchSession(app.patch,port,universe)
             candidate.start(bench_confirmed=True)
             session[0]=candidate

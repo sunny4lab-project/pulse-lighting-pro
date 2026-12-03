@@ -233,6 +233,20 @@ def verify():
                     "Show recall failed or left preview active")
             require(app.cue_names[(1,0)]=="Opening","Cue name was lost on show recall")
             require(app.integration_routes[("atem","program/2")]==(1,0),"Vendor route was lost on show recall")
+            from show_recovery import recovery_directory, snapshots
+            app.autosave_due=.01
+            app.autosave_tick()
+            versions=snapshots(recovery_directory(snapshot))
+            require(len(versions)==1,"Autosave did not publish a recovery snapshot")
+            app.patch.levels[fixture]["Red"]=0
+            with (
+                patch("enterprise_console.filedialog.askopenfilename",side_effect=[snapshot,str(versions[0])]),
+                patch("enterprise_console.messagebox.askyesno",return_value=True),
+            ):
+                controls["Recover an autosave"].invoke()
+            require(not app.armed and app.patch.blackout and app.patch.levels[fixture]["Red"]==240
+                    and app.cue_names[(1,0)]=="Opening" and app.autosave_project is None,
+                    "Recovery did not restore the saved look in disarmed blackout")
         app.patch.levels[fixture]["Dimmer"]=0
         app.bench_connected=True
         try:
