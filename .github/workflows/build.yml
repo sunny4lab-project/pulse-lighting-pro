@@ -67,6 +67,10 @@ jobs:
           if ($app.ExitCode) { exit $app.ExitCode }
           python verify_workspaces.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_priority_controls.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_show_restart.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build and exercise Ubuntu installer
         if: runner.os == 'Linux'
         run: |
@@ -76,6 +80,8 @@ jobs:
           sudo apt-get install -y ./installers/PulseLightingPro-Ubuntu-x64.deb xvfb xauth
           timeout 25s xvfb-run -a pulse-lighting-pro --smoke-test
           timeout 35s xvfb-run -a python verify_workspaces.py
+          timeout 35s xvfb-run -a python verify_priority_controls.py
+          timeout 35s xvfb-run -a python verify_show_restart.py
       - uses: actions/upload-artifact@v4
         with:
           name: PulseLightingPro-${{ matrix.os }}
