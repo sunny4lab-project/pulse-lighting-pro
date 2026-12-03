@@ -29,6 +29,7 @@ class ReferenceDashboard(tk.Canvas):
     def __init__(self, app, tabs):
         super().__init__(app.r, background="#05090e", highlightthickness=0, takefocus=True)
         self.app, self.tabs = app, tabs
+        self.item_bindings = {}
         self.scale_factor = 1
         self.offset = (0, 0)
         self.attribute = "Intensity"
@@ -131,6 +132,20 @@ class ReferenceDashboard(tk.Canvas):
 
     def coords_scaled(self, *values):
         return tuple(value*self.scale_factor+self.offset[i%2] for i,value in enumerate(values))
+
+    def tag_bind(self,item,sequence=None,func=None,add=None):
+        token=super().tag_bind(item,sequence,func,add)
+        if isinstance(item,int) and callable(func):
+            self.item_bindings.setdefault(item,[]).append((sequence,token))
+        return token
+
+    def delete(self,*items):
+        # Canvas deletion removes the shapes, but Tkinter retains registered Python callbacks.
+        for item in items:
+            for canvas_id in self.find_withtag(item):
+                for sequence,token in self.item_bindings.pop(canvas_id,()):
+                    self.tag_unbind(canvas_id,sequence,token)
+        super().delete(*items)
 
     def box(self,x,y,w,h,fill="#0c151e",outline="#20303e",radius=6,tag="static"):
         r=min(radius,w/2,h/2)

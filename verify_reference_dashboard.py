@@ -76,6 +76,11 @@ def verify(output=None):
         assert not d.winfo_ismapped()
         app.open_dashboard()
         root.update()
+        commands_before=len(d._tclCommands)
+        for _ in range(20):
+            d.last_key=None
+            d.refresh()
+        assert len(d._tclCommands)<=commands_before+1, "Dashboard redraw retained callbacks"
         if output:
             from PIL import ImageGrab
             output.mkdir(exist_ok=True,parents=True)
