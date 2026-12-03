@@ -62,6 +62,10 @@ def verify(output=None):
         click(63,713)
         assert 0<app.patch.levels["MH-01"]["Dimmer"]<255
         app.patch.set_level(["MH-01"],"Dimmer",255)
+        d.choose_axis("Position","Tilt")
+        click(63,708)
+        assert 100<app.patch.levels["MH-01"]["Tilt"]<125
+        d.set_attribute("Intensity")
         click(1093,885)
         assert app.patch.blackout
         click(1093,885)

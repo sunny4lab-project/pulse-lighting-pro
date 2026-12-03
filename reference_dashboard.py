@@ -340,7 +340,7 @@ class ReferenceDashboard(tk.Canvas):
             self.app.transition=self.app.hold_started=None
             value=round(max(0,min(255,(760-y)*255/117)))
             if channel in ("Pan","Tilt"):
-                set_position(self.app.patch,[name],channel,value,self.app.movement_limits)
+                set_position(self.app.patch,[name],channel,value*257,self.app.movement_limits)
             else:
                 self.app.patch.set_level([name],channel,value)
             self.app.refresh_programmer_widgets()
@@ -601,7 +601,7 @@ class ReferenceDashboard(tk.Canvas):
         state=(tuple((f.name,app.positions.get(f.name),app.mounts.get(f.name),
                       app.stage_calibrations.get(f.name),app.stage_optics.get(f.name)) for f in fixtures),
                values,app.patch.blackout,app.master.get(),
-               tuple(mixed.items()),str(look),self.scale_factor,self.view,self.full)
+               tuple(mixed.items()),str(look),app.preview_effect_name,self.scale_factor,self.view,self.full)
         animated=not app.patch.blackout and (app.preview_effect_name
                  or any(app.patch.levels[f.name].get("GoboRotation") for f in fixtures))
         if not (moving or strobe or animated) and state==getattr(self,"beam_key",None):

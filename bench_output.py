@@ -30,6 +30,7 @@ class BenchSession:
             raise RuntimeError("Create a new USB bench session before reconnecting")
         self.controller.arm(bench_confirmed=bench_confirmed)
         self._latest=(time.monotonic(),bytes(512))
+        self._pending_blackout=True
         self._worker=Thread(target=self._run,name="Pulse USB bench",daemon=True)
         try:
             self._worker.start()
