@@ -9,7 +9,7 @@ An early engineering prototype for moving-head stage lighting control. **Version
 - Sequential multi-universe patching (fixtures do not cross universe boundaries)
 - Save/recall scenes and export/import JSON projects
 - Static, slow sweep and circle effects
-- Experimental Art-Net unicast and ENTTEC DMX USB Pro outputs
+- Simulated Art-Net and sACN output and a separately armed, single-channel ENTTEC USB dimmer bench
 - Blackout button (software-only; not a guaranteed emergency stop)
 
 ## Run
@@ -57,11 +57,11 @@ ENTTEC serial output additionally requires:
 python -m pip install pyserial
 ```
 
-Start in **Simulation** mode. For any real fixture, verify its manufacturer-provided channel mapping, fixture footprint, and starting address before setting channel offsets. Apply the patch while disarmed; hardware output requires a separate arm action and initially starts in blackout state. Art-Net targets UDP port 6454 with a zero-based universe number. ENTTEC output supports one universe in this prototype.
+The legacy entry point is simulation-only. The Enterprise Console's Network Center hosts the isolated USB bench. For any real fixture, verify its manufacturer-provided channel mapping, fixture footprint, and starting address. See the [Sunday operating and acceptance guide](SUNDAY_READINESS.md).
 
 ## Hardware safety
 
-**Do not use during a live event.** Begin with simulation, then test with a single isolated fixture in a clear movement area and an independent physical disconnect/blackout. The software does not discover fixtures automatically; never guess a DMX channel assignment. The blackout only zeros mapped dimmer channels, which is not safe for every fixture. A crash or disconnection can leave fixtures at the last transmitted state. There is no watchdog, fail-safe guarantee, hardware test evidence, shutter mapping, or RDM discovery.
+**Do not use this preview to control a live rig.** The USB bench has a watchdog and sends zero on blackout and shutdown when the interface can still write. A crash, disconnect or receiver hold-last-look can leave fixtures illuminated. Use independent physical blackout and isolation. Never guess a channel assignment. USB enumeration identifies candidate interfaces, and RDM discovery is simulated.
 
 ## Roadmap
 

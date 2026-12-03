@@ -9,10 +9,15 @@ class BenchSession:
     INTERVAL=.04
     HEARTBEAT_TIMEOUT=.5
 
-    def __init__(self,patch,port,universe):
+    @staticmethod
+    def verify_patch(patch,universe):
         fixtures=[f for f in patch.fixtures.values() if f.universe==universe]
         if not fixtures or any(f.footprint!=1 or f.channels!={"Dimmer":1} for f in fixtures):
             raise ValueError("Bench mode requires verified single-channel dimmer fixtures only")
+        return fixtures
+
+    def __init__(self,patch,port,universe):
+        fixtures=self.verify_patch(patch,universe)
         self.patch=patch
         self.port=port
         self.universe=universe

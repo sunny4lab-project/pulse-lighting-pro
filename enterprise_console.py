@@ -208,7 +208,9 @@ class EnterpriseConsole(FullStudio):
                 self.executor.pack(fill="x")
         install_chrome(self,tabs,str(panel),focus_stage)
         self.preview_tick()
-    def set_black(self,value):
+    def set_black(self,value,*,bench_confirmed=False):
+        if not value and self.bench_connected and not bench_confirmed:
+            return
         if value and hasattr(self,"blackout_bench"):
             self.blackout_bench()
         super().set_black(value)
@@ -353,6 +355,9 @@ class EnterpriseConsole(FullStudio):
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
                   integration_routes=self.integration_routes,backup=backup)
     def open_project(self):
+        if self.bench_connected:
+            messagebox.showerror("Open show","Disconnect the isolated USB bench before opening a show.",parent=self.r)
+            return
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
         if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
             try:

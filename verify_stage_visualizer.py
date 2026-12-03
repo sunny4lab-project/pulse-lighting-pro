@@ -138,7 +138,7 @@ class FakePort:
 
 
 def benchmark(seconds):
-    for count in (32,128,512,1024):
+    for count in (32,64,128,256,512,1024):
         for mode in ("Performance","Realistic"):
             root,app,d=root_app()
             bench=None

@@ -183,7 +183,18 @@ def install_workspaces(app,tabs):
     output_status=ttk.Label(network,text="USB bench output disconnected")
     output_status.pack(anchor="w")
     ttk.Label(network,text="Verified single-channel dimmer bench only; moving heads not supported in this mode.").pack(anchor="w")
-    ttk.Entry(network,textvariable=port_name).pack(anchor="w")
+    port_select=ttk.Combobox(network,textvariable=port_name)
+    port_select.pack(anchor="w")
+    def find_usb_ports():
+        try:
+            ports=usb_interfaces()
+            port_select.configure(values=[item["port"] for item in ports])
+            candidates=[item["port"] for item in ports if item["candidate"]]
+            output_status.configure(text="Possible interfaces: "+(", ".join(candidates) or "none found")+
+                                    " · verify the device and port before connecting")
+        except (ImportError,OSError) as exc:
+            messagebox.showerror("USB discovery",str(exc),parent=app.r)
+    ttk.Button(network,text="Find USB interfaces",command=find_usb_ports).pack(anchor="w")
     ttk.Spinbox(network,from_=1,to=256,textvariable=output_universe).pack(anchor="w")
     def disconnect(*, update_status=True, reason=None):
         old,session[0]=session[0],None
@@ -198,6 +209,8 @@ def install_workspaces(app,tabs):
         if update_status:
             output_status.configure(text=status_text)
         app.bench_connected=False
+        if old and update_status:
+            app.set_black(True)
     def connect():
         if session[0]:return
         if app.external_preview_active():
@@ -209,8 +222,10 @@ def install_workspaces(app,tabs):
         try:
             import serial
             if not app.patch.blackout:raise ValueError("Enable preview blackout before connecting")
+            universe=output_universe.get()
+            BenchSession.verify_patch(app.patch,universe)
             port=serial.Serial(port_name.get(),57600,timeout=.1,write_timeout=.05)
-            candidate=BenchSession(app.patch,port,output_universe.get())
+            candidate=BenchSession(app.patch,port,universe)
             candidate.start(bench_confirmed=True)
             session[0]=candidate
             app.bench_connected=True
@@ -234,7 +249,14 @@ def install_workspaces(app,tabs):
             except Exception as exc:
                 disconnect(reason="Output stopped: "+str(exc))
         app.r.after(40,output_tick)
+    def enable_test_levels():
+        if session[0] is not None and messagebox.askyesno(
+                "Enable isolated test levels",
+                "Confirm the isolated dimmer rig is clear and its test levels may become visible.",parent=app.r):
+            app.set_black(False,bench_confirmed=True)
     ttk.Button(network,text="Connect isolated USB bench",command=connect).pack(anchor="w")
+    ttk.Button(network,text="Enable isolated test levels",command=enable_test_levels).pack(anchor="w")
+    ttk.Button(network,text="Blackout USB bench",command=lambda:app.set_black(True)).pack(anchor="w")
     ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")
     app.r.bind("<Destroy>",lambda e:disconnect(update_status=False) if e.widget is app.r else None,add="+")
     output_tick()

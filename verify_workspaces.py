@@ -236,6 +236,11 @@ def verify():
         app.patch.levels[fixture]["Dimmer"]=0
         app.bench_connected=True
         try:
+            app.set_black(False)
+            require(app.patch.blackout,"Generic preview Restore bypassed the USB bench confirmation")
+            with patch("enterprise_console.messagebox.showerror") as blocked:
+                app.open_project()
+                require(blocked.called,"Show replacement was not blocked with the USB bench connected")
             app.commands.submit("vendor",source="atem",event="program/2")
             app.process_preview_commands()
             require(app.active_cue is None and app.patch.blackout,"Vendor cue changed state during a mocked physical session")

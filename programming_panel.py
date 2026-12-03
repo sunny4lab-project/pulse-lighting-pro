@@ -1,7 +1,7 @@
 """Tk controls for programming the shared preview patch."""
 import time
 import tkinter as tk
-from tkinter import colorchooser, filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
 from programmer import PALETTE_ATTRIBUTES, apply_attributes, capture_palette
 
@@ -12,6 +12,37 @@ def install_programming(app, tabs):
     app.programmer_selected = tk.BooleanVar()
     ttk.Checkbutton(panel, text="Program fixtures selected in Individual / Groups",
                     variable=app.programmer_selected).pack(anchor="w")
+
+    services=("Prayer","Praise","Worship","Sermon","Choir","Offering","Closing")
+    service=tk.StringVar(value=services[0])
+    service_row=ttk.Frame(panel)
+    service_row.pack(fill="x",pady=4)
+    ttk.Label(service_row,text="Service look").pack(side="left")
+    ttk.Combobox(service_row,textvariable=service,state="readonly",values=services,width=12).pack(side="left")
+
+    def store_service():
+        if app.bench_connected or not app.patch.fixtures:
+            messagebox.showinfo("Service look","Store a prepared look in preview with fixtures patched.",parent=app.r)
+            return
+        try:
+            bank=app.bank.get()
+        except tk.TclError:
+            return
+        if not 1<=bank<=9999:
+            messagebox.showerror("Service look","Select an executor bank from 1 to 9999.",parent=app.r)
+            return
+        slot=simpledialog.askinteger("Store service look",f"Executor for {service.get()} in bank {bank}",
+                                     minvalue=1,maxvalue=10,parent=app.r)
+        if slot is None:
+            return
+        key=(bank,slot-1)
+        if key in app.cues and not messagebox.askyesno("Replace cue",f"Replace executor {slot}?",parent=app.r):
+            return
+        app.cue_names[key]=service.get()
+        app.store(slot-1)
+        app.timeline_refresh()
+
+    ttk.Button(service_row,text="Store current look",command=store_service).pack(side="left")
 
     row = ttk.Frame(panel)
     row.pack(fill="x", pady=4)
