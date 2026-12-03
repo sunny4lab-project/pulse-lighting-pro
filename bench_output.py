@@ -11,6 +11,8 @@ class BenchSession:
 
     @staticmethod
     def verify_patch(patch,universe):
+        if patch.simulation_only:
+            raise ValueError("Demonstration shows cannot use physical output")
         fixtures=[f for f in patch.fixtures.values() if f.universe==universe]
         if not fixtures or any(f.footprint!=1 or f.channels!={"Dimmer":1} for f in fixtures):
             raise ValueError("Bench mode requires verified single-channel dimmer fixtures only")

@@ -112,6 +112,7 @@ class SimulatedOutput:
         self._thread=None
         self._last=None
         self._safe_pending=True
+        self._blackout_latched=True
         self.fault=None
         self.frames_sent=0
 
@@ -127,14 +128,22 @@ class SimulatedOutput:
         with self._lock:
             if self._thread is None or self._stop.is_set() or self.fault:
                 raise RuntimeError("Simulation is not armed")
-            self._last=self._clock(),frames
+            self._last=self._clock(),self.plan.safe_frames() if self._blackout_latched else frames
 
     def blackout(self):
         with self._lock:
             if self._last is not None:
                 self._last=self._last[0],self.plan.safe_frames()
+                self._blackout_latched=True
                 self._safe_pending=True
                 self._wake.set()
+
+    def release_blackout(self,*,confirm_simulated=False):
+        with self._lock:
+            if (not confirm_simulated or self._thread is None or self._stop.is_set()
+                    or self.fault):
+                raise RuntimeError("Explicit confirmation and an armed simulation required")
+            self._blackout_latched=False
 
     def _emit(self,frames):
         for protocol in ("Art-Net","sACN"):

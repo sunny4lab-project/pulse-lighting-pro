@@ -16,6 +16,10 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
               integration_routes=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
+    if patch.simulation_only:
+        data["simulation_only"]=True
+    if patch.favorite_cues:
+        data["favorite_cues"]=sorted(patch.favorite_cues & cues.keys())
     data["positions"]=validate_positions(positions or {},patch)
     stage_dimensions = dimensions(*stage_dimensions)
     data["stage"] = {"dimensions": stage_dimensions,
@@ -56,14 +60,19 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
+    marker=data.get("simulation_only",False)
+    if type(marker) is not bool:
+        raise ValueError("Invalid simulation-only marker")
     if "levels" not in data:
         patch, cues = decode_legacy_show(data, include_cues=True)
+        patch.simulation_only=marker
         result = show_result(patch, cues, {}, (DEFAULT_DIMENSIONS, {}, {}, {}), include_positions, include_stage)
         result=(*result,{},[]) if include_programming else result
         if include_cue_names:
             result=(*result,{})
         return (*result,{}) if include_integration_routes else result
     patch=EnterprisePatch()
+    patch.simulation_only=marker
     for f in data["fixtures"]: patch.add(Fixture(**f))
     def validate(levels):
         for name,values in levels.items():
@@ -83,6 +92,14 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         cues[b,s]=validate(c["levels"])
         if "name" in c:
             names[b,s]=validate_cue_name(c["name"])
+    favorites=data.get("favorite_cues",[])
+    if not isinstance(favorites,list) or len(favorites)>1000:
+        raise ValueError("Invalid favorite cues")
+    for item in favorites:
+        if (not isinstance(item,list) or len(item)!=2 or any(type(part) is not int for part in item)
+                or tuple(item) not in cues):
+            raise ValueError("Favorite must refer to a stored cue")
+        patch.favorite_cues.add(tuple(item))
     patch.blackout=True
     positions=validate_positions(data.get("positions",{}),patch)
     stage = data.get("stage", {})

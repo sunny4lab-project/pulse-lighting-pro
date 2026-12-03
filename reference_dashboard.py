@@ -658,18 +658,24 @@ class ReferenceDashboard(tk.Canvas):
             percent=max(p for p in (0,60,75,90,100) if p<=self.scale_factor*100+.01)
             artwork=[]
             if cue and percent:
-                cache_key=i,percent
+                index={"Praise":0,"Worship":1,"Sermon":2,"Prayer":3,"Choir":4,"Offering":5}.get(
+                    app.cue_names.get(cue),i) if app.patch.simulation_only else i
+                cache_key=index,percent
                 if cache_key not in self.scene_images:
                     directory=Path(__file__).with_name("reference_artwork")
                     self.scene_images[cache_key]=tk.PhotoImage(master=self,
-                        file=str(directory/f"scene-{i}-{percent}.png"))
+                        file=str(directory/f"scene-{index}-{percent}.png"))
                 artwork.append(self.create_image(*self.coords_scaled(18,y+2),anchor="nw",
                                                  image=self.scene_images[cache_key],tags="dynamic"))
-            title=app.cue_names.get(cue,f"Cue {cue[0]} / {cue[1]+1}") if cue else "Empty scene"
+            demo_shortcut=not fixtures and not cues and i==0
+            title=app.cue_names.get(cue,f"Cue {cue[0]} / {cue[1]+1}") if cue else (
+                "Virtual church demo" if demo_shortcut else "Empty scene")
             labels=(self.label(102,y+14,title[:22],15,bold=True,tag="dynamic"),
-                    self.label(102,y+38,"Recall cue" if cue else "Add in Scenes",11,"#acbed2",tag="dynamic"))
+                    self.label(102,y+38,"Recall cue" if cue else "Open simulation" if demo_shortcut else "Add in Scenes",
+                               11,"#acbed2",tag="dynamic"))
             for item in (background,thumb,*artwork,*labels):
-                self.tag_bind(item,"<Button-1>",lambda _,c=cue:app.go_cue(c) if c else self.show_workspace("Scenes and Cues"))
+                self.tag_bind(item,"<Button-1>",lambda _,c=cue,d=demo_shortcut:
+                              app.go_cue(c) if c else app.open_church_demo() if d else self.show_workspace("Scenes and Cues"))
         universes={}
         groups={}
         for f in fixtures:

@@ -78,6 +78,7 @@ def install_workspaces(app,tabs):
     ttk.Button(profile_actions,text="Export profile",command=export_profile).pack(side="left")
     def add_verified_lights():
         from tkinter import simpledialog
+        from stage_layout import place_fixture_batch
         if app.armed or app.bench_connected:
             messagebox.showerror("Add Lights","Disconnect physical output before changing the patch.",parent=app.r)
             return
@@ -107,12 +108,14 @@ def install_workspaces(app,tabs):
         try:
             names=app.patch.bulk_add(model,count,verified["footprint"],verified["channels"],
                                       group.strip(),start_universe=universe)
+            app.positions.update(place_fixture_batch(names,group.strip(),app.positions))
             app.refresh_table()
             first=app.patch.fixtures[names[0]]
             last=app.patch.fixtures[names[-1]]
             messagebox.showinfo("Add Lights",f"Patched {len(names)} fixtures from universe "
                                 f"{first.universe}, slot {first.address} to universe "
-                                f"{last.universe}, slot {last.address}. Verify addresses on the fixtures.",parent=app.r)
+                                f"{last.universe}, slot {last.address}. Preview positions are editable. "
+                                "Verify addresses on the fixtures.",parent=app.r)
         except ValueError as exc:
             messagebox.showerror("Add Lights",str(exc),parent=app.r)
     ttk.Button(profile,text="Add Lights from verified profile",command=add_verified_lights).pack(anchor="w",pady=4)

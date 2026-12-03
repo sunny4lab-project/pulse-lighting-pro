@@ -15,6 +15,8 @@ class Patch:
         self.fixtures = {}
         self.levels = {}
         self.blackout = True
+        self.simulation_only = False
+        self.favorite_cues = set()
 
     def add(self, fixture):
         f = fixture

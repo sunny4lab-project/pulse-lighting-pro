@@ -10,6 +10,7 @@ from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
 from cue_routes import validate_route
 import time
+from tempfile import TemporaryDirectory
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
 from show_recovery import recovery_directory, save_snapshot, snapshots
@@ -193,6 +194,7 @@ class EnterpriseConsole(FullStudio):
         tabs.add(shows,text='Show Manager')
         ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
         ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
+        ttk.Button(shows,text="Open virtual church demo",command=self.open_church_demo).pack(anchor="w")
         self.show_status=ttk.Label(shows,text='Unsaved local show')
         self.show_status.pack(anchor='w')
         self.autosave_project=None
@@ -399,6 +401,24 @@ class EnterpriseConsole(FullStudio):
             return
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
         self.restore_project(path,recovery=False)
+    def open_church_demo(self):
+        if self.bench_connected or self.armed:
+            messagebox.showerror("Virtual church demo","Disconnect physical output before loading the demo.",parent=self.r)
+            return
+        from church_demo import write_church_demo
+        try:
+            with TemporaryDirectory() as directory:
+                path=Path(directory)/"Virtual Church Demo.json"
+                write_church_demo(path)
+                if self.restore_project(str(path),recovery=True):
+                    self.show_status.configure(text="Virtual church demo · simulation only · preview blackout enabled")
+                    self.recovery_status.configure(text="Save As to retain rehearsal changes. Physical output stays disabled.")
+                    self.bank.set(1)
+                    self.pattern.set("Circle")
+                    self.director_override.set(True)
+                    self.energy.set(.45)
+        except (OSError,ValueError) as exc:
+            messagebox.showerror("Virtual church demo",str(exc),parent=self.r)
     def recover_project(self):
         if self.bench_connected or self.armed:
             messagebox.showerror("Recover show","Disconnect physical output before recovering a show.",parent=self.r)
@@ -458,7 +478,12 @@ class EnterpriseConsole(FullStudio):
                 self.timeline_stop()
                 self.cue_stack=timeline
                 self.timeline_refresh()
+                was_simulation_only=self.patch.simulation_only
                 self.patch,self.cues=patch,cues
+                if was_simulation_only or patch.simulation_only:
+                    self.auto_mode.set("Manual")
+                    self.pattern.set("Static")
+                    self.energy.set(0)
                 self.cue_names=cue_names
                 self.integration_routes=routes
                 self.clear_integration_events()
@@ -479,6 +504,7 @@ class EnterpriseConsole(FullStudio):
                 self.autosave_due=0
                 if recovery:
                     self.recovery_status.configure(text="Recovered preview. Save as a new show to resume autosave.")
+                return True
             except Exception as exc: messagebox.showerror("Open show",str(exc))
     def go(self,i):
         try: bank=self.bank.get()

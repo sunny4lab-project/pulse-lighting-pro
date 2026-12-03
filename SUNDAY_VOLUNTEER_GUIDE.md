@@ -9,6 +9,8 @@
 
 ## During rehearsal
 
+On an empty dashboard, click **Virtual church demo**, or open it anytime from **Show Manager**. It contains 32 synthetic heads and seven prepared service cues. Press **F2** for Easy Mode. The demo opens in blackout. Its saved and recovered copies retain the simulation-only restriction. To practice with audio reaction, enable **Follow Music · simulated** in Easy Mode, then use **Manual override** to go back to the stored look.
+
 | I want to… | Use |
 | --- | --- |
 | Recall a prepared look | Click its scene card. |

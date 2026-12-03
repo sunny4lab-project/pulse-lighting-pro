@@ -54,6 +54,10 @@ class ProductionPreviewTests(unittest.TestCase):
                 self.assertEqual(packets[0][9:14],bytes(ENTRY.safe_slots))
                 session.blackout()
                 session.submit({"Left":{"Dimmer":100}})
+                with self.assertRaises(RuntimeError):
+                    session.release_blackout()
+                session.release_blackout(confirm_simulated=True)
+                session.submit({"Left":{"Dimmer":100}})
                 self.assertTrue(received_active.wait(2))
                 clock[0]=1.0
                 deadline=time.monotonic()+1
