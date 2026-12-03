@@ -20,6 +20,14 @@ The [universal integration requirements and compatibility matrix](UNIVERSAL_INTE
 
 In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or removes individual targets. Drag the position pad or an attribute dial and release to apply the change. Dials and faders support arrow keys. Use **Exact DMX values** for numeric programming. The Programmer and Live decks share the same executor bank and levels. Double-click a stored executor label to name it, or select a cue in the output monitor and press Enter to play it.
 
+### Dashboard stage
+
+Use **Front**, **3D**, and **Top** to switch between elevation, perspective and plan views. The expand button opens the stage fullscreen. Press Esc to return to the console. Right-click the stage to select **2D**, **Performance**, **Realistic**, or **Off**. Lighting programming and playback continue with the stage off.
+
+Choose **Edit fixture positions** from the stage menu, then drag a fixture. Top view edits its footprint on stage. Front and perspective views edit lateral position and mounting height. Right-click after selecting a fixture to enter its exact mounting height and yaw. Positions and mounts are saved with the show. For large patches, **Next group of stage fixtures** cycles the displayed fixtures while the lighting engine retains the full patch.
+
+The default environment is unlit artwork. The app renders beams and projections from the preview engine every frame. Choose a local church-stage photograph without baked lighting if you want to use your own backdrop. The backdrop applies to the current dashboard session. Installing Pillow enables PNG/JPEG backdrop import and transparent haze compositing. Without Pillow, Tk provides PNG import and a layered-beam renderer.
+
 ```bash
 python enterprise_console.py
 python -m unittest discover -v

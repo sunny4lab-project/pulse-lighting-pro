@@ -7,11 +7,10 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, simpledialog
 
-from automation import preview_overlay
-from playback_mix import mix_levels
-from show_engine import movement_positions
 from fixture_attributes import set_position
-from virtual_beams import DEFAULT_CALIBRATION, beam_state, mapped_value
+from stage_layout import mounting
+from stage_renderer import QUALITY, fixture_position, render
+from stage_haze import Image, ImageTk
 
 
 class ReferenceDashboard(tk.Canvas):
@@ -45,6 +44,17 @@ class ReferenceDashboard(tk.Canvas):
         self.picked_color = (1339,694)
         self.stage_background = None
         self.fitted_background = None
+        self.background_key = None
+        self.quality = "Realistic"
+        self.edit_stage = False
+        self.stage_page = 0
+        self.stage_selection = None
+        self.fixture_hits = []
+        self.haze_photo = None
+        self.beam_key = None
+        self.last_stage_draw = 0
+        self.render_cost = 0
+        self.last_control_draw = 0
         self.axis_choices = {}
         self.bind("<Configure>", self.rebuild)
         self.bind("<B1-Motion>", self.motion)
@@ -53,6 +63,7 @@ class ReferenceDashboard(tk.Canvas):
         self.bind("<Escape>", self.leave_fullscreen)
         self.bind("<F1>", lambda _:self.help())
         self.bind("<Button-3>", self.context_menu)
+        self.bind("<Button-1>", self.pick_stage_fixture,add="+")
         self.show()
         self.tick()
 
@@ -82,7 +93,7 @@ class ReferenceDashboard(tk.Canvas):
             "Click a prepared scene to recall its look. GO advances the cue stack. "
             "Use the fixture faders for individual brightness and the slider under the color wheel for overall brightness. "
             "Click a fixture name to select it before choosing a color.\n\n"
-            "Right-click Position, Color, Gobo or Beam to choose an attribute. Right-click the stage for backdrop options. "
+            "Right-click Position, Color, Gobo or Beam to choose an attribute. Right-click the stage for rendering, placement and backdrop options. "
             "For guided fixture setup, open Fixtures and choose Fixture Intelligence in the workspace navigation. "
             "Blackout can always darken the preview. Physical output still requires its own setup and explicit arming.",
             parent=self.app.r)
@@ -91,7 +102,18 @@ class ReferenceDashboard(tk.Canvas):
         x,y=self.position(event)
         menu=tk.Menu(self,tearoff=False)
         if 301<=x<=1015 and 121<=y<=514:
-            menu.add_command(label="Choose stage backdrop (PNG)",command=self.choose_background)
+            quality=tk.Menu(menu,tearoff=False)
+            for mode in (*QUALITY,"Off"):
+                quality.add_command(label=("✓ " if self.quality==mode else "")+mode,
+                                    command=lambda value=mode:self.set_quality(value))
+            menu.add_cascade(label="Rendering quality",menu=quality)
+            menu.add_command(label="Finish positioning" if self.edit_stage else "Edit fixture positions",
+                             command=self.toggle_stage_edit)
+            menu.add_command(label="Mounting and orientation",command=self.edit_mount,
+                             state="normal" if self.stage_selection in self.app.patch.fixtures else "disabled")
+            if self.quality!="Off" and len(self.app.patch.fixtures)>QUALITY[self.quality][0]:
+                menu.add_command(label="Next group of stage fixtures",command=self.next_stage_page)
+            menu.add_command(label="Choose stage backdrop",command=self.choose_background)
             menu.add_command(label="Reset backdrop",command=self.reset_background)
             menu.add_command(label="Open stage setup",command=lambda:self.show_workspace("Enterprise programmer"))
         elif 539<=y<=574 and 17<=x<=673:
@@ -109,14 +131,27 @@ class ReferenceDashboard(tk.Canvas):
 
     def reset_background(self):
         self.stage_background=self.fitted_background=None
+        self.background_key=None
         self.rebuild()
 
     def choose_background(self):
-        name=filedialog.askopenfilename(parent=self.app.r,filetypes=[("PNG image","*.png")])
+        name=filedialog.askopenfilename(parent=self.app.r,filetypes=[
+            ("Stage photograph",("*.png","*.jpg","*.jpeg"))] if Image else [("PNG image","*.png")])
         if not name:
             return
         try:
             path=Path(name)
+            if path.stat().st_size>12_000_000:
+                raise ValueError("Choose an image no larger than 12 MB.")
+            if Image is not None:
+                with Image.open(path,formats=("PNG","JPEG")) as photo:
+                    if max(photo.size)>4096:
+                        raise ValueError("The backdrop must be at most 4096 pixels wide and tall.")
+                    photo.thumbnail((1600,900),Image.Resampling.LANCZOS)
+                    self.stage_background=photo.convert("RGB")
+                self.background_key=None
+                self.rebuild()
+                return
             with path.open("rb") as source:
                 header=source.read(24)
             if (len(header)!=24 or header[:16]!=b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
@@ -126,6 +161,7 @@ class ReferenceDashboard(tk.Canvas):
             if not 1<=width<=2048 or not 1<=height<=2048:
                 raise ValueError("The backdrop must be at most 2048 pixels wide and tall.")
             self.stage_background=tk.PhotoImage(master=self,file=name)
+            self.background_key=None
             self.rebuild()
         except (OSError,ValueError,tk.TclError) as exc:
             messagebox.showerror("Stage backdrop",str(exc),parent=self.app.r)
@@ -173,10 +209,21 @@ class ReferenceDashboard(tk.Canvas):
         w,h=self.winfo_width(),self.winfo_height()
         if w<5 or h<5:
             return
-        self.scale_factor=min(w/self.WIDTH,h/self.HEIGHT)
-        self.offset=((w-self.WIDTH*self.scale_factor)/2,(h-self.HEIGHT*self.scale_factor)/2)
+        if self.full:
+            self.scale_factor=min(w/732,h/443)
+            self.offset=((w-732*self.scale_factor)/2-292*self.scale_factor,
+                         (h-443*self.scale_factor)/2-80*self.scale_factor)
+        else:
+            self.scale_factor=min(w/self.WIDTH,h/self.HEIGHT)
+            self.offset=((w-self.WIDTH*self.scale_factor)/2,(h-self.HEIGHT*self.scale_factor)/2)
         self.delete("all")
         self.beam_key=None
+        if self.full:
+            self.box(292,80,732,443)
+            self.stage_toolbar()
+            self.static_stage()
+            self.render_beams()
+            return
         self.box(0,0,1536,70,"#0b121c","",0)
         self.box(18,15,37,39,"#007be0","")
         self.label(36,33,"♫",26,"#031727","center",True)
@@ -202,9 +249,7 @@ class ReferenceDashboard(tk.Canvas):
         self.button(243,88,30,27,"+",lambda:self.show_workspace("Scenes and Cues"))
         self.button(1448,88,31,27,"⌕",lambda:self.show_workspace("Patch Manager"))
         self.button(1487,88,31,27,"+",lambda:self.show_workspace("Patch Manager"))
-        for i,view in enumerate(("2D","3D","Top","⤢")):
-            self.button(814+i*51,88,49,27,view,lambda v=view:self.set_view(v),
-                        "#074583" if view==self.view else "#080f17")
+        self.stage_toolbar()
         self.static_stage()
         for i,name in enumerate(self.ATTRIBUTES):
             self.button(17+i*94,539,109,35,name.upper(),lambda value=name:self.set_attribute(value),
@@ -244,6 +289,60 @@ class ReferenceDashboard(tk.Canvas):
             self.view=view
         self.rebuild()
 
+    def stage_toolbar(self):
+        if self.full:
+            self.label(307,90,"STAGE VISUALIZER",14,"#78cbff",bold=True)
+        if self.full or self.edit_stage or self.quality!="Realistic":
+            self.label(500,93,"Position fixtures" if self.edit_stage else self.quality,11,"#abc5dd")
+        for i,(view,title) in enumerate((("2D","Front"),("3D","3D"),("Top","Top"),("⤢","⤢"))):
+            self.button(814+i*51,88,49,27,title,lambda v=view:self.set_view(v),
+                        "#074583" if view==self.view else "#080f17")
+
+    def set_quality(self,quality):
+        self.quality=quality
+        self.stage_page=0
+        if quality=="Off":
+            self.fixture_hits.clear()
+            self.haze_photo=None
+        self.rebuild()
+
+    def next_stage_page(self):
+        size=QUALITY[self.quality][0]
+        pages=max(1,math.ceil(len(self.app.patch.fixtures)/size))
+        self.stage_page=(self.stage_page+1)%pages
+        self.beam_key=None
+
+    def toggle_stage_edit(self):
+        if self.quality=="Off":
+            self.quality="2D"
+        self.edit_stage=not self.edit_stage
+        self.stage_selection=None
+        self.rebuild()
+
+    def pick_stage_fixture(self,event):
+        if not self.edit_stage or not self.fixture_hits:
+            return
+        x,y=self.position(event)
+        name,fx,fy=min(self.fixture_hits,key=lambda point:(x-point[1])**2+(y-point[2])**2)
+        if (x-fx)**2+(y-fy)**2<=144:
+            self.stage_selection=name
+            self.drag=("stage",name)
+            self.app.choose_programmer_fixture(name)
+            self.beam_key=None
+
+    def edit_mount(self):
+        app=self.app
+        name=self.stage_selection
+        value=app.mounts.get(name,(app.stage_dims[2]*.92,0,"Truss"))
+        raw=simpledialog.askstring("Fixture mounting","Height (m), yaw (°), type (Floor/Ceiling/Truss/Wall)",
+                                  initialvalue=",".join(map(str,value)),parent=app.r)
+        if raw is not None:
+            try:
+                app.mounts[name]=mounting(*[part.strip() for part in raw.split(",")],app.stage_dims[2])
+                self.beam_key=None
+            except (ValueError,TypeError) as exc:
+                messagebox.showerror("Fixture mounting",str(exc),parent=app.r)
+
     def set_attribute(self, attribute):
         if attribute in ("Effects","Macros"):
             self.show_workspace("Effects Engine" if attribute=="Effects" else "Enterprise programmer")
@@ -253,12 +352,43 @@ class ReferenceDashboard(tk.Canvas):
 
     def static_stage(self):
         self.box(301,121,714,393,"#030710","#152232")
-        if self.stage_background is not None:
-            photo=self.stage_background
-            divisor=max(1,math.ceil(max(photo.width()/(712*self.scale_factor),
-                                        photo.height()/(391*self.scale_factor))))
-            self.fitted_background=photo if divisor==1 else photo.subsample(divisor)
-            self.create_image(*self.coords_scaled(658,317),image=self.fitted_background)
+        if self.quality=="Off":
+            self.label(657,318,"Visualization off · right-click to enable",15,"#9bb3cc","center")
+            return
+        if self.view=="3D" or self.stage_background is not None and self.view!="Top":
+            source=self.stage_background
+            if source is None:
+                source=Path(__file__).with_name("reference_artwork")/"stage-matte.png"
+            w,h=(max(1,round(n*self.scale_factor)) for n in (714,392))
+            key=(str(source),w,h)
+            if key!=self.background_key:
+                if Image is not None and not isinstance(source,tk.PhotoImage):
+                    if isinstance(source,Path):
+                        with Image.open(source) as image:
+                            photo=image.convert("RGB").resize((w,h),Image.Resampling.LANCZOS)
+                    else:
+                        photo=source.copy()
+                        photo.thumbnail((w,h),Image.Resampling.LANCZOS)
+                    self.fitted_background=ImageTk.PhotoImage(photo,master=self)
+                else:
+                    photo=source if isinstance(source,tk.PhotoImage) else tk.PhotoImage(master=self,file=str(source))
+                    choices=[]
+                    for divisor in range(1,17):
+                        sw,sh=math.ceil(photo.width()/divisor),math.ceil(photo.height()/divisor)
+                        multiplier=min(w//sw,h//sh)
+                        if multiplier:
+                            choices.append((sw*multiplier,sh*multiplier,-divisor,multiplier))
+                    if choices:
+                        _,_,negative_divisor,multiplier=max(choices)
+                        divisor=-negative_divisor
+                        self.fitted_background=tk.PhotoImage(master=self)
+                        self.tk.call(str(self.fitted_background),"copy",str(photo),
+                                     "-subsample",divisor,divisor,"-zoom",multiplier,multiplier)
+                    else:
+                        divisor=max(1,math.ceil(max(photo.width()/w,photo.height()/h)))
+                        self.fitted_background=photo.subsample(divisor)
+                self.background_key=key
+            self.create_image(*self.coords_scaled(659,317),image=self.fitted_background)
             return
         if self.view=="Top":
             for x in range(330,1000,48):
@@ -365,10 +495,35 @@ class ReferenceDashboard(tk.Canvas):
             kind,*args=self.drag
             if kind=="fader":
                 self.fader_drag(event,*args)
+            elif kind=="stage":
+                self.move_stage_fixture(event,*args)
             elif kind=="master":
                 self.master_drag(event)
             else:
                 self.wheel_click(event)
+
+    def move_stage_fixture(self,event,name):
+        app=self.app
+        if name not in app.patch.fixtures:
+            return
+        x,y=self.position(event)
+        index=self.stage_page*QUALITY[self.quality][0]
+        index+=next((i for i,item in enumerate(self.fixture_hits) if item[0]==name),0)
+        old_x,depth=fixture_position(app,app.patch.fixtures[name],index,len(app.patch.fixtures))
+        clamp=lambda value:max(0,min(1,value))
+        if self.view=="Top":
+            px,depth=clamp((x-344)/625),clamp((y-147)/337)
+        else:
+            height,yaw,kind=app.mounts.get(name,(app.stage_dims[2]*.92,0,"Truss"))
+            if self.view=="2D":
+                px=clamp((x-344)/625)
+                height=clamp((448-y)/281)*app.stage_dims[2]
+            else:
+                px=clamp(.5+(x-658)/(625*(1-.24*depth)))
+                height=clamp((447-depth*44-y)/(285-depth*55))*app.stage_dims[2]
+            app.mounts[name]=mounting(height,yaw,kind,app.stage_dims[2])
+        app.positions[name]=(px,depth)
+        self.beam_key=None
 
     def release(self,event=None):
         self.drag=None
@@ -461,9 +616,22 @@ class ReferenceDashboard(tk.Canvas):
                 app.programmer_selected.get(),time.strftime("%H:%M"),int(time.monotonic()-self.started))
 
     def tick(self):
+        now=time.monotonic()
         if self.winfo_ismapped():
-            self.refresh()
-            self.render_beams()
+            if not self.full and now-self.last_control_draw>=.10:
+                self.refresh()
+                self.last_control_draw=now
+            if self.quality!="Off":
+                fps=QUALITY[self.quality][1]
+                if len(self.app.patch.fixtures)>128 and self.quality=="Realistic":
+                    fps=16
+                interval=max(1/fps,self.render_cost*2.2)
+                if now-self.last_stage_draw>=interval:
+                    self.render_beams()
+                    self.last_stage_draw=now
+                delay=max(8,round(1000*(interval-(time.monotonic()-self.last_stage_draw))))
+                self.after(min(100,delay),self.tick)
+                return
         self.after(100,self.tick)
 
     def refresh(self):
@@ -605,73 +773,8 @@ class ReferenceDashboard(tk.Canvas):
             self.tag_bind(items[-1],"<Button-1>",lambda _:self.show_workspace("Scenes and Cues"))
 
     def render_beams(self):
-        app=self.app
-        fixtures=list(app.patch.fixtures.values())[:12]
-        moving=app.pattern.get()!="Static" and not app.patch.blackout
-        strobe=app.animate_strobe.get() and not app.patch.blackout
-        look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
-        mixed=mix_levels(app.patch,app.cues,app.faders,app.flashes,app.group_masters,
-                         app.master.get(),fixtures=fixtures)
-        values=tuple(tuple(app.patch.levels[f.name].items()) for f in fixtures)
-        state=(tuple((f.name,app.positions.get(f.name),app.mounts.get(f.name),
-                      app.stage_calibrations.get(f.name),app.stage_optics.get(f.name)) for f in fixtures),
-               values,app.patch.blackout,app.master.get(),
-               tuple(mixed.items()),str(look),app.preview_effect_name,self.scale_factor,self.view,self.full)
-        animated=not app.patch.blackout and (app.preview_effect_name
-                 or any(app.patch.levels[f.name].get("GoboRotation") for f in fixtures))
-        if not (moving or strobe or animated) and state==getattr(self,"beam_key",None):
-            return
-        self.beam_key=state
-        self.delete("beam")
-        elapsed=time.monotonic()-app.effect_start
-        motion=movement_positions(len(fixtures),elapsed,app.pattern.get(),app.effect_rate.get(),app.effect_depth.get(),
-                                  app.effect_spread.get(),app.effect_phase.get()) if moving else ()
-        for i,f in enumerate(fixtures):
-            levels=app.patch.levels[f.name]
-            dim=mixed[f.name]
-            if look is not None:
-                scale=app.master.get()*app.group_masters.get(f.group,100)/10000
-                levels,dim=preview_overlay(levels,dim,look,app.director.mode,scale=scale)
-            levels,dim=app.preview_effect(levels,dim,i,elapsed)
-            if app.patch.blackout:
-                dim=0
-            if strobe and int(elapsed*12)%2:
-                dim=0
-            pos_x,pos_y=app.positions.get(f.name,((i+.5)/max(1,len(fixtures)),(i%3)/5))
-            elevation,yaw,kind=app.mounts.get(f.name,(0,0,"Floor"))
-            x=364+590*pos_x
-            y=max(146,158+75*pos_y-elevation*6) if self.view!="Top" else 170+250*pos_y
-            optics=app.stage_optics.get(f.name,{})
-            angle,length,width,brightness,rgb,softness=beam_state(
-                levels,dim,motion[i] if motion else None,view="Top" if self.view=="Top" else "Front",
-                yaw=yaw,limits=app.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
-            if brightness and any(rgb):
-                distance=145+length*265
-                target=max(318,min(1000,x+math.sin(angle)*distance))
-                foot=max(142,min(474,y+math.cos(angle)*distance)) if self.view=="Top" else min(451,345+length*260)
-                radius=max(4,width*330)
-                direction=math.atan2(foot-y,target-x)
-                normal=(-math.sin(direction),math.cos(direction))
-                for spread,gain in ((1.38,.12),(1.12,.20),(.88,.30),(.63,.42),(.34,.62),(.14,.81)):
-                    edge=radius*spread*(1+softness*.35)
-                    dx,dy=normal[0]*edge,normal[1]*edge
-                    self.create_polygon(*self.coords_scaled(x-1,y,x+1,y,target+dx,foot+dy,target-dx,foot-dy),
-                                        fill=self.beam_color(rgb,brightness*gain),outline="",tags="beam")
-                for spread,gain in ((1.35,.20),(1,.36),(.72,.63)):
-                    diameter=radius*2*spread
-                    height=diameter*(.85 if self.view=="Top" else .27)
-                    self.ellipse(target-diameter/2,foot-height/2,diameter,height,
-                                 self.beam_color(rgb,brightness*gain),tag="beam")
-                gobo=mapped_value(optics,"Gobo",levels,5 if levels.get("Gobo",0) and "Gobo" not in optics else 0)
-                rotation=elapsed*levels.get("GoboRotation",0)*math.tau/255
-                for lobe in range(gobo):
-                    azimuth=rotation+lobe*math.tau/gobo
-                    gx=target+math.cos(azimuth)*radius*.47
-                    gy=foot+math.sin(azimuth)*radius*(.47 if self.view=="Top" else .17)
-                    self.ellipse(gx-2,gy-2,4,4,self.beam_color(rgb,brightness),tag="beam")
-            self.ellipse(x-5,y-4,10,8,self.beam_color(rgb,brightness) if brightness else "#172840",tag="beam")
-
-    @staticmethod
-    def beam_color(rgb,gain):
-        return "#%02x%02x%02x"%tuple(round(base+(255*channel-base)*gain)
-                                    for base,channel in zip((4,10,28),rgb))
+        started=time.monotonic()
+        rendered=render(self,started)
+        if rendered:
+            self.render_cost=.8*self.render_cost+.2*(time.monotonic()-started)
+        return rendered

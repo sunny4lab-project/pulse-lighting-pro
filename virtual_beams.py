@@ -45,7 +45,7 @@ def calibration(pan_start, pan_end, tilt_start, tilt_end):
         raise ValueError("Calibration angles must be between −720 and 720 degrees")
     return values
 
-def projected_movement(values, motion, yaw, view, limits):
+def aim_angles(values, motion, yaw, limits):
     def fraction(axis, preview):
         fine = axis + "Fine"
         if fine in values:
@@ -58,6 +58,10 @@ def projected_movement(values, motion, yaw, view, limits):
     pan_start, pan_end, tilt_start, tilt_end = limits
     heading = math.radians(yaw + pan_start + (pan_end-pan_start)*fraction("Pan", pan))
     pitch = math.radians(tilt_start + (tilt_end-tilt_start)*fraction("Tilt", tilt))
+    return heading,pitch
+
+def projected_movement(values, motion, yaw, view, limits):
+    heading,pitch=aim_angles(values,motion,yaw,limits)
     horizontal = math.cos(pitch)
     x = math.sin(heading) * horizontal
     y = math.cos(heading) * horizontal if view == "Top" else -math.sin(pitch)
