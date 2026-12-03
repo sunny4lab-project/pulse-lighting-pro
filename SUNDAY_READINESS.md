@@ -31,6 +31,19 @@
 
 ## Preview downloads and test evidence
 
-- [Windows and Ubuntu installer workflows on the preview branch](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/workflows/build.yml?query=branch%3Ainitial-v0.1-prototype)
-- [macOS universal distribution workflow on the preview branch](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/workflows/macos-release.yml?query=branch%3Ainitial-v0.1-prototype)
-- Previous verified packages for `0938988` remain available for [Windows](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47087815633/artifacts/15708143620), [macOS](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47087815591/artifacts/15708369169) and [Ubuntu](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47087815633/artifacts/15709673388). Use the latest successful preview workflow for the Sunday changes.
+Preview build `871b1cd` passed Windows and Ubuntu install/start checks and the universal macOS DMG mount and startup check. Download the [Windows x64 installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47139033726/artifacts/15743090814), [macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47139033704/artifacts/15745390167), or [Ubuntu x64 installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47139033726/artifacts/15743990456).
+
+Locally, 76 regression tests, navigation across 13 workspaces, and the dashboard checks at two sizes passed. With a mock serial port, the USB UI rejected an unsuitable patch before opening the port, then sent startup zero, required explicit test-level enablement, wrote only slot 37, and returned to zero on blackout. The Prayer service look was saved and reopened from its backup while disarmed and blacked out.
+
+The Windows benchmark ran for approximately five seconds per quality and fixture count. The full patch remained loaded while the stage rendered pages of fixtures. Peak working-set and CPU values are from the test process. The maximum observed interval between mocked USB writes was 63 ms.
+
+| Fixtures | FPS Performance / Realistic | CPU % of one core | Peak RAM MiB |
+| ---: | ---: | ---: | ---: |
+| 32 | 20.7 / 18.2 | 39.6 / 60.3 | 53.4 / 58.6 |
+| 64 | 22.2 / 18.0 | 51.9 / 62.2 | 60.1 / 63.4 |
+| 128 | 22.4 / 18.7 | 52.8 / 61.9 | 65.7 / 71.2 |
+| 256 | 22.6 / 14.0 | 53.1 / 51.9 | 71.2 / 78.0 |
+| 512 | 22.8 / 14.3 | 55.0 / 53.5 | 78.7 / 85.9 |
+| 1,024 | 22.6 / 13.8 | 54.0 / 54.7 | 88.1 / 97.7 |
+
+A separate 120.2-second continuous preview run recalled alternating cues across 1,024 fixtures and 32 simulated universes. It completed 477 decoding checks with matching Art-Net and sACN slots, averaged 29.9 FPS and 32.9% of one CPU core, and used 49.3–50.4 MiB working memory. UI callback lateness was 5.7 ms at the 95th percentile. These are simulated checks. The three-hour service run was not completed.
