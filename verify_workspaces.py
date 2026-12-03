@@ -270,6 +270,27 @@ def verify():
         controls["Settings"].invoke()
         controls["Stage grid"].invoke()
         require(not app.stage_grid.get(),"Stage grid setting did not reach the stage")
+        for label,var in (("Snap fixture positions to grid",app.stage_snap),
+                          ("Animate slow strobe in preview",app.animate_strobe)):
+            previous=var.get()
+            controls[label].invoke()
+            require(var.get()!=previous,f"{label} did not change its shared setting")
+            controls[label].invoke()
+        controls["Effects"].invoke()
+        root.update()
+        effect_panel=notebook.nametowidget(notebook.select())
+        effect_controls=list(all_widgets(effect_panel))
+        next(w for w in effect_controls if isinstance(w,ttk.Combobox)).set("Circle")
+        rate,depth=[w for w in effect_controls if isinstance(w,tk.Scale)]
+        rate.set(1.5)
+        depth.set(62)
+        graph=next(w for w in effect_controls if isinstance(w,tk.Canvas))
+        root.after(260,root.quit)
+        root.mainloop()
+        trace=graph.find_all()
+        require(app.pattern.get()=="Circle" and app.effect_rate.get()==1.5 and app.effect_depth.get()==62
+                and trace and len(set(graph.coords(trace[0])[1::2]))>4,
+                "Effects workspace did not update shared state and plotted motion")
         controls["Director"].invoke()
         app.auto_mode.set("Auto")
         app.energy.set(.7)

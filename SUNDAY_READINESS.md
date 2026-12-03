@@ -2,6 +2,15 @@
 
 **GO for a disarmed rehearsal with a prepared show. NO-GO for live physical moving heads or production network DMX from this preview.** Use an already approved controller for live output. Keep Pulse in preview until an isolated hardware test verifies the interface, exact fixture personality, safe channel values and behavior on signal loss.
 
+| Acceptance gate | Decision |
+| --- | --- |
+| Disarmed rehearsal | **GO.** Use a prepared show and keep the USB bench disconnected. |
+| Isolated hardware bench | **GO to conduct the supervised analyzer/single-channel test. Hardware acceptance pending.** A technician must verify the interface identity and trace. |
+| Live moving-head control | **NO-GO.** Moving heads are outside the dimmer-only bench. The exact fixture personality and safe behavior require separate physical acceptance. |
+| Production network DMX | **NO-GO.** Art-Net and sACN are verified with simulated receivers. |
+
+[Volunteer operating guide and rehearsal checklist](SUNDAY_VOLUNTEER_GUIDE.md) · [Workspace control acceptance inventory](WORKSPACE_ACCEPTANCE.md)
+
 ## Install and rehearse
 
 In **Show Manager**, autosave begins after saving or opening a named show. Set the interval to 15–3600 seconds, or 0 to disable it, and retain 1–20 versions. Use **Recover an autosave**, select the original show and choose a completed snapshot. Recovery opens in blackout with physical output disarmed. Save the recovered copy to a named show before autosave resumes. Autosave pauses while the USB bench is connected or a transition is active.
@@ -41,7 +50,11 @@ Acceptance build `5d29570` passed 77 local regressions, dashboard and workspace 
 
 In a completed 45.2-second acceptance run with 32 fixtures, 15 recalls and 180 audio-reactive preview samples passed without errors. UI callback lateness was 4.1 ms p95 and simulated decoder time was 0.29 ms p95. It averaged 29.5 FPS, used 26.5% of one CPU core and held 49.3 MiB working memory.
 
-At the 240-second checkpoint of the ongoing three-hour run, it had completed 80 cue recalls and 958 decode checks with zero reported errors. Cumulative CPU was 22.5% of one core and working memory was 49.3 MiB. The full-duration result is pending.
+The local three-hour attempt produced its last checkpoint at **480.1 seconds** and stopped before writing a completion summary. It recorded **160 cue recalls**, **1,914 decoder checks**, **1,914 audio-reactive samples** and **zero reported errors** through that point. Cumulative CPU was **24.8% of one core**. Sampled working memory increased from **49.2 MiB** at the first logged minute to **49.9 MiB** at the last checkpoint. These are checkpoint measurements. True peak memory and final timing percentiles are unavailable for this interrupted run. The replacement [hosted three-hour Windows run](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47143025711) is in progress.
+
+Build `159eee4` passed the Windows hosted-runner install and startup check with system Python environment variables cleared and PATH restricted to Windows system directories. The frozen executable checked serial, WebSocket, audio and MIDI dependencies and exercised Pillow/Tk rendering. This is a clean build-runner check rather than hardware acceptance or a test on a separate volunteer computer. Download [Windows x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47143025799/artifacts/15745790598), [Ubuntu x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47143025799/artifacts/15744393699), or [macOS universal](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47143025814/artifacts/15745243197).
+
+Separate Windows processes prepared and autosaved Choir, then recovered it, switched executor banks, applied the saved cue, and returned to blackout while physical output remained disarmed. The workspace suite also exercised changes to effect pattern, rate and depth and checked plotted motion, plus grid, snap and strobe settings.
 
 Acceptance installers for `5d29570`: [Windows x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47141619155/artifacts/15744037523), [Ubuntu x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47141619155/artifacts/15743032641), and [macOS universal](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47141619158/artifacts/15744034060).
 
