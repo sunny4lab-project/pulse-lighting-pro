@@ -4,9 +4,15 @@
 
 ## Previously completed
 
-The expanded candidate adds recoverable animated pixel and curve cues, show-specific favorite looks and search, offline operator accounts for privileged commands, signed RDM sensor parsing and authorized mock configuration, and a documented preview-only moving-head profile. The new hosted endurance workflow exercises expanded playback, operator switching, favorites, autosave recovery, audio and a simulated USB short write. Completion must be recorded separately from the 12.2-second scenario check. [Operator accounts](OPERATOR_ACCOUNTS.md) · [RDM compatibility](RDM_COMPATIBILITY.md)
+Build `79faf89` adds recoverable animated pixel and curve cues, show-specific favorite looks and search, offline operator accounts for privileged commands, signed RDM sensor parsing and authorized mock configuration, and a documented preview-only moving-head profile. All 95 local regressions, offline desktop acceptance, two-size dashboard verification and three platform build workflows passed. [Operator accounts](OPERATOR_ACCOUNTS.md) · [RDM compatibility](RDM_COMPATIBILITY.md)
 
-The latest programming preview adds an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor and persistent global color/movement favorites. It also adds two documented Chauvet preview personalities. These features are simulation-only. Saved executor cues capture static frames. Authenticated roles, live RDM, broader library coverage and the full-feature endurance run remain pending. [Programming guide and fixture sources](PREVIEW_PROGRAMMING.md)
+- [Expanded Windows installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47271496786/artifacts/15811401724)
+- [Expanded Ubuntu installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47271496786/artifacts/15810912530)
+- [Expanded macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47271496665/artifacts/15811396721)
+
+The [expanded hosted endurance run](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47271496712) is in progress at report time. The completed 12.2-second scenario check averaged 17.9 FPS and 17.7% of one CPU core, with a 49.9 MiB peak working set, 0.3 MiB growth, and 7.373 ms p95 callback lateness. It observed one injected short write with zero unexpected errors.
+
+The preceding programming preview added an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor, global favorites and two Chauvet personalities. The expanded build adds animated cue storage and local role gates as described above. Physical ENTTEC and RDM, multi-emitter fixture mapping, full legacy authorization coverage, favorites exchange and broader manufacturer coverage remain open. [Programming guide and fixture sources](PREVIEW_PROGRAMMING.md)
 
 Build `640b97e` passed 92 regressions, the two-process offline workflow, dashboard checks at both window sizes, and all three installer workflows. A 45.1-second baseline run with 32 fixtures completed 15 cue recalls and 180 decoder checks with zero errors. It averaged 29.9 FPS and 20.9% of one CPU core, with 47.6 MiB peak working set and 2.113 ms p95 UI lateness. This short baseline did not exercise the editor windows continuously.
 
