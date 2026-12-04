@@ -16,26 +16,29 @@ def open_discovery(app,profiles):
     ttk.Label(heading,text="Physical RDM locked · simulation only").pack(anchor="w")
     status=tk.StringVar()
     ttk.Label(heading,textvariable=status,wraplength=560).pack(anchor="w")
+    controls=ttk.Frame(win,padding=8)
+    controls.pack(side="bottom",fill="x")
+    details=tk.StringVar(value="Select a fixture to show its evidence.")
+    detail_panel=ttk.Frame(win,height=112)
+    detail_panel.pack(side="bottom",fill="x")
+    detail_panel.pack_propagate(False)
+    ttk.Label(detail_panel,textvariable=details,wraplength=560,padding=8).pack(fill="both",expand=True)
     body=ttk.Frame(win,padding=8)
     body.pack(fill="both",expand=True)
     table=ttk.Treeview(body,columns=("model","address","mode","review"),
                        selectmode="extended",height=5)
     table.heading("#0",text="UID")
-    table.column("#0",width=117,minwidth=95,stretch=False)
-    for name,title,width in (("model","Manufacturer / model",179),("address","Address",65),
-                             ("mode","Mode / slots",80),("review","Profile / verification",185)):
+    table.column("#0",width=151,minwidth=151,stretch=False)
+    for name,title,width in (("model","Manufacturer / model",267),("address","Address",83),
+                             ("mode","Mode / slots",184),("review","Profile / verification",240)):
         table.heading(name,text=title)
-        table.column(name,width=width,minwidth=55)
+        table.column(name,width=width,minwidth=width,stretch=False)
     horizontal=ttk.Scrollbar(body,orient="horizontal",command=table.xview)
     horizontal.pack(side="bottom",fill="x")
     vertical=ttk.Scrollbar(body,orient="vertical",command=table.yview)
     vertical.pack(side="right",fill="y")
     table.configure(xscrollcommand=horizontal.set,yscrollcommand=vertical.set)
     table.pack(fill="both",expand=True)
-    details=tk.StringVar(value="Select a fixture to show its evidence.")
-    ttk.Label(win,textvariable=details,wraplength=560,padding=8).pack(fill="x")
-    controls=ttk.Frame(win,padding=8)
-    controls.pack(fill="x")
     group=tk.StringVar(value="Stage")
     ttk.Label(controls,text="Group").grid(row=0,column=0,sticky="w")
     ttk.Entry(controls,textvariable=group,width=14).grid(row=0,column=1,sticky="w")
@@ -83,6 +86,7 @@ def open_discovery(app,profiles):
             sensors.append(f"{label}: {value}")
         matches=", ".join(profile["model"] for profile in row.candidates) or "None"
         details.set(row.issue or
+                    f"{selected[0]} · address {info['address']} · {table.item(selected[0],'values')[-1]}\n"
                     f"Firmware {info['firmware_label'] or info['software']} · model ID {info['model_id']} · "
                     f"personality {info['personality']} of {info['personality_count']}\n"
                     f"Profile candidates: {matches}\n"

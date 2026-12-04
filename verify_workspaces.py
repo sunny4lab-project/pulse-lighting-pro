@@ -330,6 +330,12 @@ def verify():
         table=next(w for w in all_widgets(discovery) if isinstance(w,ttk.Treeview))
         buttons={w.cget("text"):w for w in all_widgets(discovery) if isinstance(w,ttk.Button)}
         require(len(table.get_children())==3 and not app.patch.fixtures,"Discovery patched without review")
+        discovery.geometry("650x500")
+        table.selection_set(table.get_children()[0])
+        root.update()
+        require(all(button.winfo_ismapped() and button.winfo_rooty()+button.winfo_height()
+                    <=discovery.winfo_rooty()+discovery.winfo_height() for button in buttons.values()),
+                "Discovery actions do not fit a compact results window")
         buttons["Simulate address conflict"].invoke()
         collided=table.get_children()[:2]
         require(all(table.item(item,"values")[-1]=="Address overlap" for item in collided),
