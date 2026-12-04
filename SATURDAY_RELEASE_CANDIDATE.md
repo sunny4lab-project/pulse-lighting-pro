@@ -6,6 +6,12 @@
 
 The latest programming preview adds an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor and persistent global color/movement favorites. It also adds two documented Chauvet preview personalities. These features are simulation-only. Saved executor cues capture static frames. Authenticated roles, live RDM, broader library coverage and the full-feature endurance run remain pending. [Programming guide and fixture sources](PREVIEW_PROGRAMMING.md)
 
+Build `640b97e` passed 92 regressions, the two-process offline workflow, dashboard checks at both window sizes, and all three installer workflows. A 45.1-second baseline run with 32 fixtures completed 15 cue recalls and 180 decoder checks with zero errors. It averaged 29.9 FPS and 20.9% of one CPU core, with 47.6 MiB peak working set and 2.113 ms p95 UI lateness. This short baseline did not exercise the editor windows continuously.
+
+- [Windows installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47267860438/artifacts/15809248012)
+- [Ubuntu installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47267860438/artifacts/15808559673)
+- [macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47267860446/artifacts/15809627526)
+
 The follow-up engineering build `ee35241` adds an in-memory, multi-interface ENTTEC transport rehearsal backed by the existing multi-attribute scheduler. A short write latches a fault and still attempts safe-state delivery on the other universe. This path accepts only memory captures and cannot arm production hardware. The local regression suite passed 89 tests, the two-process offline workflow passed, and all three platform builds and startup checks passed in CI.
 
 - [Follow-up Windows x64 installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47266776776/artifacts/15808849289)
