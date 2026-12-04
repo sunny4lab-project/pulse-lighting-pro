@@ -11,8 +11,18 @@ The earlier Saturday candidates added the 32-head simulation-only church demonst
 The release freeze adds CSV, TSV and JSON fixture migration to Patch Manager. It supports exact profile matching, group assignment and bulk updates by fixture name, and rejects a conflicting final patch before applying it. Imports force blackout and make the resulting show simulation-only. The existing isolated ENTTEC dimmer-only bench and simulated multi-attribute output remain separate.
 
 - **87 automated regressions passed locally**, including fixture exchange round trips, invalid profiles and address ranges, and atomic conflict rejection.
-- The offline prepare and recover test exercised both migration buttons on a 32-fixture project. It verified address and group changes, preserved stage placement, and played all seven service cues after recovery in a fresh process. Source desktop startup measured 733 and 805 ms for those two launches.
+- The offline prepare and recover test exercised both migration buttons on a 32-fixture project. It verified address and group changes, preserved stage placement, and played all seven service cues after recovery in a fresh process. On the final build, the two source desktop processes started in 924 and 900 ms and shut down cleanly.
 - [CSV template](reference_artwork/patch_templates/virtual-patch.csv), [JSON template](reference_artwork/patch_templates/virtual-patch.json), and [fixture migration guide](FIXTURE_CONFIGURATION_GUIDE.md#fixture-patch-migration). Lightkey exchanges can be normalized from CSV/TSV. A real Lightkey export sample and native project compatibility remain unverified.
+
+### Verified v1.0 installers
+
+Build `3784e3e` passed the Windows, Ubuntu and macOS workflows. Windows and Ubuntu installed and exercised packaged startup on hosted runners. The universal macOS DMG passed mounted-app startup. The full simulated service workflow ran in separate source desktop processes. It remains pending as a step-by-step test inside the installed executable on the church computer.
+
+- [Windows x64 installer and demo ZIP](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47265662565/artifacts/15809415508)
+- [Ubuntu x64 installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47265662565/artifacts/15808801629)
+- [macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47265662530/artifacts/15808746772)
+
+The final build's 45.2-second 32-fixture simulation ran 15 cue recalls and 180 decoder checks with zero errors. It averaged 29.7 FPS and 32.0% of one CPU core. The working set began at 51.6 MiB and peaked and ended at 51.8 MiB. UI callback lateness was 5.066 ms p95 and decoder time was 0.375 ms p95.
 
 ### Previous verified installer build
 
