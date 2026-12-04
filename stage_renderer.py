@@ -9,7 +9,7 @@ from virtual_beams import DEFAULT_CALIBRATION, aim_angles, beam_state, mapped_va
 from stage_haze import Haze, Image
 
 
-QUALITY = {"2D": (48, 18, 1), "Performance": (64, 24, 3), "Realistic": (40, 24, 8)}
+QUALITY = {"2D": (48, 18, 1), "Performance": (64, 24, 3), "Realistic": (40, 30, 8)}
 STAGE = (302, 122, 714, 392)
 
 
@@ -73,10 +73,13 @@ def render(canvas,now):
         return False
     canvas.beam_key=key
     canvas.delete("beam")
-    canvas.fixture_hits=[]
-    haze=Haze() if layers>3 and Image is not None and not app.patch.blackout else None
-    haze_image=(canvas.create_image(*canvas.coords_scaled(302,122),anchor="nw",tags="beam")
-                if haze is not None else None)
+    blackout=app.patch.blackout
+    haze=Haze() if layers>3 and Image is not None and not blackout else None
+    if haze is not None and canvas.haze_item is None:
+        canvas.haze_item=canvas.create_image(*canvas.coords_scaled(302,122),anchor="nw")
+    if haze is None and canvas.haze_item is not None:
+        canvas.delete(canvas.haze_item)
+        canvas.haze_item=None
     master=app.master.get()
     mixed=mix_levels(app.patch,app.cues,app.faders,app.flashes,app.group_masters,
                      master,fixtures=fixtures)
@@ -87,16 +90,18 @@ def render(canvas,now):
                               app.effect_spread.get(),app.effect_phase.get(),start=canvas.stage_page*budget,
                               total=len(app.patch.fixtures)) if active and pattern!="Static" else ()
     look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
+    director_group=app.director_group.get()
+    animate_strobe=app.animate_strobe.get()
     heads=[]
     for i,f in enumerate(fixtures):
         index=canvas.stage_page*budget+i
         levels=app.patch.levels[f.name]
         dim=mixed[f.name]
-        if look is not None and app.director_group.get() in ("All preview groups",f.group):
+        if look is not None and director_group in ("All preview groups",f.group):
             factor=master*app.group_masters.get(f.group,100)/10000
             levels,dim=preview_overlay(levels,dim,look,app.director.mode,scale=factor)
         levels,dim=app.preview_effect(levels,dim,index,elapsed)
-        if app.patch.blackout:
+        if blackout:
             dim=0
         optics=app.stage_optics.get(f.name,{})
         x,y=fixture_position(app,f,index,len(app.patch.fixtures))
@@ -109,8 +114,7 @@ def render(canvas,now):
             levels,dim,moving,
             view="Top" if canvas.view=="Top" else "Front",yaw=yaw,
             limits=limits,optics=optics)
-        strobe=levels.get("Strobe",0)>0 or mapped_value(optics,"Shutter",levels)=="strobe" or app.animate_strobe.get()
-        if strobe and app.animate_strobe.get() and int(elapsed*4)%2:
+        if animate_strobe and int(elapsed*4)%2:
             brightness=0
         if brightness and any(rgb):
             prisms=mapped_value(optics,"Prism",levels,3 if levels.get("Prism",0) and "Prism" not in optics else 0)
@@ -127,25 +131,53 @@ def render(canvas,now):
                            brightness/(prisms**.48),rgb,soft,layers,gobo,rotation,haze,floor)
         heads.append((f.name,vx,vy,brightness,rgb,angle))
     if haze is not None:
-        canvas.haze_photo=haze.photo(canvas)
-        canvas.itemconfigure(haze_image,image=canvas.haze_photo)
+        previous=canvas.haze_photo
+        canvas.haze_photo=haze.photo(canvas,canvas.haze_spare)
+        canvas.itemconfigure(canvas.haze_item,image=canvas.haze_photo)
+        canvas.haze_spare=previous
     else:
         canvas.haze_photo=None
-    for name,x,y,brightness,rgb,angle in heads:
-        selected=canvas.edit_stage and canvas.stage_selection==name
-        if layers>1:
-            canvas.box(x-8,y-9,16,5,"#080c16","#303951",2,"beam")
-            canvas.ellipse(x-7,y-6,14,13,"#101725","#4b5770" if selected else "#20293d","beam")
-            lx=x+math.sin(angle)*3
-            ly=y+math.cos(angle)*2
-            canvas.ellipse(lx-3,ly-3,6,6,shade(rgb,brightness) if brightness else "#252f45",tag="beam")
-        else:
-            canvas.ellipse(x-4,y-4,8,8,shade(rgb,brightness) if brightness else "#536481",tag="beam")
-        if selected:
-            canvas.ellipse(x-10,y-11,20,21,"","#64d7ff","beam")
-            canvas.label(x+12,y-8,name,11,"#d1f2ff",tag="beam")
-        canvas.fixture_hits.append((name,x,y))
+        canvas.haze_spare=None
+    paint_heads(canvas,heads,layers)
     return True
+
+
+def paint_heads(canvas,heads,layers):
+    detailed=layers>1
+    selected=canvas.stage_selection if canvas.edit_stage else None
+    positions=tuple((name,x,y) for name,x,y,*_ in heads)
+    key=(detailed,selected,positions)
+    tag="stage-head"
+    reset=key!=canvas.stage_heads_key
+    if reset:
+        canvas.delete(tag)
+        canvas.stage_lenses.clear()
+        canvas.stage_heads_key=key
+        canvas.fixture_hits=list(positions)
+    for name,x,y,brightness,rgb,angle in heads:
+        if detailed:
+            lx=x+math.sin(angle)*3-3
+            ly=y+math.cos(angle)*2-3
+            size=6
+        else:
+            lx,ly,size=x-4,y-4,8
+        fill=shade(rgb,brightness) if brightness else "#252f45" if detailed else "#536481"
+        if reset:
+            if detailed:
+                canvas.box(x-8,y-9,16,5,"#080c16","#303951",2,tag)
+                canvas.ellipse(x-7,y-6,14,13,"#101725","#4b5770" if name==selected else "#20293d",tag)
+            lens=canvas.ellipse(lx,ly,size,size,fill,tag=tag)
+            if name==selected:
+                canvas.ellipse(x-10,y-11,20,21,"","#64d7ff",tag)
+                canvas.label(x+12,y-8,name,11,"#d1f2ff",tag=tag)
+        else:
+            lens,previous_x,previous_y,previous_fill=canvas.stage_lenses[name]
+            if lx!=previous_x or ly!=previous_y:
+                canvas.coords(lens,*canvas.coords_scaled(lx,ly,lx+size,ly+size))
+            if fill!=previous_fill:
+                canvas.itemconfigure(lens,fill=fill)
+        canvas.stage_lenses[name]=(lens,lx,ly,fill)
+    canvas.tag_raise(tag)
 
 
 def draw_light(canvas,x,y,tx,ty,radius,brightness,rgb,soft,layers,gobo,rotation,haze,floor):

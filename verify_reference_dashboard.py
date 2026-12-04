@@ -9,6 +9,72 @@ from pathlib import Path
 
 from enterprise_console import EnterpriseConsole
 from patch_engine import Fixture
+from window_layout import window_dpi, work_area
+
+
+def descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from descendants(child)
+
+
+def native_window_checks(root,app,dashboard):
+    """Exercise the window-manager and compact controls on the running Windows app."""
+    def button(parent,text):
+        return next(widget for widget in descendants(parent)
+                    if isinstance(widget,ttk.Button) and widget.cget("text")==text)
+
+    dpi=window_dpi(root)
+    dashboard.show_workspace("Settings")
+    root.update()
+    settings=dashboard.tabs.nametowidget(dashboard.tabs.select())
+    button(settings,"Maximize").invoke()
+    root.update()
+    assert root.state()=="zoomed"
+    button(settings,"Restore").invoke()
+    root.update()
+    assert root.state()=="normal"
+    button(settings,"Fullscreen").invoke()
+    root.update()
+    assert root.attributes("-fullscreen")
+    button(settings,"Fullscreen").invoke()
+    root.update()
+    assert not root.attributes("-fullscreen")
+    button(settings,"Fit to Screen").invoke()
+    root.update()
+    left,top,right,bottom=work_area(root)
+    assert root.winfo_width()<=right-left and root.winfo_height()<=bottom-top
+    root.geometry("800x600+0+0")
+    dashboard.show_workspace("Enterprise programmer")
+    root.update()
+    nav=next(widget for widget in descendants(root) if isinstance(widget,ttk.Button)
+             and widget.cget("style")=="Nav.TButton")
+    assert len(nav.cget("text"))==1
+    compact=button(root,"Attributes / fixtures")
+    previous=app.attribute_panel.winfo_ismapped()
+    compact.invoke()
+    root.update()
+    assert app.attribute_panel.winfo_ismapped()!=previous
+    app.zoom_stage(1.5)
+    app.stage_offset=(80,30)
+    button(app.stage.master,"Fit").invoke()
+    assert (app.stage_zoom,app.stage_offset)==(1.0,(0,0))
+    root.geometry("480x600+0+0")
+    root.update()
+    strip=next(widget for widget in app.executor_shell.winfo_children() if isinstance(widget,tk.Canvas))
+    assert strip.xview()[1]<1
+    strip.xview_moveto(1)
+    assert strip.xview()[0]>0
+    root.geometry("800x600+0+0")
+    root.update()
+    from hardware_diagnostics import open_diagnostics
+    dialog=open_diagnostics(app,lambda:None)
+    root.update()
+    left,top,right,bottom=work_area(root)
+    assert left<=dialog.winfo_rootx()<=right-dialog.winfo_width()
+    assert top<=dialog.winfo_rooty()<=bottom-dialog.winfo_height()
+    dialog.tk.call(dialog.protocol("WM_DELETE_WINDOW"))
+    print(f"Native Windows window-manager checks passed at {dpi} DPI")
 
 
 def seed(app):
@@ -67,6 +133,17 @@ def verify(output=None):
             hidden_stage.assert_not_called()
         app.set_black(False)
         d.rebuild()
+        app.pattern.set("Circle")
+        assert d.render_beams()
+        heads=d.find_withtag("stage-head")
+        haze_item=d.haze_item
+        assert heads and d.render_beams()
+        assert d.find_withtag("stage-head")==heads and d.haze_item==haze_item
+        app.pattern.set("Static")
+        previous_clocks=d.clock_items
+        d.started-=2
+        d.refresh()
+        assert d.clock_items==previous_clocks
 
         def click(x,y):
             px,py=map(round,d.coords_scaled(x,y))
@@ -119,9 +196,16 @@ def verify(output=None):
                     assert child.winfo_ismapped()
                     assert child.winfo_x()+child.winfo_width()<=width
                     assert child.winfo_y()+child.winfo_height()<height
+                master=next(child for child in d.compact_bar.winfo_children() if isinstance(child,ttk.Spinbox))
+                status=next(child for child in d.compact_bar.winfo_children() if isinstance(child,ttk.Button)
+                            and child.cget("textvariable")==str(d.compact_status))
+                assert master.winfo_ismapped() and status.winfo_ismapped()
+                assert str(master.get())==str(app.master.get()) and d.compact_status.get()=="DISARMED"
                 app.set_black(False)
                 controls["GO"].invoke()
                 assert app.active_cue in app.cues
+                controls["STOP"].invoke()
+                assert app.transition is None
                 controls["BLACKOUT"].invoke()
                 assert app.patch.blackout and not app.armed
                 controls["BLACKOUT"].invoke()
@@ -143,6 +227,8 @@ def verify(output=None):
             assert (d.offset[1]+d.HEIGHT*d.scale_factor)<=600.01
             assert d.compact_bar.winfo_reqwidth()<=800
         root.tk.call("tk","scaling",baseline)
+        if sys.platform=="win32":
+            native_window_checks(root,app,d)
         if output:
             for tab in d.tabs.tabs():
                 caption=d.tabs.tab(tab,"text")

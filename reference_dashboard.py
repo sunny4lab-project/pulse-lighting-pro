@@ -37,6 +37,8 @@ class ReferenceDashboard(tk.Canvas):
         self.flash_slot = None
         self.solos = {}
         self.last_key = None
+        self.clock_items = ()
+        self.clock_values = ()
         self.started = time.monotonic()
         self.full = False
         self.scene_images = {}
@@ -51,8 +53,12 @@ class ReferenceDashboard(tk.Canvas):
         self.stage_selection = None
         self.fixture_hits = []
         self.haze_photo = None
+        self.haze_spare = None
+        self.haze_item = None
+        self.stage_heads_key = None
+        self.stage_lenses = {}
         self.beam_key = None
-        self.last_stage_draw = 0
+        self.next_stage_draw = 0
         self.render_cost = 0
         self.last_control_draw = 0
         self.axis_choices = {}
@@ -244,6 +250,9 @@ class ReferenceDashboard(tk.Canvas):
             self.offset=((w-self.WIDTH*self.scale_factor)/2,top+(usable-self.HEIGHT*self.scale_factor)/2)
         self.delete("all")
         self.beam_key=None
+        self.haze_item=None
+        self.stage_heads_key=None
+        self.stage_lenses.clear()
         if self.full:
             self.box(292,80,732,443)
             self.stage_toolbar()
@@ -642,13 +651,14 @@ class ReferenceDashboard(tk.Canvas):
 
     def state(self):
         app=self.app
-        fixtures=list(app.patch.fixtures.values())[:12]
+        fixtures=list(app.patch.fixtures.values())
         profiles=tuple((f.name,f.group,f.universe,f.footprint) for f in fixtures)
-        levels=tuple(tuple(app.patch.levels[f.name].items()) for f in fixtures)
-        return (profiles,levels,len(app.patch.fixtures),len(app.cues),tuple(app.cue_names.items()),
+        levels=tuple(tuple(app.patch.levels[f.name].items()) for f in fixtures[:12])
+        selected=frozenset(app.programmer_targets()) if app.programmer_selected.get() else None
+        return (profiles,levels,tuple(app.cues),tuple(app.cue_names.items()),
                 tuple(app.cue_stack),app.active_cue,app.master.get(),app.patch.blackout,app.armed,
                 app.bench_connected,app.pattern.get(),app.fade_seconds.get(),app.fade_out_seconds.get(),
-                app.programmer_selected.get(),time.strftime("%H:%M"),int(time.monotonic()-self.started))
+                selected)
 
     def tick(self):
         now=time.monotonic()
@@ -660,20 +670,33 @@ class ReferenceDashboard(tk.Canvas):
                 self.last_control_draw=now
             if self.quality!="Off":
                 fps=QUALITY[self.quality][1]
-                if len(self.app.patch.fixtures)>128 and self.quality=="Realistic":
-                    fps=16
-                interval=max(1/fps,self.render_cost*2.2)
-                if now-self.last_stage_draw>=interval:
+                if self.quality=="Realistic":
+                    if len(self.app.patch.fixtures)>128:
+                        fps=16
+                    elif self.scale_factor>=1:
+                        fps=26
+                if now>=self.next_stage_draw:
                     self.render_beams()
-                    self.last_stage_draw=now
-                delay=max(8,round(1000*(interval-(time.monotonic()-self.last_stage_draw))))
+                    interval=max(1/fps,self.render_cost*2)
+                    # Carry ordinary timer overshoot without trying to catch up
+                    # after a stall or a hidden workspace.
+                    self.next_stage_draw=max(now+interval/2,self.next_stage_draw+interval)
+                delay=max(1,math.ceil(1000*(self.next_stage_draw-time.monotonic())))
                 self.after(min(100,delay),self.tick)
                 return
         self.after(100,self.tick)
 
     def refresh(self):
         key=self.state()
-        if key==self.last_key or self.winfo_width()<5:
+        if self.winfo_width()<5:
+            return
+        clocks=(time.strftime("%I:%M %p").lstrip("0"),time.strftime("%a, %b %d, %Y"),
+                time.strftime("%H:%M:%S",time.gmtime(time.monotonic()-self.started)))
+        if key==self.last_key:
+            for item,value,previous in zip(self.clock_items,clocks,self.clock_values):
+                if value!=previous:
+                    self.itemconfigure(item,text=value)
+            self.clock_values=clocks
             return
         self.last_key=key
         self.delete("dynamic")
@@ -683,8 +706,8 @@ class ReferenceDashboard(tk.Canvas):
         self.box(1207,13,115,44,"#071017","#213442",6,"dynamic")
         self.ellipse(1225,26,16,16,"#ffb429" if app.armed or app.bench_connected else "#6685a2",tag="dynamic")
         self.label(1250,28,state,12,"#bfd4e7",bold=True,tag="dynamic")
-        self.label(1515,13,time.strftime("%I:%M %p").lstrip("0"),18,"#a7bbd3","ne",tag="dynamic")
-        self.label(1515,41,time.strftime("%a, %b %d, %Y"),12,"#a7bbd3","ne",tag="dynamic")
+        clock=self.label(1515,13,clocks[0],18,"#a7bbd3","ne",tag="dynamic")
+        date=self.label(1515,41,clocks[1],12,"#a7bbd3","ne",tag="dynamic")
         cues=sorted(app.cues)
         for i in range(6):
             y=122+i*66
@@ -729,11 +752,13 @@ class ReferenceDashboard(tk.Canvas):
             self.label(1256,y+29,f"{round(100*used/512)}%" if used else "—",12,"#c5eaff","ne",tag="dynamic")
             self.label(1055,y+49,f"{used} / 512 patched",10,"#aebed1",tag="dynamic")
         for i,(caption,value) in enumerate((("Output",state),("Patched slots",str(sum(universes.values()))),
-                   ("Latency","—"),("Session Time",time.strftime("%H:%M:%S",time.gmtime(time.monotonic()-self.started))))):
+                   ("Latency","—"),("Session Time",clocks[2]))):
             y=408+i*26
             self.box(1042,y,229,26,"#071017","#172430",4,"dynamic")
             self.label(1055,y+6,caption,11,tag="dynamic")
-            self.label(1256,y+6,value,11,"#c3eaff","ne",tag="dynamic")
+            value_item=self.label(1256,y+6,value,11,"#c3eaff","ne",tag="dynamic")
+        self.clock_items=(clock,date,value_item)
+        self.clock_values=clocks
         for i in range(6):
             y=122+i*64
             group,count=list(groups.items())[i] if i<len(groups) else (None,0)

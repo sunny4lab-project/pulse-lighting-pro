@@ -2,10 +2,19 @@ import math
 import unittest
 
 from stage_renderer import project, trace_stage
+from stage_haze import Image, apply_opacity
 from virtual_beams import DEFAULT_CALIBRATION, aim_angles
 
 
 class StageRendererTests(unittest.TestCase):
+    @unittest.skipIf(Image is None,"optional Pillow renderer unavailable")
+    def test_fast_opacity_matches_previous_pixel_values(self):
+        ramp=Image.frombytes("L",(16,16),bytes(range(256)))
+        for gain in (0,.17,.5,.973,1):
+            with self.subTest(gain=gain):
+                expected=ramp.point([round(i*gain) for i in range(256)])
+                self.assertEqual(apply_opacity(ramp,gain).tobytes(),expected.tobytes())
+
     def test_floor_and_wall_hit_from_world_space(self):
         dims=(12,8,5)
         self.assertEqual(trace_stage(.5,.5,3,0,-math.pi/2,dims)[:4],(.5,.5,0,True))

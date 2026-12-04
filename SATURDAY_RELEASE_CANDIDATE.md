@@ -2,6 +2,20 @@
 
 **GO for disarmed rehearsal and to conduct the supervised isolated ENTTEC analyzer or single-channel dimmer test. NO-GO for live moving-head control and production network DMX.** Physical acceptance has no evidence yet. Use the existing approved lighting controller for the service.
 
+## Realistic dashboard acceptance
+
+Matched local runs used the Realistic dashboard, the same 32-fixture movement, cue and synthetic WAV workload, and 15 seconds per client size on the Windows 11 host described below. FPS counts visible dashboard frames. CPU is percentage of one logical core. UI lateness is the workload callback p95.
+
+| Client area | FPS before → after | CPU before → after | Peak working set before → after | UI p95 before → after |
+|---|---:|---:|---:|---:|
+| 800 × 600 | 20.64 → 29.54 | 41.7% → 48.4% | 57.9 → 58.8 MiB | 8.950 → 15.936 ms |
+| 1366 × 768 | 20.56 → 29.42 | 46.5% → 53.7% | 57.6 → 60.4 MiB | 21.281 → 17.155 ms |
+| 1920 × 1080 | 19.53 → 25.23 | 55.6% → 63.6% | 59.2 → 64.5 MiB | 25.969 → 20.166 ms |
+
+The `ce23aea` dashboard profile at 1366 × 768 spent 5.219 CPU seconds in stage rendering over 139 frames, including 1.188 seconds in Pillow opacity lookup and 0.562 seconds transferring full-frame images to Tk. The follow-up caches exact beam opacity and glow assets, reuses both Tk image buffers and stage-head items, and updates idle clock labels without rebuilding controls. Absolute deadlines avoid accumulating timer overshoot. The 26 Hz full-size cap keeps 1080p above 25 measured FPS and reduces load versus the uncapped 1080p trial. CPU increased by up to 8.0 points for the higher frame rate, and compact callback p95 increased by 6.986 ms. No workload errors occurred. These are short local samples.
+
+Native Windows window-manager tests passed at **150% (144 DPI)** for maximize, restore, fullscreen, fit, collapsible navigation, executor scrolling, panel switching and diagnostics dialog placement. The compact dashboard checks confirmed visible master and hardware status and functional GO, STOP and blackout at 800 × 600. The Tk geometry sweep exercised application scale multipliers including 100%, 125% and 150%. Native 100% and 125% acceptance is still pending. All 98 unit regressions, the 13-workspace audit, priority-control checks, the virtual church workflow and two-process offline recovery passed. The previous `ce23aea` installer remains available under Rendering performance follow-up.
+
 ## Rendering performance follow-up
 
 The matched comparison used Windows 11 build 26200, an Intel Family 6 Model 154 host with 20 logical processors, Python 3.12, a 1366 × 768 Tk client, and one 30-second run per revision. Each run used the same driver from `640b97e` with 32 simulated fixtures, 30 Hz requested, the Programmer's Top stage view, Circle movement, cue changes and the same synthetic WAV in Hybrid mode. Profiler timings are CPU seconds. Inclusive columns can overlap. Tk native self time includes dispatch and painting that could not be separated from one another.
