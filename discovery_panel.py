@@ -19,10 +19,20 @@ def open_discovery(app,profiles):
     controls=ttk.Frame(win,padding=8)
     controls.pack(side="bottom",fill="x")
     details=tk.StringVar(value="Select a fixture to show its evidence.")
-    detail_panel=ttk.Frame(win,height=112)
+    detail_panel=ttk.Frame(win,padding=(8,4))
     detail_panel.pack(side="bottom",fill="x")
-    detail_panel.pack_propagate(False)
-    ttk.Label(detail_panel,textvariable=details,wraplength=560,padding=8).pack(fill="both",expand=True)
+    detail_text=tk.Text(detail_panel,height=4,width=1,wrap="word",background="#151e2a",
+                        foreground="#f1f6ff",relief="flat",font="TkDefaultFont")
+    detail_scroll=ttk.Scrollbar(detail_panel,orient="vertical",command=detail_text.yview)
+    detail_scroll.pack(side="right",fill="y")
+    detail_text.configure(yscrollcommand=detail_scroll.set)
+    detail_text.pack(side="left",fill="both",expand=True)
+    def update_details(*_):
+        detail_text.configure(state="normal")
+        detail_text.delete("1.0","end")
+        detail_text.insert("1.0",details.get())
+        detail_text.configure(state="disabled")
+    details.trace_add("write",update_details)
     body=ttk.Frame(win,padding=8)
     body.pack(fill="both",expand=True)
     table=ttk.Treeview(body,columns=("model","address","mode","review"),
