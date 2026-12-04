@@ -93,6 +93,21 @@ jobs:
           timeout 35s xvfb-run -a python verify_saturday_preview.py
           timeout 35s xvfb-run -a python verify_virtual_church.py
           timeout 75s xvfb-run -a python verify_offline_acceptance.py
+      - name: Record Windows package checksums
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath installers -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content -Encoding ascii installers/SHA256SUMS.txt
+          $portableRoot = (Resolve-Path dist).Path
+          Get-ChildItem -LiteralPath $portableRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring($portableRoot.Length + 1).Replace('\', '/')
+            "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $relative"
+          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - name: Record Ubuntu package checksum
+        if: runner.os == 'Linux'
+        run: cd installers && sha256sum ./*.deb > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: PulseLightingPro-${{ matrix.os }}

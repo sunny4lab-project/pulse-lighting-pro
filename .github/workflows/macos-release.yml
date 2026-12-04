@@ -91,7 +91,11 @@ jobs:
           xcrun notarytool submit PulseLightingPro.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD" --wait
           xcrun stapler staple PulseLightingPro.dmg
           xcrun stapler validate PulseLightingPro.dmg
+      - name: Record DMG checksum
+        run: shasum -a 256 PulseLightingPro.dmg > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: PulseLightingPro-macOS-universal-DMG
-          path: PulseLightingPro.dmg
+          path: |
+            PulseLightingPro.dmg
+            SHA256SUMS.txt

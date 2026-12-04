@@ -75,6 +75,8 @@ class GroupStudio(Studio):
             return
         names=self.table.selection()
         if names and messagebox.askyesno("Remove fixtures",f"Remove {len(names)} selected fixtures?"):
+            if hasattr(self,"command_allowed") and not self.command_allowed("patch"):
+                return
             self.patch.remove(names)
             self.group_selection=None
             self.refresh_table()

@@ -282,6 +282,11 @@ class EnterpriseConsole(FullStudio):
             self.blackout_bench()
         super().set_black(value)
     def command_allowed(self,command,*,notify=True,audit=True):
+        if command=="patch" and (self.armed or self.bench_connected):
+            if notify:
+                messagebox.showerror("Patch locked","Black out and disconnect physical output before editing the patch.",
+                                     parent=self.r)
+            return False
         import sqlite3
         try:
             allowed=self.operators.allows(command,simulation=self.patch.simulation_only,audit=audit)

@@ -255,6 +255,13 @@ def verify():
         app.patch.levels[fixture]["Dimmer"]=0
         app.bench_connected=True
         try:
+            before_patch=app.patch.fixtures.copy()
+            with patch("enterprise_console.messagebox.showerror") as denied:
+                app.add_fixture()
+                app.bulk_add()
+                app.remove_selected()
+                require(denied.call_count==3 and app.patch.fixtures==before_patch,
+                        "An active bench session allowed a fixture patch command")
             app.set_black(False)
             require(app.patch.blackout,"Generic preview Restore bypassed the USB bench confirmation")
             with patch("enterprise_console.messagebox.showerror") as blocked:
