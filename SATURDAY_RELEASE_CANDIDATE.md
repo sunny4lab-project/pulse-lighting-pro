@@ -8,6 +8,14 @@ The earlier Saturday candidates added the 32-head simulation-only church demonst
 
 ## Final software checks
 
+Build `83be071` passed **83 regressions** and the Windows, Ubuntu, and macOS workflows. Windows and Ubuntu installed and launched the packaged app, then exercised the offline workflow in the source desktop app. The universal macOS DMG passed mounted-app startup. The Windows build includes the offline fixture profile and the installer ZIP includes the standalone 32-head demo.
+
+- [Windows x64 installer and demo ZIP](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47262322148/artifacts/15807386776)
+- [Ubuntu x64 installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47262322148/artifacts/15806477980)
+- [macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47262322213/artifacts/15807012224)
+
+A separate 45.1-second run of this candidate completed 15 cue recalls and 180 simulated decoder checks without errors. It averaged 29.8 FPS and 23.4% of one core, with 49.2 MiB initial and 49.3 MiB peak and final working set. UI callback lateness was 2.485 ms p95, and decoder time was 0.306 ms p95.
+
 - The new **Hardware Diagnostics Center** opens from Network Center. It reads the simulated patch and existing USB bench status and exports JSON. It introduces no output route.
 - Offline desktop automation loaded a bundled synthetic fixture profile, added 32 heads across four groups, checked collision-free addresses and unique stage positions, stored seven service looks, changed movement pattern and rate, and exercised simulated Follow Music and manual override. A separate app process recovered the autosave in blackout and played all seven cues. The diagnostic export confirmed the expected slot values and absence of an active bench. Network connect and send operations were disabled in this test.
 - Mock transport tests still cover fixture-specific safe bytes, coarse/fine limits, shutter/strobe restrictions, blackout, watchdog failures and explicit rearming. Host write counts and short-write reporting have a direct regression test. These tests verify software only.
