@@ -4,6 +4,10 @@
 
 ## Previously completed
 
+The follow-up engineering build adds an in-memory, multi-interface ENTTEC transport rehearsal backed by the existing multi-attribute scheduler. A short write latches a fault and still attempts safe-state delivery on the other universe. This path accepts only memory captures and cannot arm production hardware. The currently verified public installer links below are for the preceding release candidate until follow-up CI provides new artifacts.
+
+The next expanded endurance run remains pending. The earlier hosted result below does not cover pixel mapping, custom curves or operator sessions.
+
 The earlier Saturday candidates added the 32-head simulation-only church demonstration, fixture allocation and preview placement, Easy Mode and cue favorites, autosaves and restart recovery, manual override, local preferences, and a separately gated multi-attribute simulation. Earlier tests covered the key executor, palette, timeline, remote and integration paths. The approved dashboard and stage remain in place.
 
 ## Final software checks

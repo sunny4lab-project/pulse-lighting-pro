@@ -92,3 +92,4 @@ The Windows benchmark ran for approximately five seconds per quality and fixture
 | 1,024 | 22.6 / 13.8 | 54.0 / 54.7 | 88.1 / 97.7 |
 
 A separate 120.2-second continuous preview run recalled alternating cues across 1,024 fixtures and 32 simulated universes. It completed 477 decoding checks with matching Art-Net and sACN slots, averaged 29.9 FPS and 32.9% of one CPU core, and used 49.3–50.4 MiB working memory. UI callback lateness was 5.7 ms at the 95th percentile. These are simulated checks.
+The ENTTEC production transport rehearsal accepts only in-memory sinks. Its multi-universe routing and partial-write tests do not change the isolated bench or moving-head acceptance gates.

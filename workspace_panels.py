@@ -211,7 +211,8 @@ def install_workspaces(app,tabs):
     def simulate_rdm():
         from rdm_discovery import RdmDiscovery, SimulatedRdmBus
         fixtures = {
-            0x123400000001: dict(model_id=1, footprint=16, address=1, model="Demo head"),
+            0x123400000001: dict(model_id=1, footprint=16, address=1, model="Demo head",
+                                 firmware_label="Sim 1.0", supported_parameters=[0x00E0]),
             0x123400000002: dict(model_id=2, footprint=8, address=17, model="Demo wash"),
         }
         bus = SimulatedRdmBus(fixtures)
@@ -224,8 +225,14 @@ def install_workspaces(app,tabs):
         for uid in discovery.discover_uids():
             info = discovery.device_info(uid)
             rows.append(f'{uid:012X}  {info["model"]}  address {info["address"]}  footprint {info["footprint"]}')
+            parameters=info["supported_parameters"]
+            if info["firmware_label"]:
+                rows.append(f'  Firmware {info["firmware_label"]}')
+            if parameters is not None:
+                rows.append("  Supported parameter IDs "+(", ".join(f"{pid:04X}" for pid in parameters) or "none listed"))
             if candidate is not None:
                 rows.append("  "+compare_rdm_profile(candidate,info))
+        rows.append(f"Simulated collisions handled: {bus.collisions}")
         messagebox.showinfo("Simulated RDM", "\n".join(rows), parent=app.r)
     ttk.Button(profile,text="Run simulated RDM discovery",command=simulate_rdm).pack(anchor="w")
     def guided_identification():

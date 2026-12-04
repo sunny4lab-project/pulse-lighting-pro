@@ -5,6 +5,7 @@ from threading import Event
 from unittest.mock import patch
 
 from production_preview import OutputPlan, PatchEntry, SimulatedOutput
+from production_enttec import EnttecCapture, ProductionEnttecOutput
 
 
 PROFILE={"model":"Synthetic acceptance head","footprint":5,
@@ -14,6 +15,39 @@ ENTRY=PatchEntry("Left",1,5,"Front",PROFILE,(0,0x20,42,18,5),
 
 
 class ProductionPreviewTests(unittest.TestCase):
+    def test_enttec_routes_fail_closed_and_safe_fanout_after_short_write(self):
+        plan=OutputPlan([ENTRY,replace(ENTRY,name="Right",universe=2)])
+        a,b=EnttecCapture(),EnttecCapture()
+        with self.assertRaises(PermissionError):
+            ProductionEnttecOutput(plan,{1:a,2:b})
+        with self.assertRaises(PermissionError):
+            ProductionEnttecOutput(plan,{1:a,2:object()},mock=True)
+        with self.assertRaises(ValueError):
+            ProductionEnttecOutput(plan,{1:a,2:a},mock=True)
+        output=ProductionEnttecOutput(plan,{1:a,2:b},mock=True,refresh_hz=40)
+        output.arm(confirm_simulated=True)
+        try:
+            deadline=time.monotonic()+1
+            while b.last_packet is None and time.monotonic()<deadline:
+                time.sleep(.005)
+            self.assertIsNotNone(b.last_packet)
+            self.assertEqual(b.last_packet[9:14],bytes(ENTRY.safe_slots))
+            output.release_blackout(confirm_simulated=True)
+            output.submit({"Right":{"Dimmer":153,"Pan":0x3456}})
+            while b.last_packet[9]!=153 and time.monotonic()<deadline:
+                time.sleep(.005)
+            self.assertEqual(b.last_packet[9:14],bytes((153,0x34,0x56,18,5)))
+            a.short_write=True
+            while not output.fault and time.monotonic()<deadline:
+                time.sleep(.005)
+            self.assertIn("Incomplete USB write",output.fault or "")
+        finally:
+            output.close()
+        self.assertEqual(b.last_packet[9:14],bytes(ENTRY.safe_slots))
+        self.assertGreaterEqual(output.diagnostics()["routes"][1]["write_errors"],1)
+        with self.assertRaises(RuntimeError):
+            output.arm(confirm_simulated=True)
+
     def test_verified_limits_safe_bytes_and_two_universes(self):
         plan=OutputPlan([ENTRY,replace(ENTRY,name="Right",universe=2,group="Rear")])
         self.assertEqual(plan.safe_frames()[1][4:9],bytes(ENTRY.safe_slots))

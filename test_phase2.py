@@ -10,12 +10,13 @@ from fixture_library import identify_candidates, load_profile
 from network_preview import simulate_network
 from patch_engine import Fixture
 from playback_mix import mix_levels
-from rdm_discovery import RdmDiscovery, SimulatedRdmBus
+from rdm_discovery import DEVICE_INFO, RdmDiscovery, SimulatedRdmBus
 
 
 class PhaseTwoTests(unittest.TestCase):
     def test_rdm_collisions_and_identity(self):
-        first = dict(model_id=7, model="Head", manufacturer="Example", footprint=16, address=23, personality=2)
+        first = dict(model_id=7, model="Head", manufacturer="Example", footprint=16, address=23, personality=2,
+                     firmware_label="1.2", supported_parameters=[0x00E0, 0x0200])
         devices = {0x123400000001: first, 0x123400000002: dict(first, address=39), 0x512300000000: first}
         bus = SimulatedRdmBus(devices)
         client = RdmDiscovery(1, bus.exchange)
@@ -26,9 +27,27 @@ class PhaseTwoTests(unittest.TestCase):
         self.assertEqual(tuple(result[key] for key in ("manufacturer_id", "model_id", "personality", "address")),
                          (0x1234, 7, 2, 23))
         self.assertEqual(result["model"], "Head")
+        self.assertEqual(result["firmware_label"], "1.2")
+        self.assertEqual(result["supported_parameters"], [0x00E0, 0x0200])
         with self.assertRaisesRegex(RuntimeError, "query budget"):
             client.discover_uids(max_queries=1)
         self.assertFalse(bus.muted)
+
+    def test_rdm_device_info_retries_silence_with_new_transaction(self):
+        uid = 0x123400000001
+        bus = SimulatedRdmBus({uid: dict(model_id=7, footprint=16, address=1)})
+        transactions = []
+
+        def exchange(packet):
+            if int.from_bytes(packet[21:23], "big") == DEVICE_INFO:
+                transactions.append(packet[15])
+                if len(transactions) == 1:
+                    return None
+            return bus.exchange(packet)
+
+        result = RdmDiscovery(1, exchange).device_info(uid)
+        self.assertEqual(transactions, [0, 1])
+        self.assertIsNone(result["supported_parameters"])
 
     def test_network_end_to_end_sparse_universes(self):
         patch = EnterprisePatch()

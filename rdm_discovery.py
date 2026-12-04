@@ -7,6 +7,7 @@ from usb_discovery import device_info
 BROADCAST = (1 << 48) - 1
 MUTE, UNMUTE = 2, 3
 DEVICE_INFO, MODEL_DESCRIPTION, MANUFACTURER_LABEL = 0x0060, 0x0080, 0x0081
+SUPPORTED_PARAMETERS, SOFTWARE_VERSION_LABEL = 0x0050, 0x00C0
 DEVICE_INFO_FORMAT = ">HHHIHBBHHB"
 
 
@@ -82,17 +83,28 @@ class RdmDiscovery:
         return sorted(found)
 
     def device_info(self, uid):
-        payload = self._command(uid, 0x20, DEVICE_INFO)
+        for _ in range(3):
+            payload = self._command(uid, 0x20, DEVICE_INFO)
+            if payload is not None:
+                break
         if payload is None:
             raise TimeoutError(f"No DEVICE_INFO reply from {uid:012X}")
         info = device_info(payload)
         info["manufacturer_id"] = uid >> 32
-        for key, pid in (("manufacturer", MANUFACTURER_LABEL), ("model", MODEL_DESCRIPTION)):
+        for key, pid in (("manufacturer", MANUFACTURER_LABEL), ("model", MODEL_DESCRIPTION),
+                         ("firmware_label", SOFTWARE_VERSION_LABEL)):
             try:
                 label = self._command(uid, 0x20, pid)
             except ValueError:
                 label = None
             info[key] = label.rstrip(b"\0").decode("utf-8", "replace") if label else ""
+        try:
+            payload = self._command(uid, 0x20, SUPPORTED_PARAMETERS)
+            info["supported_parameters"] = (
+                [pid for (pid,) in struct.iter_unpack(">H", payload)] if payload is not None else None
+            )
+        except (ValueError, struct.error):
+            info["supported_parameters"] = None
         return info
 
 
@@ -134,8 +146,15 @@ class SimulatedRdmBus:
             data = struct.pack(DEVICE_INFO_FORMAT, 0x0100, circuit_fixture["model_id"], 0, 1,
                                circuit_fixture["footprint"], circuit_fixture.get("personality", 1),
                                circuit_fixture.get("personality_count", 1), circuit_fixture["address"], 0, 0)
-        elif command == 0x20 and pid in (MODEL_DESCRIPTION, MANUFACTURER_LABEL):
-            data = circuit_fixture.get("model" if pid == MODEL_DESCRIPTION else "manufacturer", "").encode()[:32]
+        elif command == 0x20 and pid in (MODEL_DESCRIPTION, MANUFACTURER_LABEL, SOFTWARE_VERSION_LABEL):
+            label_key = {MODEL_DESCRIPTION: "model", MANUFACTURER_LABEL: "manufacturer",
+                         SOFTWARE_VERSION_LABEL: "firmware_label"}[pid]
+            data = circuit_fixture.get(label_key, "").encode()[:32]
+        elif command == 0x20 and pid == SUPPORTED_PARAMETERS:
+            capabilities = circuit_fixture.get("supported_parameters")
+            if capabilities is None:
+                return None
+            data = b"".join(pid.to_bytes(2, "big") for pid in capabilities)
         else:
             return None
         response = (bytes((0xcc, 1, 24 + len(data))) + packet[9:15] + packet[3:9]
