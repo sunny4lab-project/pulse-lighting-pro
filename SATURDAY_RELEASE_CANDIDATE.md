@@ -23,7 +23,15 @@ For the optimized Programmer preview, the five-second matrix used the same Circl
 | 1366 × 768 | 29.6 FPS | 30.0 FPS | 30.0 FPS | 29.4 FPS |
 | 1920 × 1080 | 30.0 FPS | 30.0 FPS | 30.0 FPS | 30.0 FPS |
 
-Across the matrix, CPU was 20.0–35.0% of one core, endpoint working set was 48.6–49.3 MiB, and p95 UI callback lateness was 0.78–6.51 ms. The full expanded 30-second service replay used the same command as the earlier 9.3 FPS run and finished in 30.1 seconds. It recorded **18.3 redraws/s**, 17.0% CPU, 50.4 MiB peak working set with 0.3 MiB growth, **8.973 ms p95 UI callback lateness**, 119 decoder checks, one observed injected USB fault and zero unexpected errors. This replay interleaves animated and static stage states. Its measured redraw rate remains below 25 FPS. The matrix is evidence for the normal animated Programmer preview. It does not measure Realistic dashboard haze, continuous editor animation under load, or a new three-hour run.
+Across the matrix, CPU was 20.0–35.0% of one core, endpoint working set was 48.6–49.3 MiB, and p95 UI callback lateness was 0.78–6.51 ms. The full expanded 30-second service replay used the same command as the earlier 9.3 FPS run and finished in 30.1 seconds. It recorded **18.3 redraws/s**, 17.0% CPU, 50.4 MiB peak working set with 0.3 MiB growth, **8.973 ms p95 UI callback lateness**, 119 decoder checks, one observed injected USB fault and zero unexpected errors. This replay interleaves animated and static stage states. Its measured redraw rate remains below 25 FPS.
+
+A separate 20-second paired check of the Realistic dashboard at 1366 × 768 measured 20.23 to 20.73 visible FPS, 72.2% to 54.7% of one CPU core and 25.161 to 17.462 ms p95 UI callback lateness. The optimized build rendered zero frames in the covered Programmer canvas. The Realistic dashboard remains below 25 FPS. Trials requesting a higher frame rate did not improve the measured rate and worsened callback lateness, so the shipping build keeps the existing adaptive budget. Continuous editor animation under load and a new three-hour run were outside this verification.
+
+Installer build `ce23aea` passed the Windows, macOS and Ubuntu build workflows, 97 local regressions, the responsive geometry checks, the 13-workspace audit, the priority control checks and the offline recovery workflow.
+
+- [Performance preview Windows installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47406030934/artifacts/15879057948)
+- [Performance preview Ubuntu installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47406030934/artifacts/15880152598)
+- [Performance preview macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47406030926/artifacts/15878633712)
 
 ## Previously completed
 
