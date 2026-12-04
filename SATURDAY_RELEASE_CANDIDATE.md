@@ -14,6 +14,12 @@ The [expanded hosted endurance run](https://github.com/sunny4lab-project/pulse-l
 
 The responsive follow-up retains the reference dashboard at its desktop size. Small client areas add fixed GO, STOP, blackout, master, output status and workspace shortcuts. The Programmer can switch side panels, executor banks scroll horizontally, and long workspaces scroll independently. Window size and interface scaling are local preferences. The desktop test covers seven client sizes through 1536 × 1024, and geometry bounds are unit-tested through 4K. OS-level display scaling, Retina and multi-monitor behavior still need native visual acceptance.
 
+Responsive installer build `1066bee` passed 97 regressions and all three platform packaging checks. A separate 800 × 600 interaction pass exercised the 13 enterprise workspace routes. A 30-second expanded local simulation recorded 109 decoder checks and zero unexpected errors. It averaged 9.3 FPS and 46.7% of one CPU core with 55.5 MiB peak working set and 64.695 ms p95 UI lateness. The short local run leaves rendering performance unresolved.
+
+- [Responsive Windows installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47400863150/artifacts/15877611309)
+- [Responsive Ubuntu installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47400863150/artifacts/15878265688)
+- [Responsive macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47400863165/artifacts/15878021668)
+
 The preceding programming preview added an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor, global favorites and two Chauvet personalities. The expanded build adds animated cue storage and local role gates as described above. Physical ENTTEC and RDM, multi-emitter fixture mapping, full legacy authorization coverage, favorites exchange and broader manufacturer coverage remain open. [Programming guide and fixture sources](PREVIEW_PROGRAMMING.md)
 
 Build `640b97e` passed 92 regressions, the two-process offline workflow, dashboard checks at both window sizes, and all three installer workflows. A 45.1-second baseline run with 32 fixtures completed 15 cue recalls and 180 decoder checks with zero errors. It averaged 29.9 FPS and 20.9% of one CPU core, with 47.6 MiB peak working set and 2.113 ms p95 UI lateness. This short baseline did not exercise the editor windows continuously.

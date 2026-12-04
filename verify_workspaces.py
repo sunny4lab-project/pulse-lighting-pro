@@ -2,6 +2,7 @@
 import tempfile
 import time
 import tkinter as tk
+from itertools import chain, repeat
 from pathlib import Path
 from tkinter import ttk
 from unittest.mock import Mock, patch
@@ -310,8 +311,15 @@ def verify():
                                       "eventData":{"sceneName":"Opening camera"}}})
         for adapter,event in ((app.obs_input,scene),(app.presenter_input,("Opening slides",1))):
             app.patch.levels[fixture]["Dimmer"]=0
-            with patch.object(adapter,"consume",side_effect=[("Simulated",event)]+[("Simulated",None)]*12):
-                root.after(600,root.quit)
+            deadline=time.monotonic()+4
+            def wait_for_recall():
+                if app.patch.levels[fixture]["Dimmer"]==180 or time.monotonic()>=deadline:
+                    root.quit()
+                else:
+                    root.after(30,wait_for_recall)
+            events=chain([("Simulated",event)],repeat(("Simulated",None)))
+            with patch.object(adapter,"consume",side_effect=events):
+                root.after(0,wait_for_recall)
                 root.mainloop()
             require(app.patch.levels[fixture]["Dimmer"]==180,
                     f"{type(adapter).__name__} did not trigger the mapped executor")
