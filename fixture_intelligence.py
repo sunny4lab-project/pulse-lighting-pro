@@ -54,6 +54,11 @@ def validate_profile(profile):
             "footprint":footprint,"channels":dict(channels)}
     if profile.get("preview_only") is True:
         result["preview_only"]=True
+    if "documentation" in profile:
+        documentation=profile["documentation"]
+        if not isinstance(documentation,str) or not documentation.strip() or len(documentation)>256 or not documentation.isprintable():
+            raise ValueError("Enter a printable manual or chart reference")
+        result["documentation"]=documentation.strip()
     if "rdm" in profile:
         rdm=profile["rdm"]
         if not isinstance(rdm,dict) or set(rdm)!={"manufacturer_id","model_id","personality"}:

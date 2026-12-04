@@ -8,7 +8,7 @@ BROADCAST = (1 << 48) - 1
 MUTE, UNMUTE = 2, 3
 DEVICE_INFO, MODEL_DESCRIPTION, MANUFACTURER_LABEL = 0x0060, 0x0080, 0x0081
 SUPPORTED_PARAMETERS, SOFTWARE_VERSION_LABEL = 0x0050, 0x00C0
-SENSOR_VALUE = 0x0201
+PERSONALITY_DESCRIPTION, SENSOR_DEFINITION, SENSOR_VALUE = 0x00E1, 0x0200, 0x0201
 DMX_START_ADDRESS, IDENTIFY_DEVICE = 0x00F0, 0x1000
 DEVICE_INFO_FORMAT = ">HHHIHBBHHB"
 
@@ -56,7 +56,10 @@ class RdmDiscovery:
                 queries += 1
                 if queries > max_queries:
                     raise RuntimeError("RDM discovery query budget exhausted")
-                reply = self.exchange(unique_branch(self.source, self._next(), lower, upper))
+                for _ in range(2):
+                    reply = self.exchange(unique_branch(self.source,self._next(),lower,upper))
+                    if reply is not None:
+                        break
                 if reply is None:
                     continue
                 try:
@@ -108,6 +111,28 @@ class RdmDiscovery:
         except (ValueError, struct.error):
             info["supported_parameters"] = None
         return info
+
+    def personality_description(self,uid,personality,footprint):
+        if uid==BROADCAST or not 1<=personality<=255:
+            return None
+        payload=self._command(uid,0x20,PERSONALITY_DESCRIPTION,bytes([personality]))
+        if payload is None:
+            return None
+        if not 3<=len(payload)<=35 or payload[0]!=personality or int.from_bytes(payload[1:3],"big")!=footprint:
+            raise ValueError("RDM personality description disagrees with device information")
+        return payload[3:].rstrip(b"\0").decode("utf-8","replace")
+
+    def sensor_definition(self,uid,sensor):
+        if uid==BROADCAST or type(sensor) is not int or not 0<=sensor<=254:
+            raise ValueError("A sensor query requires a unicast UID and sensor index 0–254")
+        payload=self._command(uid,0x20,SENSOR_DEFINITION,bytes([sensor]))
+        if payload is None:
+            return None
+        if not 13<=len(payload)<=45 or payload[0]!=sensor:
+            raise ValueError("Invalid RDM sensor definition reply")
+        keys=("type","unit","prefix","range_min","range_max","normal_min","normal_max","recording")
+        values=struct.unpack(">BBBhhhhB",payload[1:13])
+        return dict(zip(keys,values)) | {"label":payload[13:].rstrip(b"\0").decode("utf-8","replace")}
 
     def sensor_value(self,uid,sensor):
         if uid==BROADCAST or type(sensor) is not int or not 0<=sensor<=254:
@@ -184,6 +209,19 @@ class SimulatedRdmBus:
             if sensor>=len(values):
                 return None
             data=struct.pack(">Bhhhh",sensor,*values[sensor])
+        elif command==0x20 and pid==SENSOR_DEFINITION and packet[23]==1:
+            sensor=packet[24]
+            definition=circuit_fixture.get("sensor_definitions",{}).get(sensor)
+            if definition is None:
+                return None
+            fields,label=definition
+            data=struct.pack(">BBBBhhhhB",sensor,*fields)+label.encode()[:32]
+        elif command==0x20 and pid==PERSONALITY_DESCRIPTION and packet[23]==1:
+            number=packet[24]
+            mode=circuit_fixture.get("personality_names",{}).get(number)
+            if mode is None:
+                return None
+            data=struct.pack(">BH",number,circuit_fixture["footprint"])+mode.encode()[:32]
         elif command == 0x30 and pid == DMX_START_ADDRESS and packet[23] == 2:
             address=int.from_bytes(packet[24:26],"big")
             if not 1<=address<=513-circuit_fixture["footprint"]:

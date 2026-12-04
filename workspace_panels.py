@@ -1,9 +1,9 @@
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 import csv
 import json
 from pathlib import Path
-from fixture_intelligence import compare_rdm_profile, parse_profile
+from fixture_intelligence import parse_profile
 from cue_routes import presenter_event
 from enterprise_theme import scroll_column, scroll_workspace
 from show_engine import MOVEMENT_PATTERNS, movement_positions
@@ -200,9 +200,9 @@ def install_workspaces(app,tabs):
     from usb_discovery import usb_interfaces
     devices=ttk.Treeview(profile,columns=("description","identity","candidate"),show="tree headings",height=4)
     devices.heading("#0",text="USB serial port")
-    devices.heading("description",text="Description")
-    devices.heading("identity",text="USB identity")
-    devices.heading("candidate",text="Possible DMX interface")
+    devices.heading("description",text="Reported model")
+    devices.heading("identity",text="Manufacturer / serial / USB ID")
+    devices.heading("candidate",text="Connection / protocol evidence")
     devices.pack(fill="x")
     def scan_usb():
         try:
@@ -211,37 +211,28 @@ def install_workspaces(app,tabs):
             for d in rows:
                 ids = f'{d["vid"]:04X}:{d["pid"]:04X}' if d["vid"] is not None and d["pid"] is not None else ""
                 identity = " · ".join(part for part in (d["manufacturer"], ids, d["serial"]) if part)
-                devices.insert("","end",text=d["port"],values=(d["description"],identity,"Candidate — unverified" if d["candidate"] else "Unknown"))
+                devices.insert("","end",text=d["port"],values=(d["model"],identity,
+                               f'{d["connection"]} · {d["capabilities"]}'))
         except Exception as exc:messagebox.showerror("USB scan",str(exc))
     ttk.Button(profile,text="Scan USB interfaces",command=scan_usb).pack(anchor="w")
-    ttk.Label(profile,text="USB enumeration only. Active RDM fixture discovery is not yet available.").pack(anchor="w")
-    def simulate_rdm():
-        from rdm_discovery import RdmDiscovery, SimulatedRdmBus
-        fixtures = {
-            0x123400000001: dict(model_id=1, footprint=16, address=1, model="Demo head",
-                                 firmware_label="Sim 1.0", supported_parameters=[0x00E0]),
-            0x123400000002: dict(model_id=2, footprint=8, address=17, model="Demo wash"),
-        }
-        bus = SimulatedRdmBus(fixtures)
-        discovery = RdmDiscovery(1, bus.exchange)
-        rows = []
+    ttk.Label(profile,text="USB enumeration reports identity hints. Physical RDM is locked pending acceptance.").pack(anchor="w")
+    def discover_fixtures():
+        from discovery_panel import open_discovery
+        candidates=[]
         try:
-            candidate=editor_profile()
-        except (ValueError,TypeError,KeyError):
-            candidate=None
-        for uid in discovery.discover_uids():
-            info = discovery.device_info(uid)
-            rows.append(f'{uid:012X}  {info["model"]}  address {info["address"]}  footprint {info["footprint"]}')
-            parameters=info["supported_parameters"]
-            if info["firmware_label"]:
-                rows.append(f'  Firmware {info["firmware_label"]}')
-            if parameters is not None:
-                rows.append("  Supported parameter IDs "+(", ".join(f"{pid:04X}" for pid in parameters) or "none listed"))
-            if candidate is not None:
-                rows.append("  "+compare_rdm_profile(candidate,info))
-        rows.append(f"Simulated collisions handled: {bus.collisions}")
-        messagebox.showinfo("Simulated RDM", "\n".join(rows), parent=app.r)
-    ttk.Button(profile,text="Run simulated RDM discovery",command=simulate_rdm).pack(anchor="w")
+            candidates.append(editor_profile())
+        except (ValueError,TypeError):
+            pass
+        library=Path(__file__).with_name("reference_artwork")/"offline_profiles"
+        for source in library.glob("*.json"):
+            try:
+                candidate=parse_profile(source.read_text(encoding="utf-8"))
+            except (OSError,ValueError):
+                continue
+            if candidate not in candidates:
+                candidates.append(candidate)
+        app.discovery_window=open_discovery(app,candidates)
+    ttk.Button(profile,text="Automatic Fixture Discovery",command=discover_fixtures).pack(anchor="w")
     def guided_identification():
         from tkinter import simpledialog
         from fixture_library import identify_candidates
@@ -265,6 +256,39 @@ def install_workspaces(app,tabs):
                             "This guide never patches a candidate or probes channels.",
                             parent=app.r)
     ttk.Button(profile,text="Identify non-RDM fixture from documentation",command=guided_identification).pack(anchor="w")
+    def enter_documented_profile():
+        if not app.command_allowed("patch"):
+            return
+        name=simpledialog.askstring("Custom fixture","Model or local name for an unbranded fixture",parent=app.r)
+        if not name:
+            return
+        source=simpledialog.askstring("Documented personality","Manual / chart reference and exact personality name",
+                                      parent=app.r)
+        if not source or not source.strip():
+            return
+        slots=simpledialog.askinteger("Documented footprint","Channel count for that personality",
+                                      minvalue=1,maxvalue=512,parent=app.r)
+        if slots is None:
+            return
+        values=simpledialog.askstring("Documented channel offsets",
+                                      "Enter a JSON map from the chart. Start with Dimmer, then add known attributes.",
+                                      parent=app.r)
+        if not values:
+            return
+        try:
+            # Parse both objects together so duplicate channel names are rejected.
+            header=json.dumps({"model":name,"manufacturer":"Unknown","documentation":source,
+                               "footprint":slots,"preview_only":True})
+            documented=parse_profile(header[:-1]+',"channels":'+values+'}')
+        except ValueError as exc:
+            messagebox.showerror("Custom fixture",str(exc),parent=app.r)
+            return
+        editor.delete("1.0","end")
+        editor.insert("1.0",json.dumps(documented,indent=2))
+        messagebox.showinfo("Profile ready for review",
+                            "Check every offset against the chart before selecting Add Lights. "
+                            "This profile is preview-only and applies no physical settings.",parent=app.r)
+    ttk.Button(profile,text="Enter a documented channel chart",command=enter_documented_profile).pack(anchor="w")
     effects=panel("Effects Engine",scroll=True)
     from advanced_preview import open_curve_editor, open_favorites, open_pixel_map
     preview_tools=ttk.Frame(effects)

@@ -269,9 +269,8 @@ def verify():
         app.process_preview_commands()
         require(app.active_cue==(1,0) and app.patch.blackout,"Mapped vendor event did not preserve blackout")
         with patch("workspace_panels.messagebox.showinfo") as message:
-            controls["Run simulated RDM discovery"].invoke()
             controls["Test Art-Net and sACN in simulation"].invoke()
-            require(message.call_count==2,"Simulated fixture or network operation did not complete")
+            require(message.call_count==1,"Simulated network operation did not complete")
         controls["Settings"].invoke()
         controls["Stage grid"].invoke()
         require(not app.stage_grid.get(),"Stage grid setting did not reach the stage")
@@ -324,6 +323,45 @@ def verify():
             require(app.patch.levels[fixture]["Dimmer"]==180,
                     f"{type(adapter).__name__} did not trigger the mapped executor")
         verify_bench_clock()
+        app.patch=EnterprisePatch()
+        app.positions.clear()
+        controls["Automatic Fixture Discovery"].invoke()
+        discovery=app.discovery_window
+        table=next(w for w in all_widgets(discovery) if isinstance(w,ttk.Treeview))
+        buttons={w.cget("text"):w for w in all_widgets(discovery) if isinstance(w,ttk.Button)}
+        require(len(table.get_children())==3 and not app.patch.fixtures,"Discovery patched without review")
+        buttons["Simulate address conflict"].invoke()
+        collided=table.get_children()[:2]
+        require(all(table.item(item,"values")[-1]=="Address overlap" for item in collided),
+                "Conflicting responders lacked an address warning")
+        table.selection_set(collided)
+        buttons["Approve selected for preview"].invoke()
+        require(not app.patch.fixtures,"Conflicting addresses were applied")
+        buttons["Simulate discovery"].invoke()
+        table.selection_set(table.get_children()[:2])
+        with patch("discovery_panel.messagebox.askyesno",return_value=False):
+            buttons["Approve selected for preview"].invoke()
+        require(not app.patch.fixtures,"Declining approval changed the patch")
+        with patch("discovery_panel.messagebox.askyesno",return_value=True):
+            buttons["Approve selected for preview"].invoke()
+        require([f.address for f in app.patch.fixtures.values()]==[1,17] and len(app.positions)==2
+                and app.patch.simulation_only and app.patch.blackout and not app.armed,
+                "Approved discovery did not produce a disarmed simulation patch with stage positions")
+        discovery.destroy()
+        with (patch("workspace_panels.simpledialog.askstring",
+                    side_effect=["Unbranded rehearsal wash","Printed chart / 5 CH",'{"Dimmer":1,"Red":2}']),
+              patch("workspace_panels.simpledialog.askinteger",return_value=5),
+              patch("workspace_panels.messagebox.showinfo")):
+            controls["Enter a documented channel chart"].invoke()
+        with (patch("workspace_panels.simpledialog.askstring",return_value="Choir"),
+              patch("workspace_panels.simpledialog.askinteger",side_effect=[2,1]),
+              patch("workspace_panels.messagebox.askyesno",return_value=True),
+              patch("workspace_panels.messagebox.showinfo")):
+            controls["Add Lights from verified profile"].invoke()
+        custom=app.patch.group("Choir")
+        require(len(custom)==2 and len(app.positions)==4 and
+                all(app.patch.fixtures[name].channels=={"Dimmer":1,"Red":2} for name in custom),
+                "Documented custom profile did not preserve its channel chart during bulk addition")
         root.after(200,root.quit)
         root.mainloop()
     finally:
