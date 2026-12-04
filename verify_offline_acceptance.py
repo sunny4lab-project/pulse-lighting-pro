@@ -79,6 +79,28 @@ def phase(action, folder):
             widget(effects,ttk.Combobox).set("Fan")
             widget(effects,tk.Scale).set(1.6)
             assert app.pattern.get()=="Fan" and app.effect_rate.get()==1.6
+            from advanced_preview import open_curve_editor, open_favorites, open_pixel_map
+            pixel_window=open_pixel_map(app)
+            widget(pixel_window,ttk.Button,"Apply frame").invoke()
+            assert len({tuple(values[key] for key in ("Red","Green","Blue"))
+                        for values in app.patch.levels.values()})>1
+            pixel_window.protocol("WM_DELETE_WINDOW")
+            pixel_window.tk.call(pixel_window.protocol("WM_DELETE_WINDOW"))
+            curve_window=open_curve_editor(app)
+            widget(curve_window,ttk.Button,"Apply position").invoke()
+            assert len({(values["Pan"],values["Tilt"]) for values in app.patch.levels.values()})>1
+            curve_window.destroy()
+            with (patch("advanced_preview.preferences_path",return_value=folder/"preferences.json"),
+                  patch("advanced_preview.simpledialog.askstring",return_value="Practice Pink"),
+                  patch("advanced_preview.colorchooser.askcolor",return_value=((240,10,120),"#f00a78"))):
+                favorites=open_favorites(app)
+                widget(favorites,ttk.Button,"Choose color").invoke()
+                widget(favorites,ttk.Button,"Save favorite").invoke()
+                favorites.destroy()
+                favorites=open_favorites(app)
+                widget(favorites,tk.Button,"Practice Pink").invoke()
+                assert all(values["Red"]==240 and values["Blue"]==120 for values in app.patch.levels.values())
+                favorites.destroy()
             app.open_easy_mode()
             easy=app.rehearsal_window
             widget(easy,tk.Scale).set(65)

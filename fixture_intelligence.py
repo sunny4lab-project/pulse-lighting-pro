@@ -52,6 +52,8 @@ def validate_profile(profile):
         raise ValueError("Enter printable manufacturer and model names")
     result={"manufacturer":manufacturer.strip(),"model":model.strip(),
             "footprint":footprint,"channels":dict(channels)}
+    if profile.get("preview_only") is True:
+        result["preview_only"]=True
     if "rdm" in profile:
         rdm=profile["rdm"]
         if not isinstance(rdm,dict) or set(rdm)!={"manufacturer_id","model_id","personality"}:

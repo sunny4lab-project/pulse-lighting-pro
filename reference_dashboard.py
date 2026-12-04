@@ -277,7 +277,7 @@ class ReferenceDashboard(tk.Canvas):
             x,y=1179+i%4*86,857+i//4*70
             self.button(x,y,81,64,glyph+"\n"+name,
                         lambda n=name,p=pattern:self.effect_card(n,p),
-                        color="#708196" if name=="Pixel Map" else "#e8f3ff")
+                        color="#e8f3ff")
         self.last_key=None
         self.refresh()
 
@@ -557,7 +557,8 @@ class ReferenceDashboard(tk.Canvas):
         elif name=="Strobe":
             self.strobe()
         elif name=="Pixel Map":
-            messagebox.showinfo("Pixel Map","Per-pixel effect playback is unavailable in this preview.",parent=self.app.r)
+            from advanced_preview import open_pixel_map
+            open_pixel_map(self.app)
         else:
             previous=self.app.preview_effect_name
             self.effect("Static")

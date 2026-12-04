@@ -38,6 +38,6 @@ On an empty dashboard, click **Virtual church demo**, or open it anytime from **
 The isolated USB acceptance is a technician-only activity. It starts with a DMX analyzer or a verified single-channel dimmer, and uses separate moving-head and production network gates. [Hardware procedures](HARDWARE_VERIFICATION.md)
 ## First-time operator practice
 
-Use the virtual church demo with physical interfaces disconnected. Ask a consenting beginner to open the demo, select a group, recall a scene, change its color and brightness, adjust movement speed, turn on Follow Music, return to manual control, advance a cue, find blackout, and recover a saved rehearsal copy. Use the existing effect shortcuts for practice. Dedicated effect favorites are pending.
+Use the virtual church demo with physical interfaces disconnected. Ask a consenting beginner to open the demo, select a group, recall a scene, change its color and brightness, adjust movement speed, recall a named look from **Favorite looks**, turn on Follow Music, return to manual control, advance a cue, find blackout, and recover a saved rehearsal copy.
 
 For each task record elapsed seconds, interaction count, mistakes, assistance and the operator's feedback. Keep the fixture setup vocabulary out of the task prompts. Record whether the operator could find blackout unaided. This is a rehearsal worksheet. It has no human test results yet.

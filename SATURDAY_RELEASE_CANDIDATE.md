@@ -4,6 +4,8 @@
 
 ## Previously completed
 
+The latest programming preview adds an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor and persistent global color/movement favorites. It also adds two documented Chauvet preview personalities. These features are simulation-only. Saved executor cues capture static frames. Authenticated roles, live RDM, broader library coverage and the full-feature endurance run remain pending. [Programming guide and fixture sources](PREVIEW_PROGRAMMING.md)
+
 The follow-up engineering build `ee35241` adds an in-memory, multi-interface ENTTEC transport rehearsal backed by the existing multi-attribute scheduler. A short write latches a fault and still attempts safe-state delivery on the other universe. This path accepts only memory captures and cannot arm production hardware. The local regression suite passed 89 tests, the two-process offline workflow passed, and all three platform builds and startup checks passed in CI.
 
 - [Follow-up Windows x64 installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47266776776/artifacts/15808849289)

@@ -61,6 +61,9 @@ def open_rehearsal(app):
     for label,command in (("GO",go),("HOLD / Resume",app.hold_cue),("BLACKOUT",lambda:app.set_black(True))):
         ttk.Button(row,text=label,command=command,padding=(10,10)).pack(side="left",fill="x",expand=True)
     ttk.Button(panel,text="Restore preview",command=lambda:app.set_black(False)).pack(fill="x")
+    if app.patch.simulation_only:
+        from advanced_preview import open_favorites
+        ttk.Button(panel,text="Favorite looks",command=lambda:open_favorites(app)).pack(fill="x")
     ttk.Label(panel,text="Grand master").pack(anchor="w",pady=(8,0))
     tk.Scale(panel,variable=app.master,from_=0,to=100,orient="horizontal").pack(fill="x")
     ttk.Label(panel,text="Use the approved house controller for the real rig.",wraplength=360).pack(anchor="w")

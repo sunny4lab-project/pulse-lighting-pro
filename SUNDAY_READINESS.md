@@ -93,3 +93,4 @@ The Windows benchmark ran for approximately five seconds per quality and fixture
 
 A separate 120.2-second continuous preview run recalled alternating cues across 1,024 fixtures and 32 simulated universes. It completed 477 decoding checks with matching Art-Net and sACN slots, averaged 29.9 FPS and 32.9% of one CPU core, and used 49.3–50.4 MiB working memory. UI callback lateness was 5.7 ms at the 95th percentile. These are simulated checks.
 The ENTTEC production transport rehearsal accepts only in-memory sinks. Its multi-universe routing and partial-write tests do not change the isolated bench or moving-head acceptance gates.
+Disarmed rehearsals can now use the Pixel Map, curve positions and favorite looks described in [Preview programming](PREVIEW_PROGRAMMING.md). Neither the physical acceptance gates nor the earlier three-hour endurance evidence have changed.

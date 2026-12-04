@@ -155,7 +155,7 @@ def install_workspaces(app,tabs):
         if model=="Example only":
             messagebox.showerror("Add Lights","Replace the example with the real fixture's documented profile.",parent=app.r)
             return
-        simulated=verified["manufacturer"]=="Simulation only"
+        simulated=verified["manufacturer"]=="Simulation only" or verified.get("preview_only",False)
         if simulated and app.patch.fixtures and not app.patch.simulation_only:
             messagebox.showerror("Add Lights","Use an empty show or a simulation-only show for virtual fixtures.",parent=app.r)
             return
@@ -259,6 +259,12 @@ def install_workspaces(app,tabs):
                             parent=app.r)
     ttk.Button(profile,text="Identify non-RDM fixture from documentation",command=guided_identification).pack(anchor="w")
     effects=panel("Effects Engine")
+    from advanced_preview import open_curve_editor, open_favorites, open_pixel_map
+    preview_tools=ttk.Frame(effects)
+    preview_tools.pack(anchor="w")
+    for label,action in (("Movement curve",open_curve_editor),("Pixel Map",open_pixel_map),
+                         ("Favorite looks",open_favorites)):
+        ttk.Button(preview_tools,text=label,command=lambda run=action:run(app)).pack(side="left")
     rate=app.effect_rate; depth=app.effect_depth
     ttk.Combobox(effects,textvariable=app.pattern,values=MOVEMENT_PATTERNS,state="readonly").pack(anchor="w")
     for label,var,maximum in [("Rate (Hz)",rate,4),("Depth",depth,127)]:
