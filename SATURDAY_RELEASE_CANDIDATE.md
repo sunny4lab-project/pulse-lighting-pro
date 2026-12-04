@@ -12,9 +12,15 @@ Matched local runs used the Realistic dashboard, the same 32-fixture movement, c
 | 1366 × 768 | 20.56 → 29.42 | 46.5% → 53.7% | 57.6 → 60.4 MiB | 21.281 → 17.155 ms |
 | 1920 × 1080 | 19.53 → 25.23 | 55.6% → 63.6% | 59.2 → 64.5 MiB | 25.969 → 20.166 ms |
 
-The `ce23aea` dashboard profile at 1366 × 768 spent 5.219 CPU seconds in stage rendering over 139 frames, including 1.188 seconds in Pillow opacity lookup and 0.562 seconds transferring full-frame images to Tk. The follow-up caches exact beam opacity and glow assets, reuses both Tk image buffers and stage-head items, and updates idle clock labels without rebuilding controls. Absolute deadlines avoid accumulating timer overshoot. The 26 Hz full-size cap keeps 1080p above 25 measured FPS and reduces load versus the uncapped 1080p trial. CPU increased by up to 8.0 points for the higher frame rate, and compact callback p95 increased by 6.986 ms. No workload errors occurred. These are short local samples.
+The `ce23aea` dashboard profile at 1366 × 768 spent 5.219 CPU seconds in stage rendering over 139 frames, including 1.188 seconds in Pillow opacity lookup and 0.562 seconds transferring full-frame images to Tk. The final profile spent 6.391 CPU seconds over 321 frames, or 19.9 ms per frame compared with 37.5 ms. The follow-up caches exact beam opacity and glow assets, reuses both Tk image buffers and stage-head items, and updates idle clock labels without rebuilding controls. Absolute deadlines avoid accumulating timer overshoot. The 26 Hz full-size cap keeps 1080p above 25 measured FPS and reduces load versus the uncapped 1080p trial. CPU increased by up to 8.0 points for the higher frame rate, and compact callback p95 increased by 6.986 ms. No workload errors occurred. These are short local samples.
 
 Native Windows window-manager tests passed at **150% (144 DPI)** for maximize, restore, fullscreen, fit, collapsible navigation, executor scrolling, panel switching and diagnostics dialog placement. The compact dashboard checks confirmed visible master and hardware status and functional GO, STOP and blackout at 800 × 600. The Tk geometry sweep exercised application scale multipliers including 100%, 125% and 150%. Native 100% and 125% acceptance is still pending. All 98 unit regressions, the 13-workspace audit, priority-control checks, the virtual church workflow and two-process offline recovery passed. The previous `ce23aea` installer remains available under Rendering performance follow-up.
+
+Candidate `b5ee180` packages for disarmed rehearsal.
+
+- [Windows x64 installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47428574582/artifacts/15893155015)
+- [Ubuntu x64 installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47428574582/artifacts/15892476059)
+- [macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47428574353/artifacts/15892381262)
 
 ## Rendering performance follow-up
 
