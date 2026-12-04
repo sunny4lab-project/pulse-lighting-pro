@@ -168,6 +168,10 @@ def verify():
         app.fixture_pool.choose("Head 2",toggle=True)
         dial=app.attribute_panel.knobs["Dimmer"]
         root.update()
+        if not dial.winfo_ismapped():
+            controls["Attributes / fixtures"].invoke()
+            root.update()
+        require(dial.winfo_ismapped(),"Attribute pane could not be opened in the current layout")
         dial.event_generate("<Button-1>",x=dial.winfo_width()-6,y=25)
         dial.event_generate("<ButtonRelease-1>",x=dial.winfo_width()-6,y=25)
         require(app.patch.levels[fixture]["Dimmer"]==64 and app.patch.levels["Head 2"]["Dimmer"]==0,
