@@ -1,0 +1,7 @@
+{
+  "format": "pulse-fixture-patch-v1",
+  "fixtures": [
+    {"name": "Virtual Head 001", "universe": 1, "address": 1, "group": "Front", "profile": "Virtual Head 16ch"},
+    {"name": "Virtual Head 002", "universe": 1, "address": 17, "group": "Rear", "profile": "Virtual Head 16ch"}
+  ]
+}

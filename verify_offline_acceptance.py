@@ -41,6 +41,26 @@ def phase(action, folder):
             assert len(set(app.positions.values()))==32 and app.patch.simulation_only
             assert [f.address for f in app.patch.fixtures.values()]==list(range(1,513,16))
             assert {f.group for f in app.patch.fixtures.values()}=={"Front","Rear","Left","Right"}
+            patch_page=pages["Patch Manager"]
+            csv_path=folder/"patch.csv"
+            with patch("workspace_panels.filedialog.asksaveasfilename",return_value=str(csv_path)):
+                widget(patch_page,ttk.Button,"Export fixture patch").invoke()
+            assert len(csv_path.read_text(encoding="utf-8").splitlines())==33
+            first=next(iter(app.patch.fixtures))
+            original_position=app.positions[first]
+            edit_path=folder/"edit.csv"
+            edit_path.write_text("name,universe,address,group,profile\n"
+                                 f"{first},2,1,Choir,Virtual Head 16ch\n",encoding="utf-8")
+            with (patch("workspace_panels.filedialog.askopenfilename",return_value=str(edit_path)),
+                  patch("workspace_panels.messagebox.askyesno",return_value=True)):
+                widget(patch_page,ttk.Button,"Import / bulk edit fixture patch").invoke()
+                assert app.patch.fixtures[first].universe==2 and app.patch.group("Choir")==[first]
+                assert app.positions[first]==original_position
+                assert app.patch.blackout and app.patch.simulation_only and not app.armed
+            with (patch("workspace_panels.filedialog.askopenfilename",return_value=str(csv_path)),
+                  patch("workspace_panels.messagebox.askyesno",return_value=True)):
+                widget(patch_page,ttk.Button,"Import / bulk edit fixture patch").invoke()
+            assert app.patch.fixtures[first].universe==1 and len(app.patch.fixtures)==32
             timeline=pages["Scenes and Cues"]
             with patch("programming_panel.colorchooser.askcolor",return_value=((34,75,203),"#224bcb")):
                 widget(timeline,ttk.Button,"Pick color").invoke()

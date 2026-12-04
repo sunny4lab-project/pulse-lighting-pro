@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+import csv
 import json
 from pathlib import Path
 from fixture_intelligence import compare_rdm_profile, parse_profile
@@ -34,6 +35,56 @@ def install_workspaces(app,tabs):
             if w>=24 and h>=16: grid.create_text(x+w/2,y+h/2,text=str(i+1),fill="white",font=("Arial",8))
         info.configure(text=f"Universe {u} | Occupied {len(used)} | Available {512-len(used)}")
     ttk.Button(patch,text="Refresh address map",command=draw).pack(anchor="w")
+    exchange=ttk.Frame(patch)
+    exchange.pack(anchor="w")
+    patch_formats=[("JSON patch","*.json"),("CSV patch","*.csv"),("TSV patch","*.tsv")]
+    def import_patch():
+        from patch_exchange import apply_patch, plan_patch, read_patch
+        from stage_layout import place_fixture_batch
+        if app.armed or app.bench_connected:
+            messagebox.showerror("Fixture migration","Disconnect physical output before editing the patch.",parent=app.r)
+            return
+        path=filedialog.askopenfilename(filetypes=patch_formats,parent=app.r)
+        if not path:
+            return
+        try:
+            library=Path(__file__).with_name("reference_artwork")/"offline_profiles"
+            profiles={}
+            for source in library.glob("*.json"):
+                data=parse_profile(source.read_text(encoding="utf-8"))
+                profiles[data["model"].casefold()]=data
+            data=editor_profile()
+            if data["model"]!="Example only":
+                profiles[data["model"].casefold()]=data
+            incoming=read_patch(Path(path),profiles)
+            plan_patch(app.patch,incoming)
+            edits=len(incoming.keys() & app.patch.fixtures.keys())
+            if not messagebox.askyesno("Apply fixture patch",
+                    f"Add {len(incoming)-edits} fixtures and update {edits} exact name matches? "
+                    "This show will start in blackout and become simulation-only.",parent=app.r):
+                return
+            apply_patch(app.patch,incoming)
+            by_group={}
+            for name,fixture in incoming.items():
+                if name not in app.positions:
+                    by_group.setdefault(fixture.group,[]).append(name)
+            for group,names in by_group.items():
+                app.positions.update(place_fixture_batch(names,group,app.positions))
+            app.set_black(True)
+            app.refresh_table()
+            draw()
+        except (OSError,ValueError,TypeError,csv.Error) as exc:
+            messagebox.showerror("Fixture migration",str(exc),parent=app.r)
+    def export_patch():
+        from patch_exchange import write_patch
+        path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=patch_formats,parent=app.r)
+        if path:
+            try:
+                write_patch(Path(path),app.patch.fixtures)
+            except (OSError,ValueError) as exc:
+                messagebox.showerror("Export fixture patch",str(exc),parent=app.r)
+    ttk.Button(exchange,text="Import / bulk edit fixture patch",command=import_patch).pack(side="left")
+    ttk.Button(exchange,text="Export fixture patch",command=export_patch).pack(side="left")
     universe.trace_add("write",lambda *_:draw() if grid.winfo_ismapped() else None)
     grid.bind("<Map>",draw)
     grid.bind("<Configure>",draw)

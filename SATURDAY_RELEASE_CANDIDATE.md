@@ -1,4 +1,4 @@
-# Saturday release candidate · December 5, 2026
+# Pulse Lighting Pro v1.0 release candidate · December 5, 2026
 
 **GO for disarmed rehearsal and to conduct the supervised isolated ENTTEC analyzer or single-channel dimmer test. NO-GO for live moving-head control and production network DMX.** Physical acceptance has no evidence yet. Use the existing approved lighting controller for the service.
 
@@ -7,6 +7,14 @@
 The earlier Saturday candidates added the 32-head simulation-only church demonstration, fixture allocation and preview placement, Easy Mode and cue favorites, autosaves and restart recovery, manual override, local preferences, and a separately gated multi-attribute simulation. Earlier tests covered the key executor, palette, timeline, remote and integration paths. The approved dashboard and stage remain in place.
 
 ## Final software checks
+
+The release freeze adds CSV, TSV and JSON fixture migration to Patch Manager. It supports exact profile matching, group assignment and bulk updates by fixture name, and rejects a conflicting final patch before applying it. Imports force blackout and make the resulting show simulation-only. The existing isolated ENTTEC dimmer-only bench and simulated multi-attribute output remain separate.
+
+- **87 automated regressions passed locally**, including fixture exchange round trips, invalid profiles and address ranges, and atomic conflict rejection.
+- The offline prepare and recover test exercised both migration buttons on a 32-fixture project. It verified address and group changes, preserved stage placement, and played all seven service cues after recovery in a fresh process. Source desktop startup measured 733 and 805 ms for those two launches.
+- [CSV template](reference_artwork/patch_templates/virtual-patch.csv), [JSON template](reference_artwork/patch_templates/virtual-patch.json), and [fixture migration guide](FIXTURE_CONFIGURATION_GUIDE.md#fixture-patch-migration). Lightkey exchanges can be normalized from CSV/TSV. A real Lightkey export sample and native project compatibility remain unverified.
+
+### Previous verified installer build
 
 Build `83be071` passed **83 regressions** and the Windows, Ubuntu, and macOS workflows. Windows and Ubuntu installed and launched the packaged app, then exercised the offline workflow in the source desktop app. The universal macOS DMG passed mounted-app startup. The Windows build includes the offline fixture profile and the installer ZIP includes the standalone 32-head demo.
 
