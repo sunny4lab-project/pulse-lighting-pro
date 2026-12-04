@@ -75,6 +75,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python verify_virtual_church.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_offline_acceptance.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python church_demo.py "installers/Virtual Church Demo.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build and exercise Ubuntu installer
@@ -90,6 +92,7 @@ jobs:
           timeout 35s xvfb-run -a python verify_show_restart.py
           timeout 35s xvfb-run -a python verify_saturday_preview.py
           timeout 35s xvfb-run -a python verify_virtual_church.py
+          timeout 75s xvfb-run -a python verify_offline_acceptance.py
       - uses: actions/upload-artifact@v4
         with:
           name: PulseLightingPro-${{ matrix.os }}

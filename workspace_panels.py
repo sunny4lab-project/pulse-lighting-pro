@@ -76,6 +76,19 @@ def install_workspaces(app,tabs):
     ttk.Button(profile_actions,text="Validate profile structure",command=validate).pack(side="left")
     ttk.Button(profile_actions,text="Import profile",command=import_profile).pack(side="left")
     ttk.Button(profile_actions,text="Export profile",command=export_profile).pack(side="left")
+    def load_offline_profile():
+        library=Path(__file__).with_name("reference_artwork")/"offline_profiles"
+        selected=filedialog.askopenfilename(parent=app.r,initialdir=library,filetypes=profile_files)
+        if selected:
+            try:
+                if Path(selected).stat().st_size>65536:
+                    raise ValueError("Profile exceeds 64 KiB")
+                data=parse_profile(Path(selected).read_text(encoding="utf-8"))
+                editor.delete("1.0","end")
+                editor.insert("1.0",json.dumps(data,indent=2))
+            except (ValueError,OSError) as exc:
+                messagebox.showerror("Offline fixture profile",str(exc),parent=app.r)
+    ttk.Button(profile,text="Open offline fixture profile",command=load_offline_profile).pack(anchor="w")
     def add_verified_lights():
         from tkinter import simpledialog
         from stage_layout import place_fixture_batch
@@ -91,9 +104,14 @@ def install_workspaces(app,tabs):
         if model=="Example only":
             messagebox.showerror("Add Lights","Replace the example with the real fixture's documented profile.",parent=app.r)
             return
+        simulated=verified["manufacturer"]=="Simulation only"
+        if simulated and app.patch.fixtures and not app.patch.simulation_only:
+            messagebox.showerror("Add Lights","Use an empty show or a simulation-only show for virtual fixtures.",parent=app.r)
+            return
         if not messagebox.askyesno("Verify fixture personality",
                 f"Confirm that all fixtures use the documented {model} personality with "
-                f"{verified['footprint']} channels and the displayed channel offsets.",parent=app.r):
+                f"{verified['footprint']} channels and the displayed channel offsets."
+                +("\n\nThis profile makes the show simulation-only." if simulated else ""),parent=app.r):
             return
         count=simpledialog.askinteger("Add Lights","Number of identical fixtures",initialvalue=1,minvalue=1,maxvalue=512,parent=app.r)
         if count is None:
@@ -108,6 +126,8 @@ def install_workspaces(app,tabs):
         try:
             names=app.patch.bulk_add(model,count,verified["footprint"],verified["channels"],
                                       group.strip(),start_universe=universe)
+            if simulated:
+                app.patch.simulation_only=True
             app.positions.update(place_fixture_batch(names,group.strip(),app.positions))
             app.refresh_table()
             first=app.patch.fixtures[names[0]]
@@ -218,7 +238,18 @@ def install_workspaces(app,tabs):
     port_name=tk.StringVar()
     output_universe=tk.IntVar(value=1)
     session=[None]
+    last_bench=[None]
     app.bench_connected=False
+    def bench_diagnostics():
+        active=session[0]
+        if active is None:
+            return last_bench[0]
+        return {"source":"Isolated USB bench host writes; receiver timing unverified",
+                "connected":True,**active.controller.transport.diagnostics()}
+    def diagnostics_center():
+        from hardware_diagnostics import open_diagnostics
+        return open_diagnostics(app,bench_diagnostics)
+    ttk.Button(network,text="Open Hardware Diagnostics Center",command=diagnostics_center).pack(anchor="w")
     def blackout_bench():
         if session[0] is not None:
             session[0].blackout()
@@ -249,6 +280,8 @@ def install_workspaces(app,tabs):
                 if not update_status:
                     raise
                 status_text=(status_text + " | " if reason else "") + "Disconnect fault: "+str(exc)
+            last_bench[0]={"source":"Previous isolated USB bench host writes; receiver timing unverified",
+                           "connected":False,"status":status_text,**old.controller.transport.diagnostics()}
         if update_status:
             output_status.configure(text=status_text)
         app.bench_connected=False
@@ -282,6 +315,7 @@ def install_workspaces(app,tabs):
             candidate=BenchSession(app.patch,port,universe)
             candidate.start(bench_confirmed=True)
             session[0]=candidate
+            last_bench[0]=None
             app.bench_connected=True
             output_status.configure(text="USB bench armed — unverified hardware")
         except Exception as exc:

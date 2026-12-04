@@ -7,3 +7,5 @@
 5. Save the show and reopen it while disarmed. Verify fixture count, groups, channels, start addresses and assignments. The virtual church demonstration uses synthetic channels and must never be used as a physical patch.
 
 The isolated bench accepts only a documented single-channel dimmer or analyzer. See the [Saturday acceptance checklist](SATURDAY_HARDWARE_ACCEPTANCE.md) for the separate moving-head gate.
+
+For offline practice, select **Open offline fixture profile** and choose the bundled **Virtual Head**. The app marks the resulting show simulation-only. The bundled profile contains synthetic offsets for training. For an actual fixture, bring its documented profile or an offline OFL JSON candidate and verify the exact personality against the manufacturer's chart.

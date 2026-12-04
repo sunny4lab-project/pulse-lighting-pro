@@ -17,6 +17,8 @@ The production-shaped multi-attribute worker can exercise ENTTEC USB Pro framing
 
 The virtual church demonstration uses a simulated audio pulse and the existing Director. Starting its training control opens no audio interface. External DAWs and mixing consoles continue to use the audio, MIDI, OSC and synchronization backends below.
 
+The bundled offline Virtual Head profile, project recovery, effects and diagnostics run locally. Exported receiver data, simulated slots and success counts describe different tests. [Hardware diagnostics guide](HARDWARE_DIAGNOSTICS_GUIDE.md)
+
 No physical input or output hardware was verified in this implementation. OS rows below describe the capabilities of a configured host, not a promise that a particular packaged driver or device is available.
 
 | Protocol or path | Operating systems | Software-verified scope | External dependency or remaining work |

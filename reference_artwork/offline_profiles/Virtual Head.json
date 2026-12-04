@@ -1,0 +1,23 @@
+{
+  "manufacturer": "Simulation only",
+  "model": "Virtual Head 16ch",
+  "footprint": 16,
+  "channels": {
+    "Dimmer": 1,
+    "Pan": 2,
+    "PanFine": 3,
+    "Tilt": 4,
+    "TiltFine": 5,
+    "Red": 6,
+    "Green": 7,
+    "Blue": 8,
+    "White": 9,
+    "Zoom": 10,
+    "Focus": 11,
+    "Iris": 12,
+    "Gobo": 13,
+    "Prism": 14,
+    "Shutter": 15,
+    "Strobe": 16
+  }
+}
