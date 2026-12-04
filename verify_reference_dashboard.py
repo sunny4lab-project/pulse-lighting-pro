@@ -4,6 +4,7 @@ import sys
 import time
 import tkinter as tk
 from tkinter import ttk
+from unittest.mock import patch
 from pathlib import Path
 
 from enterprise_console import EnterpriseConsole
@@ -47,6 +48,23 @@ def verify(output=None):
         d=app.reference_dashboard
         seed(app)
         root.update()
+        d.show_workspace("Enterprise programmer")
+        root.update()
+        app.pattern.set("Circle")
+        app.set_black(False)
+        assert app.render_stage()
+        geometry=app.stage.find_withtag("preview-layout")
+        markers=app.stage.find_withtag("preview-marker")
+        assert geometry and markers and app.render_stage()
+        assert app.stage.find_withtag("preview-layout")==geometry
+        assert app.stage.find_withtag("preview-marker")==markers
+        app.pattern.set("Static")
+        app.open_dashboard()
+        root.update()
+        with patch.object(app,"render_stage",wraps=app.render_stage) as hidden_stage:
+            root.after(200,root.quit)
+            root.mainloop()
+            hidden_stage.assert_not_called()
         app.set_black(False)
         d.rebuild()
 

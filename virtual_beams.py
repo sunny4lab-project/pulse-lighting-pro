@@ -1,6 +1,8 @@
 """Illustrative optics only; raw DMX ranges are not calibrated fixture semantics."""
 import math
 
+from functools import lru_cache
+
 DEFAULT_CALIBRATION = (-180.0, 180.0, -90.0, 90.0)
 
 def optical_profile(profile, channels):
@@ -36,8 +38,11 @@ def optical_profile(profile, channels):
     return result
 
 def mapped_value(profile, channel, levels, default=None):
+    ranges = profile.get(channel)
+    if not ranges:
+        return default
     level = levels.get(channel, 0)
-    return next((value for low, high, value in profile.get(channel, ()) if low <= level <= high), default)
+    return next((value for low, high, value in ranges if low <= level <= high), default)
 
 def calibration(pan_start, pan_end, tilt_start, tilt_end):
     values = tuple(float(value) for value in (pan_start, pan_end, tilt_start, tilt_end))
@@ -79,7 +84,8 @@ def beam_state(values, intensity, motion=None, shutter=None, *, view="Top", yaw=
     width*=1+.6*frost
     brightness=max(0,min(255,intensity))/255
     if shutter=="closed" or projection < 1e-6:brightness=0
-    rgb=[norm(k,255 if not any(c in values for c in ("Red","Green","Blue","White")) else 0) for k in ("Red","Green","Blue")]
+    default=0 if any(channel in values for channel in ("Red","Green","Blue","White")) else 255
+    rgb=[norm(channel,default) for channel in ("Red","Green","Blue")]
     white=norm("White",0)
     rgb=[min(1,c+white) for c in rgb]
     wheel = mapped_value(optics, "ColorWheel", values)
@@ -87,19 +93,28 @@ def beam_state(values, intensity, motion=None, shutter=None, *, view="Top", yaw=
         rgb = [component * filter_level / 255 for component, filter_level in zip(rgb, wheel)]
     return angle,length,width,brightness,rgb,max(frost,1-norm("Focus",255))
 
-def draw_beam(canvas,x,y,scale,state):
+@lru_cache(maxsize=2048)
+def beam_color(rgb, gain):
+    return "#%02x%02x%02x" % tuple(round(base+(255*c-base)*gain) for c,base in zip(rgb,(16,25,37)))
+
+
+def draw_beam(canvas,x,y,scale,state,*,tag="preview-beam"):
     angle,length,width,brightness,rgb,softness=state
     if brightness<=0 or not any(rgb):return
     dx,dy=math.sin(angle),math.cos(angle)
     ex,ey=x+dx*length*scale,y+dy*length*scale
+    rgb=tuple(rgb)
     for spread,gain in ((1+softness*.5,.25),(1,.5),(.55,.85)):
         radius=width*scale*spread
-        color="#"+''.join(f"{round(base+(255*c-base)*brightness*gain):02x}" for c,base in zip(rgb,(16,25,37)))
-        canvas.create_polygon(x,y,ex-dy*radius,ey+dx*radius,ex+dy*radius,ey-dx*radius,fill=color,outline="")
+        color=beam_color(rgb,brightness*gain)
+        canvas.create_polygon(x,y,ex-dy*radius,ey+dx*radius,ex+dy*radius,ey-dx*radius,
+                              fill=color,outline="",tags=tag)
 
 def draw_effects(canvas,x,y,scale,state,values,elapsed,animate=False,*,optics=None):
     optics = optics or {}
     angle,length,width,brightness,rgb,softness=state
+    if brightness<=0 or not any(rgb):
+        return
     # Preview-only normalized controls, not manufacturer DMX range mappings.
     rate=min(2,max(0,values.get("Strobe",0))/255*2)
     if mapped_value(optics, "Shutter", values) == "strobe":
@@ -120,4 +135,4 @@ def draw_effects(canvas,x,y,scale,state,values,elapsed,animate=False,*,optics=No
                 t=i*math.tau/gobo+rotation
                 px=ex+math.cos(t)*radius*.6
                 py=ey+math.sin(t)*radius*.6
-                canvas.create_oval(px-2,py-2,px+2,py+2,fill="#101925",outline="")
+                canvas.create_oval(px-2,py-2,px+2,py+2,fill="#101925",outline="",tags="preview-beam")

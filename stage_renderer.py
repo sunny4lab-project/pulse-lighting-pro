@@ -63,11 +63,13 @@ def render(canvas,now):
     budget,_,layers=QUALITY[canvas.quality]
     canvas.stage_page=min(canvas.stage_page,max(0,(len(app.patch.fixtures)-1)//budget))
     fixtures=list(islice(app.patch.fixtures.values(),canvas.stage_page*budget,(canvas.stage_page+1)*budget))
-    active= not app.patch.blackout and (app.pattern.get()!="Static" or app.preview_effect_name
+    pattern=app.pattern.get()
+    active= not app.patch.blackout and (pattern!="Static" or app.preview_effect_name
              or app.animate_strobe.get() or app.transition
              or any(app.patch.levels[f.name].get("GoboRotation") for f in fixtures))
-    key=(canvas.view,canvas.quality,canvas.edit_stage,canvas.stage_page,stage_signature(app,fixtures))
-    if not active and key==canvas.beam_key:
+    key=None if active else (canvas.view,canvas.quality,canvas.edit_stage,canvas.stage_page,
+                             stage_signature(app,fixtures))
+    if key is not None and key==canvas.beam_key:
         return False
     canvas.beam_key=key
     canvas.delete("beam")
@@ -81,9 +83,9 @@ def render(canvas,now):
     elapsed=now-app.effect_start
     count=len(fixtures)
     stage_height=app.stage_dims[2]
-    motion=movement_positions(count,elapsed,app.pattern.get(),app.effect_rate.get(),app.effect_depth.get(),
+    motion=movement_positions(count,elapsed,pattern,app.effect_rate.get(),app.effect_depth.get(),
                               app.effect_spread.get(),app.effect_phase.get(),start=canvas.stage_page*budget,
-                              total=len(app.patch.fixtures)) if active else ()
+                              total=len(app.patch.fixtures)) if active and pattern!="Static" else ()
     look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
     heads=[]
     for i,f in enumerate(fixtures):
@@ -100,7 +102,7 @@ def render(canvas,now):
         x,y=fixture_position(app,f,index,len(app.patch.fixtures))
         height,yaw,_=app.mounts.get(f.name,(stage_height*.92,0,"Truss"))
         vx,vy=project(x,y,height,canvas.view,stage_height)
-        moving=motion[i] if motion and app.pattern.get()!="Static" else None
+        moving=motion[i] if motion else None
         limits=app.stage_calibrations.get(f.name,DEFAULT_CALIBRATION)
         heading,pitch=aim_angles(levels,moving,yaw,limits)
         angle,_,width,brightness,rgb,soft=beam_state(

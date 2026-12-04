@@ -25,7 +25,7 @@ from enterprise_controls import AttributePanel, FixturePool, OutputMonitor, buil
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
-from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, project, viewport
+from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
@@ -98,6 +98,8 @@ class EnterpriseConsole(FullStudio):
         self.stage_calibrations={}
         self.stage_optics={}
         self.stage_render_key=None
+        self.stage_geometry_key=None
+        self.stage_markers={}
         self.stage_view=tk.StringVar(value='Top')
         ttk.Combobox(toolbar,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=6).pack(side='left',padx=7)
         self.stage_grid=tk.BooleanVar(value=True)
@@ -749,16 +751,19 @@ class EnterpriseConsole(FullStudio):
     def preview_tick(self):
         started=time.perf_counter()
         self.process_preview_commands()
-        visible=self.stage.winfo_ismapped()
+        dashboard=getattr(self,"reference_dashboard",None)
+        dashboard_visible=dashboard is not None and dashboard.winfo_ismapped()
+        visible=not dashboard_visible and self.stage.winfo_ismapped()
         if visible and self.render_stage():
             self.stage_frames.append(started)
         if started>=self.next_readout:
-            if self.attribute_panel.winfo_ismapped():
+            if not dashboard_visible and self.attribute_panel.winfo_ismapped():
                 self.refresh_programmer_widgets()
-            if self.output_monitor.winfo_ismapped():
+            if not dashboard_visible and self.output_monitor.winfo_ismapped():
                 self.output_monitor.refresh()
             self.next_readout=started+.25
-        period=1000/int(self.stage_fps.get()) if visible else (40 if getattr(self,"dynamic_playback",None) else 150)
+        period=1000/int(self.stage_fps.get()) if visible else (
+            33 if dashboard_visible else 40 if self.transition or getattr(self,"dynamic_playback",None) else 100)
         delay=max(1,round(period-1000*(time.perf_counter()-started)))
         self.r.after(delay,self.preview_tick)
     def process_preview_commands(self):
@@ -865,34 +870,20 @@ class EnterpriseConsole(FullStudio):
             if key==self.stage_render_key:
                 return
         self.stage_render_key=key
-        c.delete("all")
-        width,depth,height=self.stage_dims
-        vertical=depth if view=="Top" else height
-        x0,y0,scale=viewport(self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
-        x1,y1=x0+width*scale,y0+vertical*scale
-        c.create_rectangle(x0,y0,x1,y1,outline="#405369")
-        if grid:
-            for i in range(1,8):
-                x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
-                c.create_line(x,y0,x,y1,fill="#263648")
-                c.create_line(x0,y,x1,y,fill="#263648")
-        if view=="Top":
-            c.create_rectangle(x0+(x1-x0)*.19,y0+(y1-y0)*.26,x1-(x1-x0)*.19,y1-(y1-y0)*.26,
-                               fill="#243244",outline="")
-            c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
-                          font=("Segoe UI",8,"bold"))
-        c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",fill="#a9bed5")
-        self.stage_hits=[]
+        placements=tuple((f.name,f.group,self.positions.get(f.name),self.mounts.get(f.name))
+                         for f in fixtures)
+        geometry=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,placements)
+        if geometry!=self.stage_geometry_key:
+            self.rebuild_stage_geometry(w,h,view,grid,placements)
+            self.stage_geometry_key=geometry
+        else:
+            c.delete("preview-beam")
         elapsed=time.monotonic()-self.effect_start
         motion=movement_positions(len(fixtures),elapsed,pattern,self.effect_rate.get(),self.effect_depth.get(),
                                   self.effect_spread.get(),self.effect_phase.get()) if pattern!="Static" else None
-        markers=[]
-        rows=max(1,(len(fixtures)+7)//8)
         for i,f in enumerate(fixtures):
-            auto_y=.12+.76*(i//8)/max(1,rows-1)
-            px,py=self.positions.get(f.name,((i%8+.5)/8,auto_y))
-            elevation,yaw,kind=self.mounts.get(f.name,(0,0,"Floor"))
-            x,y=project(px,py,elevation,self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
+            yaw=self.mounts.get(f.name,(0,0,"Floor"))[1]
+            _,x,y=self.stage_hits[i]
             level=mixed[f.name]
             values=self.patch.levels[f.name]
             if look is not None and self.director_group.get() in ("All preview groups",f.group):
@@ -905,19 +896,53 @@ class EnterpriseConsole(FullStudio):
             state=beam_state(values,level,motion[i] if motion else None,
                              view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
             draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
-            self.stage_hits.append((f.name,x,y))
-            markers.append((f,x,y,level))
-        for fixture,x,y,level in markers:
-            colors=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
-            group_color=colors[sum(fixture.group.encode())%len(colors)]
-            c.create_oval(x-7,y-7,x+7,y+7,fill=group_color if level else "#263648",outline=group_color)
-            suffix=fixture.name.rsplit(" ",1)[-1]
-            label=suffix if suffix.isdigit() else fixture.name[:9]
-            c.create_text(x+9,y,text=label,anchor="w",fill="#a9bed5",font=("Segoe UI",7))
+            marker,color,lit=self.stage_markers[f.name]
+            if bool(level)!=lit:
+                c.itemconfigure(marker,fill=color if level else "#263648")
+                self.stage_markers[f.name]=(marker,color,bool(level))
+        c.tag_raise("preview-marker")
         monitor=f"{total} fixtures | {universes} universes"
         if self.monitor.cget("text")!=monitor:
             self.monitor.configure(text=monitor)
         return True
+
+    def rebuild_stage_geometry(self,w,h,view,grid,placements):
+        c=self.stage
+        c.delete("preview-beam","preview-layout","preview-marker")
+        width,depth,height=self.stage_dims
+        vertical=depth if view=="Top" else height
+        x0,y0,scale=viewport(self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
+        x1,y1=x0+width*scale,y0+vertical*scale
+        layout="preview-layout"
+        c.create_rectangle(x0,y0,x1,y1,outline="#405369",tags=layout)
+        if grid:
+            for i in range(1,8):
+                x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
+                c.create_line(x,y0,x,y1,fill="#263648",tags=layout)
+                c.create_line(x0,y,x1,y,fill="#263648",tags=layout)
+        if view=="Top":
+            c.create_rectangle(x0+(x1-x0)*.19,y0+(y1-y0)*.26,x1-(x1-x0)*.19,y1-(y1-y0)*.26,
+                               fill="#243244",outline="",tags=layout)
+            c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
+                          font=("Segoe UI",8,"bold"),tags=layout)
+        c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",
+                      fill="#a9bed5",tags=layout)
+        self.stage_hits=[]
+        self.stage_markers={}
+        rows=max(1,(len(placements)+7)//8)
+        colors=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
+        for index,(name,group,position,mount) in enumerate(placements):
+            px,py=position or ((index%8+.5)/8,.12+.76*(index//8)/max(1,rows-1))
+            elevation=mount[0] if mount else 0
+            x=x0+px*width*scale
+            y=y0+(py*depth if view=="Top" else height-elevation)*scale
+            color=colors[sum(group.encode())%len(colors)]
+            marker=c.create_oval(x-7,y-7,x+7,y+7,fill="#263648",outline=color,tags="preview-marker")
+            suffix=name.rsplit(" ",1)[-1]
+            c.create_text(x+9,y,text=suffix if suffix.isdigit() else name[:9],
+                          anchor="w",fill="#a9bed5",font=("Segoe UI",7),tags="preview-marker")
+            self.stage_hits.append((name,x,y))
+            self.stage_markers[name]=(marker,color,False)
 
 if __name__=="__main__":
     import sys

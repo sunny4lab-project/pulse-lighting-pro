@@ -234,12 +234,15 @@ def open_pixel_map(app):
     phase = 0
     last_tick = time.monotonic()
     timer = None
+    painted={}
 
-    def color(name):
+    def color(name, effect_name=None, energy=None, gain=None):
         x, y = points[name]
-        values=pixel_values(effect.get(), x, y, phase, app.energy.get(),
+        values=pixel_values(effect.get() if effect_name is None else effect_name, x, y, phase,
+                            app.energy.get() if energy is None else energy,
                             "White" in source_patch.levels.get(name,{}))
-        return {channel:round(value*intensity.get()) for channel,value in values.items()}
+        gain=intensity.get() if gain is None else gain
+        return {channel:round(value*gain) for channel,value in values.items()}
 
     def tick():
         nonlocal phase, last_tick, timer
@@ -247,17 +250,33 @@ def open_pixel_map(app):
         if playing.get():
             phase = (phase + (now-last_tick)*speed.get()) % 1
         last_tick = now
+        if not window.winfo_viewable():
+            timer=window.after(200,tick)
+            return
         width, height = canvas.winfo_width(), canvas.winfo_height()
         radius = max(3, min(16, width/(columns*2.5), height/(rows*2.5)))
+        lit = preview_allowed(app) and app.patch is source_patch and not app.patch.blackout
+        effect_name,energy,gain=effect.get(),app.energy.get(),intensity.get()
         for name, item in cells.items():
             x, y = points[name]
-            values = color(name)
-            white = values.get("White", 0)
-            rgb = tuple(min(255, values[channel]+white) for channel in ("Red", "Green", "Blue"))
-            canvas.coords(item, x*width-radius, y*height-radius, x*width+radius, y*height+radius)
-            lit = preview_allowed(app) and app.patch is source_patch and not app.patch.blackout
-            canvas.itemconfigure(item, fill="#%02x%02x%02x" % rgb if lit else "#263343",
-                                 outline="#ffffff" if name in selection else "#466077")
+            geometry=(x,y,width,height)
+            paint_key=(effect_name,energy if effect_name=="Audio pulse" else None,
+                       phase if effect_name not in ("Gradient","Audio pulse") else None,gain,x,y) if lit else None
+            previous_geometry,previous_key,previous_fill,previous_outline=painted.get(name,(None,None,None,None))
+            if geometry!=previous_geometry:
+                canvas.coords(item,x*width-radius,y*height-radius,x*width+radius,y*height+radius)
+            fill=previous_fill
+            if paint_key!=previous_key or fill is None:
+                fill="#263343"
+                if lit:
+                    values=color(name,effect_name,energy,gain)
+                    white=values.get("White",0)
+                    fill="#%02x%02x%02x" % tuple(min(255,values[channel]+white)
+                                                for channel in ("Red","Green","Blue"))
+            outline="#ffffff" if name in selection else "#466077"
+            if fill!=previous_fill or outline!=previous_outline:
+                canvas.itemconfigure(item,fill=fill,outline=outline)
+            painted[name]=(geometry,paint_key,fill,outline)
         timer = window.after(50 if playing.get() else 150, tick)
 
     def select(_event):
@@ -332,17 +351,29 @@ def open_curve_editor(app):
     ttk.Label(row, text="Phase").pack(side="left")
     status = tk.StringVar(value="Drag a node. Double-click empty space to add a node.")
     ttk.Label(window, textvariable=status).pack(anchor="w")
+    path_item=canvas.create_line(0,0,0,0,fill="#56cfff",width=2)
+    cursor=canvas.create_oval(0,0,0,0,fill="#38ec99")
+    node_items=[]
+    geometry=None
 
     def redraw(_value=None):
+        nonlocal geometry
         width, height = max(1, canvas.winfo_width()), max(1, canvas.winfo_height())
-        canvas.delete("all")
-        trace = [coordinate for index in range(129) for coordinate in
-                 (v*s for v, s in zip(curve_at(points, index/128), (width,height)))]
-        canvas.create_line(*trace, fill="#56cfff", width=2)
-        for x,y in points:
-            canvas.create_oval(x*width-5,y*height-5,x*width+5,y*height+5,fill="#ffffff")
+        updated=(width,height,tuple(points))
+        if updated!=geometry:
+            trace=[coordinate for index in range(129) for coordinate in
+                   (v*s for v,s in zip(curve_at(points,index/128),(width,height)))]
+            canvas.coords(path_item,*trace)
+            while len(node_items)>len(points):
+                canvas.delete(node_items.pop())
+            while len(node_items)<len(points):
+                node_items.append(canvas.create_oval(0,0,0,0,fill="#ffffff"))
+            for item,(x,y) in zip(node_items,points):
+                canvas.coords(item,x*width-5,y*height-5,x*width+5,y*height+5)
+            canvas.tag_raise(cursor)
+            geometry=updated
         x,y = curve_at(points,phase.get())
-        canvas.create_oval(x*width-7,y*height-7,x*width+7,y*height+7,fill="#38ec99")
+        canvas.coords(cursor,x*width-7,y*height-7,x*width+7,y*height+7)
 
     def click(event):
         nonlocal active

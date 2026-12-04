@@ -2,6 +2,29 @@
 
 **GO for disarmed rehearsal and to conduct the supervised isolated ENTTEC analyzer or single-channel dimmer test. NO-GO for live moving-head control and production network DMX.** Physical acceptance has no evidence yet. Use the existing approved lighting controller for the service.
 
+## Rendering performance follow-up
+
+The matched comparison used Windows 11 build 26200, an Intel Family 6 Model 154 host with 20 logical processors, Python 3.12, a 1366 × 768 Tk client, and one 30-second run per revision. Each run used the same driver from `640b97e` with 32 simulated fixtures, 30 Hz requested, the Programmer's Top stage view, Circle movement, cue changes and the same synthetic WAV in Hybrid mode. Profiler timings are CPU seconds. Inclusive columns can overlap. Tk native self time includes dispatch and painting that could not be separated from one another.
+
+| Revision | Render FPS | CPU, one core | Peak working set | UI p95 late | Stage CPU | Audio pass CPU | Control dispatch CPU | Layout callback CPU | Tk native mainloop self |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `640b97e` | 28.3 | 61.0% | 49.0 MiB | 19.830 ms | 9.703 s | 1.422 s | 0.188 s | 0.000 s | 6.656 s |
+| `79faf89` | 29.3 | 46.4% | 49.4 MiB | 10.272 ms | 7.281 s | 0.750 s | 0.141 s | 0.000 s | 5.562 s |
+| `1066bee` | 29.3 | 46.2% | 49.9 MiB | 8.706 ms | 7.062 s | 0.922 s | 0.109 s | 0.000 s | 5.188 s |
+| Optimized | 29.3 | 35.6% | 49.2 MiB | 5.716 ms | 3.922 s | 0.922 s | 0.141 s | 0.000 s | 5.188 s |
+
+The matched runs did not reproduce the earlier 9.3 FPS result. The largest repeatable Python-side cost was creating canvas items every frame, including stationary grid lines and fixture labels. The optimized build caches those items and marker coordinates, suppresses Programmer drawing behind the dashboard, updates Pixel Map canvas items only when their geometry or paint changes, and reuses the curve editor trace and nodes. Playback dispatch and the isolated output worker still run independently of those paint decisions.
+
+For the optimized Programmer preview, the five-second matrix used the same Circle movement and 30 Hz request at each size. The existing stage page displays at most 64 fixtures, and the simulated decoder exercised all patched universes.
+
+| Client area | 32 fixtures | 64 fixtures | 128 fixtures | 256 fixtures |
+|---|---:|---:|---:|---:|
+| 800 × 600 | 29.6 FPS | 30.0 FPS | 30.0 FPS | 30.0 FPS |
+| 1366 × 768 | 29.6 FPS | 30.0 FPS | 30.0 FPS | 29.4 FPS |
+| 1920 × 1080 | 30.0 FPS | 30.0 FPS | 30.0 FPS | 30.0 FPS |
+
+Across the matrix, CPU was 20.0–35.0% of one core, endpoint working set was 48.6–49.3 MiB, and p95 UI callback lateness was 0.78–6.51 ms. The full expanded 30-second service replay used the same command as the earlier 9.3 FPS run and finished in 30.1 seconds. It recorded **18.3 redraws/s**, 17.0% CPU, 50.4 MiB peak working set with 0.3 MiB growth, **8.973 ms p95 UI callback lateness**, 119 decoder checks, one observed injected USB fault and zero unexpected errors. This replay interleaves animated and static stage states. Its measured redraw rate remains below 25 FPS. The matrix is evidence for the normal animated Programmer preview. It does not measure Realistic dashboard haze, continuous editor animation under load, or a new three-hour run.
+
 ## Previously completed
 
 Build `79faf89` adds recoverable animated pixel and curve cues, show-specific favorite looks and search, offline operator accounts for privileged commands, signed RDM sensor parsing and authorized mock configuration, and a documented preview-only moving-head profile. All 95 local regressions, offline desktop acceptance, two-size dashboard verification and three platform build workflows passed. [Operator accounts](OPERATOR_ACCOUNTS.md) · [RDM compatibility](RDM_COMPATIBILITY.md)
@@ -14,7 +37,7 @@ The [expanded hosted endurance run](https://github.com/sunny4lab-project/pulse-l
 
 The responsive follow-up retains the reference dashboard at its desktop size. Small client areas add fixed GO, STOP, blackout, master, output status and workspace shortcuts. The Programmer can switch side panels, executor banks scroll horizontally, and long workspaces scroll independently. Window size and interface scaling are local preferences. The desktop test covers seven client sizes through 1536 × 1024, and geometry bounds are unit-tested through 4K. OS-level display scaling, Retina and multi-monitor behavior still need native visual acceptance.
 
-Responsive installer build `1066bee` passed 97 regressions and all three platform packaging checks. A separate 800 × 600 interaction pass exercised the 13 enterprise workspace routes. A 30-second expanded local simulation recorded 109 decoder checks and zero unexpected errors. It averaged 9.3 FPS and 46.7% of one CPU core with 55.5 MiB peak working set and 64.695 ms p95 UI lateness. The short local run leaves rendering performance unresolved.
+Responsive installer build `1066bee` passed 97 regressions and all three platform packaging checks. A separate 800 × 600 interaction pass exercised the 13 enterprise workspace routes. The earlier 30-second expanded simulation averaged 9.3 FPS with 64.695 ms p95 UI lateness. The rendering follow-up above records the controlled comparison and repeated expanded scenario.
 
 - [Responsive Windows installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47400863150/artifacts/15877611309)
 - [Responsive Ubuntu installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47400863150/artifacts/15878265688)
