@@ -49,6 +49,33 @@ class PhaseTwoTests(unittest.TestCase):
         self.assertEqual(transactions, [0, 1])
         self.assertIsNone(result["supported_parameters"])
 
+    def test_rdm_sensor_value_unsigned_index_and_signed_readings(self):
+        uid=0x123400000001
+        bus=SimulatedRdmBus({uid:dict(model_id=1,footprint=7,address=1,sensors=[(19,-3,32,21)])})
+        client=RdmDiscovery(1,bus.exchange)
+        self.assertEqual(client.device_info(uid)["sensor_count"],1)
+        self.assertEqual(client.sensor_value(uid,0),dict(present=19,minimum=-3,maximum=32,recorded=21))
+        self.assertIsNone(client.sensor_value(uid,1))
+        with self.assertRaises(ValueError):
+            client.sensor_value(uid,255)
+
+    def test_rdm_configuration_requires_authorized_mock_transport(self):
+        uid=0x123400000001
+        bus=SimulatedRdmBus({uid:dict(model_id=1,footprint=7,address=1)})
+        client=RdmDiscovery(1,bus.exchange)
+        with self.assertRaises(PermissionError):
+            client.configure_simulated(uid,address=23,authorize=lambda:False)
+        with self.assertRaises(PermissionError):
+            RdmDiscovery(1,lambda packet:bus.exchange(packet)).configure_simulated(
+                uid,address=23,authorize=lambda:True)
+        with self.assertRaises(ValueError):
+            client.configure_simulated(uid,address=512,authorize=lambda:True)
+        self.assertEqual(client.device_info(uid)["address"],1)
+        client.configure_simulated(uid,address=23,authorize=lambda:True)
+        client.configure_simulated(uid,identify=True,authorize=lambda:True)
+        self.assertEqual(client.device_info(uid)["address"],23)
+        self.assertTrue(bus.fixtures[uid]["identified"])
+
     def test_network_end_to_end_sparse_universes(self):
         patch = EnterprisePatch()
         patch.add(Fixture("One", 1, 2, 2, {"Dimmer": 1, "Red": 2}))

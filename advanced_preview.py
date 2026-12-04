@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
 from fixture_attributes import set_attributes
+from dynamic_cues import PIXEL_EFFECTS
 from operator_preferences import preferences_path
 from show_engine import MOVEMENT_PATTERNS
 
@@ -58,16 +59,22 @@ def preview_allowed(app):
     return app.patch.simulation_only and not app.armed and not app.bench_connected
 
 
+def validate_favorites(data):
+    if not isinstance(data,dict):
+        return {}
+    return {name: entry for name, entry in list(data.items())[:32]
+            if isinstance(name,str) and 1<=len(name)<=60 and name.isprintable()
+            and isinstance(entry,dict) and set(entry) == {"color","pattern"}
+            and isinstance(entry["color"],list) and len(entry["color"])==3
+            and all(type(v) is int and 0<=v<=255 for v in entry["color"])
+            and entry["pattern"] in MOVEMENT_PATTERNS}
+
+
 def load_favorites(path):
     try:
         with path.open("rb") as stream:
             data = json.loads(stream.read(65537))
-        if isinstance(data, dict):
-            return {name: entry for name, entry in data.items()
-                    if isinstance(entry, dict) and set(entry) == {"color","pattern"}
-                    and isinstance(entry["color"], list) and len(entry["color"]) == 3
-                    and all(type(v) is int and 0 <= v <= 255 for v in entry["color"])
-                    and entry["pattern"] in MOVEMENT_PATTERNS}
+        return validate_favorites(data)
     except (OSError, ValueError):
         pass
     return {}
@@ -131,13 +138,15 @@ def open_favorites(app):
     window.title("Color and movement favorites · simulation only")
     path = preferences_path().with_name("look-favorites.json")
     entries = load_favorites(path)
+    show_only=tk.BooleanVar()
+    search=tk.StringVar()
     list_panel = ttk.Frame(window, padding=8)
     list_panel.pack(fill="both", expand=True)
     selected_color = (255,255,255)
     pattern = tk.StringVar(value="Static")
 
     def recall(entry):
-        if not preview_allowed(app):
+        if not preview_allowed(app) or not app.command_allowed("play",notify=False):
             messagebox.showinfo("Favorite looks","Open a disarmed simulation-only show.",parent=window)
             return
         app.program_attributes(dict(zip(("Red","Green","Blue"),entry["color"])))
@@ -147,7 +156,9 @@ def open_favorites(app):
     def render():
         for child in list_panel.winfo_children():
             child.destroy()
-        for index,(name,entry) in enumerate(entries.items()):
+        chosen=app.patch.show_favorites if show_only.get() else entries
+        found=((name,entry) for name,entry in chosen.items() if search.get().casefold() in name.casefold())
+        for index,(name,entry) in enumerate(found):
             tk.Button(list_panel,text=name,bg="#%02x%02x%02x" % tuple(entry["color"]),
                       command=lambda value=entry:recall(value)).grid(row=index//4,column=index%4,sticky="ew")
 
@@ -158,24 +169,32 @@ def open_favorites(app):
             selected_color = tuple(round(value) for value in color)
 
     def save():
+        if not app.command_allowed("patch"):
+            return
         name = simpledialog.askstring("Favorite look","Name",parent=window)
         if not name or not name.strip() or not name.isprintable() or len(name)>60:
             return
         name = name.strip()
-        if name not in entries and len(entries)>=32:
+        records=app.patch.show_favorites if show_only.get() else entries
+        if name not in records and len(records)>=32:
             messagebox.showinfo("Favorite looks","This panel holds up to 32 favorite looks.",parent=window)
             return
-        staged = entries | {name:{"color":list(selected_color),"pattern":pattern.get()}}
+        staged = records | {name:{"color":list(selected_color),"pattern":pattern.get()}}
         try:
-            save_favorites(path,staged)
+            if not show_only.get():
+                save_favorites(path,staged)
         except OSError as exc:
             messagebox.showerror("Favorite looks",str(exc),parent=window)
             return
-        entries.update(staged)
+        records.update(staged)
         render()
 
     row = ttk.Frame(window,padding=8)
     row.pack(fill="x")
+    ttk.Checkbutton(row,text="This show",variable=show_only,command=render).pack(side="left")
+    ttk.Label(row,text="Search").pack(side="left")
+    ttk.Entry(row,textvariable=search,width=14).pack(side="left")
+    search.trace_add("write",lambda *_:render())
     ttk.Button(row,text="Choose color",command=choose).pack(side="left")
     ttk.Combobox(row,values=MOVEMENT_PATTERNS,textvariable=pattern,state="readonly").pack(side="left")
     ttk.Button(row,text="Save favorite",command=save).pack(side="left")
@@ -190,11 +209,11 @@ def open_pixel_map(app):
     canvas.pack(fill="both", expand=True)
     controls = ttk.Frame(window)
     controls.pack(fill="x")
-    effects = ("Gradient", "Horizontal chase", "Vertical chase", "Wave", "Rainbow", "Ripple", "Audio pulse")
     effect = tk.StringVar(value="Rainbow")
-    ttk.Combobox(controls, values=effects, textvariable=effect, state="readonly", width=17).pack(side="left")
+    ttk.Combobox(controls, values=PIXEL_EFFECTS, textvariable=effect, state="readonly", width=17).pack(side="left")
     speed = tk.DoubleVar(value=.5)
     ttk.Scale(controls, from_=-2, to=2, variable=speed).pack(side="left")
+    intensity = tk.DoubleVar(value=1)
     playing = tk.BooleanVar(value=True)
     ttk.Checkbutton(controls, text="Animate", variable=playing).pack(side="left")
     status = tk.StringVar(value="Select a fixture group in Live. Drag cells to arrange the map.")
@@ -216,7 +235,9 @@ def open_pixel_map(app):
 
     def color(name):
         x, y = points[name]
-        return pixel_values(effect.get(), x, y, phase, app.energy.get(), "White" in source_patch.levels[name])
+        values=pixel_values(effect.get(), x, y, phase, app.energy.get(),
+                            "White" in source_patch.levels.get(name,{}))
+        return {channel:round(value*intensity.get()) for channel,value in values.items()}
 
     def tick():
         nonlocal phase, last_tick, timer
@@ -277,6 +298,17 @@ def open_pixel_map(app):
     preset_buttons(controls,window,lambda:points,
                    lambda loaded:points.update({name:loaded[name] for name in names if name in loaded}),
                    mapping=True)
+    def config():
+        if app.patch is not source_patch:
+            raise ValueError("Reopen Pixel Map after changing shows")
+        return {"kind":"pixel","targets":{name:points[name] for name in selection or names},
+                "rate":speed.get(),"intensity":intensity.get(),"effect":effect.get()}
+    cue_row=ttk.Frame(window)
+    cue_row.pack(fill="x")
+    ttk.Label(cue_row,text="Intensity").pack(side="left")
+    ttk.Scale(cue_row,variable=intensity,from_=0,to=1).pack(side="left")
+    ttk.Button(cue_row,text="Store animated cue",
+               command=lambda:store_effect(app,window,status,config)).pack(side="left")
     tick()
     return window
 
@@ -292,6 +324,8 @@ def open_curve_editor(app):
     row.pack(fill="x")
     phase = tk.DoubleVar()
     spread = tk.DoubleVar(value=.25)
+    rate = tk.DoubleVar(value=.5)
+    acceleration = tk.DoubleVar(value=0)
     ttk.Label(row, text="Phase").pack(side="left")
     status = tk.StringVar(value="Drag a node. Double-click empty space to add a node.")
     ttk.Label(window, textvariable=status).pack(anchor="w")
@@ -349,8 +383,35 @@ def open_curve_editor(app):
     ttk.Scale(row, variable=spread, from_=0, to=1).pack(side="left")
     ttk.Button(row, text="Apply position", command=apply).pack(side="left")
     preset_buttons(row,window,lambda:points,replace_points,mapping=False)
+    def config():
+        names=(name for name in app.programmer_targets()
+               if {"Pan","Tilt"} <= app.patch.fixtures[name].channels.keys())
+        return {"kind":"curve","targets":{name:(0,0) for name in names},"nodes":points,
+                "rate":rate.get(),"phase":phase.get(),"spread":spread.get(),
+                "acceleration":acceleration.get()}
+    cue_row=ttk.Frame(window)
+    cue_row.pack(fill="x")
+    ttk.Label(cue_row,text="Reverse / speed").pack(side="left")
+    ttk.Scale(cue_row,variable=rate,from_=-2,to=2).pack(side="left")
+    ttk.Label(cue_row,text="Ease").pack(side="left")
+    ttk.Scale(cue_row,variable=acceleration,from_=0,to=1).pack(side="left")
+    ttk.Button(cue_row,text="Store animated cue",
+               command=lambda:store_effect(app,window,status,config)).pack(side="left")
     canvas.bind("<Configure>", redraw)
     canvas.bind("<Button-1>", click)
     canvas.bind("<Double-Button-1>", lambda e: change(e, True))
     canvas.bind("<B1-Motion>", change)
     return window
+
+
+def store_effect(app, window, status, config):
+    slot=simpledialog.askinteger("Animated cue","Executor slot in the current bank",
+                                 minvalue=1,maxvalue=10,parent=window)
+    if slot is None:
+        return
+    try:
+        app.store_dynamic(slot-1,config())
+    except (ValueError,PermissionError,tk.TclError) as exc:
+        status.set(str(exc))
+    else:
+        status.set(f"Animated cue saved to executor {slot}. GO starts playback.")

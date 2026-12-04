@@ -4,6 +4,8 @@
 
 ## Previously completed
 
+The expanded candidate adds recoverable animated pixel and curve cues, show-specific favorite looks and search, offline operator accounts for privileged commands, signed RDM sensor parsing and authorized mock configuration, and a documented preview-only moving-head profile. The new hosted endurance workflow exercises expanded playback, operator switching, favorites, autosave recovery, audio and a simulated USB short write. Completion must be recorded separately from the 12.2-second scenario check. [Operator accounts](OPERATOR_ACCOUNTS.md) · [RDM compatibility](RDM_COMPATIBILITY.md)
+
 The latest programming preview adds an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor and persistent global color/movement favorites. It also adds two documented Chauvet preview personalities. These features are simulation-only. Saved executor cues capture static frames. Authenticated roles, live RDM, broader library coverage and the full-feature endurance run remain pending. [Programming guide and fixture sources](PREVIEW_PROGRAMMING.md)
 
 Build `640b97e` passed 92 regressions, the two-process offline workflow, dashboard checks at both window sizes, and all three installer workflows. A 45.1-second baseline run with 32 fixtures completed 15 cue recalls and 180 decoder checks with zero errors. It averaged 29.9 FPS and 20.9% of one CPU core, with 47.6 MiB peak working set and 2.113 ms p95 UI lateness. This short baseline did not exercise the editor windows continuously.

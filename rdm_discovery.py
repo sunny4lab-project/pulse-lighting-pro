@@ -8,6 +8,8 @@ BROADCAST = (1 << 48) - 1
 MUTE, UNMUTE = 2, 3
 DEVICE_INFO, MODEL_DESCRIPTION, MANUFACTURER_LABEL = 0x0060, 0x0080, 0x0081
 SUPPORTED_PARAMETERS, SOFTWARE_VERSION_LABEL = 0x0050, 0x00C0
+SENSOR_VALUE = 0x0201
+DMX_START_ADDRESS, IDENTIFY_DEVICE = 0x00F0, 0x1000
 DEVICE_INFO_FORMAT = ">HHHIHBBHHB"
 
 
@@ -26,9 +28,9 @@ class RdmDiscovery:
         self.transaction = (self.transaction + 1) % 256
         return self.transaction
 
-    def _command(self, uid, command, pid):
+    def _command(self, uid, command, pid, data=b""):
         transaction = self._next()
-        reply = self.exchange(request(uid, self.source, transaction, command, pid))
+        reply = self.exchange(request(uid, self.source, transaction, command, pid, data))
         if uid == BROADCAST or reply is None:
             return None
         reply = bytes(reply)
@@ -107,6 +109,35 @@ class RdmDiscovery:
             info["supported_parameters"] = None
         return info
 
+    def sensor_value(self,uid,sensor):
+        if uid==BROADCAST or type(sensor) is not int or not 0<=sensor<=254:
+            raise ValueError("A sensor query requires a unicast UID and sensor index 0–254")
+        payload=self._command(uid,0x20,SENSOR_VALUE,bytes([sensor]))
+        if payload is None:
+            return None
+        if len(payload)!=9 or payload[0]!=sensor:
+            raise ValueError("Invalid RDM sensor value reply")
+        return dict(zip(("present","minimum","maximum","recorded"),struct.unpack(">hhhh",payload[1:])))
+
+    def configure_simulated(self,uid,*,authorize,address=None,identify=None):
+        if (type(getattr(self.exchange,"__self__",None)) is not SimulatedRdmBus
+                or getattr(self.exchange,"__func__",None) is not SimulatedRdmBus.exchange
+                or authorize() is not True):
+            raise PermissionError("Configuration requires explicit authorization and a simulated RDM bus")
+        if uid==BROADCAST or (address is None)==(identify is None):
+            raise ValueError("Choose one unicast configuration operation")
+        if address is not None:
+            footprint=self.device_info(uid)["footprint"]
+            if type(address) is not int or not 1<=address<=513-footprint:
+                raise ValueError("DMX address does not fit the fixture footprint")
+            pid,data=DMX_START_ADDRESS,address.to_bytes(2,"big")
+        else:
+            if type(identify) is not bool:
+                raise ValueError("Identify must be on or off")
+            pid,data=IDENTIFY_DEVICE,bytes([identify])
+        if self._command(uid,0x30,pid,data)!=b"":
+            raise TimeoutError("RDM configuration was not acknowledged")
+
 
 class SimulatedRdmBus:
     """Communicates through packets while modeling silence, mute and collisions."""
@@ -145,7 +176,23 @@ class SimulatedRdmBus:
         elif command == 0x20 and pid == DEVICE_INFO:
             data = struct.pack(DEVICE_INFO_FORMAT, 0x0100, circuit_fixture["model_id"], 0, 1,
                                circuit_fixture["footprint"], circuit_fixture.get("personality", 1),
-                               circuit_fixture.get("personality_count", 1), circuit_fixture["address"], 0, 0)
+                               circuit_fixture.get("personality_count", 1), circuit_fixture["address"], 0,
+                               len(circuit_fixture.get("sensors", ())))
+        elif command == 0x20 and pid == SENSOR_VALUE and packet[23] == 1:
+            sensor=packet[24]
+            values=circuit_fixture.get("sensors", ())
+            if sensor>=len(values):
+                return None
+            data=struct.pack(">Bhhhh",sensor,*values[sensor])
+        elif command == 0x30 and pid == DMX_START_ADDRESS and packet[23] == 2:
+            address=int.from_bytes(packet[24:26],"big")
+            if not 1<=address<=513-circuit_fixture["footprint"]:
+                return None
+            circuit_fixture["address"]=address
+            data=b""
+        elif command == 0x30 and pid == IDENTIFY_DEVICE and packet[23] == 1 and packet[24] in (0,1):
+            circuit_fixture["identified"]=bool(packet[24])
+            data=b""
         elif command == 0x20 and pid in (MODEL_DESCRIPTION, MANUFACTURER_LABEL, SOFTWARE_VERSION_LABEL):
             label_key = {MODEL_DESCRIPTION: "model", MANUFACTURER_LABEL: "manufacturer",
                          SOFTWARE_VERSION_LABEL: "firmware_label"}[pid]

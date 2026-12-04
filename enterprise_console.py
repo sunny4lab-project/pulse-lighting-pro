@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
 from show_recovery import recovery_directory, save_snapshot, snapshots
-from operator_preferences import load_preferences, save_preferences
+from operator_preferences import load_preferences, save_preferences, preferences_path
+from local_operators import LocalOperators, ROLE_PERMISSIONS
 from show_engine import MOVEMENT_PATTERNS, movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
@@ -28,6 +29,7 @@ from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, project, view
 
 class EnterpriseConsole(FullStudio):
     def __init__(self, root):
+        self.operators=LocalOperators(preferences_path().with_name("operators.sqlite3"))
         super().__init__(root)
         root.title("Pulse Lighting Pro | Enterprise")
         root.geometry("1280x850")
@@ -247,9 +249,62 @@ class EnterpriseConsole(FullStudio):
     def set_black(self,value,*,bench_confirmed=False):
         if not value and self.bench_connected and not bench_confirmed:
             return
+        if not value and not self.command_allowed("play"):
+            return
         if value and hasattr(self,"blackout_bench"):
             self.blackout_bench()
         super().set_black(value)
+    def command_allowed(self,command,*,notify=True,audit=True):
+        import sqlite3
+        try:
+            allowed=self.operators.allows(command,simulation=self.patch.simulation_only,audit=audit)
+        except (OSError,sqlite3.Error):
+            allowed=False
+        if not allowed and notify:
+            messagebox.showerror("Operator permission",
+                                 "Sign in with an account permitted to perform this action.",parent=self.r)
+        return allowed
+    def operator_accounts(self):
+        import sqlite3
+        choice=simpledialog.askstring("Operator accounts",
+            "Enter sign in, lock, or add user." if self.operators.enabled else
+            "Enter add user to create the first Administrator.",parent=self.r)
+        if not choice:
+            return
+        choice=choice.strip().casefold()
+        if choice=="lock":
+            self.set_black(True)
+            self.operators.lock()
+            return
+        if choice not in ("sign in","add user"):
+            return
+        if choice=="add user" and self.operators.enabled and not self.command_allowed("users"):
+            return
+        name=simpledialog.askstring("Operator accounts","User name",parent=self.r)
+        if not name:
+            return
+        password=simpledialog.askstring("Operator accounts","Password",show="*",parent=self.r)
+        if password is None:
+            return
+        try:
+            if choice=="sign in":
+                self.set_black(True)
+                if not self.operators.login(name,password):
+                    raise ValueError("Sign-in failed. Wait briefly before retrying.")
+            else:
+                role="Administrator"
+                if self.operators.enabled:
+                    assigned=simpledialog.askstring("Operator accounts",", ".join(ROLE_PERMISSIONS),parent=self.r)
+                    if assigned is None:
+                        return
+                    role=assigned.strip().title()
+                confirmation=simpledialog.askstring("Operator accounts","Confirm password",show="*",parent=self.r)
+                if confirmation!=password:
+                    raise ValueError("Passwords did not match")
+                self.operators.add(name,password,role)
+                messagebox.showinfo("Operator accounts","Account created. Use sign in to switch users.",parent=self.r)
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            messagebox.showerror("Operator accounts",str(exc),parent=self.r)
     def open_dashboard(self):
         dashboard=getattr(self,"reference_dashboard",None)
         if dashboard is None:
@@ -273,7 +328,7 @@ class EnterpriseConsole(FullStudio):
             values={**values,**dict(zip(("Red","Green","Blue"),rgb))}
         return values,level
     def set_fader(self,i,value):
-        if self.syncing_faders:
+        if self.syncing_faders or not self.command_allowed("play",notify=False,audit=False):
             return
         try: self.faders[(self.bank.get(),i)]=int(float(value))
         except (ValueError,tk.TclError): pass
@@ -289,6 +344,8 @@ class EnterpriseConsole(FullStudio):
             self.syncing_faders=False
         self.refresh_executor_labels()
     def flash_on(self,i):
+        if not self.command_allowed("play",notify=False):
+            return
         try: self.flashes.add((self.bank.get(),i))
         except tk.TclError: pass
     def refresh_groups(self):
@@ -320,10 +377,13 @@ class EnterpriseConsole(FullStudio):
     def apply_attribute(self,k):
         self.program_attributes({k:self.attributes[k].get()})
     def program_attributes(self,values):
+        if not self.command_allowed("play"):
+            return
         names=self.programmer_targets()
         if not any(key in self.patch.levels[name] for name in names for key in values):
             return
         before=self.programmer_state()
+        self.dynamic_playback=None
         self.transition=None
         self.hold_started=None
         for axis in ("Pan","Tilt"):
@@ -347,11 +407,25 @@ class EnterpriseConsole(FullStudio):
             self.group_masters=dict(state[1])
             self.refresh_table()
     def store(self,i):
+        if not self.command_allowed("patch"):
+            return
         try: bank=self.bank.get()
         except tk.TclError: return
         if 1<=bank<=9999:
             self.cues[(bank,i)]={n:dict(v) for n,v in self.patch.levels.items()}
+            self.patch.dynamic_cues.pop((bank,i),None)
             self.refresh_executor_labels()
+    def store_dynamic(self,slot,config):
+        from dynamic_cues import validate_effect
+        if (not self.command_allowed("patch",notify=False) or not self.patch.simulation_only
+                or self.armed or self.bench_connected):
+            raise PermissionError("Dynamic effects require a disarmed simulation-only show")
+        bank=self.bank.get()
+        if not 1<=bank<=9999 or type(slot) is not int or not 0<=slot<10:
+            raise ValueError("Select a valid executor")
+        validated=validate_effect(config,self.patch.fixtures)
+        self.store(slot)
+        self.patch.dynamic_cues[bank,slot]=validated
     def refresh_executor_labels(self):
         try: bank=self.bank.get()
         except tk.TclError: return
@@ -511,6 +585,8 @@ class EnterpriseConsole(FullStudio):
         except tk.TclError: return
         self.go_cue((bank,i))
     def go_cue(self,key):
+        if not self.command_allowed("play",notify=False):
+            return
         target=self.cues.get(key)
         if target is None: return
         try:
@@ -518,20 +594,44 @@ class EnterpriseConsole(FullStudio):
             fade_out=max(0,min(60,self.fade_out_seconds.get()))
         except tk.TclError: return
         self.hold_started=None
+        self.dynamic_playback=None
+        if self.patch.simulation_only and key in self.patch.dynamic_cues:
+            self.dynamic_playback=(self.patch,key,time.monotonic()+max(fade_in,fade_out))
+            if self.patch.dynamic_cues[key]["kind"]=="curve":
+                self.pattern.set("Static")
         self.active_cue=key
         self.refresh_executor_labels()
         self.transition=(time.monotonic(),fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
     def hold_cue(self):
         self.timeline_hold()
-        if self.transition is None:
+        if self.transition is None and getattr(self,"dynamic_playback",None) is None:
             return
         now=time.monotonic()
         if self.hold_started is None:
             self.hold_started=now
         else:
-            start,*transition=self.transition
-            self.transition=(start+now-self.hold_started,*transition)
+            offset=now-self.hold_started
+            if self.transition is not None:
+                start,*transition=self.transition
+                self.transition=(start+offset,*transition)
+            if getattr(self,"dynamic_playback",None) is not None:
+                patch,key,start=self.dynamic_playback
+                self.dynamic_playback=(patch,key,start+offset)
             self.hold_started=None
+    def advance_dynamic(self):
+        state=getattr(self,"dynamic_playback",None)
+        if state is None or self.transition is not None or self.hold_started is not None:
+            return
+        patch,key,start=state
+        config=patch.dynamic_cues.get(key)
+        if (patch is not self.patch or config is None or not patch.simulation_only or self.armed or self.bench_connected
+                or not self.command_allowed("play",notify=False,audit=False)):
+            self.dynamic_playback=None
+            return
+        if patch.blackout:
+            return
+        from dynamic_cues import render_dynamic
+        render_dynamic(patch,config,max(0,time.monotonic()-start),self.energy.get(),self.movement_limits)
     def advance_transition(self):
         if self.transition is None or self.hold_started is not None: return
         start,fade_in,fade_out,initial,target=self.transition
@@ -633,15 +733,19 @@ class EnterpriseConsole(FullStudio):
             if self.output_monitor.winfo_ismapped():
                 self.output_monitor.refresh()
             self.next_readout=started+.25
-        period=1000/int(self.stage_fps.get()) if visible else 150
+        period=1000/int(self.stage_fps.get()) if visible else (40 if getattr(self,"dynamic_playback",None) else 150)
         delay=max(1,round(period-1000*(time.perf_counter()-started)))
         self.r.after(delay,self.preview_tick)
     def process_preview_commands(self):
         self.advance_timeline()
         self.advance_transition()
+        self.advance_dynamic()
         for action,args in self.commands.drain():
             if self.bench_connected or self.armed:
                 self.commands.log("Output",action,"Blocked by physical-output interlock")
+                continue
+            if action!="blackout" and not self.command_allowed("play",notify=False):
+                self.commands.log("Output",action,"Blocked by local operator policy")
                 continue
             self.commands.log("Output",action,"Dispatched to preview engine")
             if action=='blackout': self.set_black(True)

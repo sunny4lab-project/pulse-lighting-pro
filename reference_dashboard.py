@@ -595,6 +595,7 @@ class ReferenceDashboard(tk.Canvas):
 
     def stop(self):
         self.app.timeline_stop()
+        self.app.dynamic_playback=None
         self.app.transition=self.app.hold_started=None
         self.app.flashes.clear()
         self.effect("Static")

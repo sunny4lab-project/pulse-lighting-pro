@@ -117,11 +117,12 @@ class SimulatedOutput:
         self.frames_sent=0
 
     def arm(self,*,confirm_simulated=False):
-        if not confirm_simulated or self._thread is not None or self._stop.is_set():
-            raise RuntimeError("Explicit confirmation and a fresh simulation session required")
-        self._last=self._clock(),self.plan.safe_frames()
-        self._thread=Thread(target=self._run,daemon=True,name="Pulse packet acceptance")
-        self._thread.start()
+        with self._lock:
+            if confirm_simulated is not True or self._thread is not None or self._stop.is_set():
+                raise RuntimeError("Explicit confirmation and a fresh simulation session required")
+            self._last=self._clock(),self.plan.safe_frames()
+            self._thread=Thread(target=self._run,daemon=True,name="Pulse packet acceptance")
+            self._thread.start()
 
     def submit(self,levels,group_masters=None):
         frames=self.plan.encode(levels,group_masters)
@@ -175,7 +176,9 @@ class SimulatedOutput:
             self._stop.set()
 
     def close(self):
-        self._stop.set()
-        self._wake.set()
-        if self._thread is not None:
-            self._thread.join()
+        with self._lock:
+            self._stop.set()
+            self._wake.set()
+            thread=self._thread
+        if thread is not None:
+            thread.join()

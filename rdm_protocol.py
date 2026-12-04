@@ -4,7 +4,7 @@ def uid_bytes(uid):
     return uid.to_bytes(6,"big")
 
 def request(destination,source,transaction,command,pid,data=b""):
-    if command not in (0x10,0x20):raise ValueError("Only discovery and GET supported")
+    if command not in (0x10,0x20,0x30):raise ValueError("Invalid RDM command class")
     if not 0<=transaction<=255 or not 0<=pid<=65535 or len(data)>231:raise ValueError("Invalid request")
     p=bytes((0xcc,1,24+len(data)))+uid_bytes(destination)+uid_bytes(source)
     p+=bytes((transaction,1,0,0,0,command))+pid.to_bytes(2,"big")+bytes((len(data),))+data

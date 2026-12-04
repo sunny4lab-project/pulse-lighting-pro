@@ -50,3 +50,4 @@ Capture backends implement `devices()`, `describe(device)`, and `open(settings, 
 ## Packaged dependencies
 
 Windows and Ubuntu packages include sounddevice, MIDI support via mido and python-rtmidi, and WebSocket libraries. Windows also includes PyAudioWPatch for supported WASAPI loopback. Linux requires OS audio/MIDI libraries and user access to the corresponding services or devices. The macOS universal installer includes WebSocket support. For live audio and MIDI on macOS, use the source build with the appropriate native Python dependencies and allow microphone access in System Settings.
+Local operator sessions now gate queued integration playback when accounts have been configured. Emergency blackout remains available. USB bench access requires an authenticated engineer or administrator, and no production transport or physical RDM route has been approved. See [RDM interface capabilities](RDM_COMPATIBILITY.md).

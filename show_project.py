@@ -10,6 +10,7 @@ from show_storage import decode_show as decode_legacy_show
 from virtual_beams import calibration, optical_profile
 from programmer import validate_palettes, validate_timeline
 from cue_routes import decode_routes, encode_routes
+from dynamic_cues import validate_effect
 
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
@@ -20,6 +21,9 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         data["simulation_only"]=True
     if patch.favorite_cues:
         data["favorite_cues"]=sorted(patch.favorite_cues & cues.keys())
+    if patch.show_favorites:
+        from advanced_preview import validate_favorites
+        data["show_favorites"]=validate_favorites(patch.show_favorites)
     data["positions"]=validate_positions(positions or {},patch)
     stage_dimensions = dimensions(*stage_dimensions)
     data["stage"] = {"dimensions": stage_dimensions,
@@ -32,9 +36,12 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     if any(target not in cues for target in decode_routes(data["integration_routes"]).values()):
         raise ValueError("Integration mappings require stored executor cues")
     for cue in data["cues"]:
-        label=(cue_names or {}).get((cue["bank"],cue["slot"]))
+        key=(cue["bank"],cue["slot"])
+        label=(cue_names or {}).get(key)
         if label is not None:
             cue["name"]=validate_cue_name(label)
+        if patch.simulation_only and key in patch.dynamic_cues:
+            cue["dynamic"]=validate_effect(patch.dynamic_cues[key],patch.fixtures)
     directory=os.path.dirname(os.path.abspath(path))
     fd,tmp=tempfile.mkstemp(dir=directory,prefix=".pulse-",suffix=".tmp")
     try:
@@ -73,6 +80,9 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         return (*result,{}) if include_integration_routes else result
     patch=EnterprisePatch()
     patch.simulation_only=marker
+    if "show_favorites" in data:
+        from advanced_preview import validate_favorites
+        patch.show_favorites=validate_favorites(data["show_favorites"])
     for f in data["fixtures"]: patch.add(Fixture(**f))
     def validate(levels):
         for name,values in levels.items():
@@ -90,6 +100,10 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
             raise ValueError("Invalid executor")
         if (b,s) in cues: raise ValueError("Duplicate executor")
         cues[b,s]=validate(c["levels"])
+        if "dynamic" in c:
+            if not patch.simulation_only:
+                raise ValueError("Dynamic preview cues require a simulation-only show")
+            patch.dynamic_cues[b,s]=validate_effect(c["dynamic"],patch.fixtures)
         if "name" in c:
             names[b,s]=validate_cue_name(c["name"])
     favorites=data.get("favorite_cues",[])

@@ -17,6 +17,8 @@ class Patch:
         self.blackout = True
         self.simulation_only = False
         self.favorite_cues = set()
+        self.dynamic_cues = {}
+        self.show_favorites = {}
 
     def add(self, fixture):
         f = fixture

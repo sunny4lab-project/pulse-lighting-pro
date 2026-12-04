@@ -13,7 +13,7 @@ class ProductionEnttecOutput(SimulatedOutput):
             raise ValueError("Every patched universe requires exactly one ENTTEC interface")
         if len({id(port) for port in routes.values()}) != len(routes):
             raise ValueError("Use a separate ENTTEC interface for each universe")
-        if any(not isinstance(port, EnttecCapture) for port in routes.values()):
+        if any(type(port) is not EnttecCapture for port in routes.values()):
             raise PermissionError("Only in-memory ENTTEC captures are accepted by this build")
         super().__init__(plan, **timing)
         self._writers = {universe: UsbOutput(port, universe) for universe, port in routes.items()}

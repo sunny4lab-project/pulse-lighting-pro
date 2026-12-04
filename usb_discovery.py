@@ -25,4 +25,4 @@ def device_info(payload):
     if len(payload)!=19: raise ValueError("Invalid DEVICE_INFO length")
     protocol,model,category,software,footprint,personality,count,address,subdevices,sensors=struct.unpack(">HHHIHBBHHB",payload)
     return {"model_id":model,"category":category,"footprint":footprint,"address":address,
-            "personality":personality,"personality_count":count,"software":software}
+            "personality":personality,"personality_count":count,"software":software,"sensor_count":sensors}

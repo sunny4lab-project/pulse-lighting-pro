@@ -41,6 +41,8 @@ def install_workspaces(app,tabs):
     def import_patch():
         from patch_exchange import apply_patch, plan_patch, read_patch
         from stage_layout import place_fixture_batch
+        if not app.command_allowed("patch"):
+            return
         if app.armed or app.bench_connected:
             messagebox.showerror("Fixture migration","Disconnect physical output before editing the patch.",parent=app.r)
             return
@@ -143,6 +145,8 @@ def install_workspaces(app,tabs):
     def add_verified_lights():
         from tkinter import simpledialog
         from stage_layout import place_fixture_batch
+        if not app.command_allowed("patch"):
+            return
         if app.armed or app.bench_connected:
             messagebox.showerror("Add Lights","Disconnect physical output before changing the patch.",parent=app.r)
             return
@@ -353,6 +357,8 @@ def install_workspaces(app,tabs):
             app.set_black(True)
     def connect():
         if session[0]:return
+        if not app.command_allowed("hardware"):
+            return
         if app.external_preview_active():
             messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
             return
@@ -396,17 +402,22 @@ def install_workspaces(app,tabs):
             messagebox.showerror("USB bench",fault)
     def output_tick():
         if session[0]:
+            if not app.command_allowed("hardware",notify=False,audit=False):
+                disconnect(reason="Output stopped: operator session locked or expired")
+                app.r.after(40,output_tick)
+                return
             try:
                 session[0].submit(app.patch,app.master.get())
             except Exception as exc:
                 disconnect(reason="Output stopped: "+str(exc))
         app.r.after(40,output_tick)
     def enable_test_levels():
-        if session[0] is not None and messagebox.askyesno(
+        if session[0] is not None and app.command_allowed("hardware") and messagebox.askyesno(
                 "Enable isolated test levels",
                 "Confirm the isolated dimmer rig is clear and its test levels may become visible.",parent=app.r):
             app.set_black(False,bench_confirmed=True)
     ttk.Button(network,text="Connect isolated USB bench",command=connect).pack(anchor="w")
+    ttk.Button(network,text="Local operator accounts",command=app.operator_accounts).pack(anchor="w")
     ttk.Button(network,text="Enable isolated test levels",command=enable_test_levels).pack(anchor="w")
     ttk.Button(network,text="Blackout USB bench",command=lambda:app.set_black(True)).pack(anchor="w")
     ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")

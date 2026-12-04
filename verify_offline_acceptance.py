@@ -85,10 +85,16 @@ def phase(action, folder):
             assert len({tuple(values[key] for key in ("Red","Green","Blue"))
                         for values in app.patch.levels.values()})>1
             pixel_window.protocol("WM_DELETE_WINDOW")
+            with patch("advanced_preview.simpledialog.askinteger",return_value=8):
+                widget(pixel_window,ttk.Button,"Store animated cue").invoke()
+            assert app.patch.dynamic_cues[1,7]["kind"]=="pixel"
             pixel_window.tk.call(pixel_window.protocol("WM_DELETE_WINDOW"))
             curve_window=open_curve_editor(app)
             widget(curve_window,ttk.Button,"Apply position").invoke()
             assert len({(values["Pan"],values["Tilt"]) for values in app.patch.levels.values()})>1
+            with patch("advanced_preview.simpledialog.askinteger",return_value=9):
+                widget(curve_window,ttk.Button,"Store animated cue").invoke()
+            assert app.patch.dynamic_cues[1,8]["kind"]=="curve"
             curve_window.destroy()
             with (patch("advanced_preview.preferences_path",return_value=folder/"preferences.json"),
                   patch("advanced_preview.simpledialog.askstring",return_value="Practice Pink"),
@@ -144,8 +150,40 @@ def phase(action, folder):
             assert report["safety"]["simulation_only_show"] and not report["safety"]["production_output_available"]
             assert report["preview"]["slots"][0]==152 and report["usb"]["bench"] is None
             assert report["preview"]["patched_slots"]==512 and not report["preview"]["conflicts"]
+            assert set(app.patch.dynamic_cues)=={(1,7),(1,8)}
+            for key,attribute in (((1,7),"Red"),((1,8),"Pan")):
+                app.go_cue(key)
+                app.advance_transition()
+                app.advance_dynamic()
+                initial=tuple(values[attribute] for values in app.patch.levels.values())
+                patch_object,active,started=app.dynamic_playback
+                app.dynamic_playback=(patch_object,active,started-.4)
+                app.advance_dynamic()
+                assert tuple(values[attribute] for values in app.patch.levels.values())!=initial
+                app.hold_cue()
+                held=tuple(values[attribute] for values in app.patch.levels.values())
+                app.advance_dynamic()
+                assert tuple(values[attribute] for values in app.patch.levels.values())==held
             app.set_black(True)
             assert app.patch.blackout and not app.armed
+            from local_operators import LocalOperators
+            app.operators=LocalOperators(folder/"operators.sqlite3")
+            app.operators.add("admin","administrator-pass","Administrator")
+            assert app.operators.login("admin","administrator-pass")
+            app.operators.add("trainee","practice-password","Trainee")
+            assert app.operators.login("trainee","practice-password")
+            old=app.cues[1,0]
+            with patch("enterprise_console.messagebox.showerror") as denied:
+                app.store(0)
+                app.add_fixture()
+                widget(pages["Network Center"],ttk.Button,"Connect isolated USB bench").invoke()
+                assert denied.call_count==3
+            assert app.cues[1,0] is old and len(app.patch.fixtures)==32 and not app.bench_connected
+            app.go_cue((1,0))
+            assert app.active_cue==(1,0)
+            app.operators.lock()
+            app.go_cue((1,1))
+            assert app.active_cue==(1,0)
         print(f"{action}: offline state checks passed",flush=True)
     finally:
         app.quit()

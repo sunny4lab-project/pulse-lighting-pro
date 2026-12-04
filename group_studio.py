@@ -53,6 +53,8 @@ class GroupStudio(Studio):
         ttk.Button(row,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
         ttk.Button(row,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
     def add_fixture(self):
+        if hasattr(self,"command_allowed") and not self.command_allowed("patch"):
+            return
         try:
             d={k:v.get() for k,v in self.fields.items()}
             channels={k.strip():int(v) for k,v in (s.split(":") for s in d["Offsets"].split(","))}
@@ -60,6 +62,8 @@ class GroupStudio(Studio):
             self.refresh_table()
         except Exception as e: messagebox.showerror("Patch",str(e))
     def bulk_add(self):
+        if hasattr(self,"command_allowed") and not self.command_allowed("patch"):
+            return
         try:
             d={k:v.get() for k,v in self.fields.items()}
             channels={k.strip():int(v) for k,v in (s.split(":") for s in d["Offsets"].split(","))}
@@ -67,6 +71,8 @@ class GroupStudio(Studio):
             self.refresh_table()
         except Exception as e: messagebox.showerror("Bulk patch",str(e))
     def remove_selected(self):
+        if hasattr(self,"command_allowed") and not self.command_allowed("patch"):
+            return
         names=self.table.selection()
         if names and messagebox.askyesno("Remove fixtures",f"Remove {len(names)} selected fixtures?"):
             self.patch.remove(names)
@@ -80,6 +86,8 @@ class GroupStudio(Studio):
         self.group_selection=names
         self.table.selection_set([n for n in self.table.get_children() if n in names])
     def apply_level(self):
+        if hasattr(self,"command_allowed") and not self.command_allowed("play"):
+            return
         try:
             self.patch.set_level(self.group_selection if self.group_selection is not None else self.table.selection(),self.channel.get(),self.level.get())
             self.refresh_table()
