@@ -23,7 +23,7 @@ class FullStudio(GroupStudio):
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
         panel=ttk.Frame(tabs,padding=20)
         tabs.add(panel,text="AI Director")
-        shell,panel=scroll_column(panel,"left",850)
+        shell,panel=scroll_column(panel,"top",850,allow_horizontal=True)
         shell.pack_configure(fill="both",expand=True)
         ttk.Label(panel,text="Service director — simulation",font=("Arial",22,"bold")).pack(anchor="w")
         ttk.Label(panel,text="Offline rule-based automation for preview.").pack(anchor="w")

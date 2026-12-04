@@ -3,6 +3,7 @@ import argparse
 import sys
 import time
 import tkinter as tk
+from tkinter import ttk
 from pathlib import Path
 
 from enterprise_console import EnterpriseConsole
@@ -84,20 +85,57 @@ def verify(output=None):
         if output:
             from PIL import ImageGrab
             output.mkdir(exist_ok=True,parents=True)
-        for width,height in ((1536,1024),(1152,768)):
-            root.geometry(f"{width}x{height}+36+4")
+        for width,height in ((1536,1024),(1152,768),(800,600),(1024,768),(1280,720),(1366,768),(1440,900)):
+            root.geometry(f"{width}x{height}+0+0")
             root.update()
             d.rebuild()
             d.render_beams()
             root.update()
             assert (d.winfo_width(),d.winfo_height())==(width,height)
-            if output:
+            if width<1100 or height<700:
+                assert d.compact_bar.winfo_ismapped()
+                controls={child.cget("text"):child for child in d.compact_bar.winfo_children()
+                          if isinstance(child,ttk.Button)}
+                for label in ("GO","STOP","BLACKOUT","Programmer","Executors"):
+                    child=controls[label]
+                    assert child.winfo_ismapped()
+                    assert child.winfo_x()+child.winfo_width()<=width
+                    assert child.winfo_y()+child.winfo_height()<height
+                app.set_black(False)
+                controls["GO"].invoke()
+                assert app.active_cue in app.cues
+                controls["BLACKOUT"].invoke()
+                assert app.patch.blackout and not app.armed
+                controls["BLACKOUT"].invoke()
+                assert app.patch.blackout
+            else:
+                assert not d.compact_bar.winfo_ismapped()
+            if output and width in (800,1152,1536):
                 root.update_idletasks()
                 time.sleep(.15)
                 x,y=d.winfo_rootx(),d.winfo_rooty()
                 ImageGrab.grab(bbox=(x,y,x+width,y+height)).save(output/f"application-{width}.png")
+        root.geometry("800x600+0+0")
+        root.update()
+        baseline=float(root.tk.call("tk","scaling"))
+        for multiplier in (1,1.25,1.5,1.75,2):
+            root.tk.call("tk","scaling",baseline*multiplier)
+            d.rebuild()
+            root.update()
+            assert (d.offset[1]+d.HEIGHT*d.scale_factor)<=600.01
+            assert d.compact_bar.winfo_reqwidth()<=800
+        root.tk.call("tk","scaling",baseline)
+        if output:
+            for tab in d.tabs.tabs():
+                caption=d.tabs.tab(tab,"text")
+                if caption in ("Live control","Fixture patch","Output / integrations","Fixture intelligence"):
+                    continue
+                d.show_workspace(caption)
+                root.update()
+                x,y=root.winfo_rootx(),root.winfo_rooty()
+                ImageGrab.grab(bbox=(x,y,x+800,y+600)).save(output/f"workspace-{caption.replace(' / ','-')}.png")
         assert not failures,failures
-        print("Dashboard, windowed startup, blackout, GO, navigation and fixture/master faders passed at both sizes")
+        print("Dashboard and live safety controls passed at seven client sizes")
     finally:
         app.quit()
 

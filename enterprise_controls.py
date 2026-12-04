@@ -47,6 +47,7 @@ class FixturePool(ttk.Frame):
         ttk.Button(bar, text="›", style="Compact.TButton", command=lambda:self.step(1)).pack(side="right")
         self.tiles = ttk.Frame(self)
         self.tiles.pack(fill="x")
+        self.tiles.bind("<Configure>",lambda _:self.refresh(),add="+")
         for column in range(4):
             self.tiles.columnconfigure(column, weight=1, uniform="tile")
 
@@ -86,17 +87,21 @@ class FixturePool(ttk.Frame):
             self.page=pages-1
             count, fixtures=app.patch.search(group=group_filter,page=self.page,size=size)
         chosen = set(app.programmer_targets()) if app.programmer_selected.get() else set()
-        fixture_key=tuple((fixture.name,fixture.universe,fixture.address) for fixture in fixtures)
+        columns=max(2,min(6,self.tiles.winfo_width()//50))
+        fixture_key=(columns,tuple((fixture.name,fixture.universe,fixture.address) for fixture in fixtures))
         structure_changed=not self.signature or fixture_key!=self.signature[3]
         if structure_changed:
             for child in self.tiles.winfo_children():
                 child.destroy()
             self.buttons.clear()
+            for column in range(6):
+                self.tiles.columnconfigure(column,weight=int(column<columns),
+                                           uniform="tile" if column<columns else "")
             for index, fixture in enumerate(fixtures):
                 button=ttk.Button(self.tiles,text=f"{fixture.name[:11]}\n{fixture.universe:03}.{fixture.address:03}",
                                   width=6,style="Tile.TButton",command=lambda name=fixture.name:self.choose(name))
                 button.bind("<Control-Button-1>",lambda _,name=fixture.name:(self.choose(name,True),"break")[1])
-                button.grid(row=index//4,column=index%4,padx=1,pady=1,sticky="ew")
+                button.grid(row=index//columns,column=index%columns,padx=1,pady=1,sticky="ew")
                 self.buttons[fixture.name]=button
         if structure_changed or not self.signature or chosen!=self.signature[4]:
             for name,button in self.buttons.items():

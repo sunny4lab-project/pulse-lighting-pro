@@ -5,13 +5,16 @@ import json
 from pathlib import Path
 from fixture_intelligence import compare_rdm_profile, parse_profile
 from cue_routes import presenter_event
-from enterprise_theme import scroll_column
+from enterprise_theme import scroll_column, scroll_workspace
 from show_engine import MOVEMENT_PATTERNS, movement_positions
 
 def install_workspaces(app,tabs):
-    def panel(title):
-        f=ttk.Frame(tabs,padding=12)
-        tabs.add(f,text=title)
+    def panel(title,scroll=False):
+        if scroll:
+            f=scroll_workspace(tabs,title)
+        else:
+            f=ttk.Frame(tabs,padding=12)
+            tabs.add(f,text=title)
         ttk.Label(f,text=title,font=("Arial",20,"bold")).pack(anchor="w")
         return f
     patch=panel("Patch Manager")
@@ -90,7 +93,7 @@ def install_workspaces(app,tabs):
     universe.trace_add("write",lambda *_:draw() if grid.winfo_ismapped() else None)
     grid.bind("<Map>",draw)
     grid.bind("<Configure>",draw)
-    profile_shell,profile=scroll_column(panel("Fixture Intelligence"),"left",850)
+    profile_shell,profile=scroll_column(panel("Fixture Intelligence"),"top",850,allow_horizontal=True)
     profile_shell.pack_configure(fill="both",expand=True)
     ttk.Label(profile,text="Paste a verified fixture profile JSON. Validation does not identify physical hardware.").pack(anchor="w")
     editor=tk.Text(profile,height=12,bg="#101925",fg="#e6edf8",insertbackground="white")
@@ -262,7 +265,7 @@ def install_workspaces(app,tabs):
                             "This guide never patches a candidate or probes channels.",
                             parent=app.r)
     ttk.Button(profile,text="Identify non-RDM fixture from documentation",command=guided_identification).pack(anchor="w")
-    effects=panel("Effects Engine")
+    effects=panel("Effects Engine",scroll=True)
     from advanced_preview import open_curve_editor, open_favorites, open_pixel_map
     preview_tools=ttk.Frame(effects)
     preview_tools.pack(anchor="w")
@@ -274,7 +277,7 @@ def install_workspaces(app,tabs):
     for label,var,maximum in [("Rate (Hz)",rate,4),("Depth",depth,127)]:
         ttk.Label(effects,text=label).pack(anchor="w")
         tk.Scale(effects,variable=var,from_=0,to=maximum,resolution=.1 if label.startswith("Rate") else 1,orient="horizontal").pack(fill="x")
-    graph=tk.Canvas(effects,bg="#101925",height=220); graph.pack(fill="both",expand=True)
+    graph=tk.Canvas(effects,name="movement_graph",bg="#101925",height=220); graph.pack(fill="both",expand=True)
     def preview():
         if graph.winfo_ismapped():
             graph.delete("all")
@@ -287,7 +290,7 @@ def install_workspaces(app,tabs):
         app.r.after(200,preview)
     preview()
 
-    network=panel("Network Center")
+    network=panel("Network Center",scroll=True)
     def network_preview():
         from network_preview import simulate_network
         from playback_mix import mix_levels
@@ -690,7 +693,7 @@ def install_workspaces(app,tabs):
     install_mapping_panel(app,integrations)
     from integration_monitor import open_monitor
     ttk.Button(integrations,text='Open Integration Monitor',command=lambda:open_monitor(app)).pack(anchor='w',pady=4)
-    remote=panel("Remote Control")
+    remote=panel("Remote Control",scroll=True)
     from remote_control import PreviewRemote, ROLES
     app.preview_remote=PreviewRemote(app.commands)
     remote_status=tk.StringVar(value="Browser remote disabled")

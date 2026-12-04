@@ -2,11 +2,13 @@
 import time
 import tkinter as tk
 from tkinter import ttk
+from window_layout import fit_window, window_dpi, work_area
+from operator_preferences import save_preferences
 
 BACKGROUND, PANEL, CONTROL = "#090f17", "#151e2a", "#263648"
 TEXT, SUBTLE, ACCENT = "#f1f6ff", "#9fb5cb", "#57d8c5"
 
-def scroll_column(parent,side,width):
+def scroll_column(parent,side,width,*,allow_horizontal=False):
     shell=ttk.Frame(parent)
     shell.pack(side=side,fill="y",padx=4)
     canvas=tk.Canvas(shell,width=width,background=PANEL,highlightthickness=0)
@@ -16,8 +18,23 @@ def scroll_column(parent,side,width):
     canvas.pack(side="left",fill="both",expand=True)
     content=ttk.Frame(canvas)
     item=canvas.create_window(0,0,window=content,anchor="nw")
-    canvas.bind("<Configure>",lambda event:canvas.itemconfigure(item,width=event.width))
-    content.bind("<Configure>",lambda _:canvas.configure(scrollregion=canvas.bbox(item)))
+    horizontal=None
+    if allow_horizontal:
+        horizontal=ttk.Scrollbar(parent,orient="horizontal",command=canvas.xview)
+        canvas.configure(xscrollcommand=horizontal.set)
+    def resize(_event=None):
+        available=canvas.winfo_width()
+        natural=content.winfo_reqwidth() if horizontal is not None else 0
+        canvas.itemconfigure(item,width=max(available,natural))
+        canvas.configure(scrollregion=canvas.bbox(item))
+        if horizontal is not None:
+            if natural>available:
+                horizontal.pack(side="bottom",fill="x",before=shell)
+            else:
+                horizontal.pack_forget()
+                canvas.xview_moveto(0)
+    canvas.bind("<Configure>",resize)
+    content.bind("<Configure>",resize)
     def wheel(event):
         widget=event.widget
         if isinstance(widget,(ttk.Treeview,tk.Listbox,tk.Text,ttk.Spinbox,ttk.Combobox)):
@@ -36,14 +53,96 @@ def scroll_column(parent,side,width):
     return shell,content
 
 
+def scroll_workspace(tabs,caption):
+    page=ttk.Frame(tabs,padding=8)
+    tabs.add(page,text=caption)
+    shell,content=scroll_column(page,"top",1,allow_horizontal=True)
+    shell.pack_configure(fill="both",expand=True)
+    return content
+
+
+def horizontal_strip(parent):
+    shell=ttk.Frame(parent)
+    canvas=tk.Canvas(shell,background=PANEL,highlightthickness=0,height=1,width=1)
+    scroll=ttk.Scrollbar(shell,orient="horizontal",command=canvas.xview)
+    canvas.configure(xscrollcommand=scroll.set)
+    canvas.pack(fill="both",expand=True)
+    content=ttk.Frame(canvas)
+    item=canvas.create_window(0,0,window=content,anchor="nw")
+    def layout(_event=None):
+        natural=content.winfo_reqwidth()
+        width=max(natural,canvas.winfo_width())
+        height=content.winfo_reqheight()
+        canvas.itemconfigure(item,width=width)
+        canvas.configure(height=height,scrollregion=(0,0,width,height))
+        if natural>canvas.winfo_width():
+            scroll.pack(fill="x")
+        else:
+            scroll.pack_forget()
+            canvas.xview_moveto(0)
+    content.bind("<Configure>",layout)
+    canvas.bind("<Configure>",layout)
+    return shell,content
+
+
+def tooltip(button,text):
+    tip=None
+    pending=None
+    def open_tip():
+        nonlocal tip,pending
+        pending=None
+        tip=tk.Toplevel(button)
+        tip.overrideredirect(True)
+        ttk.Label(tip,text=text,padding=4).pack()
+        tip.update_idletasks()
+        left,top,right,bottom=work_area(button.winfo_toplevel())
+        x=max(left,min(button.winfo_rootx(),right-tip.winfo_reqwidth()))
+        y=max(top,min(button.winfo_rooty()+button.winfo_height(),bottom-tip.winfo_reqheight()))
+        tip.geometry(f"+{max(0,x)}+{max(0,y)}")
+    def enter(_event):
+        nonlocal pending
+        pending=button.after(500,open_tip)
+    def leave(_event):
+        nonlocal pending,tip
+        if pending is not None:
+            button.after_cancel(pending)
+            pending=None
+        if tip is not None:
+            tip.destroy()
+            tip=None
+    button.bind("<Enter>",enter,add="+")
+    button.bind("<Leave>",leave,add="+")
+    button.bind("<Destroy>",leave,add="+")
+
+
 def install_chrome(app, tabs, programmer, collapse):
     root = app.r
     root.configure(background=BACKGROUND)
-    width=min(1536,root.winfo_screenwidth()-36)
-    height=min(850,root.winfo_screenheight()-90)
-    root.minsize(min(940,width),min(600,height))
-    position="+12+8" if root.tk.call("tk","windowingsystem")=="win32" else ""
-    root.geometry(f"{width}x{height}{position}")
+    root.minsize(480,320)
+    fit_window(root,app.operator_preferences.get("window"))
+    native_scale=float(root.tk.call("tk","scaling"))
+    dpi=window_dpi(root)
+    scale_pct=tk.IntVar(value=app.operator_preferences.get("ui_scale",100))
+    root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+    last_window=app.operator_preferences.get("window")
+    def remember(event):
+        nonlocal last_window,native_scale,dpi
+        if event.widget is root and root.state()=="normal" and not root.attributes("-fullscreen"):
+            last_window=(root.winfo_width(),root.winfo_height(),root.winfo_x(),root.winfo_y())
+            changed=window_dpi(root)
+            if changed and dpi and changed!=dpi:
+                native_scale*=changed/dpi
+                dpi=changed
+                root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+    def close():
+        try:
+            if last_window and min(last_window[:2])>=240:
+                save_preferences({**app.operator_preferences,"window":last_window})
+        except OSError:
+            pass
+        app.quit()
+    root.bind("<Configure>",remember,add="+")
+    root.protocol("WM_DELETE_WINDOW",close)
     app.legacy_header.pack_forget()
     style = ttk.Style(root)
     style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=CONTROL,
@@ -103,8 +202,7 @@ def install_chrome(app, tabs, programmer, collapse):
 
     ttk.Button(header, text="BLACKOUT", style="Blackout.TButton", command=blackout).pack(side="right")
 
-    settings = ttk.Frame(tabs, padding=14)
-    tabs.add(settings, text="Settings")
+    settings = scroll_workspace(tabs,"Settings")
     ttk.Label(settings, text="Preview settings", style="Header.TLabel").pack(anchor="w")
     ttk.Label(settings, text="Stage refresh rate").pack(anchor="w", pady=(8, 0))
     ttk.Combobox(settings, textvariable=app.stage_fps, values=["10", "20", "30"],
@@ -114,6 +212,35 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")
     ttk.Button(settings,text="Easy Mode · disarmed rehearsal",command=app.open_easy_mode).pack(anchor="w",pady=4)
     ttk.Button(settings,text="Save operator preferences",command=app.save_operator_preferences).pack(anchor="w")
+    scaling=ttk.Combobox(settings,textvariable=scale_pct,values=(80,90,100,110,125,150),
+                         state="readonly",width=5)
+    ttk.Label(settings,text="Interface scale (%) · reopen for all fonts").pack(anchor="w")
+    scaling.pack(anchor="w")
+    def apply_scale(_event):
+        app.operator_preferences["ui_scale"]=scale_pct.get()
+        root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+    scaling.bind("<<ComboboxSelected>>",apply_scale)
+    window_buttons=ttk.Frame(settings)
+    window_buttons.pack(anchor="w",pady=6)
+    def fit():
+        root.attributes("-fullscreen",False)
+        root.state("normal")
+        fit_window(root)
+    def fullscreen(_event=None):
+        root.attributes("-fullscreen",not bool(root.attributes("-fullscreen")))
+    def maximize():
+        try:
+            root.state("zoomed")
+        except tk.TclError:
+            try:
+                root.attributes("-zoomed",True)
+            except tk.TclError:
+                left,top,right,bottom=work_area(root)
+                fit_window(root,(right-left,bottom-top,left,top))
+    for index,(text,action) in enumerate((("Fit to Screen",fit),("Fullscreen",fullscreen),
+                                         ("Maximize",maximize),("Restore",lambda:root.state("normal")))):
+        ttk.Button(window_buttons,text=text,command=action).grid(row=index//2,column=index%2,sticky="ew")
+    root.bind("<F11>",fullscreen,add="+")
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     menu = ttk.Frame(root, padding=(10, 4))
@@ -127,6 +254,8 @@ def install_chrome(app, tabs, programmer, collapse):
         ("Shows", "Show Manager"), ("Groups", "Individual / Groups"),
     ]
     buttons = {}
+    compact_requested=tk.BooleanVar(value=app.operator_preferences.get("compact_navigation",False))
+    glyphs=("▶","⌘","#","◈","◇","▤","♪","◎","⚙","✧","↔","▣","◉","⊞")
     legacy_captions = ("Live control", "Fixture patch", "Output / integrations", "Fixture intelligence")
 
     def select(label, tab):
@@ -146,6 +275,7 @@ def install_chrome(app, tabs, programmer, collapse):
         button.grid(row=index // 7, column=index % 7, padx=2, pady=2, sticky="ew")
         menu.columnconfigure(index % 7, weight=1, uniform="controls")
         buttons[label] = button
+        tooltip(button,label)
 
     legacy = ttk.Menubutton(menu, text="Legacy")
     choices = tk.Menu(legacy, tearoff=False)
@@ -154,6 +284,23 @@ def install_chrome(app, tabs, programmer, collapse):
             choices.add_command(label=caption, command=lambda c=caption: select(c, by_caption[c]))
     legacy.configure(menu=choices)
     legacy.grid(row=0, rowspan=2, column=7, padx=(5, 0), sticky="ns")
+    choices.add_separator()
+    choices.add_checkbutton(label="Icon-only navigation",variable=compact_requested,command=lambda:adapt())
+    def adapt(_event=None):
+        compact=compact_requested.get() or menu.winfo_width()<880
+        for glyph,(name,button) in zip(glyphs,buttons.items()):
+            label=glyph if compact else name
+            if button.cget("text")!=label:
+                button.configure(text=label)
+        legacy.configure(text="☰" if compact else "Legacy")
+    menu.bind("<Configure>",adapt)
+    compact_requested.trace_add("write",lambda *_:app.operator_preferences.update(
+        compact_navigation=compact_requested.get()))
+    def reset():
+        compact_requested.set(False)
+        select("Programmer",programmer)
+        fit()
+    ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
 
     def update_status():
         if app.bench_connected:

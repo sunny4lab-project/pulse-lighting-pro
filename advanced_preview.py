@@ -13,6 +13,7 @@ from fixture_attributes import set_attributes
 from dynamic_cues import PIXEL_EFFECTS
 from operator_preferences import preferences_path
 from show_engine import MOVEMENT_PATTERNS
+from window_layout import fit_dialog
 
 
 def curve_at(points, phase):
@@ -199,6 +200,7 @@ def open_favorites(app):
     ttk.Combobox(row,values=MOVEMENT_PATTERNS,textvariable=pattern,state="readonly").pack(side="left")
     ttk.Button(row,text="Save favorite",command=save).pack(side="left")
     render()
+    fit_dialog(window,app.r)
     return window
 
 
@@ -310,6 +312,7 @@ def open_pixel_map(app):
     ttk.Button(cue_row,text="Store animated cue",
                command=lambda:store_effect(app,window,status,config)).pack(side="left")
     tick()
+    fit_dialog(window,app.r)
     return window
 
 
@@ -401,6 +404,7 @@ def open_curve_editor(app):
     canvas.bind("<Button-1>", click)
     canvas.bind("<Double-Button-1>", lambda e: change(e, True))
     canvas.bind("<B1-Motion>", change)
+    fit_dialog(window,app.r)
     return window
 
 

@@ -6,6 +6,7 @@ import platform
 import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+from window_layout import fit_dialog
 
 from playback_mix import mix_levels
 from usb_discovery import usb_interfaces
@@ -65,7 +66,6 @@ def open_diagnostics(app, read_bench):
     win=tk.Toplevel(app.r)
     app.diagnostics_window=win
     win.title("Hardware Diagnostics Center")
-    win.geometry("780x570")
     bar=ttk.Frame(win,padding=8)
     bar.pack(fill="x")
     universe=tk.IntVar(value=1)
@@ -74,8 +74,10 @@ def open_diagnostics(app, read_bench):
     body=ttk.Frame(win,padding=8)
     body.pack(fill="both",expand=True)
     view=tk.Text(body,wrap="none",state="disabled",background="#101925",foreground="#d8e9ff")
+    horizontal=ttk.Scrollbar(win,orient="horizontal",command=view.xview)
+    horizontal.pack(side="bottom",fill="x",before=body,padx=8)
     scrollbar=ttk.Scrollbar(body,command=view.yview)
-    view.configure(yscrollcommand=scrollbar.set)
+    view.configure(yscrollcommand=scrollbar.set,xscrollcommand=horizontal.set)
     view.pack(side="left",fill="both",expand=True)
     scrollbar.pack(side="right",fill="y")
     devices=[]
@@ -146,4 +148,5 @@ def open_diagnostics(app, read_bench):
     ttk.Button(bar,text="Export report",command=export).pack(side="right")
     win.protocol("WM_DELETE_WINDOW",close)
     refresh()
+    fit_dialog(win,app.r)
     return win

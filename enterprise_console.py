@@ -20,7 +20,7 @@ from show_engine import MOVEMENT_PATTERNS, movement_positions
 from programmer import ProgrammerHistory, apply_attributes, crossfade
 from programming_panel import install_programming
 from automation import preview_overlay
-from enterprise_theme import install_chrome, scroll_column
+from enterprise_theme import horizontal_strip, install_chrome, scroll_column, scroll_workspace
 from enterprise_controls import AttributePanel, FixturePool, OutputMonitor, build_deck
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
@@ -32,7 +32,6 @@ class EnterpriseConsole(FullStudio):
         self.operators=LocalOperators(preferences_path().with_name("operators.sqlite3"))
         super().__init__(root)
         root.title("Pulse Lighting Pro | Enterprise")
-        root.geometry("1280x850")
         self.cues={}
         self.cue_names={}
         self.show_name=tk.StringVar(value="Unsaved show")
@@ -74,7 +73,7 @@ class EnterpriseConsole(FullStudio):
         panel.rowconfigure(0,weight=1)
         panel.columnconfigure(0,weight=1)
         body=ttk.Frame(panel); body.grid(row=0,column=0,sticky="nsew")
-        _,left=scroll_column(body,"left",232)
+        left_column,left=scroll_column(body,"left",232)
         ttk.Label(left,text="GROUPS / FIXTURE POOL",style="Section.TLabel").pack(anchor="w",pady=(0,2))
         self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
         self.groups.pack(fill="x")
@@ -165,11 +164,12 @@ class EnterpriseConsole(FullStudio):
         lower=ttk.Frame(panel)
         lower.grid(row=2,column=0,sticky="ew")
         lower.columnconfigure(0,weight=1)
-        lower.columnconfigure(1,minsize=310)
+        lower.columnconfigure(1,weight=0)
         playback=ttk.Frame(lower)
         playback.grid(row=0,column=0,sticky="nsew",padx=(0,5))
-        self.executor=ttk.Frame(playback)
-        self.executor.pack(fill="x")
+        executor_shell,self.executor=horizontal_strip(playback)
+        self.executor_shell=executor_shell
+        executor_shell.pack(fill="x")
         self.programmer_faders=build_deck(self.executor,self,compact=True)
         self.output_monitor=OutputMonitor(lower,self)
         self.output_monitor.grid(row=0,column=1,sticky="nsew")
@@ -184,7 +184,8 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(bar,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
         ttk.Button(bar,text="HOLD / Resume",command=self.hold_cue).pack(side="left")
         ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
-        strip=ttk.Frame(live); strip.pack(fill="x",pady=8)
+        strip_shell,strip=horizontal_strip(live)
+        strip_shell.pack(fill="x",pady=8)
         self.live_faders=build_deck(strip,self)
         self.bank.trace_add("write",self.sync_faders)
         root.bind("<FocusOut>",lambda event:self.flashes.clear(),add="+")
@@ -192,8 +193,7 @@ class EnterpriseConsole(FullStudio):
         install_programming(self,tabs)
         self.target.trace_add("write",lambda *_:self.fixture_pool.refresh())
         self.programmer_selected.trace_add("write",lambda *_:self.refresh_programmer_widgets())
-        shows=ttk.Frame(tabs,padding=12)
-        tabs.add(shows,text='Show Manager')
+        shows=scroll_workspace(tabs,"Show Manager")
         ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
         ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
         ttk.Button(shows,text="Open virtual church demo",command=self.open_church_demo).pack(anchor="w")
@@ -218,17 +218,40 @@ class EnterpriseConsole(FullStudio):
         self.r.after(1000,self.autosave_tick)
         ttk.Label(bottom,text='Fade seconds').pack(side='left')
         ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
+        stage_only=False
+        attributes_visible=None
+        def adjust_panels(_event=None):
+            narrow=panel.winfo_width()<1000
+            show_attributes=not stage_only and (not narrow if attributes_visible is None else attributes_visible)
+            show_pool=not stage_only and (not narrow or not show_attributes)
+            for widget,show,edge in ((left_column,show_pool,"left"),(right_column,show_attributes,"right")):
+                if show and not widget.winfo_manager():
+                    widget.pack(side=edge,fill="y",padx=4,before=stage_panel)
+                elif not show and widget.winfo_manager():
+                    widget.pack_forget()
+            if narrow:
+                self.output_monitor.grid_remove()
+            else:
+                self.output_monitor.grid()
+        def toggle_attributes():
+            nonlocal attributes_visible
+            attributes_visible=not bool(right_column.winfo_manager())
+            adjust_panels()
         def focus_stage(enabled):
+            nonlocal stage_only,attributes_visible
+            stage_only=enabled
+            attributes_visible=None
             if enabled:
-                right_column.pack_forget()
-                self.executor.pack_forget()
+                executor_shell.pack_forget()
                 lower.grid_remove()
                 bottom.grid_remove()
-            elif not right_column.winfo_manager():
-                right_column.pack(side="right",fill="y",padx=4,before=stage_panel)
+            else:
+                executor_shell.pack(fill="x")
                 bottom.grid()
                 lower.grid()
-                self.executor.pack(fill="x")
+            adjust_panels()
+        ttk.Button(bottom,text="Attributes / fixtures",style="Compact.TButton",command=toggle_attributes).pack(side="right")
+        panel.bind("<Configure>",adjust_panels,add="+")
         install_chrome(self,tabs,str(panel),focus_stage)
         root.bind("<F2>",lambda _:self.open_easy_mode())
         self.preview_tick()
@@ -239,8 +262,10 @@ class EnterpriseConsole(FullStudio):
         try:
             quality=getattr(getattr(self,"reference_dashboard",None),"quality",
                             self.operator_preferences["stage_quality"])
-            values={"stage_quality":quality,"autosave_seconds":self.autosave_seconds.get(),
+            values={**self.operator_preferences,"stage_quality":quality,"autosave_seconds":self.autosave_seconds.get(),
                     "autosave_versions":self.autosave_versions.get(),"audio_device":self.audio_device.get()}
+            if self.r.state()=="normal" and not self.r.attributes("-fullscreen"):
+                values["window"]=(self.r.winfo_width(),self.r.winfo_height(),self.r.winfo_x(),self.r.winfo_y())
             save_preferences(values)
             self.operator_preferences=load_preferences()
             messagebox.showinfo("Operator preferences","Saved local preview preferences.",parent=self.r)
@@ -896,7 +921,9 @@ class EnterpriseConsole(FullStudio):
 
 if __name__=="__main__":
     import sys
+    from window_layout import enable_windows_dpi
 
+    enable_windows_dpi()
     root=tk.Tk()
     app=EnterpriseConsole(root)
     app.open_dashboard()

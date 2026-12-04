@@ -5,7 +5,7 @@ import struct
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import colorchooser, filedialog, messagebox, simpledialog
+from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
 from fixture_attributes import set_position
 from stage_layout import mounting
@@ -56,7 +56,24 @@ class ReferenceDashboard(tk.Canvas):
         self.render_cost = 0
         self.last_control_draw = 0
         self.axis_choices = {}
-        self.bind("<Configure>", self.rebuild)
+        self.compact_bar=ttk.Frame(self,padding=(4,2))
+        self.compact_status=tk.StringVar()
+        controls=(("GO",self.go),("STOP",self.stop),("BLACKOUT",lambda:app.set_black(True)),
+                  ("Fixtures",lambda:self.show_workspace("Patch Manager")),
+                  ("Programmer",lambda:self.show_workspace("Enterprise programmer")),
+                  ("Executors",lambda:self.show_workspace("Live Console")))
+        for index,(name,action) in enumerate(controls):
+            ttk.Button(self.compact_bar,text=name,command=action,
+                       style="Blackout.TButton" if name=="BLACKOUT" else "Compact.TButton").grid(
+                           row=index//3,column=index%3,sticky="ew",padx=2,pady=1)
+            self.compact_bar.columnconfigure(index%3,weight=1)
+        ttk.Button(self.compact_bar,textvariable=self.compact_status,style="Compact.TButton",
+                   command=lambda:self.show_workspace("Network Center")).grid(row=2,column=0,sticky="w")
+        ttk.Label(self.compact_bar,text="Master").grid(row=2,column=1,sticky="e")
+        ttk.Spinbox(self.compact_bar,from_=0,to=100,width=5,textvariable=app.master,
+                    state="readonly").grid(row=2,column=2,sticky="w")
+        self.pending_resize=None
+        self.bind("<Configure>",self.queue_resize)
         self.bind("<B1-Motion>", self.motion)
         self.bind("<ButtonRelease-1>", self.release)
         self.app.r.bind("<FocusOut>", self.release, add="+")
@@ -206,16 +223,25 @@ class ReferenceDashboard(tk.Canvas):
             self.tag_bind(item,"<Button-1>",lambda _e,fn=action:fn())
 
     def rebuild(self,event=None):
+        self.pending_resize=None
         w,h=self.winfo_width(),self.winfo_height()
         if w<5 or h<5:
             return
-        if self.full:
-            self.scale_factor=min(w/732,h/443)
-            self.offset=((w-732*self.scale_factor)/2-292*self.scale_factor,
-                         (h-443*self.scale_factor)/2-80*self.scale_factor)
+        compact=w<1100 or h<700
+        self.compact_status.set(self.output_caption())
+        top=self.compact_bar.winfo_reqheight() if compact else 0
+        if compact:
+            self.compact_bar.place(x=0,y=0,relwidth=1)
         else:
-            self.scale_factor=min(w/self.WIDTH,h/self.HEIGHT)
-            self.offset=((w-self.WIDTH*self.scale_factor)/2,(h-self.HEIGHT*self.scale_factor)/2)
+            self.compact_bar.place_forget()
+        usable=max(1,h-top)
+        if self.full:
+            self.scale_factor=min(w/732,usable/443)
+            self.offset=((w-732*self.scale_factor)/2-292*self.scale_factor,
+                         top+(usable-443*self.scale_factor)/2-80*self.scale_factor)
+        else:
+            self.scale_factor=min(w/self.WIDTH,usable/self.HEIGHT)
+            self.offset=((w-self.WIDTH*self.scale_factor)/2,top+(usable-self.HEIGHT*self.scale_factor)/2)
         self.delete("all")
         self.beam_key=None
         if self.full:
@@ -280,6 +306,13 @@ class ReferenceDashboard(tk.Canvas):
                         color="#e8f3ff")
         self.last_key=None
         self.refresh()
+
+    def queue_resize(self,_event):
+        if self.pending_resize is None:
+            self.pending_resize=self.after_idle(self.rebuild)
+
+    def output_caption(self):
+        return "USB BENCH" if self.app.bench_connected else "ARMED" if self.app.armed else "DISARMED"
 
     def set_view(self, view):
         if view=="⤢":
@@ -620,6 +653,8 @@ class ReferenceDashboard(tk.Canvas):
     def tick(self):
         now=time.monotonic()
         if self.winfo_ismapped():
+            if self.compact_bar.winfo_ismapped() and self.compact_status.get()!=self.output_caption():
+                self.compact_status.set(self.output_caption())
             if not self.full and now-self.last_control_draw>=.10:
                 self.refresh()
                 self.last_control_draw=now

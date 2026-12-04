@@ -82,7 +82,7 @@ def verify():
             controls[name].invoke()
             root.update()
             require(notebook.tab(notebook.select(),"text")==tab, f"Navigation failed for {name}")
-            require(bool(app.executor.winfo_manager())==(name!="Visualizer"), "Visualizer panels did not toggle")
+            require(bool(app.executor_shell.winfo_manager())==(name!="Visualizer"), "Visualizer panels did not toggle")
             require(not app.legacy_header.winfo_ismapped(), "Legacy controls leaked into enterprise")
         controls["Groups"].invoke()
         app.fields["Offsets"].set("Dimmer:1,Pan:2,Tilt:3,Red:4,Green:5,Blue:6")
@@ -284,7 +284,7 @@ def verify():
         rate,depth=[w for w in effect_controls if isinstance(w,tk.Scale)]
         rate.set(1.5)
         depth.set(62)
-        graph=next(w for w in effect_controls if isinstance(w,tk.Canvas))
+        graph=next(w for w in effect_controls if w.winfo_name()=="movement_graph")
         root.after(260,root.quit)
         root.mainloop()
         trace=graph.find_all()

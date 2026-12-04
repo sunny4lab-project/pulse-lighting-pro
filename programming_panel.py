@@ -4,11 +4,11 @@ import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
 from programmer import PALETTE_ATTRIBUTES, apply_attributes, capture_palette
+from enterprise_theme import scroll_workspace
 
 
 def install_programming(app, tabs):
-    panel = ttk.Frame(tabs, padding=12)
-    tabs.add(panel, text="Scenes and Cues")
+    panel = scroll_workspace(tabs,"Scenes and Cues")
     app.programmer_selected = tk.BooleanVar()
     ttk.Checkbutton(panel, text="Program fixtures selected in Individual / Groups",
                     variable=app.programmer_selected).pack(anchor="w")

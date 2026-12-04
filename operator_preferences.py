@@ -24,6 +24,15 @@ def validate_preferences(values):
     device=values.get("audio_device")
     if isinstance(device,str) and 0<len(device)<=256 and device.isprintable():
         result["audio_device"]=device
+    window=values.get("window")
+    if (isinstance(window,(list,tuple)) and len(window)==4 and all(type(v) is int for v in window)
+            and 320<=window[0]<=16384 and 240<=window[1]<=16384
+            and all(-32768<=v<=32768 for v in window[2:])):
+        result["window"]=list(window)
+    if type(values.get("ui_scale")) is int and values["ui_scale"] in (80,90,100,110,125,150):
+        result["ui_scale"]=values["ui_scale"]
+    if type(values.get("compact_navigation")) is bool:
+        result["compact_navigation"]=values["compact_navigation"]
     return result
 
 def preferences_path():
