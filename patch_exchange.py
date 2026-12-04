@@ -88,6 +88,12 @@ def read_patch(path, profiles):
 
 
 def plan_patch(patch, incoming):
+    for name, fixture in incoming.items():
+        if name in patch.fixtures:
+            removed = patch.fixtures[name].channels.keys() - fixture.channels.keys()
+            if removed:
+                raise ValueError(f"{name}: cannot remove existing attributes ({', '.join(sorted(removed))}); "
+                                 "saved cues and stage settings may refer to them")
     fixtures = patch.fixtures | incoming
     universes = {}
     for fixture in fixtures.values():

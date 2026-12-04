@@ -43,9 +43,12 @@ class PatchExchangeTests(unittest.TestCase):
     def test_conflict_cannot_partially_apply(self):
         before = self.patch.fixtures.copy()
         with self.assertRaisesRegex(ValueError, "Universe 1, slot 17: Head overlaps Other"):
-            apply_patch(self.patch, {"Head": Fixture("Head", 1, 16, 16, {"Dimmer": 1})})
+            apply_patch(self.patch, {"Head": Fixture("Head", 1, 16, 16, {"Dimmer": 1, "Pan": 2})})
         self.assertEqual(self.patch.fixtures, before)
         self.assertFalse(self.patch.simulation_only)
+        with self.assertRaisesRegex(ValueError, "cannot remove existing attributes"):
+            apply_patch(self.patch, {"Head": Fixture("Head", 1, 1, 16, {"Dimmer": 1})})
+        self.assertEqual(self.patch.fixtures, before)
 
     def test_invalid_channel_maps_and_address_ranges(self):
         with TemporaryDirectory() as directory:

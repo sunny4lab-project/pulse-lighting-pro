@@ -13,7 +13,7 @@ For offline practice, select **Open offline fixture profile** and choose the bun
 
 Open **Patch Manager → Import / bulk edit fixture patch** with physical output disconnected. Use the [CSV template](reference_artwork/patch_templates/virtual-patch.csv) or [JSON template](reference_artwork/patch_templates/virtual-patch.json). The installer also bundles these templates under `reference_artwork/patch_templates`.
 
-Export the current patch first and save a copy of the show. In the exported file, keep fixture names unchanged to bulk-edit their addresses, groups and channel maps. A new name adds a fixture. Rows omitted from the file stay in the show. You can swap addresses in one import because validation checks the final patch. A collision reports the universe, conflicting slot and both fixture names before applying changes.
+Export the current patch first and save a copy of the show. In the exported file, keep fixture names unchanged to bulk-edit their addresses, groups and channel maps. Existing attributes must stay available for saved cues and stage settings. A new name adds a fixture. Rows omitted from the file stay in the show. You can swap addresses in one import because validation checks the final patch. A collision reports the universe, conflicting slot and both fixture names before applying changes.
 
 Supply a documented `footprint` and a JSON object of channel offsets in `channels`, or leave `channels` empty and use the exact `profile` model from the offline library or Fixture Intelligence editor. If a model has multiple personalities, load the documented one and provide the footprint as a cross-check. Every applied migration places the show in blackout and permanently marks that show simulation-only. Save it as a separate rehearsal copy.
 
