@@ -8,6 +8,63 @@ from operator_preferences import save_preferences
 BACKGROUND, PANEL, CONTROL = "#090f17", "#151e2a", "#263648"
 TEXT, SUBTLE, ACCENT = "#f1f6ff", "#9fb5cb", "#57d8c5"
 
+def configure_console_styles(root):
+    """Apply shared native control styling across the console and its dialogs."""
+    style = ttk.Style(root)
+    style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=CONTROL,
+                    font=("Segoe UI", 10), bordercolor=BACKGROUND, troughcolor=BACKGROUND)
+    style.configure("TButton", padding=(9, 5), background=CONTROL)
+    style.configure("TButton",lightcolor=CONTROL,darkcolor=CONTROL,bordercolor=CONTROL)
+    style.map("TButton", background=[("active", "#35536c")])
+    style.map("TCombobox",fieldbackground=[("readonly",CONTROL)],foreground=[("readonly",TEXT)],
+              selectbackground=[("readonly",CONTROL)],selectforeground=[("readonly",TEXT)])
+    style.configure("Active.TButton", background="#245756", foreground="#c8f5eb")
+    style.configure("Compact.TButton",padding=(4,2),font=("Segoe UI",8))
+    style.configure("Nav.TButton",padding=(6,2),font=("Segoe UI",9))
+    style.configure("Active.Nav.TButton",background="#245756",foreground="#c8f5eb")
+    style.configure("Tile.TButton",padding=(1,1),font=("Segoe UI",7),anchor="w",background=CONTROL)
+    style.configure("Selected.Tile.TButton",background="#245756",foreground="#c8f5eb")
+    style.map("Selected.Tile.TButton",background=[("active","#316764")])
+    style.configure("Go.TButton",background="#294f51",foreground="#c8f5eb",padding=(4,2),font=("Segoe UI",8,"bold"))
+    style.map("Go.TButton",background=[("active","#386b67")])
+    style.configure("Executor.TFrame",background="#202d3d")
+    style.configure("Executor.TLabel",background="#202d3d",font=("Segoe UI",8))
+    style.configure("Active.Executor.TLabel",background="#245756",foreground="#c8f5eb")
+    style.configure("ExecutorIndex.TLabel",background="#202d3d",foreground=ACCENT,font=("Segoe UI",8,"bold"))
+    style.configure("Section.TLabel",foreground=TEXT,font=("Segoe UI",9,"bold"))
+    style.configure("Muted.TLabel",foreground=SUBTLE,font=("Segoe UI",8))
+    style.configure("Monitor.Treeview",background="#202d3d",fieldbackground="#202d3d",rowheight=17)
+    style.configure("Monitor.Horizontal.TProgressbar",background=ACCENT,troughcolor="#263648",bordercolor=PANEL)
+    style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
+    style.map("Blackout.TButton", background=[("active", "#b73752")])
+    style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
+    style.configure("Accent.TLabel", foreground=ACCENT)
+    style.configure("Status.TLabel", foreground="#e9ba73")
+    style.configure("Treeview", background=BACKGROUND, fieldbackground=BACKGROUND, rowheight=24)
+    style.map("Treeview", background=[("selected", "#245756")])
+    style.configure("Treeview.Heading", background=CONTROL, foreground=SUBTLE,
+                    bordercolor=PANEL, font=("Segoe UI", 9, "bold"), padding=(6, 4))
+    style.map("Treeview.Heading", background=[("active", "#35536c")])
+    for field in ("TEntry", "TSpinbox", "TCombobox"):
+        style.configure(field, padding=(6, 4), insertcolor=TEXT, arrowsize=12)
+        style.map(field, bordercolor=[("focus", ACCENT), ("!focus", BACKGROUND)])
+    style.configure("TNotebook", background=BACKGROUND, bordercolor=CONTROL)
+    style.configure("TNotebook.Tab", background=CONTROL, foreground=SUBTLE, padding=(10, 5))
+    style.map("TNotebook.Tab", background=[("selected", PANEL)],
+              foreground=[("selected", ACCENT), ("active", TEXT)])
+    style.configure("TLabelframe", bordercolor=CONTROL, lightcolor=CONTROL, darkcolor=CONTROL)
+    style.configure("TLabelframe.Label", foreground=ACCENT, font=("Segoe UI", 9, "bold"))
+    for orientation in ("Horizontal", "Vertical"):
+        style.configure(f"{orientation}.TScrollbar", background=CONTROL, troughcolor=BACKGROUND,
+                        bordercolor=PANEL, lightcolor=CONTROL, darkcolor=CONTROL, arrowsize=11)
+        style.map(f"{orientation}.TScrollbar", background=[("active", "#35536c")])
+    root.option_add("*TCombobox*Listbox.background", PANEL)
+    root.option_add("*TCombobox*Listbox.foreground", TEXT)
+    root.option_add("*TCombobox*Listbox.selectBackground", "#245756")
+    root.option_add("*TCombobox*Listbox.selectForeground", TEXT)
+    return style
+
+
 def scroll_column(parent,side,width,*,allow_horizontal=False):
     shell=ttk.Frame(parent)
     shell.pack(side=side,fill="y",padx=4)
@@ -144,38 +201,7 @@ def install_chrome(app, tabs, programmer, collapse):
     root.bind("<Configure>",remember,add="+")
     root.protocol("WM_DELETE_WINDOW",close)
     app.legacy_header.pack_forget()
-    style = ttk.Style(root)
-    style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=CONTROL,
-                    font=("Segoe UI", 10), bordercolor=BACKGROUND, troughcolor=BACKGROUND)
-    style.configure("TButton", padding=(9, 5), background=CONTROL)
-    style.configure("TButton",lightcolor=CONTROL,darkcolor=CONTROL,bordercolor=CONTROL)
-    style.map("TButton", background=[("active", "#35536c")])
-    style.map("TCombobox",fieldbackground=[("readonly",CONTROL)],foreground=[("readonly",TEXT)],
-              selectbackground=[("readonly",CONTROL)],selectforeground=[("readonly",TEXT)])
-    style.configure("Active.TButton", background="#245756", foreground="#c8f5eb")
-    style.configure("Compact.TButton",padding=(4,2),font=("Segoe UI",8))
-    style.configure("Nav.TButton",padding=(6,2),font=("Segoe UI",9))
-    style.configure("Active.Nav.TButton",background="#245756",foreground="#c8f5eb")
-    style.configure("Tile.TButton",padding=(1,1),font=("Segoe UI",7),anchor="w",background=CONTROL)
-    style.configure("Selected.Tile.TButton",background="#245756",foreground="#c8f5eb")
-    style.map("Selected.Tile.TButton",background=[("active","#316764")])
-    style.configure("Go.TButton",background="#294f51",foreground="#c8f5eb",padding=(4,2),font=("Segoe UI",8,"bold"))
-    style.map("Go.TButton",background=[("active","#386b67")])
-    style.configure("Executor.TFrame",background="#202d3d")
-    style.configure("Executor.TLabel",background="#202d3d",font=("Segoe UI",8))
-    style.configure("Active.Executor.TLabel",background="#245756",foreground="#c8f5eb")
-    style.configure("ExecutorIndex.TLabel",background="#202d3d",foreground=ACCENT,font=("Segoe UI",8,"bold"))
-    style.configure("Section.TLabel",foreground=TEXT,font=("Segoe UI",9,"bold"))
-    style.configure("Muted.TLabel",foreground=SUBTLE,font=("Segoe UI",8))
-    style.configure("Monitor.Treeview",background="#202d3d",fieldbackground="#202d3d",rowheight=17)
-    style.configure("Monitor.Horizontal.TProgressbar",background=ACCENT,troughcolor="#263648",bordercolor=PANEL)
-    style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
-    style.map("Blackout.TButton", background=[("active", "#b73752")])
-    style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
-    style.configure("Accent.TLabel", foreground=ACCENT)
-    style.configure("Status.TLabel", foreground="#e9ba73")
-    style.configure("Treeview", background=BACKGROUND, fieldbackground=BACKGROUND, rowheight=24)
-    style.map("Treeview", background=[("selected", "#245756")])
+    style = configure_console_styles(root)
     style.layout("Workspace.TNotebook.Tab", [])
     tabs.configure(style="Workspace.TNotebook")
     tabs.pack_configure(padx=10, pady=(3, 4))
