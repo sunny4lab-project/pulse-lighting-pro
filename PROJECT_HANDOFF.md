@@ -12,7 +12,10 @@ Enterprise Console owns the patch and coordinates programming and show playback.
 |---|---|---|---|
 | ENTTEC DMX USB Pro 70304 | USB DMX with serial and firmware identity checks | Protocol tests and mocked serial | Pending device acceptance |
 | Art-Net and sACN | Per-universe IPv4 unicast | UDP loopback | Pending device acceptance |
-| DMXking, DMX4ALL, Eurolite, uDMX and generic FTDI | Pending protocol-specific drivers | Pending | Pending |
+| DMXking ultraDMX Micro | One USB universe, device identity and reviewed serial and firmware | Mock serial identity and Widget DMX frame tests | Pending device acceptance |
+| DMX4ALL, Eurolite, uDMX and generic FTDI | Pending protocol-specific drivers | Pending | Pending |
+
+Set the route protocol to `DMXking ultraDMX Micro` and provide the same `port`, `case_serial` and `firmware` fields as for the ENTTEC route. The driver checks DMXking manufacturer ID and Micro model ID before the reviewed serial and firmware. It sends DMX output only. [Vendor manual](https://dmxking.com/downloads/ultraDMX%20Micro%20User%20Manual%20%28EN%29.pdf) · [Identity protocol](https://wiki.openlighting.org/index.php/USB_Protocol_Extensions)
 
 ## Acceptance traceability
 

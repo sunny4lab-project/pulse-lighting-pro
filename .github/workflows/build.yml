@@ -79,7 +79,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python verify_offline_acceptance.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python church_demo.py "installers/Virtual Church Demo.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item -LiteralPath HARDWARE_COMMISSIONING.md -Destination installers
           Copy-Item -LiteralPath PHYSICAL_OUTPUT_STATUS.md -Destination installers

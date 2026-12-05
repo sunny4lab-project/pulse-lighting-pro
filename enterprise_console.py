@@ -10,7 +10,6 @@ from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
 from cue_routes import validate_route
 import time
-from tempfile import TemporaryDirectory
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
 from show_recovery import recovery_directory, save_snapshot, snapshots
@@ -509,33 +508,19 @@ class EnterpriseConsole(FullStudio):
                   mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
                   integration_routes=self.integration_routes,backup=backup)
+    def physical_session_active(self):
+        return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
+                or getattr(self, "commissioning_active", False))
+
     def open_project(self):
-        if self.bench_connected or self.armed:
-            messagebox.showerror("Open show","Disconnect the isolated USB bench before opening a show.",parent=self.r)
+        if self.physical_session_active():
+            messagebox.showerror("Open show","Disarm and close physical output before opening a show.",parent=self.r)
             return
         path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
         self.restore_project(path,recovery=False)
-    def open_church_demo(self):
-        if self.bench_connected or self.armed:
-            messagebox.showerror("Virtual church demo","Disconnect physical output before loading the demo.",parent=self.r)
-            return
-        from church_demo import write_church_demo
-        try:
-            with TemporaryDirectory() as directory:
-                path=Path(directory)/"Virtual Church Demo.json"
-                write_church_demo(path)
-                if self.restore_project(str(path),recovery=True):
-                    self.show_status.configure(text="Virtual church demo · simulation only · preview blackout enabled")
-                    self.recovery_status.configure(text="Save As to retain rehearsal changes. Physical output stays disabled.")
-                    self.bank.set(1)
-                    self.pattern.set("Circle")
-                    self.director_override.set(True)
-                    self.energy.set(.45)
-        except (OSError,ValueError) as exc:
-            messagebox.showerror("Virtual church demo",str(exc),parent=self.r)
     def recover_project(self):
-        if self.bench_connected or self.armed:
-            messagebox.showerror("Recover show","Disconnect physical output before recovering a show.",parent=self.r)
+        if self.physical_session_active():
+            messagebox.showerror("Recover show","Disarm and close physical output before recovering a show.",parent=self.r)
             return
         project=filedialog.askopenfilename(title="Choose the original saved show",
                                            filetypes=[("Pulse show","*.json")],parent=self.r)
@@ -572,9 +557,11 @@ class EnterpriseConsole(FullStudio):
             self.r.after(1000,self.autosave_tick)
 
     def restore_project(self,path,*,recovery):
-        if self.bench_connected or self.armed:
+        if self.physical_session_active():
             return
         if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
+            if self.physical_session_active():
+                return
             try:
                 patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes=load_show(
                     path,include_stage=True,include_programming=True,include_cue_names=True,

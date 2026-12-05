@@ -1,5 +1,4 @@
-"""Verify the virtual church through the real dashboard and Easy Mode."""
-import argparse
+"""Verify a saved test show opens through the standard project command."""
 from pathlib import Path
 import sys
 import tempfile
@@ -25,12 +24,25 @@ def verify(output=None):
         app.open_dashboard()
         root.update()
         d=app.reference_dashboard
-        x,y=map(round,d.coords_scaled(142,146))
-        d.event_generate("<Motion>",x=x,y=y)
-        with patch("enterprise_console.messagebox.askyesno",return_value=True):
-            d.event_generate("<Button-1>",x=x,y=y)
-        root.update()
-        assert app.patch.simulation_only and app.patch.blackout and not app.armed
+        assert app.patch.blackout and not app.physical_session_active()
+        with tempfile.TemporaryDirectory() as work:
+            saved = Path(work) / "fixture-test-show.json"
+            write_church_demo(saved)
+            original = app.patch
+            with (patch("enterprise_console.filedialog.askopenfilename", return_value=str(saved)) as choose,
+                  patch("enterprise_console.messagebox.askyesno", return_value=True),
+                  patch("enterprise_console.messagebox.showerror") as error):
+                app.installation_active = True
+                try:
+                    app.open_project()
+                    assert app.patch is original and not choose.called and error.called
+                    assert not app.restore_project(str(saved), recovery=False)
+                finally:
+                    app.installation_active = False
+                app.open_project()
+                assert choose.call_count == 1 and error.call_count == 1
+        assert app.patch is not original
+        assert app.patch.simulation_only and app.patch.blackout and not app.physical_session_active()
         assert len(app.patch.fixtures)==32 and len(app.positions)==32
         assert {f.group for f in app.patch.fixtures.values()}==set(GROUPS)
         assert list(app.cue_names.values())==[s[0] for s in SCENES]
@@ -87,7 +99,7 @@ def verify(output=None):
             write_church_demo(output.with_name("Virtual Church Demo.json"))
         app.set_black(True)
         assert app.patch.blackout and not failures
-        print("Verified home demo, 32 heads, four groups, seven cues and palettes, export gate, favorites, simulated Follow Music and manual override.")
+        print("Verified standard show open, active-session guard, 32 heads, four groups, seven cues and palettes, export gate, favorites, simulated Follow Music and manual override.")
     finally:
         app.quit()
 
