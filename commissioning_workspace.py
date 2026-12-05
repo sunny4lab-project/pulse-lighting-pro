@@ -1,25 +1,43 @@
 """Commissioning evidence collection, independent of preview output."""
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
+from queue import Empty, Queue
+from threading import Event, Thread
+from time import monotonic
 
+from commissioning import connect_permitted
+from fixture_discovery import collect, overlaps
+from rdm_discovery import RdmDiscovery
 from usb_discovery import usb_interfaces
 from window_layout import fit_dialog
 
 
 def open_commissioning(app):
+    current=getattr(app,"commissioning_window",None)
+    if current is not None and current.winfo_exists():
+        current.lift()
+        return current
     window=tk.Toplevel(app.r)
+    app.commissioning_window=window
     window.title("Hardware Commissioning")
     panel=ttk.Frame(window,padding=10)
     panel.pack(fill="both",expand=True)
-    ttk.Label(panel,text="Moving-head output locked · engineering evidence required").pack(anchor="w")
+    ttk.Label(panel,text="Isolated engineering tests · signed pre-test permit required").pack(anchor="w")
     selection=tk.StringVar()
     devices=ttk.Combobox(panel,textvariable=selection,state="readonly",width=46)
     devices.pack(fill="x",pady=4)
     status=tk.StringVar(value="Scan the host USB inventory. Enumeration does not verify DMX or RDM.")
     ttk.Label(panel,textvariable=status,wraplength=540).pack(anchor="w")
     rows={}
+    session=None
+    recorded=[]
+    result=Queue()
+    scope=None
+    rdm_running=False
+    cancel_rdm=Event()
     fields={}
     for caption in ("Case model and serial","Fixture manufacturer and model","Exact DMX personality",
                     "Universe and start address","Analyzer capture reference","Engineering review ID"):
@@ -44,12 +62,151 @@ def open_commissioning(app):
         if path:
             report={"status":"draft; no authorization", "interface":rows.get(selection.get()),
                     "blackout":app.patch.blackout,"bench_connected":app.bench_connected,
-                    "moving_head_enabled":False,"operator_evidence":{label:entry.get() for label,entry in fields.items()}}
+                    "moving_head_enabled":session is not None,"events":recorded,
+                    "commissioning_output":session.diagnostics() if session else None,
+                    "operator_evidence":{label:entry.get() for label,entry in fields.items()}}
             try:
                 Path(path).write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
             except OSError as exc:
                 messagebox.showerror("Commissioning evidence",str(exc),parent=window)
-    ttk.Button(panel,text="Scan USB inventory",command=scan).pack(side="left")
-    ttk.Button(panel,text="Export evidence draft",command=export).pack(side="left")
+    def authorized():
+        return (app.command_allowed("hardware",notify=False,audit=False)
+                and app.patch.blackout and not app.bench_connected and not app.armed)
+
+    def stop():
+        nonlocal session
+        if rdm_running:
+            cancel_rdm.set()
+        if session is not None:
+            old,session=session,None
+            old.blackout()
+            try:
+                old.close()
+            except OSError as exc:
+                recorded.append({"event":"close error","error":str(exc)})
+            finally:
+                recorded.append({"event":"disarm","diagnostics":old.diagnostics()})
+                app.commissioning_active=False
+            status.set("Disarmed. Fresh permit review and explicit arm required.")
+
+    def start():
+        nonlocal session,scope,rdm_running
+        if session or rdm_running or getattr(app,"commissioning_active",False) or not authorized():
+            status.set("Start in blackout with hardware permission and all other output disconnected.")
+            return
+        device=rows.get(selection.get())
+        if not device:
+            status.set("Select the reviewed USB interface.")
+            return
+        path=filedialog.askopenfilename(parent=window,filetypes=[("Signed engineering permit","*.json")])
+        if not path or not messagebox.askyesno("Isolated line",
+                    "Confirm the production line is disconnected and only the reviewed test equipment is connected.",
+                    parent=window):
+            return
+        try:
+            with Path(path).open("rb") as stream:
+                raw=stream.read(65537)
+            scope,connection=connect_permitted(raw,device,authorized)
+            app.commissioning_active=True
+            if scope["kind"]=="read-only-rdm":
+                rdm_running=True
+                cancel_rdm.clear()
+                status.set("Read-only RDM discovery is running on the isolated line.")
+                def scan_rdm():
+                    outcome=None
+                    try:
+                        deadline=monotonic()+30
+                        expires=datetime.fromisoformat(scope["expires"])
+                        def exchange(packet):
+                            expired=datetime.now(timezone.utc)>=expires
+                            if (cancel_rdm.is_set() or expired or monotonic()>deadline) and packet[20:23]!=b"\x10\0\x03":
+                                raise TimeoutError("RDM scan exceeded the 30-second engineering budget")
+                            return connection.exchange(packet)
+                        client=RdmDiscovery(connection.controller_uid,exchange)
+                        found=collect(client,scope.get("profiles",[]))
+                        conflicts=overlaps(found)
+                        outcome=[{"uid":f"{row.uid:012X}","info":row.info,"sensors":row.sensors,
+                                     "issue":row.issue,"conflict":row.uid in conflicts,
+                                     "profiles":[p["model"] for p in row.candidates]} for row in found]
+                    except (OSError,ValueError,RuntimeError) as exc:
+                        outcome=str(exc)
+                    finally:
+                        try:
+                            connection.port.close()
+                        finally:
+                            result.put(outcome or [])
+                Thread(target=scan_rdm,daemon=True,name="Engineering RDM").start()
+            else:
+                session=connection
+                session.arm()
+                status.set("Armed at the fixture-safe frame. Individual tests are brief pulses.")
+        except (OSError,ValueError,RuntimeError,ImportError,KeyError) as exc:
+            stop()
+            status.set(str(exc))
+
+    def test():
+        current=session
+        if current is None:
+            return
+        names=", ".join(scope["attribute_ranges"])
+        name=simpledialog.askstring("Reviewed attribute",names,parent=window)
+        if not name or name not in scope["attribute_ranges"]:
+            return
+        low,high=scope["attribute_ranges"][name]
+        value=simpledialog.askinteger("Reviewed value",f"{name} ({low}–{high})",
+                                      minvalue=low,maxvalue=high,parent=window)
+        if value is None or session is not current:
+            return
+        try:
+            session.test_attribute(name,value,confirmed=True)
+            recorded.append({"event":"manual pulse","attribute":name,"value":value})
+            window.after(200,lambda:current.blackout() if session is current else None)
+        except (ValueError,RuntimeError,OSError) as exc:
+            stop()
+            status.set(str(exc))
+
+    def poll():
+        nonlocal rdm_running
+        if rdm_running:
+            if not authorized():
+                cancel_rdm.set()
+            try:
+                rows_found=result.get_nowait()
+            except Empty:
+                pass
+            else:
+                rdm_running=False
+                app.commissioning_active=False
+                recorded.append({"event":"Read-only RDM","responders":rows_found})
+                status.set(f"{len(rows_found)} responses. Export the evidence report for details."
+                           if isinstance(rows_found,list) else rows_found)
+        if session is not None:
+            info=session.diagnostics()
+            if info["fault"] or not authorized():
+                stop()
+                status.set(info["fault"] or "Authorization expired; output disarmed.")
+            else:
+                session.idle_heartbeat()
+                state="SAFE / BLACKOUT" if info["blackout_latched"] else "MANUAL TEST"
+                status.set(f"{state} · host writes {info['packets_written']} · errors {info['write_errors']} · "
+                           f"{info['host_write_hz'] or '—'} Hz · analyzer measurement required")
+        window.after(100,poll)
+
+    def close():
+        if rdm_running:
+            status.set("Wait for the bounded RDM scan to close its port.")
+            return
+        stop()
+        app.commissioning_stop=None
+        window.destroy()
+
+    app.commissioning_stop=stop
+    footer=ttk.Frame(panel)
+    footer.pack(fill="x")
+    for index,(label,action) in enumerate((("Scan USB inventory",scan),("Export evidence draft",export),
+            ("Open permit / arm",start),("Test one attribute",test),("Blackout / disarm",stop))):
+        ttk.Button(footer,text=label,command=action).grid(row=index//2,column=index%2,sticky="ew")
+    window.protocol("WM_DELETE_WINDOW",close)
+    window.after(100,poll)
     fit_dialog(window,app.r)
     return window

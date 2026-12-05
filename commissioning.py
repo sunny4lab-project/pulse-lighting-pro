@@ -46,6 +46,10 @@ def connect_reviewed_rdm(device,*,case_serial,review_id,authorize):
     identity=(case_serial,usb_serial,review_id)
     if not all(identity) or identity not in REVIEWED_RDM or authorize() is not True:
         raise PermissionError("No separate engineering acceptance covers this RDM interface")
+    return _connect_rdm(device,case_serial)
+
+
+def _connect_rdm(device,case_serial):
     port=_open_serial(device["port"])
     try:
         reader=object.__new__(EnttecRdm)
@@ -65,6 +69,10 @@ def connect_reviewed(entry,device,*,case_serial,review_id,authorize,refresh_hz=2
             or evidence_key(entry,case_serial,usb_serial,review_id,firmware) not in REVIEWED_OUTPUT
             or authorize() is not True):
         raise PermissionError("No engineering acceptance covers this interface and isolated fixture")
+    return _connect_output(entry,device,case_serial,authorize,refresh_hz,firmware)
+
+
+def _connect_output(entry,device,case_serial,authorize,refresh_hz,firmware):
     plan=OutputPlan([entry])
     channels=entry.profile["channels"]
     if entry.profile.get("preview_only") or entry.profile.get("manufacturer") in (None,"Unknown","Simulation only"):
@@ -84,6 +92,26 @@ def connect_reviewed(entry,device,*,case_serial,review_id,authorize,refresh_hz=2
         raise
 
 
+def connect_permitted(raw,device,authorize):
+    from commissioning_permit import machine_review_key,verify_permit
+    from datetime import datetime,timezone
+    scope=verify_permit(raw,machine_review_key())
+    if device.get("model")!="DMX USB Pro" or device.get("serial")!=scope["usb_serial"]:
+        raise PermissionError("Select the exact reviewed 70304 from USB inventory")
+    expires=datetime.fromisoformat(scope["expires"])
+    def valid():
+        return datetime.now(timezone.utc)<expires and authorize() is True
+    if not valid():
+        raise PermissionError("An authorized engineering session is required")
+    if scope["kind"]=="read-only-rdm":
+        return scope,_connect_rdm(device,scope["case_serial"])
+    from production_preview import PatchEntry
+    entry=PatchEntry(**scope["fixture"])
+    output=_connect_output(entry,device,scope["case_serial"],valid,25,scope["firmware"])
+    output._ranges=scope["attribute_ranges"]
+    return scope,output
+
+
 class _CommissioningOutput:
     """Manual tests only. The underlying scheduler remains separate from the GUI."""
 
@@ -93,6 +121,7 @@ class _CommissioningOutput:
         self._port=port
         self._serial=serial
         self._authorize=authorize
+        self._ranges=None
 
     def arm(self):
         if self._authorize() is not True:
@@ -105,6 +134,10 @@ class _CommissioningOutput:
             raise PermissionError("Explicit authorization required for each attribute test")
         if attribute not in MANUAL_ATTRIBUTES:
             raise ValueError("Service, reset, strobe and automatic attributes are locked")
+        if self._ranges is not None:
+            bounds=self._ranges.get(attribute)
+            if bounds is None or type(value) is not int or not bounds[0]<=value<=bounds[1]:
+                raise ValueError("Attribute or value is outside the engineering permit")
         levels={self._entry.name:{attribute:value}}
         self._session.plan.encode(levels)
         self._session.release_blackout(confirm_simulated=True)
@@ -112,6 +145,13 @@ class _CommissioningOutput:
 
     def blackout(self):
         self._session.blackout()
+
+    def idle_heartbeat(self):
+        from time import monotonic
+        engine=self._session
+        with engine._lock:
+            if engine._blackout_latched and not engine.fault and not engine._stop.is_set():
+                engine._last=(monotonic(),engine.plan.safe_frames())
 
     def close(self):
         try:
@@ -121,6 +161,7 @@ class _CommissioningOutput:
 
     def diagnostics(self):
         return {"measurement":"host serial writes; analyzer evidence required","serial":self._serial,
+                "blackout_latched":self._session._blackout_latched,
                 "fault":self._session.fault,**self._session.output.diagnostics()}
 
 

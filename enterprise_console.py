@@ -274,6 +274,11 @@ class EnterpriseConsole(FullStudio):
         except (OSError,tk.TclError) as exc:
             messagebox.showerror("Operator preferences",str(exc),parent=self.r)
     def set_black(self,value,*,bench_confirmed=False):
+        if getattr(self,"commissioning_active",False):
+            if value and getattr(self,"commissioning_stop",None):
+                self.commissioning_stop()
+            elif not value:
+                return
         if not value and self.bench_connected and not bench_confirmed:
             return
         if not value and not self.command_allowed("play"):
@@ -282,7 +287,7 @@ class EnterpriseConsole(FullStudio):
             self.blackout_bench()
         super().set_black(value)
     def command_allowed(self,command,*,notify=True,audit=True):
-        if command=="patch" and (self.armed or self.bench_connected):
+        if command=="patch" and (self.armed or self.bench_connected or getattr(self,"commissioning_active",False)):
             if notify:
                 messagebox.showerror("Patch locked","Black out and disconnect physical output before editing the patch.",
                                      parent=self.r)

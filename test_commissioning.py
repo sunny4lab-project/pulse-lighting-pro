@@ -1,4 +1,8 @@
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+import base64
+import json
+from dataclasses import asdict
 import time
 import unittest
 from unittest.mock import patch
@@ -10,6 +14,21 @@ from test_production_preview import ENTRY
 
 
 class CommissioningTests(unittest.TestCase):
+    def test_signed_pretest_scope_cannot_be_changed(self):
+        from commissioning_permit import verify_permit
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        key=Ed25519PrivateKey.generate()
+        scope={"kind":"read-only-rdm","case_serial":"12345678","usb_serial":"usb-id",
+               "review_id":"test","isolation_evidence":"isolated work order",
+               "expires":(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()}
+        payload=json.dumps(scope).encode()
+        envelope={"payload":base64.b64encode(payload).decode(),
+                  "signature":base64.b64encode(key.sign(payload)).decode()}
+        public=key.public_key().public_bytes_raw()
+        self.assertEqual(verify_permit(json.dumps(envelope).encode(),public),scope)
+        envelope["payload"]=base64.b64encode(payload.replace(b"usb-id",b"xxxxxx")).decode()
+        with self.assertRaisesRegex(ValueError,"signature"):
+            verify_permit(json.dumps(envelope).encode(),public)
     def test_unreviewed_request_does_not_open_a_port(self):
         with patch("commissioning._open_serial") as opener:
             with self.assertRaises(PermissionError):
@@ -22,7 +41,15 @@ class CommissioningTests(unittest.TestCase):
 
     def test_mock_review_session_sends_safe_frame_and_blocks_service_commands(self):
         entry=replace(ENTRY,profile={**ENTRY.profile,"manufacturer":"Mock manufacturer"})
-        key=commissioning.evidence_key(entry,"12345678","usb-id","test")
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        key=Ed25519PrivateKey.generate()
+        raw=json.dumps({"kind":"single-fixture","case_serial":"12345678","usb_serial":"usb-id",
+                        "review_id":"test","isolation_evidence":"isolated work order","chart_evidence":"chart",
+                        "safe_state_evidence":"reviewed safe state","firmware":"2.4",
+                        "expires":(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),
+                        "fixture":asdict(entry),"attribute_ranges":{"Pan":[0x3400,0x3500]}}).encode()
+        permit=json.dumps({"payload":base64.b64encode(raw).decode(),
+                           "signature":base64.b64encode(key.sign(raw)).decode()}).encode()
         class Port(SimulatedWidget):
             def __init__(self):
                 super().__init__(SimulatedRdmBus({}))
@@ -35,9 +62,10 @@ class CommissioningTests(unittest.TestCase):
             def close(self):
                 self.closed=True
         port=Port()
-        with patch("commissioning.REVIEWED_OUTPUT",{key}),patch("commissioning._open_serial",return_value=port):
-            session=commissioning.connect_reviewed(entry,{"port":"COM1","serial":"usb-id"},
-                case_serial="12345678",review_id="test",authorize=lambda:True)
+        with (patch("commissioning_permit.machine_review_key",return_value=key.public_key().public_bytes_raw()),
+              patch("commissioning._open_serial",return_value=port)):
+            _,session=commissioning.connect_permitted(permit,{"port":"COM1","serial":"usb-id","model":"DMX USB Pro"},
+                                                       lambda:True)
         session.arm()
         try:
             with self.assertRaises(ValueError):

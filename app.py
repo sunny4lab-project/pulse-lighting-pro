@@ -80,6 +80,9 @@ class App:
             except Exception as e: messagebox.showerror('Import',str(e))
     def quit(self):
         try:
+            stop=getattr(self,"commissioning_stop",None)
+            if stop:
+                stop()
             self.disarm()
         finally:
             self.r.destroy()

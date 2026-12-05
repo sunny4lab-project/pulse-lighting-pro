@@ -1,12 +1,18 @@
 # Hardware Commissioning Edition
 
-Open **Network Center → Hardware Commissioning** to inventory USB devices and export an evidence draft. A draft has no authorization effect. This build has empty engineering allowlists. Both physical moving-head output and physical RDM remain locked. Use the separate isolated dimmer/analyzer bench and the approved house controller to collect the required evidence.
+Open **Network Center → Hardware Commissioning** to inventory USB devices, load a signed pre-test permit, or export evidence. The authorized scope is isolated engineering testing. Production acceptance is a later gate. A draft, ordinary fixture profile, or confirmation dialog cannot grant authorization.
+
+## Before Saturday's physical test
+
+An engineering reviewer signs a short-lived permit with an existing Ed25519 key. An authorized Windows administrator provisions its public key as the hex string value `EngineeringReviewPublicKey` under the 64-bit `HKEY_LOCAL_MACHINE\SOFTWARE\PulseLightingPro` key and keeps it administrator-writable only. The signed permit also requires an active Pulse Administrator or Lighting Engineer account. The reviewer should keep their private key off the commissioning computer. The repository tool `python sign_commissioning_permit.py reviewed-scope.json reviewer-key.pem permit.json` validates and signs a review without granting production authority.
+
+The review JSON must contain `kind` (`single-fixture` or `read-only-rdm`), `review_id`, eight-digit `case_serial`, `usb_serial`, `isolation_evidence` and an ISO-8601 `expires` value with timezone within 24 hours. A single-fixture permit also requires `firmware`, `chart_evidence`, `safe_state_evidence`, `attribute_ranges` (named inclusive minimum/maximum pairs), and one `fixture` containing `name`, `universe`, `address`, `group`, the documented `profile`, `safe_slots`, `movement_limits` and `channel_limits`. Use the physical fixture's actual chart and reviewed envelope for these entries. Optional documented `profiles` can be included in an RDM permit for exact matching. Keep the scopes in separate permits.
 
 ## Collect evidence in order
 
 1. Record the ENTTEC 70304 case serial, USB serial, firmware and connection. Keep the DMX cable isolated from the installed rig. Verify startup zero, timing, blackout, unplug and reconnect on the dimmer-only bench with an analyzer.
 2. Use the approved service controller for one documented moving head. Record the fixture model, serial, firmware, personality, universe and start address, complete footprint, exact chart revision and analyzer trace. Record a safe byte for every slot, including fixed values for service slots and the verified closed shutter state. Record measured movement limits and coarse/fine order with a clear travel area.
-3. Record operator, date and engineering review ID. Obtain a reviewed build that binds approval to the exact adapter, fixture patch and safe envelope. The existing serial scheduler starts in the fixture-specific safe frame, requires explicit per-attribute authorization and times out after a short heartbeat gap. The current desktop does not provide a physical programmer route.
+3. Record operator, date and engineering review ID. Use the signed pre-test permit for the exact adapter, fixture patch and safe envelope. Start from blackout, load the permit, confirm the isolated line, and arm at the safe frame. Use **Test one attribute** only within the reviewed range. Each pulse returns to the safe frame, and the independent scheduler faults on heartbeat loss. The general programmer and cue stack have no physical route.
 4. Review RDM separately using firmware 2.4 and known responders. The prepared adapter can issue discovery and GET only. Use [the RDM procedure](RDM_COMPATIBILITY.md) to collect evidence. The manual chart path remains available.
 5. Review multi-fixture expansion, cue playback, movement effects, strobe and Follow Music as separate gates. Initial commissioning permits one fixture and manual tests only.
 

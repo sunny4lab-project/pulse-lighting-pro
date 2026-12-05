@@ -383,6 +383,9 @@ def install_workspaces(app,tabs):
         if old and update_status:
             app.set_black(True)
     def connect():
+        if getattr(app,"commissioning_active",False):
+            messagebox.showerror("USB bench","Close the engineering session first.",parent=app.r)
+            return
         if session[0]:return
         if not app.command_allowed("hardware"):
             return
