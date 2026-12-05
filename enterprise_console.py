@@ -198,7 +198,6 @@ class EnterpriseConsole(FullStudio):
         shows=scroll_workspace(tabs,"Show Manager")
         ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
         ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
-        ttk.Button(shows,text="Open virtual church demo",command=self.open_church_demo).pack(anchor="w")
         self.show_status=ttk.Label(shows,text='Unsaved local show')
         self.show_status.pack(anchor='w')
         self.autosave_project=None
@@ -255,7 +254,6 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(bottom,text="Attributes / fixtures",style="Compact.TButton",command=toggle_attributes).pack(side="right")
         panel.bind("<Configure>",adjust_panels,add="+")
         install_chrome(self,tabs,str(panel),focus_stage)
-        root.bind("<F2>",lambda _:self.open_easy_mode())
         self.preview_tick()
     def open_easy_mode(self):
         from rehearsal_controls import open_rehearsal
@@ -807,11 +805,6 @@ class EnterpriseConsole(FullStudio):
                 except tk.TclError: continue
                 if current==args['bank']:
                     self.live_vars[args['slot']].set(args['value'])
-            elif action=='vendor':
-                target=self.integration_routes.get((args['source'],args['event']))
-                if target:
-                    self.bank.set(target[0])
-                    self.go_cue(target)
             elif action=='stack':
                 self.timeline_play()
             elif action=='group' and args['name'] in self.groups.cget("values"):
@@ -843,11 +836,9 @@ class EnterpriseConsole(FullStudio):
                 self.refresh_table()
     def clear_integration_events(self):
         list(self.commands.drain(limit=256))
-        self.obs_input.consume()
-        self.presenter_input.consume()
     def external_preview_active(self):
         return (self.osc_input.socket is not None or self.preview_remote.server is not None
-                or self.midi_input.port is not None or self.obs_input.active or self.presenter_input.active)
+                or self.midi_input.port is not None)
     def arm(self):
         if getattr(self,"installation_active",False) or getattr(self,"commissioning_active",False):
             return

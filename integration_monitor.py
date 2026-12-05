@@ -21,9 +21,6 @@ def connection_rows(app):
         ("MIDI Timecode", str(app.midi_input.fresh_timecode() or "No fresh signal")),
         ("SMPTE LTC", str(audio.ltc_timecode() or "No fresh signal")),
         ("Synchronization", f"{clock.source} → {clock.active} · {drift}"),
-        ("Link", clock.link.status),
-        ("OBS", app.obs_input.status),
-        ("ProPresenter", app.presenter_input.status),
         ("WebSocket", f"Local port {remote.websocket.port}" if remote.websocket.port else "Stopped"),
         ("Authorization", f"{remote.state.active_count()} remote sessions · mapped blackout "
          f"{'allowed' if app.control_profiles.allow_blackout else 'denied'} · "

@@ -1,16 +1,8 @@
 # Pulse Lighting Pro
 
-An early engineering prototype for moving-head stage lighting control. **Version 0.1 is not production-ready or hardware-verified.**
+Pulse Lighting Pro is a manufacturer-independent enterprise lighting controller. The current branch is a development build with physical USB DMX, Art-Net and sACN paths. Physical equipment acceptance is pending.
 
-## Features implemented
-
-- Basic 8-bit pan, tilt, dimmer, RGBW control with a 2D simulated preview
-- Custom channel-offset mapping for identical fixtures
-- Sequential multi-universe patching (fixtures do not cross universe boundaries)
-- Save/recall scenes and export/import JSON projects
-- Static, slow sweep and circle effects
-- Simulated Art-Net and sACN output and a separately armed, single-channel ENTTEC USB dimmer bench
-- Blackout button (software-only; not a guaranteed emergency stop)
+See [product requirements](PRODUCT_REQUIREMENTS.md), the [architecture and hardware compatibility handoff](PROJECT_HANDOFF.md), and the [physical output guide](PHYSICAL_OUTPUT_STATUS.md).
 
 ## Run
 
@@ -33,42 +25,6 @@ python enterprise_console.py
 python -m unittest discover -v
 ```
 
-The Director supports simulated audio without additional dependencies. Source users can install `sounddevice` to select an available PortAudio input. MIDI input uses the optional `mido` and `python-rtmidi` packages. Platform audio and MIDI drivers must be available for those inputs.
+Install the platform's Tkinter runtime and pyserial for the documented USB driver. Open **Network → Installation Output** to load a validated route configuration. The application starts disarmed. Configure fixtures from manufacturer channel charts and complete supervised hardware acceptance before using a live rig.
 
-Use **Integrations** to start local OSC on loopback, open a MIDI input, or map local OBS scene changes and ProPresenter slide changes to stored preview cues. Source users need the optional `websocket-client` package for OBS. For ProPresenter, enable its local network API and enter the configured port. Open **Remote** to enable the browser preview controller. Provide a TLS certificate and private key trusted by the browser, bind to the console's private LAN address, and generate a pairing code for the intended role. Preview integrations and the isolated USB bench cannot run together.
-
-See the [integration guide](INTEGRATIONS.md) for Companion and Stream Deck controls, Ableton MIDI, and Dante and WING audio routing.
-
-Use the **Fixtures** workspace to run simulated RDM discovery or compare manually observed labels, channel counts and mode names against local OFL profiles imported through **Legacy → Fixture intelligence**. The **Network** workspace can decode the current preview slots through simulated Art-Net and sACN receivers. See [physical verification procedures](HARDWARE_VERIFICATION.md) and [measured preview performance](PERFORMANCE.md).
-
-For existing users of the legacy prototype:
-
-Install Python 3.10 or newer with Tkinter support. From the repository directory:
-
-```bash
-python app.py
-```
-
-On macOS/Linux use `python3 app.py`. Linux may need its distribution's `python3-tk` package.
-
-ENTTEC serial output additionally requires:
-
-```bash
-python -m pip install pyserial
-```
-
-The legacy entry point is simulation-only. The Enterprise Console's Network Center hosts the isolated USB bench. For any real fixture, verify its manufacturer-provided channel mapping, fixture footprint, and starting address. See the [Sunday operating and acceptance guide](SUNDAY_READINESS.md).
-
-## Hardware safety
-
-**Do not use this preview to control a live rig.** The USB bench has a watchdog and sends zero on blackout and shutdown when the interface can still write. A crash, disconnect or receiver hold-last-look can leave fixtures illuminated. Use independent physical blackout and isolation. Never guess a channel assignment. USB enumeration identifies candidate interfaces, and RDM discovery is simulated.
-
-## Roadmap
-
-- Verified fixture profiles, RDM discovery and guided identification for non-RDM devices
-- 16-bit movement, per-fixture control, groups, bounded motion and robust safety interlocks
-- sACN, OSC, MIDI, Companion, ProPresenter, OBS and DAW integrations
-- Audio-responsive effects, timeline control and optional intelligent scene suggestions
-- Native, efficient desktop engine and cross-platform installers
-
-This first prototype uses Python/Tkinter; CPU/RAM consumption has not been benchmarked. Features in the roadmap are not implemented yet.
+The [official Figma file](https://www.figma.com/design/Jskv4kOlpFENqQ7bgIGAkX/Pulse-Lighting-Pro?node-id=0-1) defines the enterprise workspaces and Sunday service workflow.

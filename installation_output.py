@@ -2,8 +2,9 @@
 from ipaddress import IPv4Address
 from socket import AF_INET, SOCK_DGRAM, socket
 
-from commissioning import MANUAL_ATTRIBUTES, _open_serial, _probe
-from output_transport import RoutedOutput, UsbOutput
+from commissioning import MANUAL_ATTRIBUTES
+from hardware_drivers import USB_DRIVERS
+from output_transport import RoutedOutput
 from playback_mix import mix_levels
 from production_preview import OutputPlan, PatchEntry, SimulatedOutput
 
@@ -52,10 +53,9 @@ class Installation:
             raise ValueError("Configure exactly one output route for each patched universe")
         usb_ports=[]
         for route in self.routes.values():
-            if route["protocol"]=="ENTTEC":
-                if not all(route.get(key) for key in ("port","case_serial","firmware")):
-                    raise ValueError("ENTTEC routes need a port, case serial and firmware")
-                usb_ports.append(route["port"].casefold())
+            driver = USB_DRIVERS.get(route["protocol"])
+            if driver:
+                usb_ports.append(driver.endpoint(route))
             elif route["protocol"] in ("Art-Net","sACN"):
                 host=IPv4Address(route["host"])
                 if host.is_multicast or host.is_unspecified or str(host)=="255.255.255.255":
@@ -63,7 +63,7 @@ class Installation:
             else:
                 raise ValueError("Unknown output protocol")
         if len(usb_ports)!=len(set(usb_ports)):
-            raise ValueError("The ENTTEC 70304 has only one physical universe per interface")
+            raise ValueError("A single-port USB interface cannot be assigned to multiple universes")
 
     @staticmethod
     def patch_signature(patch):
@@ -106,15 +106,11 @@ class InstallationOutput(SimulatedOutput):
         routes={}
         try:
             for universe,route in installation.routes.items():
-                if route["protocol"]=="ENTTEC":
-                    port=_open_serial(route["port"])
-                    self.ports.append(port)
-                    firmware=_probe(port,3,b"\0\0",5)
-                    serial=_probe(port,10,b"",4)[::-1].hex()
-                    if (serial!=route["case_serial"] or firmware[1] not in (1,2)
-                            or f"{firmware[1]}.{firmware[0]}"!=route["firmware"]):
-                        raise ValueError("ENTTEC identity or firmware differs from the reviewed installation")
-                    self.usb[int(universe)]=UsbOutput(port,int(universe))
+                driver = USB_DRIVERS.get(route["protocol"])
+                if driver:
+                    writer, handle = driver.open(route, int(universe))
+                    self.ports.append(handle)
+                    self.usb[int(universe)] = writer
                 else:
                     routes[int(universe)]=(route["protocol"],route["host"])
             if routes:

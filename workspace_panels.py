@@ -4,7 +4,6 @@ import csv
 import json
 from pathlib import Path
 from fixture_intelligence import parse_profile
-from cue_routes import presenter_event
 from enterprise_theme import scroll_column, scroll_workspace
 from show_engine import MOVEMENT_PATTERNS, movement_positions
 
@@ -468,7 +467,7 @@ def install_workspaces(app,tabs):
     sync_bpm=tk.DoubleVar(value=app.sync.internal)
     sync_offset=tk.DoubleVar(value=0)
     ttk.Label(sync_row,text="Tempo source").pack(side="left")
-    ttk.Combobox(sync_row,textvariable=sync_source,values=app.sync.SOURCES,state="readonly",width=12).pack(side="left")
+    ttk.Combobox(sync_row,textvariable=sync_source,values=[source for source in app.sync.SOURCES if source != "Link"],state="readonly",width=12).pack(side="left")
     for label,var in (("BPM",sync_bpm),("Offset (s)",sync_offset)):
         ttk.Label(sync_row,text=label).pack(side="left")
         ttk.Entry(sync_row,textvariable=var,width=7).pack(side="left")
@@ -481,28 +480,12 @@ def install_workspaces(app,tabs):
     ttk.Button(sync_row,text="Tap tempo",command=app.sync.tap).pack(side="left")
     sync_status=ttk.Label(integrations)
     sync_status.pack(anchor="w")
-    from link_bridge import LinkBridge
-    app.sync.link=LinkBridge()
-    link_row=ttk.Frame(integrations)
-    link_row.pack(anchor="w")
-    link_port=tk.IntVar(value=17000)
-    ttk.Label(link_row,text="Carabiner port (local Link bridge)").pack(side="left")
-    ttk.Spinbox(link_row,from_=1,to=65535,width=8,textvariable=link_port).pack(side="left")
-    def start_link():
-        try: app.sync.link.start(link_port.get())
-        except (ValueError,RuntimeError,tk.TclError) as exc:
-            messagebox.showerror("Link bridge",str(exc),parent=app.r)
-    ttk.Button(link_row,text="Connect Link",command=start_link).pack(side="left")
-    ttk.Button(link_row,text="Disconnect Link",command=app.sync.link.stop).pack(side="left")
-    app.r.bind("<Destroy>",lambda e:app.sync.link.stop() if e.widget is app.r else None,add="+")
     def update_sync_status():
         tempo=app.sync.tempo(app.detected_bpm)
         text=(f"{app.sync.source} · {tempo:.1f} BPM" if tempo is not None else
               f"{app.sync.source} lost · Internal {app.sync.internal:g} BPM")
         if app.sync.drift_ms is not None:
             text+=f" · phase error {app.sync.drift_ms:+.0f} ms"
-        if app.sync.source=="Link":
-            text+=f" · {app.sync.link.status}"
         if sync_status.cget("text")!=text:
             sync_status.configure(text=text)
         app.r.after(400,update_sync_status)
@@ -606,123 +589,6 @@ def install_workspaces(app,tabs):
     ttk.Label(integrations,text="MIDI 36–45: GO · CC 7: master · CC 20–29: faders · Program Change: bank · MTC").pack(anchor="w")
     poll_midi()
     app.r.bind("<Destroy>",lambda e:app.midi_input.stop() if e.widget is app.r else None,add="+")
-    from obs_input import ObsInput
-    app.obs_input=ObsInput(reconnect=True)
-    obs_status=tk.StringVar(value="OBS disconnected")
-    obs_port=tk.IntVar(value=4455)
-    obs_password=tk.StringVar()
-    obs_scene=tk.StringVar()
-    obs_bank=tk.IntVar(value=1)
-    obs_slot=tk.IntVar(value=1)
-    ttk.Label(integrations,textvariable=obs_status).pack(anchor="w",pady=(8,0))
-    row=ttk.Frame(integrations)
-    row.pack(anchor="w")
-    ttk.Label(row,text="Local OBS port").pack(side="left")
-    ttk.Entry(row,textvariable=obs_port,width=6).pack(side="left")
-    ttk.Label(row,text="Password").pack(side="left")
-    ttk.Entry(row,textvariable=obs_password,width=22,show="•").pack(side="left")
-    def connect_obs():
-        try:
-            if app.bench_connected or app.armed:
-                raise RuntimeError("Disconnect physical output before connecting OBS.")
-            app.obs_input.start(obs_port.get(),obs_password.get())
-            obs_password.set("")
-        except (ValueError,RuntimeError,tk.TclError) as exc:
-            obs_status.set(str(exc))
-    ttk.Button(row,text="Connect OBS",command=connect_obs).pack(side="left")
-    ttk.Button(row,text="Disconnect OBS",command=app.obs_input.stop).pack(side="left")
-    row=ttk.Frame(integrations)
-    row.pack(anchor="w")
-    for label,var,width in [("OBS scene",obs_scene,24),("Bank",obs_bank,5),("Executor",obs_slot,5)]:
-        ttk.Label(row,text=label).pack(side="left")
-        ttk.Entry(row,textvariable=var,width=width).pack(side="left")
-    def map_obs():
-        try:
-            app.map_integration("obs",obs_scene.get().strip(),obs_bank.get(),obs_slot.get()-1)
-        except (ValueError,tk.TclError) as exc:
-            messagebox.showerror("OBS scene mapping",str(exc),parent=app.r)
-    ttk.Button(row,text="Map to preview cue",command=map_obs).pack(side="left")
-    def poll_obs():
-        status,scene=app.obs_input.consume()
-        if scene and not app.bench_connected and not app.armed:
-            app.commands.submit("vendor",source="obs",event=scene)
-        count=sum(source=="obs" for source,_ in app.integration_routes)
-        text=f"{status} · {count} scene mappings"
-        if obs_status.get()!=text:
-            obs_status.set(text)
-        app.r.after(200,poll_obs)
-    poll_obs()
-    app.r.bind("<Destroy>",lambda e:app.obs_input.stop() if e.widget is app.r else None,add="+")
-    from propresenter_input import PresenterInput
-    app.presenter_input=PresenterInput()
-    presenter_status=tk.StringVar(value="ProPresenter disconnected")
-    presenter_port=tk.IntVar(value=50001)
-    presenter_name=tk.StringVar()
-    presenter_page=tk.IntVar(value=1)
-    presenter_bank=tk.IntVar(value=1)
-    presenter_slot=tk.IntVar(value=1)
-    ttk.Label(integrations,textvariable=presenter_status).pack(anchor="w",pady=(8,0))
-    row=ttk.Frame(integrations)
-    row.pack(anchor="w")
-    ttk.Label(row,text="Local ProPresenter port").pack(side="left")
-    ttk.Entry(row,textvariable=presenter_port,width=7).pack(side="left")
-    def connect_presenter():
-        try:
-            if app.bench_connected or app.armed:
-                raise RuntimeError("Disconnect physical output before connecting ProPresenter.")
-            app.presenter_input.start(presenter_port.get())
-        except (ValueError,RuntimeError,tk.TclError) as exc:
-            messagebox.showerror("ProPresenter",str(exc),parent=app.r)
-    ttk.Button(row,text="Connect ProPresenter",command=connect_presenter).pack(side="left")
-    ttk.Button(row,text="Disconnect",command=app.presenter_input.stop).pack(side="left")
-    row=ttk.Frame(integrations)
-    row.pack(anchor="w")
-    for label,var,width in [("Presentation",presenter_name,22),("Slide",presenter_page,5),
-                            ("Bank",presenter_bank,5),("Executor",presenter_slot,5)]:
-        ttk.Label(row,text=label).pack(side="left")
-        ttk.Entry(row,textvariable=var,width=width).pack(side="left")
-    def map_presenter():
-        try:
-            name,index=presenter_name.get().strip(),presenter_page.get()-1
-            if not name or index<0:
-                raise ValueError("Enter a presentation name, slide number and stored executor.")
-            app.map_integration("propresenter",presenter_event(name,index),presenter_bank.get(),presenter_slot.get()-1)
-        except (ValueError,tk.TclError) as exc:
-            messagebox.showerror("ProPresenter mapping",str(exc),parent=app.r)
-    ttk.Button(row,text="Map slide to preview cue",command=map_presenter).pack(side="left")
-    def poll_presenter():
-        status,slide=app.presenter_input.consume()
-        if slide and not app.bench_connected and not app.armed:
-            try: app.commands.submit("vendor",source="propresenter",event=presenter_event(*slide))
-            except ValueError: pass
-        count=sum(source=="propresenter" for source,_ in app.integration_routes)
-        text=f"{status} · {count} slide mappings"
-        if presenter_status.get()!=text:
-            presenter_status.set(text)
-        app.r.after(200,poll_presenter)
-    poll_presenter()
-    app.r.bind("<Destroy>",lambda e:app.presenter_input.stop() if e.widget is app.r else None,add="+")
-    ttk.Label(integrations,text="LOCAL VENDOR EVENTS",style="Section.TLabel").pack(anchor="w",pady=(10,0))
-    row=ttk.Frame(integrations)
-    row.pack(anchor="w")
-    source=tk.StringVar(value="atem")
-    event=tk.StringVar()
-    event_bank=tk.IntVar(value=1)
-    event_slot=tk.IntVar(value=1)
-    ttk.Combobox(row,textvariable=source,values=["atem","wing","pulse-studio"],state="readonly",width=12).pack(side="left")
-    for caption,var,width in [("Event",event,20),("Bank",event_bank,5),("Executor",event_slot,5)]:
-        ttk.Label(row,text=caption).pack(side="left")
-        ttk.Entry(row,textvariable=var,width=width).pack(side="left")
-    def map_event():
-        try:
-            app.map_integration(source.get(),event.get().strip(),event_bank.get(),event_slot.get()-1)
-        except (ValueError,tk.TclError) as exc:
-            messagebox.showerror("Vendor event",str(exc),parent=app.r)
-        else:
-            messagebox.showinfo("Vendor event","Mapping saved with the next show save.",parent=app.r)
-    ttk.Button(row,text="Map vendor event",command=map_event).pack(side="left")
-    ttk.Label(integrations,text="ATEM via Companion · WING via MIDI or local bridge · Pulse Studio event contract",
-              wraplength=780).pack(anchor="w")
     from mapping_panel import install_mapping_panel
     install_mapping_panel(app,integrations)
     from integration_monitor import open_monitor

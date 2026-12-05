@@ -236,7 +236,6 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Checkbutton(settings, text="Stage grid", variable=app.stage_grid).pack(anchor="w")
     ttk.Checkbutton(settings, text="Snap fixture positions to grid", variable=app.stage_snap).pack(anchor="w")
     ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")
-    ttk.Button(settings,text="Easy Mode · disarmed rehearsal",command=app.open_easy_mode).pack(anchor="w",pady=4)
     ttk.Button(settings,text="Save operator preferences",command=app.save_operator_preferences).pack(anchor="w")
     scaling=ttk.Combobox(settings,textvariable=scale_pct,values=(80,90,100,110,125,150),
                          state="readonly",width=5)

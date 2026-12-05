@@ -1,0 +1,26 @@
+# Project handoff
+
+The official Figma file includes the Enterprise Fixtures frame (48:906), Dashboard (53:907), Patch (53:978), Visualizer (53:1049), Effects (53:1120), Timeline (53:1191), Show Control (53:1262), and ten Sunday workflow states.
+
+## Architecture
+
+Enterprise Console owns the patch and coordinates programming and show playback. Installation Output validates fixture values and routes and shares the independent output scheduler. The USB driver registry handles adapter-specific validation and opening. Art-Net and sACN use the existing datagram transport. Keep the patch and show independent of the attached adapter.
+
+## Hardware compatibility
+
+| Route | Implemented | Software evidence | Physical evidence |
+|---|---|---|---|
+| ENTTEC DMX USB Pro 70304 | USB DMX with serial and firmware identity checks | Protocol tests and mocked serial | Pending device acceptance |
+| Art-Net and sACN | Per-universe IPv4 unicast | UDP loopback | Pending device acceptance |
+| DMXking, DMX4ALL, Eurolite, uDMX and generic FTDI | Pending protocol-specific drivers | Pending | Pending |
+
+## Acceptance traceability
+
+| Figma area | Native entry and handler | Engine and transport | Evidence and gap |
+|---|---|---|---|
+| Fixtures inventory and position | fixture_console.py selection and position presets | Shared Programmer and patch, sampled by Installation Output | Selection and Center state verified. Preview artwork, inspector and full Figma parity pending. |
+| Show playback | Enterprise Console cue and fader handlers | Shared patch and playback mixer, sampled by Installation Output | Software regression coverage. Physical acceptance pending. |
+| Output status and loss | Installation Output window and worker | USB identity or UDP transmission, safe frames and watchdog | Loopback and mock evidence. Receiver presence and physical signal loss require hardware verification. |
+| Effects and Pixel Map | Effects and Pixel Map workspace handlers | Dynamic preview state | Physical output integration pending. |
+
+Dedicated broadcast controls, vendor cue execution, the Link bridge UI, and Home/Settings entry points for the demo and training were removed. Internal fixtures and adapter tests remain available. Continue the audit of dormant code, packaged assets, and remaining operator entry points before declaring scope cleanup complete.

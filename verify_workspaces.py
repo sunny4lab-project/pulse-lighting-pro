@@ -10,7 +10,6 @@ from unittest.mock import Mock, patch
 from bench_output import BenchSession
 from enterprise_console import EnterpriseConsole
 from enterprise_pool import EnterprisePatch
-from obs_input import scene_event
 from patch_engine import Fixture
 
 
@@ -286,7 +285,7 @@ def verify():
             app.bench_connected=False
         app.commands.submit("vendor",source="atem",event="program/2")
         app.process_preview_commands()
-        require(app.active_cue==(1,0) and app.patch.blackout,"Mapped vendor event did not preserve blackout")
+        require(app.active_cue is None and app.patch.blackout,"Retired vendor event reached playback")
         with patch("workspace_panels.messagebox.showinfo") as message:
             controls["Test Art-Net and sACN in simulation"].invoke()
             require(message.call_count==1,"Simulated network operation did not complete")
@@ -323,24 +322,6 @@ def verify():
         app.auto_tick()
         require(app.director_look is None,"Manual override did not disable the Director preview")
         controls["Integrations"].invoke()
-        set_mapping(controls["Map to preview cue"],"Opening camera",1,1)
-        set_mapping(controls["Map slide to preview cue"],"Opening slides",2,1,1)
-        scene=scene_event({"op":5,"d":{"eventType":"CurrentProgramSceneChanged",
-                                      "eventData":{"sceneName":"Opening camera"}}})
-        for adapter,event in ((app.obs_input,scene),(app.presenter_input,("Opening slides",1))):
-            app.patch.levels[fixture]["Dimmer"]=0
-            deadline=time.monotonic()+4
-            def wait_for_recall():
-                if app.patch.levels[fixture]["Dimmer"]==180 or time.monotonic()>=deadline:
-                    root.quit()
-                else:
-                    root.after(30,wait_for_recall)
-            events=chain([("Simulated",event)],repeat(("Simulated",None)))
-            with patch.object(adapter,"consume",side_effect=events):
-                root.after(0,wait_for_recall)
-                root.mainloop()
-            require(app.patch.levels[fixture]["Dimmer"]==180,
-                    f"{type(adapter).__name__} did not trigger the mapped executor")
         verify_bench_clock()
         app.patch=EnterprisePatch()
         app.positions.clear()

@@ -159,31 +159,10 @@ def verify():
         invoke(integrations,"Close MIDI")
         assert app.midi_input.port is None and fake_midi.open_input.return_value.close.called
 
-        class ObsPeer:
-            def __init__(self):
-                self.hello=iter(('{"op":0,"d":{"rpcVersion":1}}','{"op":2}'))
-                self.send=Mock()
-                self.close=Mock()
-            def recv(self):
-                value=next(self.hello,None)
-                if value is not None:
-                    return value
-                time.sleep(.02)
-                raise TimeoutError()
-
-        fake_obs=ObsPeer()
-        app.obs_input.connector=Mock(return_value=fake_obs)
-        invoke(integrations,"Connect OBS")
-        wait_for(root,lambda:app.obs_input.active and "OBS connected" in app.obs_input.status)
-        assert fake_obs.send.called
-        invoke(integrations,"Disconnect OBS")
-        assert not app.obs_input.active and fake_obs.close.called
-        app.presenter_input.read=Mock(return_value=("Service",0))
-        present=widget(integrations,ttk.Button,"Connect ProPresenter")
-        present.invoke()
-        wait_for(root,lambda:app.presenter_input.active and "ProPresenter connected" in app.presenter_input.status)
-        invoke(present.master,"Disconnect")
-        assert not app.presenter_input.active and app.presenter_input.read.called
+        removed_labels = {"Connect OBS", "Connect ProPresenter", "Map vendor event", "Connect Link"}
+        assert not removed_labels.intersection(
+            node.cget("text") for node in all_widgets(integrations) if isinstance(node, ttk.Button)
+        )
 
         app.open_dashboard()
         root.update()

@@ -739,7 +739,7 @@ class ReferenceDashboard(tk.Canvas):
                                11,"#acbed2",tag="dynamic"))
             for item in (background,thumb,*artwork,*labels):
                 self.tag_bind(item,"<Button-1>",lambda _,c=cue,d=demo_shortcut:
-                              app.go_cue(c) if c else app.open_church_demo() if d else self.show_workspace("Scenes and Cues"))
+                              app.go_cue(c) if c else self.show_workspace("Scenes and Cues"))
         universes={}
         groups={}
         for f in fixtures:
