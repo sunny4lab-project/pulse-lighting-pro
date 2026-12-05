@@ -1,0 +1,10 @@
+{
+  "manufacturer": "Chauvet DJ",
+  "model": "Intimidator Spot 260 14CH",
+  "footprint": 14,
+  "preview_only": true,
+  "channels": {
+    "Pan": 1, "PanFine": 2, "Tilt": 3, "TiltFine": 4,
+    "Gobo": 7, "GoboRotation": 8, "Prism": 9, "Focus": 10, "Dimmer": 11
+  }
+}

@@ -1,0 +1,322 @@
+"""Enterprise workspace chrome for the existing Tk console."""
+import time
+import tkinter as tk
+from tkinter import ttk
+from window_layout import fit_window, window_dpi, work_area
+from operator_preferences import save_preferences
+
+BACKGROUND, PANEL, CONTROL = "#090f17", "#151e2a", "#263648"
+TEXT, SUBTLE, ACCENT = "#f1f6ff", "#9fb5cb", "#57d8c5"
+
+def scroll_column(parent,side,width,*,allow_horizontal=False):
+    shell=ttk.Frame(parent)
+    shell.pack(side=side,fill="y",padx=4)
+    canvas=tk.Canvas(shell,width=width,background=PANEL,highlightthickness=0)
+    scrollbar=ttk.Scrollbar(shell,orient="vertical",command=canvas.yview)
+    scrollbar.pack(side="right",fill="y")
+    canvas.configure(yscrollcommand=scrollbar.set)
+    canvas.pack(side="left",fill="both",expand=True)
+    content=ttk.Frame(canvas)
+    item=canvas.create_window(0,0,window=content,anchor="nw")
+    horizontal=None
+    if allow_horizontal:
+        horizontal=ttk.Scrollbar(parent,orient="horizontal",command=canvas.xview)
+        canvas.configure(xscrollcommand=horizontal.set)
+    def resize(_event=None):
+        available=canvas.winfo_width()
+        natural=content.winfo_reqwidth() if horizontal is not None else 0
+        canvas.itemconfigure(item,width=max(available,natural))
+        canvas.configure(scrollregion=canvas.bbox(item))
+        if horizontal is not None:
+            if natural>available:
+                horizontal.pack(side="bottom",fill="x",before=shell)
+            else:
+                horizontal.pack_forget()
+                canvas.xview_moveto(0)
+    canvas.bind("<Configure>",resize)
+    content.bind("<Configure>",resize)
+    def wheel(event):
+        widget=event.widget
+        if isinstance(widget,(ttk.Treeview,tk.Listbox,tk.Text,ttk.Spinbox,ttk.Combobox)):
+            return
+        while widget is not None and widget is not shell:
+            widget=getattr(widget,"master",None)
+        if widget is not shell or canvas.yview()==(0.0,1.0):
+            return
+        delta=getattr(event,"delta",0)
+        step=-1 if event.num==4 or delta>0 else 1
+        canvas.yview_scroll(step*max(1,abs(delta)//120),"units")
+        return "break"
+    root=shell.winfo_toplevel()
+    for sequence in ("<MouseWheel>","<Button-4>","<Button-5>"):
+        root.bind(sequence,wheel,add="+")
+    return shell,content
+
+
+def scroll_workspace(tabs,caption):
+    page=ttk.Frame(tabs,padding=8)
+    tabs.add(page,text=caption)
+    shell,content=scroll_column(page,"top",1,allow_horizontal=True)
+    shell.pack_configure(fill="both",expand=True)
+    return content
+
+
+def horizontal_strip(parent):
+    shell=ttk.Frame(parent)
+    canvas=tk.Canvas(shell,background=PANEL,highlightthickness=0,height=1,width=1)
+    scroll=ttk.Scrollbar(shell,orient="horizontal",command=canvas.xview)
+    canvas.configure(xscrollcommand=scroll.set)
+    canvas.pack(fill="both",expand=True)
+    content=ttk.Frame(canvas)
+    item=canvas.create_window(0,0,window=content,anchor="nw")
+    def layout(_event=None):
+        natural=content.winfo_reqwidth()
+        width=max(natural,canvas.winfo_width())
+        height=content.winfo_reqheight()
+        canvas.itemconfigure(item,width=width)
+        canvas.configure(height=height,scrollregion=(0,0,width,height))
+        if natural>canvas.winfo_width():
+            scroll.pack(fill="x")
+        else:
+            scroll.pack_forget()
+            canvas.xview_moveto(0)
+    content.bind("<Configure>",layout)
+    canvas.bind("<Configure>",layout)
+    return shell,content
+
+
+def tooltip(button,text):
+    tip=None
+    pending=None
+    def open_tip():
+        nonlocal tip,pending
+        pending=None
+        tip=tk.Toplevel(button)
+        tip.overrideredirect(True)
+        ttk.Label(tip,text=text,padding=4).pack()
+        tip.update_idletasks()
+        left,top,right,bottom=work_area(button.winfo_toplevel())
+        x=max(left,min(button.winfo_rootx(),right-tip.winfo_reqwidth()))
+        y=max(top,min(button.winfo_rooty()+button.winfo_height(),bottom-tip.winfo_reqheight()))
+        tip.geometry(f"+{max(0,x)}+{max(0,y)}")
+    def enter(_event):
+        nonlocal pending
+        pending=button.after(500,open_tip)
+    def leave(_event):
+        nonlocal pending,tip
+        if pending is not None:
+            button.after_cancel(pending)
+            pending=None
+        if tip is not None:
+            tip.destroy()
+            tip=None
+    button.bind("<Enter>",enter,add="+")
+    button.bind("<Leave>",leave,add="+")
+    button.bind("<Destroy>",leave,add="+")
+
+
+def install_chrome(app, tabs, programmer, collapse):
+    root = app.r
+    root.configure(background=BACKGROUND)
+    root.minsize(480,320)
+    fit_window(root,app.operator_preferences.get("window"))
+    native_scale=float(root.tk.call("tk","scaling"))
+    dpi=window_dpi(root)
+    scale_pct=tk.IntVar(value=app.operator_preferences.get("ui_scale",100))
+    root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+    last_window=app.operator_preferences.get("window")
+    def remember(event):
+        nonlocal last_window,native_scale,dpi
+        if event.widget is root and root.state()=="normal" and not root.attributes("-fullscreen"):
+            last_window=(root.winfo_width(),root.winfo_height(),root.winfo_x(),root.winfo_y())
+            changed=window_dpi(root)
+            if changed and dpi and changed!=dpi:
+                native_scale*=changed/dpi
+                dpi=changed
+                root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+    def close():
+        try:
+            if last_window and min(last_window[:2])>=240:
+                save_preferences({**app.operator_preferences,"window":last_window})
+        except OSError:
+            pass
+        app.quit()
+    root.bind("<Configure>",remember,add="+")
+    root.protocol("WM_DELETE_WINDOW",close)
+    app.legacy_header.pack_forget()
+    style = ttk.Style(root)
+    style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=CONTROL,
+                    font=("Segoe UI", 10), bordercolor=BACKGROUND, troughcolor=BACKGROUND)
+    style.configure("TButton", padding=(9, 5), background=CONTROL)
+    style.configure("TButton",lightcolor=CONTROL,darkcolor=CONTROL,bordercolor=CONTROL)
+    style.map("TButton", background=[("active", "#35536c")])
+    style.map("TCombobox",fieldbackground=[("readonly",CONTROL)],foreground=[("readonly",TEXT)],
+              selectbackground=[("readonly",CONTROL)],selectforeground=[("readonly",TEXT)])
+    style.configure("Active.TButton", background="#245756", foreground="#c8f5eb")
+    style.configure("Compact.TButton",padding=(4,2),font=("Segoe UI",8))
+    style.configure("Nav.TButton",padding=(6,2),font=("Segoe UI",9))
+    style.configure("Active.Nav.TButton",background="#245756",foreground="#c8f5eb")
+    style.configure("Tile.TButton",padding=(1,1),font=("Segoe UI",7),anchor="w",background=CONTROL)
+    style.configure("Selected.Tile.TButton",background="#245756",foreground="#c8f5eb")
+    style.map("Selected.Tile.TButton",background=[("active","#316764")])
+    style.configure("Go.TButton",background="#294f51",foreground="#c8f5eb",padding=(4,2),font=("Segoe UI",8,"bold"))
+    style.map("Go.TButton",background=[("active","#386b67")])
+    style.configure("Executor.TFrame",background="#202d3d")
+    style.configure("Executor.TLabel",background="#202d3d",font=("Segoe UI",8))
+    style.configure("Active.Executor.TLabel",background="#245756",foreground="#c8f5eb")
+    style.configure("ExecutorIndex.TLabel",background="#202d3d",foreground=ACCENT,font=("Segoe UI",8,"bold"))
+    style.configure("Section.TLabel",foreground=TEXT,font=("Segoe UI",9,"bold"))
+    style.configure("Muted.TLabel",foreground=SUBTLE,font=("Segoe UI",8))
+    style.configure("Monitor.Treeview",background="#202d3d",fieldbackground="#202d3d",rowheight=17)
+    style.configure("Monitor.Horizontal.TProgressbar",background=ACCENT,troughcolor="#263648",bordercolor=PANEL)
+    style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
+    style.map("Blackout.TButton", background=[("active", "#b73752")])
+    style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
+    style.configure("Accent.TLabel", foreground=ACCENT)
+    style.configure("Status.TLabel", foreground="#e9ba73")
+    style.configure("Treeview", background=BACKGROUND, fieldbackground=BACKGROUND, rowheight=24)
+    style.map("Treeview", background=[("selected", "#245756")])
+    style.layout("Workspace.TNotebook.Tab", [])
+    tabs.configure(style="Workspace.TNotebook")
+    tabs.pack_configure(padx=10, pady=(3, 4))
+    def theme_scales(widget):
+        for child in widget.winfo_children():
+            if child.winfo_class()=="Scale":
+                child.configure(background=PANEL,foreground=TEXT,troughcolor=CONTROL,
+                                activebackground="#477176",highlightthickness=0,borderwidth=1)
+            theme_scales(child)
+    theme_scales(tabs)
+
+    header = ttk.Frame(root, padding=(10, 5))
+    header.pack(fill="x", before=tabs)
+    ttk.Button(header,text="Dashboard",command=app.open_dashboard).pack(side="right")
+    ttk.Label(header, text="PULSE", style="Header.TLabel").pack(side="left")
+    ttk.Label(header, text="LIGHTING / ENTERPRISE", style="Accent.TLabel").pack(side="left", padx=9)
+    ttk.Label(header,textvariable=app.show_name,style="Muted.TLabel").pack(side="left",padx=12)
+    output_status = ttk.Label(header, style="Status.TLabel")
+    output_status.pack(side="right", padx=10)
+    ttk.Label(header,textvariable=app.stage_rate,style="Accent.TLabel").pack(side="right",padx=5)
+    def blackout():
+        app.blackout()
+        app.set_black(True)
+
+    ttk.Button(header, text="BLACKOUT", style="Blackout.TButton", command=blackout).pack(side="right")
+
+    settings = scroll_workspace(tabs,"Settings")
+    ttk.Label(settings, text="Preview settings", style="Header.TLabel").pack(anchor="w")
+    ttk.Label(settings, text="Stage refresh rate").pack(anchor="w", pady=(8, 0))
+    ttk.Combobox(settings, textvariable=app.stage_fps, values=["10", "20", "30"],
+                 state="readonly", width=8).pack(anchor="w")
+    ttk.Checkbutton(settings, text="Stage grid", variable=app.stage_grid).pack(anchor="w")
+    ttk.Checkbutton(settings, text="Snap fixture positions to grid", variable=app.stage_snap).pack(anchor="w")
+    ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")
+    ttk.Button(settings,text="Easy Mode · disarmed rehearsal",command=app.open_easy_mode).pack(anchor="w",pady=4)
+    ttk.Button(settings,text="Save operator preferences",command=app.save_operator_preferences).pack(anchor="w")
+    scaling=ttk.Combobox(settings,textvariable=scale_pct,values=(80,90,100,110,125,150),
+                         state="readonly",width=5)
+    ttk.Label(settings,text="Interface scale (%) · reopen for all fonts").pack(anchor="w")
+    scaling.pack(anchor="w")
+    def apply_scale(_event):
+        app.operator_preferences["ui_scale"]=scale_pct.get()
+        root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+    scaling.bind("<<ComboboxSelected>>",apply_scale)
+    window_buttons=ttk.Frame(settings)
+    window_buttons.pack(anchor="w",pady=6)
+    def fit():
+        root.attributes("-fullscreen",False)
+        root.state("normal")
+        fit_window(root)
+    def fullscreen(_event=None):
+        root.attributes("-fullscreen",not bool(root.attributes("-fullscreen")))
+    def maximize():
+        try:
+            root.state("zoomed")
+        except tk.TclError:
+            try:
+                root.attributes("-zoomed",True)
+            except tk.TclError:
+                left,top,right,bottom=work_area(root)
+                fit_window(root,(right-left,bottom-top,left,top))
+    for index,(text,action) in enumerate((("Fit to Screen",fit),("Fullscreen",fullscreen),
+                                         ("Maximize",maximize),("Restore",lambda:root.state("normal")))):
+        ttk.Button(window_buttons,text=text,command=action).grid(row=index//2,column=index%2,sticky="ew")
+    root.bind("<F11>",fullscreen,add="+")
+
+    by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
+    menu = ttk.Frame(root, padding=(10, 4))
+    menu.pack(fill="x", before=tabs)
+    names = [
+        ("Live", "Live Console"), ("Programmer", "Enterprise programmer"),
+        ("Patch", "Patch Manager"), ("Fixtures", "Fixture Intelligence"),
+        ("Visualizer", "Enterprise programmer"), ("Timeline", "Scenes and Cues"),
+        ("Director", "AI Director"), ("Network", "Network Center"), ("Settings", "Settings"),
+        ("Effects", "Effects Engine"), ("Integrations", "Integrations"), ("Remote", "Remote Control"),
+        ("Shows", "Show Manager"), ("Groups", "Individual / Groups"),
+    ]
+    buttons = {}
+    compact_requested=tk.BooleanVar(value=app.operator_preferences.get("compact_navigation",False))
+    glyphs=("▶","⌘","#","◈","◇","▤","♪","◎","⚙","✧","↔","▣","◉","⊞")
+    legacy_captions = ("Live control", "Fixture patch", "Output / integrations", "Fixture intelligence")
+
+    def select(label, tab):
+        collapse(label == "Visualizer")
+        tabs.select(tab)
+        if label in legacy_captions:
+            app.legacy_header.pack(fill="x", before=menu)
+        else:
+            app.legacy_header.pack_forget()
+        for name, button in buttons.items():
+            button.configure(style="Active.Nav.TButton" if name == label else "Nav.TButton")
+
+    for index, (label, caption) in enumerate(names):
+        if caption not in by_caption:
+            continue
+        button = ttk.Button(menu, text=label, command=lambda a=label, b=by_caption[caption]: select(a, b))
+        button.grid(row=index // 7, column=index % 7, padx=2, pady=2, sticky="ew")
+        menu.columnconfigure(index % 7, weight=1, uniform="controls")
+        buttons[label] = button
+        tooltip(button,label)
+
+    legacy = ttk.Menubutton(menu, text="Legacy")
+    choices = tk.Menu(legacy, tearoff=False)
+    for caption in legacy_captions:
+        if caption in by_caption:
+            choices.add_command(label=caption, command=lambda c=caption: select(c, by_caption[c]))
+    legacy.configure(menu=choices)
+    legacy.grid(row=0, rowspan=2, column=7, padx=(5, 0), sticky="ns")
+    choices.add_separator()
+    choices.add_checkbutton(label="Icon-only navigation",variable=compact_requested,command=lambda:adapt())
+    def adapt(_event=None):
+        compact=compact_requested.get() or menu.winfo_width()<880
+        for glyph,(name,button) in zip(glyphs,buttons.items()):
+            label=glyph if compact else name
+            if button.cget("text")!=label:
+                button.configure(text=label)
+        legacy.configure(text="☰" if compact else "Legacy")
+    menu.bind("<Configure>",adapt)
+    compact_requested.trace_add("write",lambda *_:app.operator_preferences.update(
+        compact_navigation=compact_requested.get()))
+    def reset():
+        compact_requested.set(False)
+        select("Programmer",programmer)
+        fit()
+    ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
+
+    def update_status():
+        if app.bench_connected:
+            state = "USB BENCH CONNECTED"
+        elif app.armed:
+            state = "LEGACY OUTPUT ARMED"
+        else:
+            state = "SIMULATION  |  OUTPUT DISARMED"
+        if output_status.cget("text") != state:
+            output_status.configure(text=state)
+        now=time.perf_counter()
+        frames=sum(now-stamp<=1 for stamp in app.stage_frames)
+        rate=f"{frames} FPS / PREVIEW" if frames>1 and app.stage.winfo_ismapped() else "PREVIEW"
+        if app.stage_rate.get()!=rate:
+            app.stage_rate.set(rate)
+        root.after(300, update_status)
+
+    select("Programmer", programmer)
+    update_status()

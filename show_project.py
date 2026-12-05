@@ -1,0 +1,165 @@
+import json
+import os
+import tempfile
+import shutil
+from dataclasses import asdict
+from enterprise_pool import EnterprisePatch
+from patch_engine import Fixture
+from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting
+from show_storage import decode_show as decode_legacy_show
+from virtual_beams import calibration, optical_profile
+from programmer import validate_palettes, validate_timeline
+from cue_routes import decode_routes, encode_routes
+from dynamic_cues import validate_effect
+
+def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
+              mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
+              integration_routes=None, backup=False):
+    data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
+          "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
+    if patch.simulation_only:
+        data["simulation_only"]=True
+    if patch.favorite_cues:
+        data["favorite_cues"]=sorted(patch.favorite_cues & cues.keys())
+    if patch.show_favorites:
+        from advanced_preview import validate_favorites
+        data["show_favorites"]=validate_favorites(patch.show_favorites)
+    data["positions"]=validate_positions(positions or {},patch)
+    stage_dimensions = dimensions(*stage_dimensions)
+    data["stage"] = {"dimensions": stage_dimensions,
+                     "mounts": validate_mounts(mounts or {}, patch, stage_dimensions[2]),
+                     "calibrations": validate_calibrations(calibrations or {}, patch),
+                     "optics": validate_optics(optics or {}, patch)}
+    data["palettes"] = validate_palettes(palettes or {})
+    data["timeline"] = validate_timeline(timeline or [], cues)
+    data["integration_routes"]=encode_routes(integration_routes or {})
+    if any(target not in cues for target in decode_routes(data["integration_routes"]).values()):
+        raise ValueError("Integration mappings require stored executor cues")
+    for cue in data["cues"]:
+        key=(cue["bank"],cue["slot"])
+        label=(cue_names or {}).get(key)
+        if label is not None:
+            cue["name"]=validate_cue_name(label)
+        if patch.simulation_only and key in patch.dynamic_cues:
+            cue["dynamic"]=validate_effect(patch.dynamic_cues[key],patch.fixtures)
+    directory=os.path.dirname(os.path.abspath(path))
+    fd,tmp=tempfile.mkstemp(dir=directory,prefix=".pulse-",suffix=".tmp")
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as out:
+            json.dump(data,out,allow_nan=False)
+            out.flush()
+            os.fsync(out.fileno())
+        if backup and os.path.isfile(path):
+            backup_fd, backup_tmp = tempfile.mkstemp(dir=directory, prefix=".pulse-backup-")
+            os.close(backup_fd)
+            try:
+                shutil.copyfile(path, backup_tmp)
+                os.replace(backup_tmp, os.fspath(path) + ".bak")
+            finally:
+                if os.path.exists(backup_tmp):
+                    os.unlink(backup_tmp)
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+
+def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
+              include_cue_names=False, include_integration_routes=False):
+    if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
+    with open(path,encoding="utf-8") as src: data=json.load(src)
+    if data["version"]!=1: raise ValueError("Unsupported show format")
+    marker=data.get("simulation_only",False)
+    if type(marker) is not bool:
+        raise ValueError("Invalid simulation-only marker")
+    if "levels" not in data:
+        patch, cues = decode_legacy_show(data, include_cues=True)
+        patch.simulation_only=marker
+        result = show_result(patch, cues, {}, (DEFAULT_DIMENSIONS, {}, {}, {}), include_positions, include_stage)
+        result=(*result,{},[]) if include_programming else result
+        if include_cue_names:
+            result=(*result,{})
+        return (*result,{}) if include_integration_routes else result
+    patch=EnterprisePatch()
+    patch.simulation_only=marker
+    if "show_favorites" in data:
+        from advanced_preview import validate_favorites
+        patch.show_favorites=validate_favorites(data["show_favorites"])
+    for f in data["fixtures"]: patch.add(Fixture(**f))
+    def validate(levels):
+        for name,values in levels.items():
+            if name not in patch.fixtures: raise ValueError("Unknown fixture")
+            for k,v in values.items():
+                if k not in patch.levels[name] or type(v) is not int or not 0<=v<=255:
+                    raise ValueError("Invalid channel value")
+        return levels
+    for n,values in validate(data["levels"]).items(): patch.levels[n].update(values)
+    cues={}
+    names={}
+    for c in data["cues"]:
+        b,s=c["bank"],c["slot"]
+        if type(b) is not int or type(s) is not int or not 1<=b<=9999 or not 0<=s<10:
+            raise ValueError("Invalid executor")
+        if (b,s) in cues: raise ValueError("Duplicate executor")
+        cues[b,s]=validate(c["levels"])
+        if "dynamic" in c:
+            if not patch.simulation_only:
+                raise ValueError("Dynamic preview cues require a simulation-only show")
+            patch.dynamic_cues[b,s]=validate_effect(c["dynamic"],patch.fixtures)
+        if "name" in c:
+            names[b,s]=validate_cue_name(c["name"])
+    favorites=data.get("favorite_cues",[])
+    if not isinstance(favorites,list) or len(favorites)>1000:
+        raise ValueError("Invalid favorite cues")
+    for item in favorites:
+        if (not isinstance(item,list) or len(item)!=2 or any(type(part) is not int for part in item)
+                or tuple(item) not in cues):
+            raise ValueError("Favorite must refer to a stored cue")
+        patch.favorite_cues.add(tuple(item))
+    patch.blackout=True
+    positions=validate_positions(data.get("positions",{}),patch)
+    stage = data.get("stage", {})
+    dims = dimensions(*stage.get("dimensions", DEFAULT_DIMENSIONS))
+    mounts = validate_mounts(stage.get("mounts", {}), patch, dims[2])
+    calibrations = validate_calibrations(stage.get("calibrations", {}), patch)
+    optics = validate_optics(stage.get("optics", {}), patch)
+    result = show_result(patch, cues, positions, (dims, mounts, calibrations, optics), include_positions, include_stage)
+    if include_programming:
+        result=(*result,validate_palettes(data.get("palettes", {})),
+                validate_timeline(data.get("timeline", []), cues))
+    if include_cue_names:
+        result=(*result,names)
+    if include_integration_routes:
+        routes=decode_routes(data.get("integration_routes",[]))
+        if any(target not in cues for target in routes.values()):
+            raise ValueError("Integration mappings require stored executor cues")
+        result=(*result,routes)
+    return result
+
+def validate_cue_name(value):
+    if not isinstance(value,str) or not 1<=len(value.strip())<=60 or not value.isprintable():
+        raise ValueError("Cue names must be 1–60 printable characters")
+    return value.strip()
+
+def show_result(patch, cues, positions, stage, include_positions, include_stage):
+    if include_stage:
+        return patch, cues, positions, *stage
+    return (patch,cues,positions) if include_positions else (patch,cues)
+
+def validate_mounts(mounts, patch, stage_height):
+    return {name: mounting(*values, stage_height) for name, values in mounts.items()
+            if name in patch.fixtures}
+
+def validate_calibrations(calibrations, patch):
+    return {name: calibration(*values) for name, values in calibrations.items() if name in patch.fixtures}
+
+def validate_optics(optics, patch):
+    return {name: optical_profile(profile, patch.fixtures[name].channels) for name, profile in optics.items()
+            if name in patch.fixtures}
+
+def validate_positions(positions,patch):
+    result={}
+    for name,xy in positions.items():
+        if name not in patch.fixtures:continue
+        if not isinstance(xy,(list,tuple)) or len(xy)!=2 or any(type(v) not in (int,float) or not 0<=v<=1 for v in xy):
+            raise ValueError("Invalid stage position")
+        result[name]=tuple(xy)
+    return result

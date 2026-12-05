@@ -1,0 +1,7 @@
+{
+  "manufacturer": "Chauvet DJ",
+  "model": "SlimPAR Pro RGBA 5CH",
+  "footprint": 5,
+  "preview_only": true,
+  "channels": {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4, "Amber": 5}
+}

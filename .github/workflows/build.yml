@@ -1,0 +1,150 @@
+name: Pulse Lighting build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller pyserial websocket-client 'websockets>=15,<18'
+      - name: Install native audio and MIDI support
+        if: runner.os != 'macOS'
+        run: python -m pip install sounddevice mido python-rtmidi pillow
+      - name: Install WASAPI loopback backend
+        if: runner.os == 'Windows'
+        run: python -m pip install PyAudioWPatch
+      - run: python -m pip install cryptography
+      - run: python -m compileall -q -x '(^|/)[.]git' .
+      - run: python -m unittest discover -v
+      - run: python verify_preview_websocket.py
+      - name: Build Windows or Linux executable
+        if: runner.os != 'macOS'
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder enterprise_console.py
+      - name: Build macOS executable
+        if: runner.os == 'macOS'
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --hidden-import serial enterprise_console.py
+      - name: Build and exercise Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          & $compiler 'packaging\windows.iss'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $compiler /DCommissioningEdition 'packaging\windows.iss'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $target = Join-Path $env:RUNNER_TEMP 'Pulse Installer Test'
+          $installer = (Resolve-Path 'installers\PulseLightingPro-Commissioning-Windows-x64.exe').Path
+          $install = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
+          if ($install.ExitCode) { exit $install.ExitCode }
+          $savedPath = $env:Path
+          $savedPythonHome = $env:PYTHONHOME
+          $savedPythonPath = $env:PYTHONPATH
+          try {
+            $env:Path = "$env:WINDIR\System32;$env:WINDIR"
+            $env:PYTHONHOME = $null
+            $env:PYTHONPATH = $null
+            $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -WorkingDirectory $target -PassThru -WindowStyle Hidden
+          } finally {
+            $env:Path = $savedPath
+            $env:PYTHONHOME = $savedPythonHome
+            $env:PYTHONPATH = $savedPythonPath
+          }
+          if (-not $app.WaitForExit(20000)) {
+            $app.Kill()
+            throw 'Installed Windows application did not finish startup smoke test'
+          }
+          if ($app.ExitCode) { exit $app.ExitCode }
+          python verify_workspaces.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_priority_controls.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_show_restart.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_saturday_preview.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_virtual_church.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python verify_offline_acceptance.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python church_demo.py "installers/Virtual Church Demo.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath HARDWARE_COMMISSIONING.md -Destination installers
+          Copy-Item -LiteralPath PHYSICAL_OUTPUT_STATUS.md -Destination installers
+      - name: Build and exercise Ubuntu installer
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          bash packaging/linux.sh
+          sudo apt-get update -qq
+          sudo apt-get install -y ./installers/PulseLightingPro-Ubuntu-x64.deb xvfb xauth
+          timeout 25s xvfb-run -a pulse-lighting-pro --smoke-test
+          timeout 35s xvfb-run -a python verify_workspaces.py
+          timeout 35s xvfb-run -a python verify_priority_controls.py
+          timeout 35s xvfb-run -a python verify_show_restart.py
+          timeout 35s xvfb-run -a python verify_saturday_preview.py
+          timeout 35s xvfb-run -a python verify_virtual_church.py
+          timeout 75s xvfb-run -a python verify_offline_acceptance.py
+      - name: Record Windows package checksums
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath installers -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content -Encoding ascii installers/SHA256SUMS.txt
+          $portableRoot = (Resolve-Path dist).Path
+          Get-ChildItem -LiteralPath $portableRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring($portableRoot.Length + 1).Replace('\', '/')
+            "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $relative"
+          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - name: Record Ubuntu package checksum
+        if: runner.os == 'Linux'
+        run: cd installers && sha256sum ./*.deb > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseLightingPro-${{ matrix.os }}
+          path: dist/
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'macOS'
+        with:
+          name: PulseLightingPro-installer-${{ matrix.os }}
+          path: installers/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: PulseLightingPro-Commissioning-Portable-Windows-x64
+          path: |
+            dist/
+            HARDWARE_COMMISSIONING.md
+            PHYSICAL_OUTPUT_STATUS.md
+  streamdeck:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test integrations/test_streamdeck.mjs
+      - run: python packaging/stage_streamdeck.py streamdeck-build
+      - run: npm exec --yes --package @elgato/cli@1.10.6 -- streamdeck pack streamdeck-build/io.sunny4lab.pulselighting.sdPlugin --output streamdeck-build --no-update-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseLightingPro-StreamDeck
+          path: streamdeck-build/*.streamDeckPlugin
+          if-no-files-found: error

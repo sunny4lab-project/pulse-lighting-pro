@@ -1,0 +1,387 @@
+"""Exercise the real Tk workspaces with dialog stubs and simulated lighting."""
+import tempfile
+import time
+import tkinter as tk
+from itertools import chain, repeat
+from pathlib import Path
+from tkinter import ttk
+from unittest.mock import Mock, patch
+
+from bench_output import BenchSession
+from enterprise_console import EnterpriseConsole
+from enterprise_pool import EnterprisePatch
+from obs_input import scene_event
+from patch_engine import Fixture
+
+
+def all_widgets(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from all_widgets(child)
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def set_mapping(button,*values):
+    fields=[widget for widget in button.master.winfo_children() if isinstance(widget,ttk.Entry)]
+    require(len(fields)==len(values),"Unexpected integration mapping fields")
+    for field,value in zip(fields,values):
+        field.delete(0,tk.END)
+        field.insert(0,str(value))
+    button.invoke()
+
+
+def verify_bench_clock():
+    patch=EnterprisePatch()
+    patch.add(Fixture("Bench",1,1,1,{"Dimmer":1}))
+    patch.set_level(["Bench"],"Dimmer",120)
+    patch.blackout=False
+    writes=[]
+    port=Mock()
+    def write(packet):
+        writes.append((time.monotonic(),packet[5]))
+        return len(packet)
+    port.write.side_effect=write
+    bench=BenchSession(patch,port,1)
+    bench.start(bench_confirmed=True)
+    try:
+        bench.submit(patch,100)
+        before=time.monotonic()
+        time.sleep(.75)
+        resumed=time.monotonic()
+        during=[(stamp,value) for stamp,value in writes if before<=stamp<resumed]
+        require(sum(value==120 for _,value in during)>=3,"Worker stalled with the GUI thread")
+        require(during[-1][1]==0,"Watchdog did not send zero before GUI resumed")
+        print(f"Mock bench wrote {len(during)} frames while Tk was blocked; final slot was zero")
+    finally:
+        bench.close()
+
+
+def verify():
+    root=tk.Tk()
+    errors=[]
+    root.report_callback_exception=lambda _,error,trace:errors.append(error)
+    app=EnterpriseConsole(root)
+    notebook=next(widget for widget in root.winfo_children() if isinstance(widget,ttk.Notebook))
+    controls={widget.cget("text"):widget for widget in all_widgets(root)
+              if isinstance(widget,(ttk.Button,ttk.Checkbutton))}
+    workspaces={
+        "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
+        "Fixtures":"Fixture Intelligence","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
+        "Effects":"Effects Engine","Director":"AI Director","Network":"Network Center",
+        "Integrations":"Integrations","Remote":"Remote Control","Shows":"Show Manager","Settings":"Settings",
+    }
+    try:
+        root.update()
+        require(root.state()=="normal" and not root.attributes("-fullscreen"), "Expected windowed startup")
+        require(not app.armed and app.patch.blackout and app.preview_remote.server is None,
+                "Expected hardware disarmed, preview blackout and remote disabled")
+        for name, tab in workspaces.items():
+            controls[name].invoke()
+            root.update()
+            require(notebook.tab(notebook.select(),"text")==tab, f"Navigation failed for {name}")
+            require(bool(app.executor_shell.winfo_manager())==(name!="Visualizer"), "Visualizer panels did not toggle")
+            require(not app.legacy_header.winfo_ismapped(), "Legacy controls leaked into enterprise")
+        controls["Groups"].invoke()
+        app.fields["Offsets"].set("Dimmer:1,Pan:2,Tilt:3,Red:4,Green:5,Blue:6")
+        controls["Add fixture"].invoke()
+        fixture="Head 1"
+        require(fixture in app.patch.fixtures, "Fixture action did not update patch")
+        require("Front" in app.groups.cget("values"), "Fixture group dropdown did not refresh")
+        controls["Patch"].invoke()
+        root.update()
+        patch_panel=notebook.nametowidget(notebook.select())
+        patch_universe=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Spinbox))
+        patch_label=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Label) and "Occupied" in widget.cget("text"))
+        patch_universe.set("2")
+        root.update()
+        require("Universe 2" in patch_label.cget("text"),"Patch map did not follow universe control")
+        patch_universe.set("1")
+        root.update()
+        require("Occupied 16" in patch_label.cget("text"),"Patch map footprint differs from the fixture")
+        app.target.set("Front")
+        app.attributes["Dimmer"].set(180)
+        app.apply_attribute("Dimmer")
+        app.attributes["Tilt"].set(32896)
+        app.apply_attribute("Tilt")
+        require(app.patch.levels[fixture]["Dimmer"]==180,"Attribute programming failed")
+        controls["Timeline"].invoke()
+        with patch("programming_panel.colorchooser.askcolor",return_value=((240,120,60),"#f0783c")):
+            controls["Pick color"].invoke()
+        controls["Undo"].invoke()
+        require(app.patch.levels[fixture]["Red"]==0,"Undo did not restore color")
+        controls["Redo"].invoke()
+        require(app.patch.levels[fixture]["Red"]==240,"Redo did not restore color")
+        panel=notebook.nametowidget(notebook.select())
+        palette=next(widget for widget in all_widgets(panel)
+                     if isinstance(widget,ttk.Combobox) and widget.cget("width")==24)
+        palette.set("Amber")
+        controls["Store palette"].invoke()
+        app.patch.levels[fixture]["Red"]=0
+        controls["Recall palette"].invoke()
+        require(app.patch.levels[fixture]["Red"]==240,"Palette recall failed")
+        controls["Set group master"].invoke()
+        require(app.group_masters["Front"]==100,"Group master was not applied")
+        app.store(0)
+        app.map_integration("atem","program/2",1,0)
+        controls["Add cue"].invoke()
+        require(app.cue_stack==[(1,0,2.0)],"Cue stack entry was not stored")
+        app.fade_seconds.set(0)
+        app.fade_out_seconds.set(0)
+        app.patch.levels[fixture]["Dimmer"]=0
+        controls["Stack GO"].invoke()
+        app.advance_transition()
+        require(app.patch.levels[fixture]["Dimmer"]==180,"Cue playback did not update fixture")
+        controls["Live"].invoke()
+        root.update()
+        live_panel=notebook.nametowidget(notebook.select())
+        faders=app.live_faders
+        require(len(faders)==10 and all(fader.winfo_ismapped() for fader in faders),
+                "Expected all ten executor faders to be visible")
+        for slot,fader in enumerate(faders):
+            fader.set(20+slot)
+        root.update()
+        require([app.faders[(1,slot)] for slot in range(10)]==list(range(20,30)),
+                "A live executor fader did not update its bank")
+        app.bank.set(2)
+        root.update()
+        require(all(var.get()==0 for var in app.live_vars),"Changing bank retained the previous faders")
+        app.bank.set(1)
+        root.update()
+        require([var.get() for var in app.live_vars]==list(range(20,30)),"Bank switching lost fader values")
+        app.faders.clear()
+        app.sync_faders()
+        controls["Programmer"].invoke()
+        root.update()
+        require(all(widget.winfo_ismapped() for widget in all_widgets(app.executor)
+                    if isinstance(widget,ttk.Button)),"Programmer executor buttons are clipped")
+        other=Fixture("Head 2",2,1,16,app.patch.fixtures[fixture].channels,"Rear")
+        app.patch.add(other)
+        app.refresh_table()
+        app.fixture_pool.group("All")
+        app.fixture_pool.buttons[fixture].invoke()
+        require(app.programmer_targets()==(fixture,),"Fixture tile did not select its fixture")
+        app.fixture_pool.choose("Head 2",toggle=True)
+        require(set(app.programmer_targets())=={fixture,"Head 2"},"Fixture tile multi-selection failed")
+        app.fixture_pool.choose("Head 2",toggle=True)
+        dial=app.attribute_panel.knobs["Dimmer"]
+        root.update()
+        if not dial.winfo_ismapped():
+            controls["Attributes / fixtures"].invoke()
+            root.update()
+        require(dial.winfo_ismapped(),"Attribute pane could not be opened in the current layout")
+        dial.event_generate("<Button-1>",x=dial.winfo_width()-6,y=25)
+        dial.event_generate("<ButtonRelease-1>",x=dial.winfo_width()-6,y=25)
+        require(app.patch.levels[fixture]["Dimmer"]==64 and app.patch.levels["Head 2"]["Dimmer"]==0,
+                "Dial did not program only the selected fixture")
+        pad=app.attribute_panel.xy
+        pad.event_generate("<Button-1>",x=pad.winfo_width()//2,y=pad.winfo_height()//2)
+        pad.event_generate("<ButtonRelease-1>",x=pad.winfo_width()//2,y=pad.winfo_height()//2)
+        require(abs(app.patch.levels[fixture]["Pan"]-128)<=1 and abs(app.patch.levels[fixture]["Tilt"]-128)<=1,
+                "Position pad did not update the selected pan and tilt")
+        app.program_attributes({"Dimmer":180})
+        with patch("enterprise_console.simpledialog.askstring",return_value="Opening"):
+            app.rename_cue(0)
+        from integration_monitor import open_monitor
+        integration_window = open_monitor(app)
+        root.update()
+        require(integration_window.winfo_exists(),"Integration Monitor did not open")
+        integration_window.destroy()
+        app.output_monitor.refresh()
+        require(app.output_monitor.cues.item("1:0","values")[0]=="Opening",
+                "Cue name is absent from output monitor")
+        require(float(app.output_monitor.bars[0][1].cget("value"))==16 and
+                float(app.output_monitor.bars[1][1].cget("value"))==16,
+                "Output monitor does not reflect patched addresses")
+        app.programmer_faders[0].set(42)
+        require(app.live_faders[0].variable.get()==42,"Programmer and Live deck faders disagree")
+        flash=next(widget for widget in all_widgets(app.executor) if isinstance(widget,ttk.Button)
+                   and widget.cget("text")=="FLASH")
+        flash.event_generate("<ButtonPress-1>",x=4,y=4)
+        require((1,0) in app.flashes,"FLASH did not reach shared playback")
+        flash.event_generate("<ButtonRelease-1>",x=4,y=4)
+        require(not app.flashes,"FLASH remained active after release")
+        app.patch.blackout=False
+        app.render_stage()
+        count=len(app.stage.find_withtag("all"))
+        ids=app.stage.find_withtag("all")
+        require(app.stage_hits and count>0,"Stage did not render a patched fixture")
+        app.render_stage()
+        require(app.stage.find_withtag("all")==ids,"Static stage redrew unchanged")
+        with patch("enterprise_console.draw_effects") as draw:
+            app.master.set(50)
+            app.render_stage()
+            require(abs(draw.call_args_list[0].args[4][3]-90/255)<1e-6,
+                    "Stage beam does not reflect shared fixture and master intensity")
+            draw.reset_mock()
+            controls["BLACKOUT"].invoke()
+            app.render_stage()
+            require(draw.call_count==2 and all(call.args[4][3]==0 for call in draw.call_args_list),
+                    "Global blackout left a visible beam")
+        with tempfile.TemporaryDirectory() as folder:
+            show=str(Path(folder)/"show.json")
+            snapshot=str(Path(folder)/"snapshot.json")
+            with patch("enterprise_console.filedialog.asksaveasfilename",return_value=show):
+                controls["Save show"].invoke()
+                controls["Save show"].invoke()
+            with patch("programming_panel.filedialog.asksaveasfilename",return_value=snapshot):
+                controls["Save snapshot"].invoke()
+            require(Path(show+".bak").is_file() and Path(snapshot).is_file(),"Backup or snapshot missing")
+            app.patch.levels[fixture]["Red"]=0
+            with patch("enterprise_console.filedialog.askopenfilename",return_value=snapshot), \
+                 patch("enterprise_console.messagebox.askyesno",return_value=True):
+                controls["Open show (disarmed preview)"].invoke()
+            require(app.patch.blackout and app.patch.levels[fixture]["Red"]==240 and app.cue_stack,
+                    "Show recall failed or left preview active")
+            require(app.cue_names[(1,0)]=="Opening","Cue name was lost on show recall")
+            require(app.integration_routes[("atem","program/2")]==(1,0),"Vendor route was lost on show recall")
+            from show_recovery import recovery_directory, snapshots
+            app.autosave_due=.01
+            app.autosave_tick()
+            versions=snapshots(recovery_directory(snapshot))
+            require(len(versions)==1,"Autosave did not publish a recovery snapshot")
+            app.patch.levels[fixture]["Red"]=0
+            with (
+                patch("enterprise_console.filedialog.askopenfilename",side_effect=[snapshot,str(versions[0])]),
+                patch("enterprise_console.messagebox.askyesno",return_value=True),
+            ):
+                controls["Recover an autosave"].invoke()
+            require(not app.armed and app.patch.blackout and app.patch.levels[fixture]["Red"]==240
+                    and app.cue_names[(1,0)]=="Opening" and app.autosave_project is None,
+                    "Recovery did not restore the saved look in disarmed blackout")
+        app.patch.levels[fixture]["Dimmer"]=0
+        app.bench_connected=True
+        try:
+            before_patch=app.patch.fixtures.copy()
+            with patch("enterprise_console.messagebox.showerror") as denied:
+                app.add_fixture()
+                app.bulk_add()
+                app.remove_selected()
+                require(denied.call_count==3 and app.patch.fixtures==before_patch,
+                        "An active bench session allowed a fixture patch command")
+            app.set_black(False)
+            require(app.patch.blackout,"Generic preview Restore bypassed the USB bench confirmation")
+            with patch("enterprise_console.messagebox.showerror") as blocked:
+                app.open_project()
+                require(blocked.called,"Show replacement was not blocked with the USB bench connected")
+            app.commands.submit("vendor",source="atem",event="program/2")
+            app.process_preview_commands()
+            require(app.active_cue is None and app.patch.blackout,"Vendor cue changed state during a mocked physical session")
+        finally:
+            app.bench_connected=False
+        app.commands.submit("vendor",source="atem",event="program/2")
+        app.process_preview_commands()
+        require(app.active_cue==(1,0) and app.patch.blackout,"Mapped vendor event did not preserve blackout")
+        with patch("workspace_panels.messagebox.showinfo") as message:
+            controls["Test Art-Net and sACN in simulation"].invoke()
+            require(message.call_count==1,"Simulated network operation did not complete")
+        controls["Settings"].invoke()
+        controls["Stage grid"].invoke()
+        require(not app.stage_grid.get(),"Stage grid setting did not reach the stage")
+        for label,var in (("Snap fixture positions to grid",app.stage_snap),
+                          ("Animate slow strobe in preview",app.animate_strobe)):
+            previous=var.get()
+            controls[label].invoke()
+            require(var.get()!=previous,f"{label} did not change its shared setting")
+            controls[label].invoke()
+        controls["Effects"].invoke()
+        root.update()
+        effect_panel=notebook.nametowidget(notebook.select())
+        effect_controls=list(all_widgets(effect_panel))
+        next(w for w in effect_controls if isinstance(w,ttk.Combobox)).set("Circle")
+        rate,depth=[w for w in effect_controls if isinstance(w,tk.Scale)]
+        rate.set(1.5)
+        depth.set(62)
+        graph=next(w for w in effect_controls if w.winfo_name()=="movement_graph")
+        root.after(260,root.quit)
+        root.mainloop()
+        trace=graph.find_all()
+        require(app.pattern.get()=="Circle" and app.effect_rate.get()==1.5 and app.effect_depth.get()==62
+                and trace and len(set(graph.coords(trace[0])[1::2]))>4,
+                "Effects workspace did not update shared state and plotted motion")
+        controls["Director"].invoke()
+        app.auto_mode.set("Auto")
+        app.energy.set(.7)
+        app.auto_tick()
+        require(app.director_look is not None,"Director did not produce a preview look")
+        controls["Manual override"].invoke()
+        app.auto_tick()
+        require(app.director_look is None,"Manual override did not disable the Director preview")
+        controls["Integrations"].invoke()
+        set_mapping(controls["Map to preview cue"],"Opening camera",1,1)
+        set_mapping(controls["Map slide to preview cue"],"Opening slides",2,1,1)
+        scene=scene_event({"op":5,"d":{"eventType":"CurrentProgramSceneChanged",
+                                      "eventData":{"sceneName":"Opening camera"}}})
+        for adapter,event in ((app.obs_input,scene),(app.presenter_input,("Opening slides",1))):
+            app.patch.levels[fixture]["Dimmer"]=0
+            deadline=time.monotonic()+4
+            def wait_for_recall():
+                if app.patch.levels[fixture]["Dimmer"]==180 or time.monotonic()>=deadline:
+                    root.quit()
+                else:
+                    root.after(30,wait_for_recall)
+            events=chain([("Simulated",event)],repeat(("Simulated",None)))
+            with patch.object(adapter,"consume",side_effect=events):
+                root.after(0,wait_for_recall)
+                root.mainloop()
+            require(app.patch.levels[fixture]["Dimmer"]==180,
+                    f"{type(adapter).__name__} did not trigger the mapped executor")
+        verify_bench_clock()
+        app.patch=EnterprisePatch()
+        app.positions.clear()
+        controls["Automatic Fixture Discovery"].invoke()
+        discovery=app.discovery_window
+        table=next(w for w in all_widgets(discovery) if isinstance(w,ttk.Treeview))
+        buttons={w.cget("text"):w for w in all_widgets(discovery) if isinstance(w,ttk.Button)}
+        require(len(table.get_children())==3 and not app.patch.fixtures,"Discovery patched without review")
+        discovery.geometry("650x500")
+        table.selection_set(table.get_children()[0])
+        root.update()
+        require(all(button.winfo_ismapped() and button.winfo_rooty()+button.winfo_height()
+                    <=discovery.winfo_rooty()+discovery.winfo_height() for button in buttons.values()),
+                "Discovery actions do not fit a compact results window")
+        buttons["Simulate address conflict"].invoke()
+        collided=table.get_children()[:2]
+        require(all(table.item(item,"values")[-1]=="Address overlap" for item in collided),
+                "Conflicting responders lacked an address warning")
+        table.selection_set(collided)
+        buttons["Approve selected for preview"].invoke()
+        require(not app.patch.fixtures,"Conflicting addresses were applied")
+        buttons["Simulate discovery"].invoke()
+        table.selection_set(table.get_children()[:2])
+        with patch("discovery_panel.messagebox.askyesno",return_value=False):
+            buttons["Approve selected for preview"].invoke()
+        require(not app.patch.fixtures,"Declining approval changed the patch")
+        with patch("discovery_panel.messagebox.askyesno",return_value=True):
+            buttons["Approve selected for preview"].invoke()
+        require([f.address for f in app.patch.fixtures.values()]==[1,17] and len(app.positions)==2
+                and app.patch.simulation_only and app.patch.blackout and not app.armed,
+                "Approved discovery did not produce a disarmed simulation patch with stage positions")
+        discovery.destroy()
+        with (patch("workspace_panels.simpledialog.askstring",
+                    side_effect=["Unbranded rehearsal wash","Printed chart / 5 CH",'{"Dimmer":1,"Red":2}']),
+              patch("workspace_panels.simpledialog.askinteger",return_value=5),
+              patch("workspace_panels.messagebox.showinfo")):
+            controls["Enter a documented channel chart"].invoke()
+        with (patch("workspace_panels.simpledialog.askstring",return_value="Choir"),
+              patch("workspace_panels.simpledialog.askinteger",side_effect=[2,1]),
+              patch("workspace_panels.messagebox.askyesno",return_value=True),
+              patch("workspace_panels.messagebox.showinfo")):
+            controls["Add Lights from verified profile"].invoke()
+        custom=app.patch.group("Choir")
+        require(len(custom)==2 and len(app.positions)==4 and
+                all(app.patch.fixtures[name].channels=={"Dimmer":1,"Red":2} for name in custom),
+                "Documented custom profile did not preserve its channel chart during bulk addition")
+        root.after(200,root.quit)
+        root.mainloop()
+    finally:
+        app.quit()
+    require(not errors, f"Tk callback error: {errors}")
+    print(f"Verified navigation for {len(workspaces)} enterprise workspaces and fixture-to-preview workflow")
+
+
+if __name__=="__main__":
+    verify()

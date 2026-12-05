@@ -1,0 +1,994 @@
+import tkinter as tk
+from tkinter import ttk, messagebox, filedialog, simpledialog
+import json
+import colorsys
+import math
+from collections import deque
+from pathlib import Path
+from full_studio import FullStudio
+from integration_core import CommandQueue
+from integration_profiles import IntegrationProfiles
+from cue_routes import validate_route
+import time
+from tempfile import TemporaryDirectory
+from workspace_panels import install_workspaces
+from show_project import save_show, load_show, validate_cue_name
+from show_recovery import recovery_directory, save_snapshot, snapshots
+from operator_preferences import load_preferences, save_preferences, preferences_path
+from local_operators import LocalOperators, ROLE_PERMISSIONS
+from show_engine import MOVEMENT_PATTERNS, movement_positions
+from programmer import ProgrammerHistory, apply_attributes, crossfade
+from programming_panel import install_programming
+from automation import preview_overlay
+from enterprise_theme import horizontal_strip, install_chrome, scroll_column, scroll_workspace
+from enterprise_controls import AttributePanel, FixturePool, OutputMonitor, build_deck
+from fixture_attributes import set_position, set_attributes
+from playback_mix import mix_levels
+from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
+from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
+
+class EnterpriseConsole(FullStudio):
+    def __init__(self, root):
+        self.operators=LocalOperators(preferences_path().with_name("operators.sqlite3"))
+        super().__init__(root)
+        root.title("Pulse Lighting Pro | Enterprise")
+        self.cues={}
+        self.cue_names={}
+        self.show_name=tk.StringVar(value="Unsaved show")
+        self.stage_rate=tk.StringVar(value="PREVIEW")
+        self.stage_frames=deque(maxlen=90)
+        self.faders={}
+        self.flashes=set()
+        self.group_masters={}
+        self.transition=None
+        self.hold_started=None
+        self.palettes={}
+        self.history=ProgrammerHistory()
+        self.fade_seconds=tk.DoubleVar(value=2.0)
+        self.fade_out_seconds=tk.DoubleVar(value=2.0)
+        self.commands=CommandQueue()
+        self.control_profiles=IntegrationProfiles(self.commands)
+        self.integration_routes={}
+        self.pattern=tk.StringVar(value='Static')
+        self.effect_start=time.monotonic()
+        self.preview_effect_name=None
+        self.effect_rate=tk.DoubleVar(value=.5)
+        self.effect_depth=tk.IntVar(value=32)
+        self.effect_spread=tk.IntVar(value=360)
+        self.effect_phase=tk.IntVar(value=0)
+        self.bank=tk.IntVar(value=1)
+        self.master=tk.IntVar(value=100)
+        self.target=tk.StringVar(value="All")
+        self.active_cue=None
+        self.next_readout=0
+        self.syncing_faders=False
+        self.live_vars=[tk.IntVar(value=0) for _ in range(10)]
+        self.executor_labels=[[] for _ in self.live_vars]
+        for slot,var in enumerate(self.live_vars):
+            var.trace_add("write",lambda *_,slot=slot,v=var:self.set_fader(slot,v.get()))
+        tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
+        panel=ttk.Frame(tabs,padding=10)
+        tabs.insert(0,panel,text="Enterprise programmer")
+        tabs.select(panel)
+        panel.rowconfigure(0,weight=1)
+        panel.columnconfigure(0,weight=1)
+        body=ttk.Frame(panel); body.grid(row=0,column=0,sticky="nsew")
+        left_column,left=scroll_column(body,"left",232)
+        ttk.Label(left,text="GROUPS / FIXTURE POOL",style="Section.TLabel").pack(anchor="w",pady=(0,2))
+        self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
+        self.groups.pack(fill="x")
+        self.fixture_pool=FixturePool(left,self)
+        self.fixture_pool.pack(fill="x",pady=(2,5))
+        ttk.Label(left,text="Movement preview").pack(anchor="w")
+        ttk.Combobox(left,textvariable=self.pattern,values=MOVEMENT_PATTERNS,state="readonly").pack(fill="x")
+        for label,var,maximum in [("Rate",self.effect_rate,4),("Depth",self.effect_depth,127),("Spread",self.effect_spread,360)]:
+            ttk.Label(left,text=label).pack(anchor="w")
+            tk.Scale(left,variable=var,from_=0,to=maximum,resolution=.1 if label=="Rate" else 1,orient="horizontal").pack(fill="x")
+        self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
+        stage_panel=ttk.Frame(body,padding=(3,0,3,3))
+        toolbar=ttk.Frame(stage_panel)
+        toolbar.pack(fill="x",pady=(0,3))
+        ttk.Label(toolbar,text="STAGE VISUALIZER",style="Section.TLabel").pack(side="left")
+        self.stage=tk.Canvas(stage_panel,bg="#0d151f",highlightthickness=0)
+        self.stage.pack(fill="both",expand=True)
+        stage_panel.pack(side="left",fill="both",expand=True,padx=4)
+        self.positions={}
+        self.stage_dims=DEFAULT_DIMENSIONS
+        self.mounts={}
+        self.stage_calibrations={}
+        self.stage_optics={}
+        self.stage_render_key=None
+        self.stage_geometry_key=None
+        self.stage_markers={}
+        self.stage_view=tk.StringVar(value='Top')
+        ttk.Combobox(toolbar,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=6).pack(side='left',padx=7)
+        self.stage_grid=tk.BooleanVar(value=True)
+        self.stage_snap=tk.BooleanVar(value=False)
+        self.stage_zoom=1.0
+        self.stage_offset=(0,0)
+        self.stage_pan_start=None
+        ttk.Checkbutton(toolbar,text='Grid',variable=self.stage_grid).pack(side='right')
+        ttk.Checkbutton(left,text='Snap to grid',variable=self.stage_snap).pack(anchor='w')
+        navigation=ttk.Frame(left)
+        navigation.pack(anchor='w')
+        ttk.Button(navigation,text='−',width=3,command=lambda:self.zoom_stage(1/1.25)).pack(side='left')
+        ttk.Button(navigation,text='+',width=3,command=lambda:self.zoom_stage(1.25)).pack(side='left')
+        ttk.Button(toolbar,text='Fit',style='Compact.TButton',command=self.fit_stage).pack(side='right')
+        self.stage.bind('<ButtonPress-2>',self.start_stage_pan)
+        self.stage.bind('<B2-Motion>',self.pan_stage)
+        self.stage.bind('<Shift-ButtonPress-1>',self.start_stage_pan)
+        self.stage.bind('<Shift-B1-Motion>',self.pan_stage)
+        ttk.Button(left,text='Stage configuration',command=self.configure_stage).pack(anchor='w')
+        self.stage.bind('<Double-Button-1>',self.configure_mount)
+        self.fixture_menu=tk.Menu(self.stage,tearoff=False)
+        self.stage.bind('<Button-3>',self.stage_fixture_menu)
+        self.stage_hits=[]
+        self.drag_fixture=None
+        self.stage_page=tk.IntVar(value=1)
+        self.animate_strobe=tk.BooleanVar(value=False)
+        self.stage_fps=tk.StringVar(value='10')
+        ttk.Combobox(left,textvariable=self.stage_fps,values=['10','20','30'],state='readonly',width=5).pack(anchor='w')
+        ttk.Checkbutton(left,text="Animate slow strobe preview",variable=self.animate_strobe).pack(anchor="w")
+        ttk.Label(left,text="Stage page (64 fixtures)").pack(anchor="w")
+        ttk.Spinbox(left,from_=1,to=2048,textvariable=self.stage_page,width=6).pack(anchor="w")
+        self.stage.bind("<Button-1>",self.pick_fixture)
+        self.stage.bind("<B1-Motion>",self.move_fixture)
+        self.stage.bind("<ButtonRelease-1>",lambda e:setattr(self,"drag_fixture",None))
+        right_column,right=scroll_column(body,"right",300)
+        right_column.pack_configure(before=stage_panel)
+        ttk.Label(right,text="ATTRIBUTE PROGRAMMER",style="Section.TLabel").pack(anchor="w",pady=(0,4))
+        self.attributes={}
+        self.movement_limits={}
+        self.attribute_panel=AttributePanel(right,self)
+        self.attribute_panel.pack(fill="x")
+        advanced=ttk.Frame(right)
+        def toggle_advanced():
+            if advanced.winfo_manager():
+                advanced.pack_forget()
+            else:
+                advanced.pack(fill="x")
+        ttk.Button(right,text="Exact DMX values",style="Compact.TButton",command=toggle_advanced).pack(anchor="w")
+        for channel in ("Dimmer","Pan","Tilt","Red","Green","Blue","Zoom","Focus","Gobo","Prism","Shutter","White","Iris","Frost","Strobe","ColorWheel","GoboRotation"):
+            row=ttk.Frame(advanced); row.pack(fill="x")
+            ttk.Label(row,text=channel,width=9).pack(side="left")
+            v=tk.IntVar(value=0); self.attributes[channel]=v
+            tk.Scale(row,from_=0,to=65535 if channel in ("Pan","Tilt") else 255,orient="horizontal",variable=v,length=105).pack(side="left")
+            ttk.Button(row,text="Set",command=lambda k=channel:self.apply_attribute(k)).pack(side="left")
+        restore=ttk.Frame(right)
+        restore.pack(fill="x",pady=2)
+        ttk.Button(restore,text="Preview blackout",style="Compact.TButton",command=lambda:self.set_black(True)).pack(side="left")
+        ttk.Button(restore,text="Restore preview",style="Compact.TButton",command=lambda:self.set_black(False)).pack(side="left")
+        bottom=ttk.Frame(panel); bottom.grid(row=1,column=0,sticky="ew",pady=(4,2))
+        ttk.Label(bottom,text="EXECUTOR BANK",style="Section.TLabel").pack(side="left",padx=(0,5))
+        ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
+        ttk.Label(bottom,text="Preview master").pack(side="left",padx=8)
+        ttk.Spinbox(bottom,from_=0,to=100,textvariable=self.master,width=5,state="readonly").pack(side="left")
+        lower=ttk.Frame(panel)
+        lower.grid(row=2,column=0,sticky="ew")
+        lower.columnconfigure(0,weight=1)
+        lower.columnconfigure(1,weight=0)
+        playback=ttk.Frame(lower)
+        playback.grid(row=0,column=0,sticky="nsew",padx=(0,5))
+        executor_shell,self.executor=horizontal_strip(playback)
+        self.executor_shell=executor_shell
+        executor_shell.pack(fill="x")
+        self.programmer_faders=build_deck(self.executor,self,compact=True)
+        self.output_monitor=OutputMonitor(lower,self)
+        self.output_monitor.grid(row=0,column=1,sticky="nsew")
+        live=ttk.Frame(tabs,padding=12)
+        tabs.add(live,text="Live Console")
+        ttk.Label(live,text="LIVE PLAYBACK",style="Section.TLabel").pack(anchor="w",pady=(0,5))
+        bar=ttk.Frame(live); bar.pack(fill="x")
+        ttk.Label(bar,text="Executor bank").pack(side="left")
+        ttk.Spinbox(bar,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
+        ttk.Label(bar,text="Grand master").pack(side="left")
+        tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master).pack(side="left")
+        ttk.Button(bar,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
+        ttk.Button(bar,text="HOLD / Resume",command=self.hold_cue).pack(side="left")
+        ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
+        strip_shell,strip=horizontal_strip(live)
+        strip_shell.pack(fill="x",pady=8)
+        self.live_faders=build_deck(strip,self)
+        self.bank.trace_add("write",self.sync_faders)
+        root.bind("<FocusOut>",lambda event:self.flashes.clear(),add="+")
+        install_workspaces(self,tabs)
+        install_programming(self,tabs)
+        self.target.trace_add("write",lambda *_:self.fixture_pool.refresh())
+        self.programmer_selected.trace_add("write",lambda *_:self.refresh_programmer_widgets())
+        shows=scroll_workspace(tabs,"Show Manager")
+        ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
+        ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
+        ttk.Button(shows,text="Open virtual church demo",command=self.open_church_demo).pack(anchor="w")
+        self.show_status=ttk.Label(shows,text='Unsaved local show')
+        self.show_status.pack(anchor='w')
+        self.autosave_project=None
+        self.operator_preferences=load_preferences()
+        self.autosave_seconds=tk.IntVar(value=self.operator_preferences["autosave_seconds"])
+        self.autosave_versions=tk.IntVar(value=self.operator_preferences["autosave_versions"])
+        self.audio_device.set(self.operator_preferences["audio_device"])
+        self.recovery_status=ttk.Label(shows,text="Autosave starts after saving or opening a show.")
+        recovery=ttk.Frame(shows)
+        recovery.pack(anchor="w",pady=8)
+        ttk.Label(recovery,text="Autosave seconds (0 to disable)").pack(side="left")
+        ttk.Spinbox(recovery,from_=0,to=3600,width=6,textvariable=self.autosave_seconds).pack(side="left")
+        ttk.Label(recovery,text="Versions to keep").pack(side="left",padx=(8,0))
+        ttk.Spinbox(recovery,from_=1,to=20,width=4,textvariable=self.autosave_versions).pack(side="left")
+        ttk.Button(shows,text="Recover an autosave",command=self.recover_project).pack(anchor="w")
+        self.recovery_status.pack(anchor="w")
+        self.autosave_due=0
+        self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
+        self.r.after(1000,self.autosave_tick)
+        ttk.Label(bottom,text='Fade seconds').pack(side='left')
+        ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
+        stage_only=False
+        attributes_visible=None
+        def adjust_panels(_event=None):
+            narrow=panel.winfo_width()<1000
+            show_attributes=not stage_only and (not narrow if attributes_visible is None else attributes_visible)
+            show_pool=not stage_only and (not narrow or not show_attributes)
+            for widget,show,edge in ((left_column,show_pool,"left"),(right_column,show_attributes,"right")):
+                if show and not widget.winfo_manager():
+                    widget.pack(side=edge,fill="y",padx=4,before=stage_panel)
+                elif not show and widget.winfo_manager():
+                    widget.pack_forget()
+            if narrow:
+                self.output_monitor.grid_remove()
+            else:
+                self.output_monitor.grid()
+        def toggle_attributes():
+            nonlocal attributes_visible
+            attributes_visible=not bool(right_column.winfo_manager())
+            adjust_panels()
+        def focus_stage(enabled):
+            nonlocal stage_only,attributes_visible
+            stage_only=enabled
+            attributes_visible=None
+            if enabled:
+                executor_shell.pack_forget()
+                lower.grid_remove()
+                bottom.grid_remove()
+            else:
+                executor_shell.pack(fill="x")
+                bottom.grid()
+                lower.grid()
+            adjust_panels()
+        ttk.Button(bottom,text="Attributes / fixtures",style="Compact.TButton",command=toggle_attributes).pack(side="right")
+        panel.bind("<Configure>",adjust_panels,add="+")
+        install_chrome(self,tabs,str(panel),focus_stage)
+        root.bind("<F2>",lambda _:self.open_easy_mode())
+        self.preview_tick()
+    def open_easy_mode(self):
+        from rehearsal_controls import open_rehearsal
+        open_rehearsal(self)
+    def save_operator_preferences(self):
+        try:
+            quality=getattr(getattr(self,"reference_dashboard",None),"quality",
+                            self.operator_preferences["stage_quality"])
+            values={**self.operator_preferences,"stage_quality":quality,"autosave_seconds":self.autosave_seconds.get(),
+                    "autosave_versions":self.autosave_versions.get(),"audio_device":self.audio_device.get()}
+            if self.r.state()=="normal" and not self.r.attributes("-fullscreen"):
+                values["window"]=(self.r.winfo_width(),self.r.winfo_height(),self.r.winfo_x(),self.r.winfo_y())
+            save_preferences(values)
+            self.operator_preferences=load_preferences()
+            messagebox.showinfo("Operator preferences","Saved local preview preferences.",parent=self.r)
+        except (OSError,tk.TclError) as exc:
+            messagebox.showerror("Operator preferences",str(exc),parent=self.r)
+    def set_black(self,value,*,bench_confirmed=False):
+        if getattr(self,"commissioning_active",False):
+            if value and getattr(self,"commissioning_stop",None):
+                self.commissioning_stop()
+            elif not value:
+                return
+        if not value and self.bench_connected and not bench_confirmed:
+            return
+        if not value and not self.command_allowed("play"):
+            return
+        if value and hasattr(self,"blackout_bench"):
+            self.blackout_bench()
+        super().set_black(value)
+    def command_allowed(self,command,*,notify=True,audit=True):
+        if command=="patch" and (self.armed or self.bench_connected or getattr(self,"commissioning_active",False)):
+            if notify:
+                messagebox.showerror("Patch locked","Black out and disconnect physical output before editing the patch.",
+                                     parent=self.r)
+            return False
+        import sqlite3
+        try:
+            allowed=self.operators.allows(command,simulation=self.patch.simulation_only,audit=audit)
+        except (OSError,sqlite3.Error):
+            allowed=False
+        if not allowed and notify:
+            messagebox.showerror("Operator permission",
+                                 "Sign in with an account permitted to perform this action.",parent=self.r)
+        return allowed
+    def operator_accounts(self):
+        import sqlite3
+        choice=simpledialog.askstring("Operator accounts",
+            "Enter sign in, lock, or add user." if self.operators.enabled else
+            "Enter add user to create the first Administrator.",parent=self.r)
+        if not choice:
+            return
+        choice=choice.strip().casefold()
+        if choice=="lock":
+            self.set_black(True)
+            self.operators.lock()
+            return
+        if choice not in ("sign in","add user"):
+            return
+        if choice=="add user" and self.operators.enabled and not self.command_allowed("users"):
+            return
+        name=simpledialog.askstring("Operator accounts","User name",parent=self.r)
+        if not name:
+            return
+        password=simpledialog.askstring("Operator accounts","Password",show="*",parent=self.r)
+        if password is None:
+            return
+        try:
+            if choice=="sign in":
+                self.set_black(True)
+                if not self.operators.login(name,password):
+                    raise ValueError("Sign-in failed. Wait briefly before retrying.")
+            else:
+                role="Administrator"
+                if self.operators.enabled:
+                    assigned=simpledialog.askstring("Operator accounts",", ".join(ROLE_PERMISSIONS),parent=self.r)
+                    if assigned is None:
+                        return
+                    role=assigned.strip().title()
+                confirmation=simpledialog.askstring("Operator accounts","Confirm password",show="*",parent=self.r)
+                if confirmation!=password:
+                    raise ValueError("Passwords did not match")
+                self.operators.add(name,password,role)
+                messagebox.showinfo("Operator accounts","Account created. Use sign in to switch users.",parent=self.r)
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            messagebox.showerror("Operator accounts",str(exc),parent=self.r)
+    def open_dashboard(self):
+        dashboard=getattr(self,"reference_dashboard",None)
+        if dashboard is None:
+            from reference_dashboard import ReferenceDashboard
+            tabs=next(w for w in self.r.winfo_children() if isinstance(w,ttk.Notebook))
+            dashboard=self.reference_dashboard=ReferenceDashboard(self,tabs)
+            self.r.bind("<F12>",lambda _:dashboard.show())
+        else:
+            dashboard.show()
+    def preview_effect(self,values,level,index,elapsed):
+        effect=self.preview_effect_name
+        if effect=="Pulse":
+            return values,round(level*(.55+.45*math.cos(elapsed*math.tau*self.effect_rate.get())))
+        if effect in ("Color Fade","Rainbow","Random"):
+            hue=elapsed*self.effect_rate.get()
+            if effect=="Rainbow":
+                hue+=index*.137
+            elif effect=="Random":
+                hue=math.floor(hue*3)*.618034+index*.381966
+            rgb=tuple(round(channel*255) for channel in colorsys.hsv_to_rgb(hue%1,.91,1))
+            values={**values,**dict(zip(("Red","Green","Blue"),rgb))}
+        return values,level
+    def set_fader(self,i,value):
+        if self.syncing_faders or not self.command_allowed("play",notify=False,audit=False):
+            return
+        try: self.faders[(self.bank.get(),i)]=int(float(value))
+        except (ValueError,tk.TclError): pass
+    def sync_faders(self,*args):
+        self.flashes.clear()
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        self.syncing_faders=True
+        try:
+            for i,v in enumerate(self.live_vars):
+                v.set(self.faders.get((bank,i),0))
+        finally:
+            self.syncing_faders=False
+        self.refresh_executor_labels()
+    def flash_on(self,i):
+        if not self.command_allowed("play",notify=False):
+            return
+        try: self.flashes.add((self.bank.get(),i))
+        except tk.TclError: pass
+    def refresh_groups(self):
+        choices=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"})
+        if tuple(choices)!=tuple(self.groups.cget("values")):
+            self.groups.configure(values=choices)
+        if self.target.get() not in choices:
+            self.target.set("All")
+        scope=("All preview groups",*choices[1:])
+        if tuple(self.director_group_picker.cget("values"))!=scope:
+            self.director_group_picker.configure(values=scope)
+    def refresh_table(self):
+        super().refresh_table()
+        if hasattr(self,"groups"):
+            self.refresh_groups()
+        if hasattr(self,"programmer_selected"):
+            self.refresh_programmer_widgets()
+    def refresh_programmer_widgets(self):
+        self.fixture_pool.refresh()
+        self.attribute_panel.refresh()
+    def choose_programmer_fixture(self,name,toggle=False):
+        if name not in self.patch.fixtures:
+            return
+        chosen=set(self.programmer_targets()) if toggle and self.programmer_selected.get() else set()
+        chosen.symmetric_difference_update({name})
+        self.group_selection=chosen
+        self.table.selection_set([name for name in chosen if self.table.exists(name)])
+        self.programmer_selected.set(bool(chosen))
+    def apply_attribute(self,k):
+        self.program_attributes({k:self.attributes[k].get()})
+    def program_attributes(self,values):
+        if not self.command_allowed("play"):
+            return
+        names=self.programmer_targets()
+        if not any(key in self.patch.levels[name] for name in names for key in values):
+            return
+        before=self.programmer_state()
+        self.dynamic_playback=None
+        self.transition=None
+        self.hold_started=None
+        for axis in ("Pan","Tilt"):
+            if axis in values:
+                set_position(self.patch,names,axis,values[axis],self.movement_limits)
+        set_attributes(self.patch,names,{key:value for key,value in values.items() if key not in ("Pan","Tilt")})
+        self.history.record(before,self.programmer_state())
+        self.refresh_table()
+    def programmer_targets(self):
+        if self.programmer_selected.get():
+            selected=self.group_selection if self.group_selection is not None else self.table.selection()
+            return tuple(n for n in selected if n in self.patch.fixtures)
+        return self.patch.group(self.target.get())
+    def programmer_state(self):
+        return ({name:dict(values) for name,values in self.patch.levels.items()},dict(self.group_masters))
+    def restore_programmer(self, state):
+        if state is not None:
+            self.transition=None
+            self.hold_started=None
+            apply_attributes(self.patch,state[0])
+            self.group_masters=dict(state[1])
+            self.refresh_table()
+    def store(self,i):
+        if not self.command_allowed("patch"):
+            return
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        if 1<=bank<=9999:
+            self.cues[(bank,i)]={n:dict(v) for n,v in self.patch.levels.items()}
+            self.patch.dynamic_cues.pop((bank,i),None)
+            self.refresh_executor_labels()
+    def store_dynamic(self,slot,config):
+        from dynamic_cues import validate_effect
+        if (not self.command_allowed("patch",notify=False) or not self.patch.simulation_only
+                or self.armed or self.bench_connected):
+            raise PermissionError("Dynamic effects require a disarmed simulation-only show")
+        bank=self.bank.get()
+        if not 1<=bank<=9999 or type(slot) is not int or not 0<=slot<10:
+            raise ValueError("Select a valid executor")
+        validated=validate_effect(config,self.patch.fixtures)
+        self.store(slot)
+        self.patch.dynamic_cues[bank,slot]=validated
+    def refresh_executor_labels(self):
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        for slot,labels in enumerate(self.executor_labels):
+            key=(bank,slot)
+            name=self.cue_names.get(key,"Stored" if key in self.cues else "Empty")
+            state=name if len(name)<=13 else name[:12]+"…"
+            for label in labels:
+                if label.cget("text")!=state:
+                    label.configure(text=state)
+                label.configure(style="Active.Executor.TLabel" if key==self.active_cue else "Executor.TLabel")
+    def rename_cue(self,slot):
+        try: key=self.bank.get(),slot
+        except tk.TclError: return
+        if key not in self.cues:
+            return
+        label=simpledialog.askstring("Cue name","Name for this stored executor",parent=self.r,
+                                     initialvalue=self.cue_names.get(key,""))
+        if label is None:
+            return
+        try:
+            if label.strip():
+                self.cue_names[key]=validate_cue_name(label)
+            else:
+                self.cue_names.pop(key,None)
+        except ValueError as exc:
+            messagebox.showerror("Cue name",str(exc),parent=self.r)
+        self.refresh_executor_labels()
+    def save_project(self):
+        path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
+        if path:
+            try:
+                self.write_project(path,backup=True)
+                self.autosave_project=Path(path)
+                self.autosave_due=0
+                self.show_name.set(Path(path).stem[:30])
+                self.show_status.configure(text=path)
+            except Exception as exc: messagebox.showerror("Save show",str(exc))
+    def write_project(self,path,backup=False):
+        save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
+                  mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
+                  palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
+                  integration_routes=self.integration_routes,backup=backup)
+    def open_project(self):
+        if self.bench_connected or self.armed:
+            messagebox.showerror("Open show","Disconnect the isolated USB bench before opening a show.",parent=self.r)
+            return
+        path=filedialog.askopenfilename(filetypes=[("Pulse show","*.json")])
+        self.restore_project(path,recovery=False)
+    def open_church_demo(self):
+        if self.bench_connected or self.armed:
+            messagebox.showerror("Virtual church demo","Disconnect physical output before loading the demo.",parent=self.r)
+            return
+        from church_demo import write_church_demo
+        try:
+            with TemporaryDirectory() as directory:
+                path=Path(directory)/"Virtual Church Demo.json"
+                write_church_demo(path)
+                if self.restore_project(str(path),recovery=True):
+                    self.show_status.configure(text="Virtual church demo · simulation only · preview blackout enabled")
+                    self.recovery_status.configure(text="Save As to retain rehearsal changes. Physical output stays disabled.")
+                    self.bank.set(1)
+                    self.pattern.set("Circle")
+                    self.director_override.set(True)
+                    self.energy.set(.45)
+        except (OSError,ValueError) as exc:
+            messagebox.showerror("Virtual church demo",str(exc),parent=self.r)
+    def recover_project(self):
+        if self.bench_connected or self.armed:
+            messagebox.showerror("Recover show","Disconnect physical output before recovering a show.",parent=self.r)
+            return
+        project=filedialog.askopenfilename(title="Choose the original saved show",
+                                           filetypes=[("Pulse show","*.json")],parent=self.r)
+        if not project:
+            return
+        directory=recovery_directory(project)
+        try:
+            versions=snapshots(directory)
+        except OSError:
+            versions=[]
+        if not versions:
+            messagebox.showinfo("Recover show","No completed autosaves found for this show.",parent=self.r)
+            return
+        path=filedialog.askopenfilename(title="Choose a recovery version",initialdir=directory,
+                                        initialfile=versions[0].name,filetypes=[("Pulse autosave","snapshot-*.json")],parent=self.r)
+        if path and Path(path).resolve() in {p.resolve() for p in versions}:
+            self.restore_project(path,recovery=True)
+    def autosave_tick(self):
+        try:
+            now=time.monotonic()
+            interval,retain=self.autosave_seconds.get(),self.autosave_versions.get()
+            if not (interval==0 or 15<=interval<=3600) or not 1<=retain<=20:
+                self.recovery_status.configure(text="Use 0 or 15–3600 seconds and 1–20 retained versions.")
+            elif self.autosave_project and interval and not self.bench_connected and not self.armed and self.transition is None:
+                if not self.autosave_due:
+                    self.autosave_due=now+interval
+                if now>=self.autosave_due:
+                    self.autosave_due=now+interval
+                    count=save_snapshot(self.autosave_project,self.write_project,retain)
+                    self.recovery_status.configure(text=f"Recovery folder checked at {time.strftime('%H:%M:%S')} · {count} versions")
+        except (ValueError,OSError,tk.TclError) as exc:
+            self.recovery_status.configure(text=f"Autosave skipped: {exc}")
+        finally:
+            self.r.after(1000,self.autosave_tick)
+
+    def restore_project(self,path,*,recovery):
+        if self.bench_connected or self.armed:
+            return
+        if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
+            try:
+                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes=load_show(
+                    path,include_stage=True,include_programming=True,include_cue_names=True,
+                    include_integration_routes=True)
+                self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
+                self.stage_optics=optics
+                self.palettes=palettes
+                self.history=ProgrammerHistory()
+                self.stage_page.set(1)
+                self.fit_stage()
+                self.drag_fixture=None
+                self.stage_hits.clear()
+                self.transition=None
+                self.hold_started=None
+                self.timeline_stop()
+                self.cue_stack=timeline
+                self.timeline_refresh()
+                was_simulation_only=self.patch.simulation_only
+                self.patch,self.cues=patch,cues
+                if was_simulation_only or patch.simulation_only:
+                    self.auto_mode.set("Manual")
+                    self.pattern.set("Static")
+                    self.energy.set(0)
+                self.cue_names=cue_names
+                self.integration_routes=routes
+                self.clear_integration_events()
+                self.active_cue=None
+                self.faders.clear()
+                self.flashes.clear()
+                self.group_masters.clear()
+                self.sync_faders()
+                self.group_selection=None
+                self.programmer_selected.set(False)
+                self.page=0
+                self.target.set("All")
+                self.refresh_groups()
+                self.refresh_table()
+                self.show_name.set(Path(path).stem[:30])
+                self.show_status.configure(text=path+" | Preview blackout enabled")
+                self.autosave_project=None if recovery or Path(path).parent.name.endswith(".recovery") else Path(path)
+                self.autosave_due=0
+                if recovery:
+                    self.recovery_status.configure(text="Recovered preview. Save as a new show to resume autosave.")
+                return True
+            except Exception as exc: messagebox.showerror("Open show",str(exc))
+    def go(self,i):
+        try: bank=self.bank.get()
+        except tk.TclError: return
+        self.go_cue((bank,i))
+    def go_cue(self,key):
+        if not self.command_allowed("play",notify=False):
+            return
+        target=self.cues.get(key)
+        if target is None: return
+        try:
+            fade_in=max(0,min(60,self.fade_seconds.get()))
+            fade_out=max(0,min(60,self.fade_out_seconds.get()))
+        except tk.TclError: return
+        self.hold_started=None
+        self.dynamic_playback=None
+        if self.patch.simulation_only and key in self.patch.dynamic_cues:
+            self.dynamic_playback=(self.patch,key,time.monotonic()+max(fade_in,fade_out))
+            if self.patch.dynamic_cues[key]["kind"]=="curve":
+                self.pattern.set("Static")
+        self.active_cue=key
+        self.refresh_executor_labels()
+        self.transition=(time.monotonic(),fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
+    def hold_cue(self):
+        self.timeline_hold()
+        if self.transition is None and getattr(self,"dynamic_playback",None) is None:
+            return
+        now=time.monotonic()
+        if self.hold_started is None:
+            self.hold_started=now
+        else:
+            offset=now-self.hold_started
+            if self.transition is not None:
+                start,*transition=self.transition
+                self.transition=(start+offset,*transition)
+            if getattr(self,"dynamic_playback",None) is not None:
+                patch,key,start=self.dynamic_playback
+                self.dynamic_playback=(patch,key,start+offset)
+            self.hold_started=None
+    def advance_dynamic(self):
+        state=getattr(self,"dynamic_playback",None)
+        if state is None or self.transition is not None or self.hold_started is not None:
+            return
+        patch,key,start=state
+        config=patch.dynamic_cues.get(key)
+        if (patch is not self.patch or config is None or not patch.simulation_only or self.armed or self.bench_connected
+                or not self.command_allowed("play",notify=False,audit=False)):
+            self.dynamic_playback=None
+            return
+        if patch.blackout:
+            return
+        from dynamic_cues import render_dynamic
+        render_dynamic(patch,config,max(0,time.monotonic()-start),self.energy.get(),self.movement_limits)
+    def advance_transition(self):
+        if self.transition is None or self.hold_started is not None: return
+        start,fade_in,fade_out,initial,target=self.transition
+        elapsed=time.monotonic()-start
+        apply_attributes(self.patch,crossfade(initial,target,elapsed,fade_in,fade_out))
+        if elapsed>=max(fade_in,fade_out):
+            self.transition=None
+            self.refresh_table()
+    def configure_stage(self):
+        from tkinter import simpledialog
+        raw=simpledialog.askstring("Stage dimensions","Width, depth, height in metres",initialvalue=",".join(map(str,self.stage_dims)),parent=self.r)
+        if raw is None:return
+        try:
+            dims=dimensions(*raw.split(","))
+            if any(m[0]>dims[2] for m in self.mounts.values()):raise ValueError("Existing mounting height exceeds stage height")
+            self.stage_dims=dims
+        except (ValueError,TypeError) as exc:messagebox.showerror("Stage",str(exc))
+    def configure_mount(self,event):
+        from tkinter import simpledialog
+        self.pick_fixture(event)
+        name=self.drag_fixture
+        self.drag_fixture=None
+        if not name:return
+        raw=simpledialog.askstring("Fixture mounting","Height (m), yaw (degrees), type: Floor/Ceiling/Truss/Wall",initialvalue=",".join(map(str,self.mounts.get(name,(0,0,"Floor")))),parent=self.r)
+        if raw is None:return
+        try:self.mounts[name]=mounting(*raw.split(","),self.stage_dims[2])
+        except (ValueError,TypeError) as exc:messagebox.showerror("Mounting",str(exc))
+    def pick_fixture(self,event):
+        self.drag_fixture=None
+        if self.stage_hits:
+            name,x,y=min(self.stage_hits,key=lambda p:(p[1]-event.x)**2+(p[2]-event.y)**2)
+            if (x-event.x)**2+(y-event.y)**2<=144:self.drag_fixture=name
+    def stage_fixture_menu(self,event):
+        self.pick_fixture(event)
+        name,self.drag_fixture=self.drag_fixture,None
+        if name is None:
+            return
+        menu=self.fixture_menu
+        menu.delete(0,'end')
+        menu.add_command(label="Calibrate preview movement",command=lambda:self.configure_calibration(name))
+        menu.add_command(label="Edit preview optical mapping",command=lambda:self.configure_optics(name))
+        try:
+            menu.tk_popup(event.x_root,event.y_root)
+        finally:
+            menu.grab_release()
+    def configure_calibration(self,name):
+        from tkinter import simpledialog
+        current=self.stage_calibrations.get(name,DEFAULT_CALIBRATION)
+        raw=simpledialog.askstring("Preview movement calibration", "Pan start, pan end, tilt start, tilt end (degrees)",
+                                   initialvalue=",".join(map(str,current)),parent=self.r)
+        if raw is not None:
+            try:
+                self.stage_calibrations[name]=calibration(*raw.split(','))
+            except (ValueError,TypeError) as exc:
+                messagebox.showerror("Preview movement calibration",str(exc),parent=self.r)
+    def configure_optics(self,name):
+        from tkinter import simpledialog
+        raw=simpledialog.askstring("Preview optical mapping",
+                                   'Enter JSON ranges from the fixture manual. Example: {"Shutter": [[0, 7, "closed"]]}',
+                                   initialvalue=json.dumps(self.stage_optics.get(name,{})),parent=self.r)
+        if raw is not None:
+            try:
+                self.stage_optics[name]=optical_profile(json.loads(raw),self.patch.fixtures[name].channels)
+            except (ValueError,TypeError) as exc:
+                messagebox.showerror("Preview optical mapping",str(exc),parent=self.r)
+    def move_fixture(self,event):
+        if self.drag_fixture and self.stage_view.get()=='Top':
+            w,h=max(100,self.stage.winfo_width()),max(100,self.stage.winfo_height())
+            width,depth,_=self.stage_dims
+            left,top,scale=viewport(self.stage_dims,'Top',w,h,self.stage_zoom,self.stage_offset)
+            x,y=(event.x-left)/(width*scale),(event.y-top)/(depth*scale)
+            if self.stage_snap.get():
+                x,y=round(x*8)/8,round(y*8)/8
+            self.positions[self.drag_fixture]=(max(0,min(1,x)),max(0,min(1,y)))
+    def zoom_stage(self,factor):
+        self.stage_zoom=max(.5,min(4,self.stage_zoom*factor))
+    def fit_stage(self):
+        self.stage_zoom=1.0
+        self.stage_offset=(0,0)
+        self.stage_pan_start=None
+    def start_stage_pan(self,event):
+        self.drag_fixture=None
+        self.stage_pan_start=event.x,event.y
+    def pan_stage(self,event):
+        if self.stage_pan_start is not None:
+            old_x,old_y=self.stage_pan_start
+            x,y=self.stage_offset
+            self.stage_offset=x+event.x-old_x,y+event.y-old_y
+            self.stage_pan_start=event.x,event.y
+    def preview_tick(self):
+        started=time.perf_counter()
+        self.process_preview_commands()
+        dashboard=getattr(self,"reference_dashboard",None)
+        dashboard_visible=dashboard is not None and dashboard.winfo_ismapped()
+        visible=not dashboard_visible and self.stage.winfo_ismapped()
+        if visible and self.render_stage():
+            self.stage_frames.append(started)
+        if started>=self.next_readout:
+            if not dashboard_visible and self.attribute_panel.winfo_ismapped():
+                self.refresh_programmer_widgets()
+            if not dashboard_visible and self.output_monitor.winfo_ismapped():
+                self.output_monitor.refresh()
+            self.next_readout=started+.25
+        period=1000/int(self.stage_fps.get()) if visible else (
+            33 if dashboard_visible else 40 if self.transition or getattr(self,"dynamic_playback",None) else 100)
+        delay=max(1,round(period-1000*(time.perf_counter()-started)))
+        self.r.after(delay,self.preview_tick)
+    def process_preview_commands(self):
+        self.advance_timeline()
+        self.advance_transition()
+        self.advance_dynamic()
+        for action,args in self.commands.drain():
+            if self.bench_connected or self.armed:
+                self.commands.log("Output",action,"Blocked by physical-output interlock")
+                continue
+            if action!="blackout" and not self.command_allowed("play",notify=False):
+                self.commands.log("Output",action,"Blocked by local operator policy")
+                continue
+            self.commands.log("Output",action,"Dispatched to preview engine")
+            if action=='blackout': self.set_black(True)
+            elif action=='master': self.master.set(args['value'])
+            elif action=='tempo': self.sync.osc(args['value'])
+            elif action=='bank': self.bank.set(args['value'])
+            elif action=='fader':
+                self.faders[args['bank'],args['slot']]=args['value']
+                try: current=self.bank.get()
+                except tk.TclError: continue
+                if current==args['bank']:
+                    self.live_vars[args['slot']].set(args['value'])
+            elif action=='vendor':
+                target=self.integration_routes.get((args['source'],args['event']))
+                if target:
+                    self.bank.set(target[0])
+                    self.go_cue(target)
+            elif action=='stack':
+                self.timeline_play()
+            elif action=='group' and args['name'] in self.groups.cget("values"):
+                self.fixture_pool.group(args['name'])
+            elif action=='palette' and args['category'] in ("Color","Position"):
+                values=self.palettes.get(args['category'],{}).get(args['name'])
+                if values is not None:
+                    before=self.programmer_state()
+                    self.transition=self.hold_started=None
+                    apply_attributes(self.patch,values,self.programmer_targets())
+                    self.history.record(before,self.programmer_state())
+                    self.refresh_table()
+            elif action=='effect' and args['name'] in MOVEMENT_PATTERNS:
+                self.pattern.set(args['name'])
+            elif action=='automation' and args['name'] in ("Manual","Auto","Hybrid"):
+                self.auto_mode.set(args['name'])
+            elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
+            elif action=='group_master' and args['name'] in self.groups.cget("values"):
+                self.group_masters[args['name']]=args['value']
+            elif action=='effect_depth':
+                self.effect_depth.set(round(args['value']*127/100))
+            elif action=='attribute' and args['attribute'] in self.patch.levels.get(args['fixture'],{}):
+                self.transition=self.hold_started=None
+                self.patch.set_level([args['fixture']],args['attribute'],args['value'])
+                self.refresh_table()
+            elif action=='intensity' and args['fixture'] in self.patch.fixtures:
+                self.transition=self.hold_started=None
+                self.patch.set_level([args['fixture']],"Dimmer",args['value'])
+                self.refresh_table()
+    def clear_integration_events(self):
+        list(self.commands.drain(limit=256))
+        self.obs_input.consume()
+        self.presenter_input.consume()
+    def external_preview_active(self):
+        return (self.osc_input.socket is not None or self.preview_remote.server is not None
+                or self.midi_input.port is not None or self.obs_input.active or self.presenter_input.active)
+    def arm(self):
+        if self.bench_connected or self.external_preview_active():
+            messagebox.showerror("Output","Stop the USB bench and external preview integrations before arming.",parent=self.r)
+            return
+        self.clear_integration_events()
+        super().arm()
+    def map_integration(self,source,event,bank,slot):
+        key,target=validate_route(source,event,bank,slot)
+        if target not in self.cues:
+            raise ValueError("Store the target executor cue first")
+        if key not in self.integration_routes and len(self.integration_routes)>=1024:
+            raise ValueError("Integration mapping limit reached")
+        self.integration_routes[key]=target
+    def render_stage(self):
+        c=self.stage
+        w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
+        view=self.stage_view.get()
+        grid=self.stage_grid.get()
+        try: page=max(0,self.stage_page.get()-1)
+        except tk.TclError: page=0
+        total, fixtures=self.patch.search(page=page,size=64)
+        pattern=self.pattern.get()
+        master=self.master.get()
+        strobe=self.animate_strobe.get()
+        look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
+        mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
+        universes=len({fixture.universe for fixture in self.patch.fixtures.values()})
+        animated=not self.patch.blackout and (
+            pattern!="Static" or strobe or self.preview_effect_name or
+            any(self.patch.levels[f.name].get("GoboRotation") for f in fixtures))
+        key=None
+        if not animated:
+            fixture_key=tuple((f.name,f.group,tuple(self.patch.levels[f.name].items()),mixed[f.name],
+                               self.positions.get(f.name),self.mounts.get(f.name),
+                               self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
+                               self.group_masters.get(f.group)) for f in fixtures)
+            key=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,total,universes,
+                 self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key)
+            if key==self.stage_render_key:
+                return
+        self.stage_render_key=key
+        placements=tuple((f.name,f.group,self.positions.get(f.name),self.mounts.get(f.name))
+                         for f in fixtures)
+        geometry=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,placements)
+        if geometry!=self.stage_geometry_key:
+            self.rebuild_stage_geometry(w,h,view,grid,placements)
+            self.stage_geometry_key=geometry
+        else:
+            c.delete("preview-beam")
+        elapsed=time.monotonic()-self.effect_start
+        motion=movement_positions(len(fixtures),elapsed,pattern,self.effect_rate.get(),self.effect_depth.get(),
+                                  self.effect_spread.get(),self.effect_phase.get()) if pattern!="Static" else None
+        for i,f in enumerate(fixtures):
+            yaw=self.mounts.get(f.name,(0,0,"Floor"))[1]
+            _,x,y=self.stage_hits[i]
+            level=mixed[f.name]
+            values=self.patch.levels[f.name]
+            if look is not None and self.director_group.get() in ("All preview groups",f.group):
+                scale=master*self.group_masters.get(f.group,100)/10000
+                values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
+                if self.patch.blackout:
+                    level=0
+            values,level=self.preview_effect(values,level,i,elapsed)
+            optics=self.stage_optics.get(f.name)
+            state=beam_state(values,level,motion[i] if motion else None,
+                             view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
+            draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
+            marker,color,lit=self.stage_markers[f.name]
+            if bool(level)!=lit:
+                c.itemconfigure(marker,fill=color if level else "#263648")
+                self.stage_markers[f.name]=(marker,color,bool(level))
+        c.tag_raise("preview-marker")
+        monitor=f"{total} fixtures | {universes} universes"
+        if self.monitor.cget("text")!=monitor:
+            self.monitor.configure(text=monitor)
+        return True
+
+    def rebuild_stage_geometry(self,w,h,view,grid,placements):
+        c=self.stage
+        c.delete("preview-beam","preview-layout","preview-marker")
+        width,depth,height=self.stage_dims
+        vertical=depth if view=="Top" else height
+        x0,y0,scale=viewport(self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
+        x1,y1=x0+width*scale,y0+vertical*scale
+        layout="preview-layout"
+        c.create_rectangle(x0,y0,x1,y1,outline="#405369",tags=layout)
+        if grid:
+            for i in range(1,8):
+                x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
+                c.create_line(x,y0,x,y1,fill="#263648",tags=layout)
+                c.create_line(x0,y,x1,y,fill="#263648",tags=layout)
+        if view=="Top":
+            c.create_rectangle(x0+(x1-x0)*.19,y0+(y1-y0)*.26,x1-(x1-x0)*.19,y1-(y1-y0)*.26,
+                               fill="#243244",outline="",tags=layout)
+            c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
+                          font=("Segoe UI",8,"bold"),tags=layout)
+        c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",
+                      fill="#a9bed5",tags=layout)
+        self.stage_hits=[]
+        self.stage_markers={}
+        rows=max(1,(len(placements)+7)//8)
+        colors=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
+        for index,(name,group,position,mount) in enumerate(placements):
+            px,py=position or ((index%8+.5)/8,.12+.76*(index//8)/max(1,rows-1))
+            elevation=mount[0] if mount else 0
+            x=x0+px*width*scale
+            y=y0+(py*depth if view=="Top" else height-elevation)*scale
+            color=colors[sum(group.encode())%len(colors)]
+            marker=c.create_oval(x-7,y-7,x+7,y+7,fill="#263648",outline=color,tags="preview-marker")
+            suffix=name.rsplit(" ",1)[-1]
+            c.create_text(x+9,y,text=suffix if suffix.isdigit() else name[:9],
+                          anchor="w",fill="#a9bed5",font=("Segoe UI",7),tags="preview-marker")
+            self.stage_hits.append((name,x,y))
+            self.stage_markers[name]=(marker,color,False)
+
+if __name__=="__main__":
+    import sys
+    from window_layout import enable_windows_dpi
+
+    enable_windows_dpi()
+    root=tk.Tk()
+    app=EnterpriseConsole(root)
+    app.open_dashboard()
+    if sys.argv[1:]==["--smoke-test"]:
+        failures=[]
+        root.report_callback_exception=lambda _,error,trace:failures.append(error)
+        if app.armed or not app.patch.blackout:
+            app.quit()
+            raise RuntimeError("Preview did not start disarmed")
+        if getattr(sys,"frozen",False):
+            import serial
+            import websocket
+            from websockets.asyncio.server import serve
+            if sys.platform in ("win32","linux"):
+                from importlib.util import find_spec
+                import mido.backends.rtmidi
+                # A headless runner may have the module but no running host audio server.
+                if find_spec("sounddevice") is None:
+                    raise RuntimeError("Packaged preview is missing the sounddevice module")
+            if sys.platform=="win32":
+                import sounddevice
+                import pyaudiowpatch
+                from PIL import Image, ImageTk
+                smoke_image=ImageTk.PhotoImage(Image.new("RGB",(2,2)),master=root)
+                if smoke_image.width()!=2:
+                    raise RuntimeError("Packaged Pillow/Tk renderer failed")
+        root.after(350,root.quit)
+        root.mainloop()
+        app.quit()
+        if failures:
+            raise RuntimeError("Console raised a callback error") from failures[0]
+    else:
+        root.mainloop()

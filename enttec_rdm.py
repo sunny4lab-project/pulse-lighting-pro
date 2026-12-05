@@ -1,0 +1,133 @@
+"""ENTTEC 70304 widget framing for an isolated, mock-verified RDM controller."""
+from struct import pack
+from time import monotonic
+
+
+def widget_packet(label, payload=b""):
+    if len(payload)>600:
+        raise ValueError("Oversize ENTTEC payload")
+    return b"\x7e"+bytes([label])+pack("<H",len(payload))+payload+b"\xe7"
+
+
+class EnttecRdm:
+    """A bounded, read-only RDM exchange. The app exposes no physical serial factory."""
+
+    def __init__(self,port,*,simulated=False,timeout=.12):
+        if simulated is not True or type(port) is not SimulatedWidget:
+            raise PermissionError("Physical RDM is locked pending interface acceptance")
+        self._initialize(port,timeout)
+
+    def _initialize(self,port,timeout):
+        if not .01<=timeout<=.5:
+            raise ValueError("Invalid ENTTEC response deadline")
+        self.port=port
+        self.timeout=timeout
+        self.buffer=bytearray()
+        self.controller_uid=None
+
+    def _send(self,label,payload=b""):
+        message=widget_packet(label,payload)
+        if self.port.write(message)!=len(message):
+            raise OSError("Incomplete ENTTEC widget write")
+
+    def _receive(self,deadline):
+        while monotonic()<deadline:
+            start=self.buffer.find(0x7e)
+            if start<0:
+                self.buffer.clear()
+            elif start:
+                del self.buffer[:start]
+            if len(self.buffer)>=4:
+                length=int.from_bytes(self.buffer[2:4],"little")
+                if length>600:
+                    del self.buffer[0]
+                    continue
+                end=4+length
+                if len(self.buffer)>end:
+                    if self.buffer[end]!=0xe7:
+                        del self.buffer[0]
+                        continue
+                    label,payload=self.buffer[1],bytes(self.buffer[4:end])
+                    del self.buffer[:end+1]
+                    return label,payload
+            chunk=self.port.read(128)
+            if not chunk:
+                break  # the serial read timeout is the remaining response budget
+            self.buffer.extend(chunk)
+        return None
+
+    def _query(self,label,payload=b""):
+        self._send(label,payload)
+        deadline=monotonic()+self.timeout
+        while (reply:=self._receive(deadline)) is not None:
+            if reply[0]==label:
+                return reply[1]
+        raise TimeoutError(f"No ENTTEC widget reply for label {label}")
+
+    def probe(self):
+        firmware=self._query(3,b"\x00\x00")
+        serial=self._query(10)
+        if len(firmware)!=5 or len(serial)!=4 or any(n>9 for b in serial for n in (b>>4,b&15)):
+            raise ValueError("ENTTEC did not report a valid firmware and case serial")
+        major,minor=firmware[1],firmware[0]
+        self.controller_uid=None
+        if (major,minor)==(2,4):
+            self.controller_uid=int.from_bytes(b"EN"+serial[::-1],"big")
+        return {"serial":serial[::-1].hex(),"firmware":f"{major}.{minor}",
+                "rdm_controller":self.controller_uid is not None}
+
+    def exchange(self,packet):
+        if self.controller_uid is None:
+            raise PermissionError("Verify the widget RDM firmware before discovery")
+        if (len(packet)<26 or packet[:2]!=b"\xcc\x01" or
+                int.from_bytes(packet[9:15],"big")!=self.controller_uid or packet[20] not in (0x10,0x20)):
+            raise ValueError("Only controller discovery and GET requests are supported")
+        discovery=packet[20:23]==b"\x10\x00\x01"
+        self._send(11 if discovery else 7,packet)
+        if not discovery and packet[3:9]==b"\xff"*6:
+            return None
+        deadline=monotonic()+self.timeout
+        while (reply:=self._receive(deadline)) is not None:
+            label,payload=reply
+            if label!=5 or len(payload)<2:
+                continue
+            status,data=payload[0],payload[1:]
+            if status:
+                raise OSError("ENTTEC reported receive corruption or overrun")
+            if discovery and data.startswith(b"\xfe"):
+                return data
+            if not discovery and data.startswith(b"\xcc") and len(data)>=26 and data[15]==packet[15]:
+                return data
+        return None
+
+
+class SimulatedWidget:
+    """Wrap the existing responder bus in USB widget packets, including split reads."""
+
+    def __init__(self,bus,*,firmware=(2,4),serial=b"\x78\x56\x34\x12"):
+        self.bus=bus
+        self.firmware=firmware
+        self.serial=serial
+        self.received=bytearray()
+        self.short_write=False
+        self.receive_status=0
+
+    def write(self,message):
+        if self.short_write:
+            return len(message)-1
+        label,payload=message[1],message[4:-1]
+        if label==3:
+            self.received.extend(widget_packet(3,bytes(self.firmware[::-1])+b"\x09\x01\x28"))
+        elif label==10:
+            self.received.extend(widget_packet(10,self.serial))
+        elif label in (7,11):
+            response=self.bus.exchange(payload)
+            if response is not None:
+                self.received.extend(widget_packet(5,bytes([self.receive_status])+response))
+        return len(message)
+
+    def read(self,count):
+        count=min(count,11)
+        chunk=bytes(self.received[:count])
+        del self.received[:count]
+        return chunk
