@@ -445,6 +445,8 @@ def install_workspaces(app,tabs):
             app.set_black(False,bench_confirmed=True)
     ttk.Button(network,text="Connect isolated USB bench",command=connect).pack(anchor="w")
     ttk.Button(network,text="Local operator accounts",command=app.operator_accounts).pack(anchor="w")
+    from commissioning_workspace import open_commissioning
+    ttk.Button(network,text="Hardware Commissioning",command=lambda:open_commissioning(app)).pack(anchor="w")
     ttk.Button(network,text="Enable isolated test levels",command=enable_test_levels).pack(anchor="w")
     ttk.Button(network,text="Blackout USB bench",command=lambda:app.set_black(True)).pack(anchor="w")
     ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")

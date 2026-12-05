@@ -43,8 +43,10 @@ jobs:
           }
           & $compiler 'packaging\windows.iss'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $compiler /DCommissioningEdition 'packaging\windows.iss'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $target = Join-Path $env:RUNNER_TEMP 'Pulse Installer Test'
-          $installer = (Resolve-Path 'installers\PulseLightingPro-Windows-x64.exe').Path
+          $installer = (Resolve-Path 'installers\PulseLightingPro-Commissioning-Windows-x64.exe').Path
           $install = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
           if ($install.ExitCode) { exit $install.ExitCode }
           $savedPath = $env:Path
@@ -79,6 +81,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python church_demo.py "installers/Virtual Church Demo.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath HARDWARE_COMMISSIONING.md -Destination installers
       - name: Build and exercise Ubuntu installer
         if: runner.os == 'Linux'
         run: |
@@ -118,6 +121,13 @@ jobs:
           name: PulseLightingPro-installer-${{ matrix.os }}
           path: installers/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: PulseLightingPro-Commissioning-Portable-Windows-x64
+          path: |
+            dist/
+            HARDWARE_COMMISSIONING.md
   streamdeck:
     runs-on: windows-latest
     steps:

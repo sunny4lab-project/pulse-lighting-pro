@@ -15,6 +15,9 @@ class EnttecRdm:
     def __init__(self,port,*,simulated=False,timeout=.12):
         if simulated is not True or type(port) is not SimulatedWidget:
             raise PermissionError("Physical RDM is locked pending interface acceptance")
+        self._initialize(port,timeout)
+
+    def _initialize(self,port,timeout):
         if not .01<=timeout<=.5:
             raise ValueError("Invalid ENTTEC response deadline")
         self.port=port
