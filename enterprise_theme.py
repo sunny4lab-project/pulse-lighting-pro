@@ -301,58 +301,48 @@ def install_chrome(app, tabs, programmer, collapse):
     fixture_page = scroll_workspace(tabs, "Fixtures")
     app.refresh_fixture_console = build_fixture_console(
         fixture_page, app, lambda: select("Patch", by_caption["Patch Manager"]))
+    ttk.Button(fixture_page, text="Fixture profiles and identification",
+               command=lambda: app.select_workspace("Fixture Intelligence", "Fixtures")).grid(row=3, sticky="w")
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     menu = ttk.Frame(root, padding=(10, 4))
     menu.pack(fill="x", before=transport)
     names = [
-        ("Live", "Live Console"), ("Programmer", "Enterprise programmer"),
-        ("Patch", "Patch Manager"), ("Fixtures", "Fixtures"),
-        ("Visualizer", "Enterprise programmer"), ("Timeline", "Scenes and Cues"),
-        ("Director", "AI Director"), ("Network", "Network Center"), ("Settings", "Settings"),
-        ("Effects", "Effects Engine"), ("Integrations", "Integrations"), ("Remote", "Remote Control"),
-        ("Shows", "Show Manager"), ("Groups", "Individual / Groups"), ("Discovery", "Fixture Intelligence"),
+        ("Live", "Live Console", "▶"), ("Programmer", "Enterprise programmer", "⌘"),
+        ("Patch", "Patch Manager", "#"), ("Fixtures", "Fixtures", "◈"),
+        ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
+        ("Timeline", "Scenes and Cues", "▤"), ("Visualizer", "Enterprise programmer", "◇"),
+        ("Shows", "Show Manager", "◉"), ("Settings", "Settings", "⚙"),
+        ("Hardware", "Network Center", "◎"),
     ]
     buttons = {}
-    compact_requested=tk.BooleanVar(value=app.operator_preferences.get("compact_navigation",False))
-    glyphs=("▶","⌘","#","◈","◇","▤","♪","◎","⚙","✧","↔","▣","◉","⊞","⌕")
-    legacy_captions = ("Live control", "Fixture patch", "Output / integrations", "Fixture intelligence")
+    compact_requested = tk.BooleanVar(value=app.operator_preferences.get("compact_navigation", False))
 
     def select(label, tab):
+        dashboard = getattr(app, "reference_dashboard", None)
+        if dashboard is not None:
+            dashboard.place_forget()
         collapse(label == "Visualizer")
         tabs.select(tab)
-        if label in legacy_captions:
-            app.legacy_header.pack(fill="x", before=menu)
-        else:
-            app.legacy_header.pack_forget()
         for name, button in buttons.items():
             button.configure(style="Active.Nav.TButton" if name == label else "Nav.TButton")
 
-    for index, (label, caption) in enumerate(names):
-        if caption not in by_caption:
-            continue
+    app.select_workspace = lambda caption, label=None: select(label or caption, by_caption[caption])
+    for index, (label, caption, glyph) in enumerate(names):
         button = ttk.Button(menu, text=label, command=lambda a=label, b=by_caption[caption]: select(a, b))
-        button.grid(row=index // 7, column=index % 7, padx=2, pady=2, sticky="ew")
-        menu.columnconfigure(index % 7, weight=1, uniform="controls")
+        button.grid(row=0, column=index, padx=1, pady=2, sticky="ew")
+        menu.columnconfigure(index, weight=1)
         buttons[label] = button
-        tooltip(button,label)
+        tooltip(button, label)
 
-    legacy = ttk.Menubutton(menu, text="Legacy")
-    choices = tk.Menu(legacy, tearoff=False)
-    for caption in legacy_captions:
-        if caption in by_caption:
-            choices.add_command(label=caption, command=lambda c=caption: select(c, by_caption[c]))
-    legacy.configure(menu=choices)
-    legacy.grid(row=0, rowspan=3, column=7, padx=(5, 0), sticky="ns")
-    choices.add_separator()
-    choices.add_checkbutton(label="Icon-only navigation",variable=compact_requested,command=lambda:adapt())
+    ttk.Checkbutton(settings, text="Icon-only navigation", variable=compact_requested).pack(anchor="w")
     def adapt(_event=None):
-        compact=compact_requested.get() or menu.winfo_width()<880
-        for glyph,(name,button) in zip(glyphs,buttons.items()):
-            label=glyph if compact else name
-            if button.cget("text")!=label:
-                button.configure(text=label)
-        legacy.configure(text="☰" if compact else "Legacy")
+        compact = compact_requested.get() or menu.winfo_width() < 1150
+        for name, _, glyph in names:
+            label = glyph if compact else name
+            if buttons[name].cget("text") != label:
+                buttons[name].configure(text=label)
+
     menu.bind("<Configure>",adapt)
     compact_requested.trace_add("write",lambda *_:app.operator_preferences.update(
         compact_navigation=compact_requested.get()))
@@ -363,14 +353,7 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
 
     def update_status():
-        if getattr(app, "installation_active", False):
-            state = "INSTALLATION ARMED"
-        elif app.bench_connected:
-            state = "USB BENCH CONNECTED"
-        elif app.armed:
-            state = "LEGACY OUTPUT ARMED"
-        else:
-            state = "SIMULATION  |  OUTPUT DISARMED"
+        state = app.output_caption()
         if output_status.cget("text") != state:
             output_status.configure(text=state)
         cue = f"Cue {app.cue_names.get(app.active_cue, app.active_cue)}" if app.active_cue else "No active cue"
@@ -383,7 +366,7 @@ def install_chrome(app, tabs, programmer, collapse):
             engine_status.configure(text=engine)
         now=time.perf_counter()
         frames=sum(now-stamp<=1 for stamp in app.stage_frames)
-        rate=f"{frames} FPS / PREVIEW" if frames>1 and app.stage.winfo_ismapped() else "PREVIEW"
+        rate=f"Stage {frames} FPS" if frames>1 and app.stage.winfo_ismapped() else ""
         if app.stage_rate.get()!=rate:
             app.stage_rate.set(rate)
         root.after(300, update_status)

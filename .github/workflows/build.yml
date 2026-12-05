@@ -46,9 +46,10 @@ jobs:
           & $compiler /DCommissioningEdition 'packaging\windows.iss'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $target = Join-Path $env:RUNNER_TEMP 'Pulse Installer Test'
-          $installer = (Resolve-Path 'installers\PulseLightingPro-Commissioning-Windows-x64.exe').Path
+          $installer = (Resolve-Path 'installers\PulseLightingPro-Windows-x64.exe').Path
           $install = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
           if ($install.ExitCode) { exit $install.ExitCode }
+          $env:PULSE_INSTALLED_CAPTURE_DIR = Join-Path $PWD "installers\installed-workspaces"
           $savedPath = $env:Path
           $savedPythonHome = $env:PYTHONHOME
           $savedPythonPath = $env:PYTHONPATH
@@ -56,7 +57,7 @@ jobs:
             $env:Path = "$env:WINDIR\System32;$env:WINDIR"
             $env:PYTHONHOME = $null
             $env:PYTHONPATH = $null
-            $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -WorkingDirectory $target -PassThru -WindowStyle Hidden
+            $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -WorkingDirectory $target -PassThru
           } finally {
             $env:Path = $savedPath
             $env:PYTHONHOME = $savedPythonHome
@@ -67,6 +68,8 @@ jobs:
             throw 'Installed Windows application did not finish startup smoke test'
           }
           if ($app.ExitCode) { exit $app.ExitCode }
+          if (-not (Test-Path (Join-Path $env:PULSE_INSTALLED_CAPTURE_DIR 'Fixtures.png'))) { throw 'Installed Fixtures screenshot was not captured' }
+          Remove-Item Env:PULSE_INSTALLED_CAPTURE_DIR
           python verify_workspaces.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python verify_priority_controls.py

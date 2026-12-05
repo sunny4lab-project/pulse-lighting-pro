@@ -167,7 +167,7 @@ def verify():
         app.open_dashboard()
         root.update()
         dashboard=app.reference_dashboard
-        for i,page in enumerate(("Patch Manager","Scenes and Cues","Effects Engine",
+        for i,page in enumerate(("Fixtures","Scenes and Cues","Effects Engine",
                                  "Scenes and Cues","Show Manager","Settings"),1):
             x,y=map(round,dashboard.coords_scaled(330+i*103,50))
             dashboard.event_generate("<Motion>",x=x,y=y)

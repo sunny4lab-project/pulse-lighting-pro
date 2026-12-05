@@ -160,7 +160,7 @@ class EnterpriseConsole(FullStudio):
         bottom=ttk.Frame(panel); bottom.grid(row=1,column=0,sticky="ew",pady=(4,2))
         ttk.Label(bottom,text="EXECUTOR BANK",style="Section.TLabel").pack(side="left",padx=(0,5))
         ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
-        ttk.Label(bottom,text="Preview master").pack(side="left",padx=8)
+        ttk.Label(bottom,text="Grand master").pack(side="left",padx=8)
         ttk.Spinbox(bottom,from_=0,to=100,textvariable=self.master,width=5,state="readonly").pack(side="left")
         lower=ttk.Frame(panel)
         lower.grid(row=2,column=0,sticky="ew")
@@ -196,7 +196,7 @@ class EnterpriseConsole(FullStudio):
         self.programmer_selected.trace_add("write",lambda *_:self.refresh_programmer_widgets())
         shows=scroll_workspace(tabs,"Show Manager")
         ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
-        ttk.Button(shows,text='Open show (disarmed preview)',command=self.open_project).pack(anchor='w')
+        ttk.Button(shows,text='Open show',command=self.open_project).pack(anchor='w')
         self.show_status=ttk.Label(shows,text='Unsaved local show')
         self.show_status.pack(anchor='w')
         self.autosave_project=None
@@ -342,6 +342,21 @@ class EnterpriseConsole(FullStudio):
                 messagebox.showinfo("Operator accounts","Account created. Use sign in to switch users.",parent=self.r)
         except (ValueError,OSError,sqlite3.Error) as exc:
             messagebox.showerror("Operator accounts",str(exc),parent=self.r)
+    def output_caption(self):
+        if getattr(self, "installation_fault", None):
+            return "COMMUNICATION FAULT"
+        if getattr(self, "installation_active", False):
+            return "OUTPUT ARMED / BLACKOUT" if self.patch.blackout else "OUTPUT ACTIVE"
+        if self.bench_connected:
+            return "USB BENCH CONNECTED"
+        if getattr(self, "commissioning_active", False):
+            return "COMMISSIONING SESSION"
+        if self.armed:
+            return "OUTPUT ARMED"
+        if getattr(self, "installation_configured", False):
+            return "CONFIGURED / OUTPUT DISARMED"
+        return "OUTPUT DISARMED"
+
     def open_dashboard(self):
         dashboard=getattr(self,"reference_dashboard",None)
         if dashboard is None:
@@ -924,7 +939,7 @@ class EnterpriseConsole(FullStudio):
                                fill="#243244",outline="",tags=layout)
             c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
                           font=("Segoe UI",8,"bold"),tags=layout)
-        c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m / SIMULATION",
+        c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m",
                       fill="#a9bed5",tags=layout)
         self.stage_hits=[]
         self.stage_markers={}
@@ -950,13 +965,23 @@ if __name__=="__main__":
     enable_windows_dpi()
     root=tk.Tk()
     app=EnterpriseConsole(root)
-    app.open_dashboard()
+    app.select_workspace("Fixtures", "Fixtures")
     if sys.argv[1:]==["--smoke-test"]:
         failures=[]
         root.report_callback_exception=lambda _,error,trace:failures.append(error)
-        if app.armed or not app.patch.blackout:
+        root.update_idletasks()
+        tabs = next(widget for widget in root.winfo_children() if isinstance(widget, ttk.Notebook))
+        if app.physical_session_active() or not app.patch.blackout:
             app.quit()
-            raise RuntimeError("Preview did not start disarmed")
+            raise RuntimeError("Console did not start disarmed and blacked out")
+        if tabs.tab(tabs.select(), "text") != "Fixtures":
+            app.quit()
+            raise RuntimeError("Console did not open the enterprise Fixtures workspace")
+        for frame in root.winfo_children():
+            for widget in frame.winfo_children():
+                if isinstance(widget, ttk.Menubutton) and widget.winfo_ismapped() and widget.cget("text") == "Legacy":
+                    app.quit()
+                    raise RuntimeError("Legacy selector is visible on startup")
         if getattr(sys,"frozen",False):
             import serial
             import websocket
@@ -974,6 +999,29 @@ if __name__=="__main__":
                 smoke_image=ImageTk.PhotoImage(Image.new("RGB",(2,2)),master=root)
                 if smoke_image.width()!=2:
                     raise RuntimeError("Packaged Pillow/Tk renderer failed")
+        if sys.platform == "win32":
+            from os import environ
+            capture_dir = environ.get("PULSE_INSTALLED_CAPTURE_DIR")
+            if capture_dir:
+                from PIL import ImageGrab
+                destination = Path(capture_dir)
+                destination.mkdir(parents=True, exist_ok=True)
+                root.geometry("1536x1024+0+0")
+                workspaces = (
+                    ("Fixtures", "Fixtures"), ("Live", "Live Console"),
+                    ("Programmer", "Enterprise programmer"), ("Patch", "Patch Manager"),
+                    ("Scenes", "Scenes and Cues"), ("Effects", "Effects Engine"),
+                    ("Timeline", "Scenes and Cues"), ("Visualizer", "Enterprise programmer"),
+                    ("Shows", "Show Manager"), ("Settings", "Settings"),
+                    ("Hardware", "Network Center"),
+                )
+                for label, caption in workspaces:
+                    app.select_workspace(caption, label)
+                    root.update()
+                    ImageGrab.grab(window=root.winfo_id()).save(destination / f"{label}.png")
+                app.open_dashboard()
+                root.update()
+                ImageGrab.grab(window=root.winfo_id()).save(destination / "Dashboard.png")
         root.after(350,root.quit)
         root.mainloop()
         app.quit()

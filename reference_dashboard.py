@@ -65,7 +65,7 @@ class ReferenceDashboard(tk.Canvas):
         self.compact_bar=ttk.Frame(self,padding=(4,2))
         self.compact_status=tk.StringVar()
         controls=(("GO",self.go),("STOP",self.stop),("BLACKOUT",lambda:app.set_black(True)),
-                  ("Fixtures",lambda:self.show_workspace("Patch Manager")),
+                  ("Fixtures",lambda:self.show_workspace("Fixtures")),
                   ("Programmer",lambda:self.show_workspace("Enterprise programmer")),
                   ("Executors",lambda:self.show_workspace("Live Console")))
         for index,(name,action) in enumerate(controls):
@@ -265,8 +265,8 @@ class ReferenceDashboard(tk.Canvas):
         self.label(72,12,"PULSE LIGHTING",20,bold=True)
         self.label(247,12,"PRO",20,"#0086ef",bold=True)
         self.label(73,43,"LIGHTING CONTROL REIMAGINED",11,"#a9b6ca")
-        nav=(("Home","⌂",""),("Fixtures","◈","Patch Manager"),("Scenes","▣","Scenes and Cues"),
-             ("Effects","✧","Effects Engine"),("Timeline","▤","Scenes and Cues"),("Show","◉","Show Manager"),
+        nav=(("Dashboard","⌂",""),("Fixtures","◈","Fixtures"),("Scenes","▣","Scenes and Cues"),
+             ("Effects","✧","Effects Engine"),("Timeline","▤","Scenes and Cues"),("Shows","◉","Show Manager"),
              ("Settings","⚙","Settings"))
         for i,(name,icon,destination) in enumerate(nav):
             x=291+i*103
@@ -731,14 +731,12 @@ class ReferenceDashboard(tk.Canvas):
                         file=str(directory/f"scene-{index}-{percent}.png"))
                 artwork.append(self.create_image(*self.coords_scaled(18,y+2),anchor="nw",
                                                  image=self.scene_images[cache_key],tags="dynamic"))
-            demo_shortcut=not fixtures and not cues and i==0
-            title=app.cue_names.get(cue,f"Cue {cue[0]} / {cue[1]+1}") if cue else (
-                "Virtual church demo" if demo_shortcut else "Empty scene")
+            title=app.cue_names.get(cue,f"Cue {cue[0]} / {cue[1]+1}") if cue else "Empty scene"
             labels=(self.label(102,y+14,title[:22],15,bold=True,tag="dynamic"),
-                    self.label(102,y+38,"Recall cue" if cue else "Open simulation" if demo_shortcut else "Add in Scenes",
+                    self.label(102,y+38,"Recall cue" if cue else "Add in Scenes",
                                11,"#acbed2",tag="dynamic"))
             for item in (background,thumb,*artwork,*labels):
-                self.tag_bind(item,"<Button-1>",lambda _,c=cue,d=demo_shortcut:
+                self.tag_bind(item,"<Button-1>",lambda _,c=cue:
                               app.go_cue(c) if c else self.show_workspace("Scenes and Cues"))
         universes={}
         groups={}

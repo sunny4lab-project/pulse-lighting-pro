@@ -69,10 +69,14 @@ def verify():
               if isinstance(widget,(ttk.Button,ttk.Checkbutton))}
     workspaces={
         "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
-        "Fixtures":"Fixtures","Discovery":"Fixture Intelligence","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
-        "Effects":"Effects Engine","Director":"AI Director","Network":"Network Center",
-        "Integrations":"Integrations","Remote":"Remote Control","Shows":"Show Manager","Settings":"Settings",
+        "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
+        "Effects":"Effects Engine","Hardware":"Network Center","Scenes":"Scenes and Cues",
+        "Shows":"Show Manager","Settings":"Settings",
     }
+    def internal_workspace(caption):
+        notebook.select(next(tab for tab in notebook.tabs() if notebook.tab(tab, "text") == caption))
+        root.update()
+
     try:
         root.update()
         require(root.state()=="normal" and not root.attributes("-fullscreen"), "Expected windowed startup")
@@ -84,7 +88,8 @@ def verify():
             require(notebook.tab(notebook.select(),"text")==tab, f"Navigation failed for {name}")
             require(bool(app.executor_shell.winfo_manager())==(name!="Visualizer"), "Visualizer panels did not toggle")
             require(not app.legacy_header.winfo_ismapped(), "Legacy controls leaked into enterprise")
-        controls["Groups"].invoke()
+        assert not {"Legacy", "Director", "Remote", "Integrations", "Discovery", "Groups"}.intersection(controls)
+        internal_workspace("Individual / Groups")
         app.fields["Offsets"].set("Dimmer:1,Pan:2,Tilt:3,Red:4,Green:5,Blue:6")
         controls["Add fixture"].invoke()
         fixture="Head 1"
@@ -244,7 +249,7 @@ def verify():
             app.patch.levels[fixture]["Red"]=0
             with patch("enterprise_console.filedialog.askopenfilename",return_value=snapshot), \
                  patch("enterprise_console.messagebox.askyesno",return_value=True):
-                controls["Open show (disarmed preview)"].invoke()
+                controls["Open show"].invoke()
             require(app.patch.blackout and app.patch.levels[fixture]["Red"]==240 and app.cue_stack,
                     "Show recall failed or left preview active")
             require(app.cue_names[(1,0)]=="Opening","Cue name was lost on show recall")
@@ -287,7 +292,7 @@ def verify():
         app.process_preview_commands()
         require(app.active_cue is None and app.patch.blackout,"Retired vendor event reached playback")
         with patch("workspace_panels.messagebox.showinfo") as message:
-            controls["Test Art-Net and sACN in simulation"].invoke()
+            app.test_network_loopback()
             require(message.call_count==1,"Simulated network operation did not complete")
         controls["Settings"].invoke()
         controls["Stage grid"].invoke()
@@ -313,7 +318,7 @@ def verify():
         require(app.pattern.get()=="Circle" and app.effect_rate.get()==1.5 and app.effect_depth.get()==62
                 and trace and len(set(graph.coords(trace[0])[1::2]))>4,
                 "Effects workspace did not update shared state and plotted motion")
-        controls["Director"].invoke()
+        internal_workspace("AI Director")
         app.auto_mode.set("Auto")
         app.energy.set(.7)
         app.auto_tick()
@@ -321,11 +326,11 @@ def verify():
         controls["Manual override"].invoke()
         app.auto_tick()
         require(app.director_look is None,"Manual override did not disable the Director preview")
-        controls["Integrations"].invoke()
+        internal_workspace("Integrations")
         verify_bench_clock()
         app.patch=EnterprisePatch()
         app.positions.clear()
-        controls["Automatic Fixture Discovery"].invoke()
+        app.test_fixture_discovery()
         discovery=app.discovery_window
         table=next(w for w in all_widgets(discovery) if isinstance(w,ttk.Treeview))
         buttons={w.cget("text"):w for w in all_widgets(discovery) if isinstance(w,ttk.Button)}

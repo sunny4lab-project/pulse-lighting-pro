@@ -46,12 +46,15 @@ def open_installation(app):
         if not path:
             return
         installation=None
+        app.installation_configured=False
         try:
             with Path(path).open("rb") as source:
                 raw=source.read(4*1024*1024+1)
             if len(raw)>4*1024*1024:
                 raise ValueError("Installation configuration is too large")
             installation=Installation(app.patch,json.loads(raw))
+            app.installation_configured=True
+            app.installation_fault=None
             status.set(f"Reviewed configuration loaded · {len(installation.entries)} fixtures · "
                        f"{len(installation.routes)} universes · disarmed")
         except (OSError,ValueError,KeyError,TypeError,IndexError) as exc:
@@ -71,6 +74,7 @@ def open_installation(app):
             installation.snapshot(app)
             session=InstallationOutput(installation)
             session.arm(confirm_simulated=True)
+            app.installation_fault=None
             app.installation_active=True
             status.set("Armed at safe frames. Enable levels explicitly to send programmer and playback state.")
         except (OSError,ValueError,KeyError,RuntimeError,ImportError) as exc:
@@ -84,6 +88,7 @@ def open_installation(app):
             try:
                 session.release_blackout(confirm_simulated=True)
             except RuntimeError as exc:
+                app.installation_fault=str(exc)
                 app.set_black(True)
                 status.set(str(exc))
 
@@ -96,6 +101,7 @@ def open_installation(app):
                 status.set(f"{'SAFE / BLACKOUT' if session._blackout_latched else 'PHYSICAL LEVELS'} · "
                            f"{session.frames_sent} host transmission cycles")
             except (OSError,ValueError,KeyError,RuntimeError,tk.TclError) as exc:
+                app.installation_fault=str(exc)
                 app.set_black(True)
                 status.set(str(exc))
         window.after(40,tick)

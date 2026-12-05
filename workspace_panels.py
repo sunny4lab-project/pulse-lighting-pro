@@ -231,7 +231,7 @@ def install_workspaces(app,tabs):
             if candidate not in candidates:
                 candidates.append(candidate)
         app.discovery_window=open_discovery(app,candidates)
-    ttk.Button(profile,text="Automatic Fixture Discovery",command=discover_fixtures).pack(anchor="w")
+    app.test_fixture_discovery = discover_fixtures
     def guided_identification():
         from tkinter import simpledialog
         from fixture_library import identify_candidates
@@ -325,9 +325,9 @@ def install_workspaces(app,tabs):
                                 parent=app.r)
         except (ValueError,tk.TclError) as exc:
             messagebox.showerror("Simulated network output",str(exc),parent=app.r)
-    ttk.Button(network,text="Test Art-Net and sACN in simulation",command=network_preview).pack(anchor="w")
-    for name in ("ENTTEC USB Pro","Art-Net","sACN","RDM"):
-        ttk.Label(network,text=name+" — not connected to enterprise preview").pack(anchor="w",pady=8)
+    # Keep loopback verification available to internal tests without an operator control.
+    app.test_network_loopback = network_preview
+    ttk.Label(network, text="Hardware Manager", style="Header.TLabel").pack(anchor="w")
     from bench_output import BenchSession
     port_name=tk.StringVar()
     output_universe=tk.IntVar(value=1)
