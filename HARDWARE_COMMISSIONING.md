@@ -1,6 +1,6 @@
 # Hardware Commissioning Edition
 
-Open **Network Center → Hardware Commissioning** to inventory USB devices, load a signed pre-test permit, or export evidence. The authorized scope is isolated engineering testing. Production acceptance is a later gate. A draft, ordinary fixture profile, or confirmation dialog cannot grant authorization.
+Open **Network Center → Hardware Commissioning** to inventory USB devices and choose **Review signed permit**. Read the reviewed scope before choosing **Arm / start scan**. Reviewing a permit does not open the serial port. The authorized scope is isolated engineering testing. Production acceptance is a later gate. A draft, ordinary fixture profile, or confirmation dialog cannot grant authorization.
 
 ## Before Saturday's physical test
 

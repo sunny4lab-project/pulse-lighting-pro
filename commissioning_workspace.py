@@ -9,6 +9,7 @@ from threading import Event, Thread
 from time import monotonic
 
 from commissioning import connect_permitted
+from commissioning_permit import machine_review_key, verify_permit
 from fixture_discovery import collect, overlaps
 from rdm_discovery import RdmDiscovery
 from usb_discovery import usb_interfaces
@@ -36,6 +37,7 @@ def open_commissioning(app):
     recorded=[]
     result=Queue()
     scope=None
+    reviewed=None
     rdm_running=False
     cancel_rdm=Event()
     fields={}
@@ -74,7 +76,8 @@ def open_commissioning(app):
                 and app.patch.blackout and not app.bench_connected and not app.armed)
 
     def stop():
-        nonlocal session
+        nonlocal session,reviewed
+        reviewed=None
         if rdm_running:
             cancel_rdm.set()
         if session is not None:
@@ -89,25 +92,64 @@ def open_commissioning(app):
                 app.commissioning_active=False
             status.set("Disarmed. Fresh permit review and explicit arm required.")
 
-    def start():
-        nonlocal session,scope,rdm_running
-        if session or rdm_running or getattr(app,"commissioning_active",False) or not authorized():
-            status.set("Start in blackout with hardware permission and all other output disconnected.")
+    def review():
+        nonlocal reviewed
+        reviewed=None
+        if session or rdm_running:
             return
-        device=rows.get(selection.get())
+        selected=selection.get()
+        device=rows.get(selected)
         if not device:
             status.set("Select the reviewed USB interface.")
             return
         path=filedialog.askopenfilename(parent=window,filetypes=[("Signed engineering permit","*.json")])
-        if not path or not messagebox.askyesno("Isolated line",
-                    "Confirm the production line is disconnected and only the reviewed test equipment is connected.",
-                    parent=window):
+        if not path:
             return
         try:
             with Path(path).open("rb") as stream:
                 raw=stream.read(65537)
+            permit=verify_permit(raw,machine_review_key())
+            if device.get("model")!="DMX USB Pro" or device.get("serial")!=permit["usb_serial"]:
+                raise ValueError("The selected USB interface does not match the permit")
+        except (OSError,ValueError,ImportError,KeyError) as exc:
+            status.set(str(exc))
+            return
+        detail=f"Review {permit['review_id']} · ENTTEC {permit['case_serial']} · expires {permit['expires']}"
+        if permit["kind"]=="single-fixture":
+            fixture=permit["fixture"]
+            profile=fixture["profile"]
+            detail+=f"\n{profile['manufacturer']} {profile['model']} · universe {fixture['universe']} · start {fixture['address']}"
+            detail+="\n"+", ".join(f"{name} {low}–{high}" for name,(low,high) in permit["attribute_ranges"].items())
+        else:
+            detail+="\nRead-only RDM · discovery and GET"
+        messagebox.showinfo("Signed engineering scope",detail,parent=window)
+        reviewed=(selected,raw)
+        status.set("Permit reviewed. Verify the isolated line before selecting Arm / start scan.")
+
+    def start():
+        nonlocal session,scope,rdm_running,reviewed
+        if session or rdm_running or getattr(app,"commissioning_active",False) or not authorized():
+            status.set("Start in blackout with hardware permission and all other output disconnected.")
+            return
+        device=rows.get(selection.get())
+        if not device or not reviewed or reviewed[0]!=selection.get():
+            status.set("Review a signed permit for the selected USB interface first.")
+            return
+        approved=reviewed
+        if not messagebox.askyesno("Isolated line",
+                    "Confirm the production line is disconnected and only the reviewed test equipment is connected.",
+                    parent=window):
+            return
+        if reviewed is not approved or selection.get()!=approved[0] or not authorized():
+            status.set("The selected interface or authorization changed. Review the permit again.")
+            return
+        try:
+            raw=approved[1]
+            reviewed=None
             scope,connection=connect_permitted(raw,device,authorized)
             app.commissioning_active=True
+            recorded.append({"event":"engineering session opened","review_id":scope["review_id"],
+                             "case_serial":scope["case_serial"],"scope":scope["kind"]})
             if scope["kind"]=="read-only-rdm":
                 rdm_running=True
                 cancel_rdm.clear()
@@ -204,7 +246,8 @@ def open_commissioning(app):
     footer=ttk.Frame(panel)
     footer.pack(fill="x")
     for index,(label,action) in enumerate((("Scan USB inventory",scan),("Export evidence draft",export),
-            ("Open permit / arm",start),("Test one attribute",test),("Blackout / disarm",stop))):
+            ("Review signed permit",review),("Arm / start scan",start),("Test one attribute",test),
+            ("Blackout / disarm",stop))):
         ttk.Button(footer,text=label,command=action).grid(row=index//2,column=index%2,sticky="ew")
     window.protocol("WM_DELETE_WINDOW",close)
     window.after(100,poll)
