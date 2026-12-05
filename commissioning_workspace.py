@@ -74,7 +74,8 @@ def open_commissioning(app):
                 messagebox.showerror("Commissioning evidence",str(exc),parent=window)
     def authorized():
         return (app.command_allowed("hardware",notify=False,audit=False)
-                and app.patch.blackout and not app.bench_connected and not app.armed)
+                and app.patch.blackout and not app.bench_connected and not app.armed
+                and not getattr(app,"installation_active",False))
 
     def stop():
         nonlocal session,reviewed

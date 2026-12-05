@@ -383,6 +383,9 @@ def install_workspaces(app,tabs):
         if old and update_status:
             app.set_black(True)
     def connect():
+        if getattr(app,"installation_active",False):
+            messagebox.showerror("USB bench","Disarm installation output first.",parent=app.r)
+            return
         if getattr(app,"commissioning_active",False):
             messagebox.showerror("USB bench","Close the engineering session first.",parent=app.r)
             return
@@ -450,6 +453,8 @@ def install_workspaces(app,tabs):
     ttk.Button(network,text="Local operator accounts",command=app.operator_accounts).pack(anchor="w")
     from commissioning_workspace import open_commissioning
     ttk.Button(network,text="Hardware Commissioning",command=lambda:open_commissioning(app)).pack(anchor="w")
+    from installation_workspace import open_installation
+    ttk.Button(network,text="Installation Output",command=lambda:open_installation(app)).pack(anchor="w")
     ttk.Button(network,text="Enable isolated test levels",command=enable_test_levels).pack(anchor="w")
     ttk.Button(network,text="Blackout USB bench",command=lambda:app.set_black(True)).pack(anchor="w")
     ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")

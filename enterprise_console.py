@@ -274,6 +274,8 @@ class EnterpriseConsole(FullStudio):
         except (OSError,tk.TclError) as exc:
             messagebox.showerror("Operator preferences",str(exc),parent=self.r)
     def set_black(self,value,*,bench_confirmed=False):
+        if value and getattr(self,"installation_stop",None):
+            self.installation_stop()
         if getattr(self,"commissioning_active",False):
             if value and getattr(self,"commissioning_stop",None):
                 self.commissioning_stop()
@@ -287,7 +289,8 @@ class EnterpriseConsole(FullStudio):
             self.blackout_bench()
         super().set_black(value)
     def command_allowed(self,command,*,notify=True,audit=True):
-        if command=="patch" and (self.armed or self.bench_connected or getattr(self,"commissioning_active",False)):
+        if command=="patch" and (self.armed or self.bench_connected or getattr(self,"commissioning_active",False)
+                                 or getattr(self,"installation_active",False)):
             if notify:
                 messagebox.showerror("Patch locked","Black out and disconnect physical output before editing the patch.",
                                      parent=self.r)
@@ -781,6 +784,10 @@ class EnterpriseConsole(FullStudio):
         self.advance_transition()
         self.advance_dynamic()
         for action,args in self.commands.drain():
+            if getattr(self,"installation_active",False):
+                if action=="blackout":
+                    self.set_black(True)
+                continue
             if self.bench_connected or self.armed:
                 self.commands.log("Output",action,"Blocked by physical-output interlock")
                 continue
@@ -840,6 +847,8 @@ class EnterpriseConsole(FullStudio):
         return (self.osc_input.socket is not None or self.preview_remote.server is not None
                 or self.midi_input.port is not None or self.obs_input.active or self.presenter_input.active)
     def arm(self):
+        if getattr(self,"installation_active",False) or getattr(self,"commissioning_active",False):
+            return
         if self.bench_connected or self.external_preview_active():
             messagebox.showerror("Output","Stop the USB bench and external preview integrations before arming.",parent=self.r)
             return

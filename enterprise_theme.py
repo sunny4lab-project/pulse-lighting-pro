@@ -303,7 +303,9 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
 
     def update_status():
-        if app.bench_connected:
+        if getattr(app, "installation_active", False):
+            state = "INSTALLATION ARMED"
+        elif app.bench_connected:
             state = "USB BENCH CONNECTED"
         elif app.armed:
             state = "LEGACY OUTPUT ARMED"

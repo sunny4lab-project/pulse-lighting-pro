@@ -321,6 +321,8 @@ class ReferenceDashboard(tk.Canvas):
             self.pending_resize=self.after_idle(self.rebuild)
 
     def output_caption(self):
+        if getattr(self.app,"installation_active",False):
+            return "INSTALLATION ARMED"
         return "USB BENCH" if self.app.bench_connected else "ARMED" if self.app.armed else "DISARMED"
 
     def set_view(self, view):
@@ -657,7 +659,7 @@ class ReferenceDashboard(tk.Canvas):
         selected=frozenset(app.programmer_targets()) if app.programmer_selected.get() else None
         return (profiles,levels,tuple(app.cues),tuple(app.cue_names.items()),
                 tuple(app.cue_stack),app.active_cue,app.master.get(),app.patch.blackout,app.armed,
-                app.bench_connected,app.pattern.get(),app.fade_seconds.get(),app.fade_out_seconds.get(),
+                app.bench_connected,getattr(app,"installation_active",False),app.pattern.get(),app.fade_seconds.get(),app.fade_out_seconds.get(),
                 selected)
 
     def tick(self):
@@ -702,7 +704,9 @@ class ReferenceDashboard(tk.Canvas):
         self.delete("dynamic")
         app=self.app
         fixtures=list(app.patch.fixtures.values())
-        state="ARMED" if app.armed else "USB BENCH" if app.bench_connected else "DISARMED"
+        state=self.output_caption()
+        if getattr(app,"installation_active",False):
+            state="INSTALLATION"
         self.box(1207,13,115,44,"#071017","#213442",6,"dynamic")
         self.ellipse(1225,26,16,16,"#ffb429" if app.armed or app.bench_connected else "#6685a2",tag="dynamic")
         self.label(1250,28,state,12,"#bfd4e7",bold=True,tag="dynamic")
