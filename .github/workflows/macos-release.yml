@@ -40,7 +40,7 @@ jobs:
           lipo "$python" -verify_arch arm64 x86_64
           "$python" -m venv "$RUNNER_TEMP/pulse-python"
           echo "$RUNNER_TEMP/pulse-python/bin" >> "$GITHUB_PATH"
-      - run: python -m pip install pyinstaller pyserial websocket-client
+      - run: python -m pip install pyinstaller pyserial websocket-client cryptography
       - run: python -m pip install --no-binary websockets 'websockets>=15,<18'
         env:
           WEBSOCKETS_NO_EXTENSIONS: '1'

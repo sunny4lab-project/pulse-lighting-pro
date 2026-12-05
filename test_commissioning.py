@@ -26,6 +26,14 @@ class CommissioningTests(unittest.TestCase):
                   "signature":base64.b64encode(key.sign(payload)).decode()}
         public=key.public_key().public_bytes_raw()
         self.assertEqual(verify_permit(json.dumps(envelope).encode(),public),scope)
+        port=SimulatedWidget(SimulatedRdmBus({}))
+        with (patch("commissioning_permit.machine_review_key",return_value=public),
+              patch("commissioning._open_serial",return_value=port)):
+            _,reader=commissioning.connect_permitted(json.dumps(envelope).encode(),
+                {"port":"COM1","serial":"usb-id","model":"DMX USB Pro"},lambda:True)
+        from rdm_protocol import request
+        with self.assertRaisesRegex(ValueError,"discovery and GET"):
+            reader.exchange(request(0x123400000001,reader.controller_uid,0,0x30,0x00F0,b"\0\x01"))
         envelope["payload"]=base64.b64encode(payload.replace(b"usb-id",b"xxxxxx")).decode()
         with self.assertRaisesRegex(ValueError,"signature"):
             verify_permit(json.dumps(envelope).encode(),public)
