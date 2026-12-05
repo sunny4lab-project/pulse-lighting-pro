@@ -10,6 +10,7 @@ from time import monotonic
 
 from commissioning import connect_permitted
 from commissioning_permit import machine_review_key, verify_permit
+from commissioning_programmer import reviewed_programmer_value
 from fixture_discovery import collect, overlaps
 from rdm_discovery import RdmDiscovery
 from usb_discovery import usb_interfaces
@@ -186,7 +187,7 @@ def open_commissioning(app):
             stop()
             status.set(str(exc))
 
-    def test():
+    def test(from_programmer=False):
         current=session
         if current is None:
             return
@@ -194,14 +195,27 @@ def open_commissioning(app):
         name=simpledialog.askstring("Reviewed attribute",names,parent=window)
         if not name or name not in scope["attribute_ranges"]:
             return
-        low,high=scope["attribute_ranges"][name]
-        value=simpledialog.askinteger("Reviewed value",f"{name} ({low}–{high})",
-                                      minvalue=low,maxvalue=high,parent=window)
-        if value is None or session is not current:
-            return
         try:
+            if from_programmer:
+                targets=tuple(app.programmer_targets())
+                if len(targets)!=1:
+                    raise ValueError("Select exactly one matching fixture in Programmer")
+                value=reviewed_programmer_value(app.patch,scope,targets[0],name,app.master.get())
+                if not messagebox.askyesno("Send one programmer test value",
+                        f"Send a brief test of {name} at {value} for {targets[0]}?",parent=window):
+                    return
+                if (session is not current or tuple(app.programmer_targets())!=targets
+                        or reviewed_programmer_value(app.patch,scope,targets[0],name,app.master.get())!=value):
+                    raise ValueError("The requested programmer state changed during confirmation")
+            else:
+                low,high=scope["attribute_ranges"][name]
+                value=simpledialog.askinteger("Reviewed value",f"{name} ({low}–{high})",
+                                              minvalue=low,maxvalue=high,parent=window)
+            if value is None or session is not current:
+                return
             session.test_attribute(name,value,confirmed=True)
-            recorded.append({"event":"manual pulse","attribute":name,"value":value})
+            recorded.append({"event":"manual pulse","attribute":name,"value":value,
+                             "source":"programmer" if from_programmer else "direct entry"})
             window.after(200,lambda:current.blackout() if session is current else None)
         except (ValueError,RuntimeError,OSError) as exc:
             stop()
@@ -247,7 +261,7 @@ def open_commissioning(app):
     footer.pack(fill="x")
     for index,(label,action) in enumerate((("Scan USB inventory",scan),("Export evidence draft",export),
             ("Review signed permit",review),("Arm / start scan",start),("Test one attribute",test),
-            ("Blackout / disarm",stop))):
+            ("Test programmer value",lambda:test(True)),("Blackout / disarm",stop))):
         ttk.Button(footer,text=label,command=action).grid(row=index//2,column=index%2,sticky="ew")
     window.protocol("WM_DELETE_WINDOW",close)
     window.after(100,poll)

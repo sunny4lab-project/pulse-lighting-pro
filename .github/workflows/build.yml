@@ -82,6 +82,7 @@ jobs:
           python church_demo.py "installers/Virtual Church Demo.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item -LiteralPath HARDWARE_COMMISSIONING.md -Destination installers
+          Copy-Item -LiteralPath PHYSICAL_OUTPUT_STATUS.md -Destination installers
       - name: Build and exercise Ubuntu installer
         if: runner.os == 'Linux'
         run: |
@@ -128,6 +129,7 @@ jobs:
           path: |
             dist/
             HARDWARE_COMMISSIONING.md
+            PHYSICAL_OUTPUT_STATUS.md
   streamdeck:
     runs-on: windows-latest
     steps:

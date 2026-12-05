@@ -18,6 +18,8 @@ The review JSON must contain `kind` (`single-fixture` or `read-only-rdm`), `revi
 
 ## Evidence template
 
+**Test programmer value** sends one explicitly confirmed value from the shared programmer. Select exactly one real patch fixture whose name, address, footprint and channel offsets agree with the signed permit. Fine pan and tilt bytes are combined, and dimmer uses the grand master. Keep preview blackout on. The physical test uses the separate signed safe frame, and its source is recorded in the evidence export. Ordinary fader movements and GO remain preview operations.
+
 | Field | Record |
 |---|---|
 | Build SHA / date / operator / reviewer | |
