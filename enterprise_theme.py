@@ -268,20 +268,24 @@ def install_chrome(app, tabs, programmer, collapse):
         ttk.Button(window_buttons,text=text,command=action).grid(row=index//2,column=index%2,sticky="ew")
     root.bind("<F11>",fullscreen,add="+")
 
+    from fixture_console import build_fixture_console
+    fixture_page = scroll_workspace(tabs, "Fixtures")
+    app.refresh_fixture_console = build_fixture_console(fixture_page, app)
+
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     menu = ttk.Frame(root, padding=(10, 4))
     menu.pack(fill="x", before=tabs)
     names = [
         ("Live", "Live Console"), ("Programmer", "Enterprise programmer"),
-        ("Patch", "Patch Manager"), ("Fixtures", "Fixture Intelligence"),
+        ("Patch", "Patch Manager"), ("Fixtures", "Fixtures"),
         ("Visualizer", "Enterprise programmer"), ("Timeline", "Scenes and Cues"),
         ("Director", "AI Director"), ("Network", "Network Center"), ("Settings", "Settings"),
         ("Effects", "Effects Engine"), ("Integrations", "Integrations"), ("Remote", "Remote Control"),
-        ("Shows", "Show Manager"), ("Groups", "Individual / Groups"),
+        ("Shows", "Show Manager"), ("Groups", "Individual / Groups"), ("Discovery", "Fixture Intelligence"),
     ]
     buttons = {}
     compact_requested=tk.BooleanVar(value=app.operator_preferences.get("compact_navigation",False))
-    glyphs=("▶","⌘","#","◈","◇","▤","♪","◎","⚙","✧","↔","▣","◉","⊞")
+    glyphs=("▶","⌘","#","◈","◇","▤","♪","◎","⚙","✧","↔","▣","◉","⊞","⌕")
     legacy_captions = ("Live control", "Fixture patch", "Output / integrations", "Fixture intelligence")
 
     def select(label, tab):
@@ -309,7 +313,7 @@ def install_chrome(app, tabs, programmer, collapse):
         if caption in by_caption:
             choices.add_command(label=caption, command=lambda c=caption: select(c, by_caption[c]))
     legacy.configure(menu=choices)
-    legacy.grid(row=0, rowspan=2, column=7, padx=(5, 0), sticky="ns")
+    legacy.grid(row=0, rowspan=3, column=7, padx=(5, 0), sticky="ns")
     choices.add_separator()
     choices.add_checkbutton(label="Icon-only navigation",variable=compact_requested,command=lambda:adapt())
     def adapt(_event=None):

@@ -70,7 +70,7 @@ def verify():
               if isinstance(widget,(ttk.Button,ttk.Checkbutton))}
     workspaces={
         "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
-        "Fixtures":"Fixture Intelligence","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
+        "Fixtures":"Fixtures","Discovery":"Fixture Intelligence","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
         "Effects":"Effects Engine","Director":"AI Director","Network":"Network Center",
         "Integrations":"Integrations","Remote":"Remote Control","Shows":"Show Manager","Settings":"Settings",
     }
@@ -91,6 +91,18 @@ def verify():
         fixture="Head 1"
         require(fixture in app.patch.fixtures, "Fixture action did not update patch")
         require("Front" in app.groups.cget("values"), "Fixture group dropdown did not refresh")
+        controls["Fixtures"].invoke()
+        root.update()
+        fixture_page = notebook.nametowidget(notebook.select())
+        fixture_table = next(widget for widget in all_widgets(fixture_page) if isinstance(widget, ttk.Treeview))
+        fixture_table.selection_set(fixture)
+        root.update()
+        require(app.programmer_targets() == (fixture,), "Fixture table did not update programmer targets")
+        center = next(widget for widget in all_widgets(fixture_page)
+                      if isinstance(widget, ttk.Button) and widget.cget("text") == "Center")
+        center.invoke()
+        require(app.patch.levels[fixture]["Pan"] == 128 and app.patch.levels[fixture]["Tilt"] == 128,
+                "Center did not write the shared patch")
         controls["Patch"].invoke()
         root.update()
         patch_panel=notebook.nametowidget(notebook.select())

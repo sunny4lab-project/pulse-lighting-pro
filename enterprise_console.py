@@ -406,6 +406,8 @@ class EnterpriseConsole(FullStudio):
     def refresh_programmer_widgets(self):
         self.fixture_pool.refresh()
         self.attribute_panel.refresh()
+        if hasattr(self, "refresh_fixture_console"):
+            self.refresh_fixture_console()
     def choose_programmer_fixture(self,name,toggle=False):
         if name not in self.patch.fixtures:
             return
