@@ -5,8 +5,8 @@ from tkinter import ttk
 from window_layout import fit_window, window_dpi, work_area
 from operator_preferences import save_preferences
 
-BACKGROUND, PANEL, CONTROL = "#090f17", "#151e2a", "#263648"
-TEXT, SUBTLE, ACCENT = "#f1f6ff", "#9fb5cb", "#57d8c5"
+BACKGROUND, PANEL, CONTROL = "#0a1119", "#0d1823", "#102131"
+TEXT, SUBTLE, ACCENT = "#edf6fd", "#a1b4c6", "#55ebf0"
 
 def configure_console_styles(root):
     """Apply shared native control styling across the console and its dialogs."""
@@ -215,18 +215,48 @@ def install_chrome(app, tabs, programmer, collapse):
 
     header = ttk.Frame(root, padding=(10, 5))
     header.pack(fill="x", before=tabs)
-    ttk.Button(header,text="Dashboard",command=app.open_dashboard).pack(side="right")
-    ttk.Label(header, text="PULSE", style="Header.TLabel").pack(side="left")
-    ttk.Label(header, text="LIGHTING / ENTERPRISE", style="Accent.TLabel").pack(side="left", padx=9)
-    ttk.Label(header,textvariable=app.show_name,style="Muted.TLabel").pack(side="left",padx=12)
-    output_status = ttk.Label(header, style="Status.TLabel")
-    output_status.pack(side="right", padx=10)
-    ttk.Label(header,textvariable=app.stage_rate,style="Accent.TLabel").pack(side="right",padx=5)
-    def blackout():
-        app.blackout()
-        app.set_black(True)
+    ttk.Button(header, text="Dashboard", command=app.open_dashboard).pack(side="left")
+    ttk.Label(header, text="PULSE LIGHTING", style="Header.TLabel").pack(side="left", padx=8)
+    ttk.Label(header, text="ENTERPRISE", style="Accent.TLabel").pack(side="left")
 
-    ttk.Button(header, text="BLACKOUT", style="Blackout.TButton", command=blackout).pack(side="right")
+    transport = ttk.Frame(root, padding=(10, 4))
+    transport.pack(fill="x", before=tabs)
+    ttk.Label(transport, textvariable=app.show_name, style="Muted.TLabel").pack(side="left")
+    cue_status = ttk.Label(transport, style="Accent.TLabel", width=18, anchor="w")
+    cue_status.pack(side="left", padx=6)
+    footer = ttk.Frame(root, padding=(10, 4))
+    footer.pack(side="bottom", fill="x", before=tabs)
+    output_status = ttk.Label(footer, style="Status.TLabel")
+    output_status.pack(side="right")
+    engine_status = ttk.Label(footer, style="Muted.TLabel")
+    engine_status.pack(side="left")
+    ttk.Label(footer, textvariable=app.stage_rate, style="Accent.TLabel").pack(side="left", padx=8)
+
+    def next_cue():
+        if app.cue_stack:
+            app.timeline_go()
+            return
+        keys = sorted(app.cues)
+        if keys:
+            index = keys.index(app.active_cue) + 1 if app.active_cue in keys else 0
+            app.go_cue(keys[index % len(keys)])
+
+    def stop_playback():
+        if app.command_allowed("play"):
+            app.timeline_stop()
+            app.dynamic_playback = None
+            app.transition = app.hold_started = None
+            app.flashes.clear()
+            app.pattern.set("Static")
+
+    ttk.Button(transport, text="BLACKOUT", style="Blackout.TButton",
+               command=lambda: app.set_black(True)).pack(side="right")
+    ttk.Spinbox(transport, from_=0, to=100, textvariable=app.master, width=4,
+                state="readonly").pack(side="right", padx=4)
+    ttk.Label(transport, text="Master", style="Muted.TLabel").pack(side="right")
+    ttk.Button(transport, text="Next cue", style="Go.TButton", command=next_cue).pack(side="left", padx=2)
+    ttk.Button(transport, text="Stop playback", command=stop_playback).pack(side="left", padx=2)
+    ttk.Button(transport, text="Pause / resume", command=app.hold_cue).pack(side="left", padx=2)
 
     settings = scroll_workspace(tabs,"Settings")
     ttk.Label(settings, text="Preview settings", style="Header.TLabel").pack(anchor="w")
@@ -269,11 +299,12 @@ def install_chrome(app, tabs, programmer, collapse):
 
     from fixture_console import build_fixture_console
     fixture_page = scroll_workspace(tabs, "Fixtures")
-    app.refresh_fixture_console = build_fixture_console(fixture_page, app)
+    app.refresh_fixture_console = build_fixture_console(
+        fixture_page, app, lambda: select("Patch", by_caption["Patch Manager"]))
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     menu = ttk.Frame(root, padding=(10, 4))
-    menu.pack(fill="x", before=tabs)
+    menu.pack(fill="x", before=transport)
     names = [
         ("Live", "Live Console"), ("Programmer", "Enterprise programmer"),
         ("Patch", "Patch Manager"), ("Fixtures", "Fixtures"),
@@ -342,6 +373,14 @@ def install_chrome(app, tabs, programmer, collapse):
             state = "SIMULATION  |  OUTPUT DISARMED"
         if output_status.cget("text") != state:
             output_status.configure(text=state)
+        cue = f"Cue {app.cue_names.get(app.active_cue, app.active_cue)}" if app.active_cue else "No active cue"
+        if cue != cue_status.cget("text"):
+            cue_status.configure(text=cue)
+        fixture_count = len(app.patch.fixtures)
+        universes = len({fixture.universe for fixture in app.patch.fixtures.values()})
+        engine = f"Lighting engine  ·  {fixture_count} fixtures  ·  {universes} patched universes"
+        if engine != engine_status.cget("text"):
+            engine_status.configure(text=engine)
         now=time.perf_counter()
         frames=sum(now-stamp<=1 for stamp in app.stage_frames)
         rate=f"{frames} FPS / PREVIEW" if frames>1 and app.stage.winfo_ismapped() else "PREVIEW"
