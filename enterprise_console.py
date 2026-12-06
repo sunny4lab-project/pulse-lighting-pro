@@ -864,13 +864,15 @@ class EnterpriseConsole(FullStudio):
         try: page=max(0,self.stage_page.get()-1)
         except tk.TclError: page=0
         total, fixtures=self.patch.search(page=page,size=64)
-        pattern=self.pattern.get()
+        from stage_renderer import physical_stage_values
+        physical = physical_stage_values(self, fixtures)
+        pattern=self.pattern.get() if physical is None else "Static"
         master=self.master.get()
-        strobe=self.animate_strobe.get()
+        strobe=self.animate_strobe.get() if physical is None else False
         look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
         mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
         universes=len({fixture.universe for fixture in self.patch.fixtures.values()})
-        animated=not self.patch.blackout and (
+        animated=physical is None and not self.patch.blackout and (
             pattern!="Static" or strobe or self.preview_effect_name or
             any(self.patch.levels[f.name].get("GoboRotation") for f in fixtures))
         key=None
@@ -880,7 +882,7 @@ class EnterpriseConsole(FullStudio):
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
                                self.group_masters.get(f.group)) for f in fixtures)
             key=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,total,universes,
-                 self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key)
+                 self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key,physical)
             if key==self.stage_render_key:
                 return
         self.stage_render_key=key
@@ -900,12 +902,16 @@ class EnterpriseConsole(FullStudio):
             _,x,y=self.stage_hits[i]
             level=mixed[f.name]
             values=self.patch.levels[f.name]
-            if look is not None and self.director_group.get() in ("All preview groups",f.group):
+            if physical is None and look is not None and self.director_group.get() in ("All preview groups",f.group):
                 scale=master*self.group_masters.get(f.group,100)/10000
                 values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
                 if self.patch.blackout:
                     level=0
-            values,level=self.preview_effect(values,level,i,elapsed)
+            if physical is None:
+                values,level=self.preview_effect(values,level,i,elapsed)
+            else:
+                values=physical.get(f.name, {})
+                level=0 if self.patch.blackout else values.get("Dimmer", 0)
             optics=self.stage_optics.get(f.name)
             state=beam_state(values,level,motion[i] if motion else None,
                              view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)

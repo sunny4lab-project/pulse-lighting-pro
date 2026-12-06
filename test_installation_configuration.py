@@ -1,0 +1,38 @@
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from installation_configuration import ConfigurationCancelled, configure_installation
+from installation_output import Installation
+from patch_engine import Fixture, Patch
+from stage_renderer import physical_stage_values
+
+
+class InstallationConfigurationTest(unittest.TestCase):
+    def setUp(self):
+        self.patch = Patch()
+        self.fixture = Fixture("Front", 1, 17, 2, {"Dimmer": 1, "Pan": 2})
+        self.patch.add(self.fixture)
+
+    def test_gui_configuration_passes_existing_safety_validator(self):
+        answers = ["Maker", "Manual, two-channel mode", "Head", "0,128",
+                   "64,192", "Dimmer,Pan", "0,255", "Art-Net", "127.0.0.1"]
+        with patch("installation_configuration.simpledialog.askstring", side_effect=answers):
+            config = configure_installation(None, self.patch)
+        installation = Installation(self.patch, config)
+        self.assertEqual(installation.plan.safe_frames()[1][16:18], bytes((0, 128)))
+        self.assertEqual(installation.plan.encode({"Front": {"Dimmer": 40, "Pan": 142}})[1][16:18],
+                         bytes((40, 142)))
+
+    def test_cancelling_entry_leaves_patch_disarmed(self):
+        with patch("installation_configuration.simpledialog.askstring", return_value=None):
+            with self.assertRaises(ConfigurationCancelled):
+                configure_installation(None, self.patch)
+        self.assertTrue(self.patch.blackout)
+
+    def test_visualizer_reads_the_host_frame_instead_of_programmer_values(self):
+        data = bytes(16) + bytes((200, 140)) + bytes(494)
+        session = SimpleNamespace(last_written_frames={1: data})
+        app = SimpleNamespace(installation_session=session, patch=self.patch)
+        self.assertEqual(physical_stage_values(app, [self.fixture]), {"Front": {"Dimmer": 200, "Pan": 140}})
+        self.assertEqual(self.patch.levels["Front"]["Dimmer"], 0)

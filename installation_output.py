@@ -99,6 +99,7 @@ class Installation:
 class InstallationOutput(SimulatedOutput):
     def __init__(self,installation):
         super().__init__(installation.plan)
+        self.last_written_frames = {}
         self.usb={}
         self.ports=[]
         self.sock=None
@@ -133,6 +134,7 @@ class InstallationOutput(SimulatedOutput):
                 errors.append(str(exc))
         if errors:
             raise OSError(" | ".join(errors))
+        self.last_written_frames = frames
         self.frames_sent+=1
 
     def close(self):

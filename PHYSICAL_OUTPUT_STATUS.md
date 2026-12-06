@@ -2,7 +2,7 @@
 
 ## Locally reviewed Installation Output
 
-**Network Center → Installation Output** connects an accepted physical installation. Sign in as an Administrator or Lighting Engineer, keep external preview integrations and other physical sessions disconnected, and load a documented local JSON configuration. Arm while blacked out, then explicitly enable levels. No external signing key or developer approval is required for this route. The separate signed commissioning workflow remains available for supervised tests.
+**Network Center → Installation Output** connects an accepted physical installation. Sign in as an Administrator or Lighting Engineer, keep external preview integrations and other physical sessions disconnected, and choose **Configure installation** to enter the reviewed fixture limits, safe slot values and per-universe routes. An existing JSON configuration can also be imported. Configuration entered in the dialog currently lasts for that window session. Arm while blacked out, then explicitly enable levels. No external signing key or developer approval is required for this route. The separate signed commissioning workflow remains available for supervised tests.
 
 The configuration contains `fixtures` and `routes`. Each fixture record contains `entry` (the fixture name, universe, address, group, documented profile, safe slot bytes, movement limits and shutter/strobe limits in the commissioning guide), `chart` (the manual or chart reference), and `ranges` (transmitted attribute names and their reviewed inclusive bounds). Every fixture must exactly match the active patch. Map each patched universe number, as a JSON string, to one route. Use `{"protocol":"ENTTEC","port":"COM…","case_serial":"…","firmware":"…"}` for a documented ENTTEC 70304 or `{"protocol":"Art-Net","host":"…"}` / `{"protocol":"sACN","host":"…"}` for an explicit IPv4 unicast receiver. Fill these fields from actual hardware and documentation. Virtual fixture profiles are unsuitable for this route.
 
@@ -18,7 +18,7 @@ The worker sends full 512-slot frames at a nominal 25 Hz, starts at reviewed saf
 | Network mode | Unicast, one route per universe in this build. Multicast, broadcast, redundant routes and receiver feedback remain unimplemented. |
 | Precision | Pan and tilt use coarse/fine output where mapped. Mixed dimmer playback uses the shared 8-bit mixer, expanded to both slots on a fine dimmer profile. |
 
-Installation Output streams direct fixture and group programming, applied palettes and favorites, recalled scenes and cue fades, and mixed executor intensity with the grand master. The preview visualizer remains an approximation and can still show preview overlays. Real hardware and production acceptance are pending.
+Installation Output streams direct fixture and group programming, applied palettes and favorites, recalled scenes and cue fades, and mixed executor intensity with the grand master. While Installation Output is armed, both stage views read the last frames successfully written by the host. Receiver behavior still requires physical verification. Preview-only effects are suppressed during that session. Real hardware and production acceptance are pending.
 
 ## Earlier commissioning checkpoint
 

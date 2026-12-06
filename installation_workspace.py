@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from installation_output import Installation, InstallationOutput
+from installation_configuration import ConfigurationCancelled, configure_installation
 
 
 def open_installation(app):
@@ -15,7 +16,7 @@ def open_installation(app):
     window=tk.Toplevel(app.r)
     app.installation_window=window
     window.title("Installation Output")
-    status=tk.StringVar(value="Disarmed. Load a locally reviewed installation configuration.")
+    status=tk.StringVar(value="Disarmed. Configure the installation or import a reviewed configuration.")
     ttk.Label(window,textvariable=status,wraplength=450,padding=10).pack(fill="x")
     installation=None
     session=None
@@ -36,6 +37,7 @@ def open_installation(app):
             except OSError as exc:
                 reason=f"{reason} · close error: {exc}"
         app.installation_active=False
+        app.installation_session=None
         status.set(reason)
 
     def load():
@@ -60,6 +62,26 @@ def open_installation(app):
         except (OSError,ValueError,KeyError,TypeError,IndexError) as exc:
             status.set(str(exc))
 
+    def configure():
+        nonlocal installation
+        if session is not None or not authorized():
+            return
+        try:
+            candidate = configure_installation(window, app.patch)
+            if session is not None or not authorized():
+                return
+            current = Installation(app.patch, candidate)
+        except ConfigurationCancelled:
+            return
+        except (OSError, ValueError, KeyError, TypeError, IndexError, ImportError) as exc:
+            status.set(str(exc))
+            return
+        installation = current
+        app.installation_configured = True
+        app.installation_fault = None
+        status.set(f"Reviewed configuration ready · {len(current.entries)} fixtures · "
+                   f"{len(current.routes)} universes · disarmed")
+
     def arm():
         nonlocal session
         if session or not installation or not authorized() or not app.patch.blackout:
@@ -75,6 +97,7 @@ def open_installation(app):
             session=InstallationOutput(installation)
             session.arm(confirm_simulated=True)
             app.installation_fault=None
+            app.installation_session=session
             app.installation_active=True
             status.set("Armed at safe frames. Enable levels explicitly to send programmer and playback state.")
         except (OSError,ValueError,KeyError,RuntimeError,ImportError) as exc:
@@ -113,7 +136,7 @@ def open_installation(app):
         window.destroy()
 
     app.installation_stop=stop
-    for label,action in (("Load configuration",load),("Arm at safe frame",arm),("Enable levels",enable),
+    for label,action in (("Configure installation",configure),("Import configuration",load),("Arm at safe frame",arm),("Enable levels",enable),
                          ("Blackout / disarm",lambda:app.set_black(True))):
         ttk.Button(window,text=label,command=action).pack(fill="x",padx=10,pady=2)
     window.protocol("WM_DELETE_WINDOW",close)

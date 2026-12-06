@@ -46,6 +46,22 @@ def shade(rgb,gain,background=(4,9,21)):
                                  for base,channel in zip(background,rgb))
 
 
+def physical_stage_values(app, fixtures):
+    """Decode the most recent complete host transmission for visible fixtures."""
+    session = getattr(app, "installation_session", None)
+    if session is None:
+        return None
+    frames = session.last_written_frames
+    if not frames:
+        frames = session.plan.safe_frames()
+    return {
+        fixture.name: {attribute: frame[fixture.address + offset - 2]
+                       for attribute, offset in fixture.channels.items()}
+        for fixture in fixtures
+        if (frame := frames.get(fixture.universe)) is not None
+    }
+
+
 def stage_signature(app,fixtures):
     blackout=app.patch.blackout
     look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
@@ -63,12 +79,13 @@ def render(canvas,now):
     budget,_,layers=QUALITY[canvas.quality]
     canvas.stage_page=min(canvas.stage_page,max(0,(len(app.patch.fixtures)-1)//budget))
     fixtures=list(islice(app.patch.fixtures.values(),canvas.stage_page*budget,(canvas.stage_page+1)*budget))
-    pattern=app.pattern.get()
-    active= not app.patch.blackout and (pattern!="Static" or app.preview_effect_name
+    physical = physical_stage_values(app, fixtures)
+    pattern=app.pattern.get() if physical is None else "Static"
+    active=physical is None and not app.patch.blackout and (pattern!="Static" or app.preview_effect_name
              or app.animate_strobe.get() or app.transition
              or any(app.patch.levels[f.name].get("GoboRotation") for f in fixtures))
     key=None if active else (canvas.view,canvas.quality,canvas.edit_stage,canvas.stage_page,
-                             stage_signature(app,fixtures))
+                             stage_signature(app,fixtures), physical)
     if key is not None and key==canvas.beam_key:
         return False
     canvas.beam_key=key
@@ -91,16 +108,20 @@ def render(canvas,now):
                               total=len(app.patch.fixtures)) if active and pattern!="Static" else ()
     look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
     director_group=app.director_group.get()
-    animate_strobe=app.animate_strobe.get()
+    animate_strobe=app.animate_strobe.get() if physical is None else False
     heads=[]
     for i,f in enumerate(fixtures):
         index=canvas.stage_page*budget+i
         levels=app.patch.levels[f.name]
         dim=mixed[f.name]
-        if look is not None and director_group in ("All preview groups",f.group):
+        if physical is None and look is not None and director_group in ("All preview groups",f.group):
             factor=master*app.group_masters.get(f.group,100)/10000
             levels,dim=preview_overlay(levels,dim,look,app.director.mode,scale=factor)
-        levels,dim=app.preview_effect(levels,dim,index,elapsed)
+        if physical is None:
+            levels,dim=app.preview_effect(levels,dim,index,elapsed)
+        else:
+            levels=physical.get(f.name, {})
+            dim=levels.get("Dimmer", 0)
         if blackout:
             dim=0
         optics=app.stage_optics.get(f.name,{})
