@@ -21,7 +21,7 @@ def verify(output=None):
     app=EnterpriseConsole(root)
     try:
         root.geometry("1536x1024+36+4")
-        app.open_dashboard()
+        app.open_reference_dashboard_for_testing()
         root.update()
         d=app.reference_dashboard
         assert app.patch.blackout and not app.physical_session_active()

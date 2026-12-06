@@ -68,6 +68,7 @@ def verify():
     controls={widget.cget("text"):widget for widget in all_widgets(root)
               if isinstance(widget,(ttk.Button,ttk.Checkbutton))}
     workspaces={
+        "Dashboard":"Dashboard",
         "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
         "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
         "Effects":"Effects Engine","Hardware":"Network Center","Scenes":"Scenes and Cues",
@@ -95,6 +96,12 @@ def verify():
         fixture="Head 1"
         require(fixture in app.patch.fixtures, "Fixture action did not update patch")
         require("Front" in app.groups.cget("values"), "Fixture group dropdown did not refresh")
+        app.open_dashboard()
+        root.update()
+        require(app.dashboard_stage.winfo_ismapped() and not hasattr(app, "reference_dashboard"),
+                "Dashboard opened an obsolete production surface")
+        require(app.render_stage(app.dashboard_stage) is True or bool(app.dashboard_stage.find_all()),
+                "Dashboard did not render the shared patch")
         controls["Fixtures"].invoke()
         root.update()
         fixture_page = notebook.nametowidget(notebook.select())

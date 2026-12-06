@@ -38,7 +38,7 @@ def verify(output=None):
         app.cue_names[(1,0)]="Choir"
         app.store(0)
         app.cue_stack=[(1,0,0)]
-        app.open_dashboard()
+        app.open_reference_dashboard_for_testing()
         win=open_rehearsal(app)
         root.update()
         assert win.grab_current()==win and not app.armed

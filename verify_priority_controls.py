@@ -164,7 +164,7 @@ def verify():
             node.cget("text") for node in all_widgets(integrations) if isinstance(node, ttk.Button)
         )
 
-        app.open_dashboard()
+        app.open_reference_dashboard_for_testing()
         root.update()
         dashboard=app.reference_dashboard
         for i,page in enumerate(("Fixtures","Scenes and Cues","Effects Engine",

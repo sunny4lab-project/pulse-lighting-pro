@@ -110,7 +110,7 @@ def verify(output=None):
         assert not app.armed and app.patch.blackout and app.preview_remote.server is None
         root.geometry("1536x1024+36+4")
         root.attributes("-topmost",True)
-        app.open_dashboard()
+        app.open_reference_dashboard_for_testing()
         d=app.reference_dashboard
         seed(app)
         root.update()
@@ -125,7 +125,7 @@ def verify(output=None):
         assert app.stage.find_withtag("preview-layout")==geometry
         assert app.stage.find_withtag("preview-marker")==markers
         app.pattern.set("Static")
-        app.open_dashboard()
+        app.open_reference_dashboard_for_testing()
         root.update()
         with patch.object(app,"render_stage",wraps=app.render_stage) as hidden_stage:
             root.after(200,root.quit)
@@ -170,7 +170,7 @@ def verify(output=None):
         assert app.active_cue==(1,0)
         click(419,51)
         assert not d.winfo_ismapped()
-        app.open_dashboard()
+        app.open_reference_dashboard_for_testing()
         root.update()
         commands_before=len(d._tclCommands)
         for _ in range(20):

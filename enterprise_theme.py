@@ -215,7 +215,6 @@ def install_chrome(app, tabs, programmer, collapse):
 
     header = ttk.Frame(root, padding=(10, 5))
     header.pack(fill="x", before=tabs)
-    ttk.Button(header, text="Dashboard", command=app.open_dashboard).pack(side="left")
     ttk.Label(header, text="PULSE LIGHTING", style="Header.TLabel").pack(side="left", padx=8)
     ttk.Label(header, text="ENTERPRISE", style="Accent.TLabel").pack(side="left")
 
@@ -304,10 +303,15 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Button(fixture_page, text="Fixture profiles and identification",
                command=lambda: app.select_workspace("Fixture Intelligence", "Fixtures")).grid(row=3, sticky="w")
 
+    from enterprise_dashboard import build_dashboard
+    dashboard = scroll_workspace(tabs, "Dashboard")
+    refresh_dashboard = build_dashboard(dashboard, app)
+
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     menu = ttk.Frame(root, padding=(10, 4))
     menu.pack(fill="x", before=transport)
     names = [
+        ("Dashboard", "Dashboard", "⌂"),
         ("Live", "Live Console", "▶"), ("Programmer", "Enterprise programmer", "⌘"),
         ("Patch", "Patch Manager", "#"), ("Fixtures", "Fixtures", "◈"),
         ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
@@ -353,6 +357,8 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
 
     def update_status():
+        if dashboard.winfo_ismapped():
+            refresh_dashboard()
         state = app.output_caption()
         if output_status.cget("text") != state:
             output_status.configure(text=state)
@@ -366,7 +372,7 @@ def install_chrome(app, tabs, programmer, collapse):
             engine_status.configure(text=engine)
         now=time.perf_counter()
         frames=sum(now-stamp<=1 for stamp in app.stage_frames)
-        rate=f"Stage {frames} FPS" if frames>1 and app.stage.winfo_ismapped() else ""
+        rate=f"Stage {frames} FPS" if frames>1 and (app.stage.winfo_ismapped() or dashboard.winfo_ismapped()) else ""
         if app.stage_rate.get()!=rate:
             app.stage_rate.set(rate)
         root.after(300, update_status)

@@ -53,7 +53,7 @@ def select(app,slot):
 def root_app():
     root=tk.Tk()
     app=EnterpriseConsole(root)
-    app.open_dashboard()
+    app.open_reference_dashboard_for_testing()
     return root,app,app.reference_dashboard
 
 

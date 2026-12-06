@@ -358,6 +358,9 @@ class EnterpriseConsole(FullStudio):
         return "OUTPUT DISARMED"
 
     def open_dashboard(self):
+        self.select_workspace("Dashboard", "Dashboard")
+
+    def open_reference_dashboard_for_testing(self):
         dashboard=getattr(self,"reference_dashboard",None)
         if dashboard is None:
             from reference_dashboard import ReferenceDashboard
@@ -768,8 +771,11 @@ class EnterpriseConsole(FullStudio):
         self.process_preview_commands()
         dashboard=getattr(self,"reference_dashboard",None)
         dashboard_visible=dashboard is not None and dashboard.winfo_ismapped()
-        visible=not dashboard_visible and self.stage.winfo_ismapped()
-        if visible and self.render_stage():
+        dashboard_stage = getattr(self, "dashboard_stage", None)
+        target = (dashboard_stage if dashboard_stage is not None and dashboard_stage.winfo_ismapped()
+                  else self.stage)
+        visible=not dashboard_visible and target.winfo_ismapped()
+        if visible and self.render_stage(target):
             self.stage_frames.append(started)
         if started>=self.next_readout:
             if not dashboard_visible and self.attribute_panel.winfo_ismapped():
@@ -856,8 +862,11 @@ class EnterpriseConsole(FullStudio):
         if key not in self.integration_routes and len(self.integration_routes)>=1024:
             raise ValueError("Integration mapping limit reached")
         self.integration_routes[key]=target
-    def render_stage(self):
-        c=self.stage
+    def render_stage(self, canvas=None):
+        c = self.stage if canvas is None else canvas
+        if c is not getattr(self, "last_stage_canvas", None):
+            self.stage_geometry_key = self.stage_render_key = None
+            self.last_stage_canvas = c
         w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
         view=self.stage_view.get()
         grid=self.stage_grid.get()
@@ -890,7 +899,7 @@ class EnterpriseConsole(FullStudio):
                          for f in fixtures)
         geometry=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,placements)
         if geometry!=self.stage_geometry_key:
-            self.rebuild_stage_geometry(w,h,view,grid,placements)
+            self.rebuild_stage_geometry(w,h,view,grid,placements,c)
             self.stage_geometry_key=geometry
         else:
             c.delete("preview-beam")
@@ -926,8 +935,7 @@ class EnterpriseConsole(FullStudio):
             self.monitor.configure(text=monitor)
         return True
 
-    def rebuild_stage_geometry(self,w,h,view,grid,placements):
-        c=self.stage
+    def rebuild_stage_geometry(self,w,h,view,grid,placements,c):
         c.delete("preview-beam","preview-layout","preview-marker")
         width,depth,height=self.stage_dims
         vertical=depth if view=="Top" else height
