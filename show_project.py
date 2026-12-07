@@ -22,7 +22,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     if patch.favorite_cues:
         data["favorite_cues"]=sorted(patch.favorite_cues & cues.keys())
     if patch.show_favorites:
-        from advanced_preview import validate_favorites
+        from preview_math import validate_favorites
         data["show_favorites"]=validate_favorites(patch.show_favorites)
     data["positions"]=validate_positions(positions or {},patch)
     stage_dimensions = dimensions(*stage_dimensions)
@@ -81,7 +81,7 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
     patch=EnterprisePatch()
     patch.simulation_only=marker
     if "show_favorites" in data:
-        from advanced_preview import validate_favorites
+        from preview_math import validate_favorites
         patch.show_favorites=validate_favorites(data["show_favorites"])
     for f in data["fixtures"]: patch.add(Fixture(**f))
     def validate(levels):

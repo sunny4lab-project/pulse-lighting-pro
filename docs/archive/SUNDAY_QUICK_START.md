@@ -12,7 +12,7 @@
 ## Adapter and fixture setup
 
 1. The technician connects USB to the adapter while its DMX side is isolated. In **Fixture Intelligence → Scan USB interfaces**, compare the OS-reported device with the exact case model and serial. Unplug and replug to check which device disappears and returns. Keep RDM optional.
-2. Use the documented fixture personality in [Fixture setup](FIXTURE_CONFIGURATION_GUIDE.md). Set the start address on the fixture or approved service controller, check footprint and address conflicts, then assign groups. **Automatic Fixture Discovery** is a simulation in this build. Use the documented chart workflow for actual patch preparation.
+2. Use the documented fixture personality in [Fixture setup](../FIXTURE_CONFIGURATION_GUIDE.md). Set the start address on the fixture or approved service controller, check footprint and address conflicts, then assign groups. **Automatic Fixture Discovery** is a simulation in this build. Use the documented chart workflow for actual patch preparation.
 3. Verify blackout. The technician can test one documented single-channel dimmer or analyzer using the existing bench. Connect in blackout and explicitly confirm the isolated test levels. Use the separate approved controller to accept a moving head. Test fixture groups and run the complete cue order before a service. [Hardware acceptance checklist](SUNDAY_RELEASE_CANDIDATE.md#physical-acceptance)
 4. The technician explicitly arms live output on the approved house controller after supervised acceptance. Save the final patch and the approved controller's show as separate dated backups.
 

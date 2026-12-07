@@ -9,4 +9,4 @@ Open **Network Center → Open Hardware Diagnostics Center** with Pulse disarmed
 - **Safety** reports preview blackout, the simulation-only flag, and isolated bench connection. Production output remains unavailable.
 - **Export report** writes a local JSON snapshot. The report can include USB serials and audio-device names. Review it before sharing.
 
-[Saturday acceptance procedure](SATURDAY_HARDWARE_ACCEPTANCE.md)
+[Saturday acceptance procedure](archive/SATURDAY_HARDWARE_ACCEPTANCE.md)

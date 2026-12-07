@@ -5,7 +5,7 @@ import time
 
 
 class SyncClock:
-    SOURCES = ("Audio", "Internal", "Tap", "MIDI Clock", "OSC", "Link")
+    SOURCES = ("Audio", "Internal", "Tap", "MIDI Clock", "OSC")
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
@@ -15,7 +15,6 @@ class SyncClock:
         self._midi = deque(maxlen=25)
         self._taps = deque(maxlen=5)
         self._osc = None
-        self.link = None
         self._reference = None
         self._phase = 0.0
         self._stamp = clock()
@@ -58,9 +57,6 @@ class SyncClock:
             return audio_bpm
         if self.source == "OSC":
             return self._osc[0] if self._osc and self.clock()-self._osc[1] <= 3 else None
-        if self.source == "Link":
-            sample=self.link.sample if self.link is not None else None
-            return sample[0] if sample and 0<=self.clock()-sample[2]<=2 else None
         ticks, subdivision, minimum, expiry = ((self._midi, 24, 7, .5) if self.source == "MIDI Clock"
                                                else (self._taps, 1, 2, 10))
         if len(ticks) < minimum or self.clock()-ticks[-1] > expiry:
@@ -83,11 +79,6 @@ class SyncClock:
                 marker=(self._taps[-1],0)
             elif self.source=="MIDI Clock":
                 marker=(self._midi[-1],self._midi_count/24)
-            elif self.source=="Link":
-                linked=self.link.sample
-                if linked is not None:
-                    _,beat,stamp=linked
-                    marker=(stamp,beat)
             if marker is not None:
                 stamp,beat=marker
                 wanted=(beat+(now-stamp-self.offset)*bpm/60)%1

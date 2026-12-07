@@ -31,7 +31,7 @@ For independent engineering review, run `python -m unittest test_fixture_discove
 |---|---|
 | ENTTEC DMX USB Pro 70304 | Isolated single-channel dimmer/analyzer bench software available. Real identity, serial output, timing and loss behavior pending. |
 | ENTTEC 70304 with RDM firmware 2.4 | Mock-verified adapter framing, scan and review. Live discovery gate locked pending separate acceptance. |
-| ENTTEC Pro Mk2 and Open DMX USB | Outside the qualified transport scope. See the [vendor evidence and RDM procedure](RDM_COMPATIBILITY.md). |
+| ENTTEC Pro Mk2 and Open DMX USB | Outside the qualified transport scope. See the [vendor evidence and RDM procedure](../RDM_COMPATIBILITY.md). |
 | Documented moving heads and non-RDM fixtures | Profile and patch preparation available. Live moving-head transport stays disabled. |
 | Art-Net and sACN | Simulated receivers only in this candidate. |
 
@@ -43,8 +43,8 @@ Record the package SHA-256, source commit, adapter model and serial, fixture mod
 |---|---|
 | 70304 USB identity and recovery | Confirm case serial, device presence, unplug/replug identity and the detected port. Confirm that reconnect does not rearm. |
 | Isolated single-channel bench | With an analyzer or one verified dimmer, check startup zero, selected universe and slot, frame spacing and jitter, master, blackout, disconnect and final zero when the port can still transmit. The dimmer bench never drives a moving head. |
-| Separate RDM engineering bench | Confirm RDM firmware and review the protocol gate. Compare identity, address, personality, profile match and overlap warnings against a known responder and analyzer. Confirm discovery sends no SET or DMX levels. [RDM review procedure](RDM_COMPATIBILITY.md) |
+| Separate RDM engineering bench | Confirm RDM firmware and review the protocol gate. Compare identity, address, personality, profile match and overlap warnings against a known responder and analyzer. Confirm discovery sends no SET or DMX levels. [RDM review procedure](../RDM_COMPATIBILITY.md) |
 | Separate one-fixture acceptance | Use the approved controller with the exact channel chart and a clear movement area. Test dimmer, pan, tilt, color, gobo, prism, focus, zoom, strobe, movement speed and shutter only where documented. Record unsupported attributes. Keep reset, lamp and service channels protected. Verify blackout, signal loss and power-cycle behavior. |
 | Installed rig and service | On the approved controller, confirm the complete patch, groups, rehearsal cues, independent blackout and operator handoff. Collect evidence before considering any future Pulse production arm gate. |
 
-[Beginner quick start](SUNDAY_QUICK_START.md) · [All bench gates](SATURDAY_HARDWARE_ACCEPTANCE.md) · [Fixture setup](FIXTURE_CONFIGURATION_GUIDE.md) · [Volunteer backup and recovery](SUNDAY_VOLUNTEER_GUIDE.md)
+[Beginner quick start](SUNDAY_QUICK_START.md) · [All bench gates](SATURDAY_HARDWARE_ACCEPTANCE.md) · [Fixture setup](../FIXTURE_CONFIGURATION_GUIDE.md) · [Volunteer backup and recovery](SUNDAY_VOLUNTEER_GUIDE.md)

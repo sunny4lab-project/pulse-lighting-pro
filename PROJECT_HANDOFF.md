@@ -26,4 +26,10 @@ Set the route protocol to `DMXking ultraDMX Micro` and provide the same `port`, 
 | Output status and loss | Installation Output window and worker | USB identity or UDP transmission, safe frames and watchdog | Loopback and mock evidence. Receiver presence and physical signal loss require hardware verification. |
 | Effects and Pixel Map | Effects and Pixel Map workspace handlers | Dynamic preview state | Physical output integration pending. |
 
-Dedicated broadcast controls, vendor cue execution, the Link bridge UI, and Home/Settings entry points for the demo and training were removed. Internal fixtures and adapter tests remain available. Continue the audit of dormant code, packaged assets, and remaining operator entry points before declaring scope cleanup complete.
+Dedicated broadcast controls, vendor cue execution, and Home/Settings entry points for the demo and training were removed. The OBS, ProPresenter and Ableton Link adapters and the Link clock source were then deleted. Older shows with mappings under those sources still load.
+
+The full-window stage view (`reference_dashboard.py`) hosts fixture positioning, mounting and yaw, backdrops, render quality and fullscreen. It opens from **Dashboard → Edit stage** or F12. Folding these tools into the native Dashboard and Visualizer remains open work.
+
+Modules not imported by the console but kept on purpose: `church_demo.py` (virtual church fixture for `verify_virtual_church.py`), `soak_preview.py` and `production_enttec.py` (three-hour soak workflow), and `sign_commissioning_permit.py` (commissioning permit tool). Pure preview math and favorites live in `preview_math.py` so the show loader and engine import without Tk.
+
+See [STATUS.md](STATUS.md) for the current state and next steps.

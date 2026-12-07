@@ -29,8 +29,12 @@ def build_dashboard(page, app):
     middle.add(cues, weight=1)
     app.dashboard_stage = tk.Canvas(stage, width=300, height=220, background="#0a1520", highlightthickness=0)
     app.dashboard_stage.pack(fill="both", expand=True)
-    ttk.Button(stage, text="Open Visualizer",
-               command=lambda: app.select_workspace("Enterprise programmer", "Visualizer")).pack(anchor="e", pady=(4, 0))
+    stage_actions = ttk.Frame(stage)
+    stage_actions.pack(fill="x", pady=(4, 0))
+    ttk.Button(stage_actions, text="Open Visualizer",
+               command=lambda: app.select_workspace("Enterprise programmer", "Visualizer")).pack(side="right")
+    ttk.Button(stage_actions, text="Edit stage (F12)",
+               command=app.open_stage_view).pack(side="right", padx=(0, 4))
     queue = ttk.Treeview(cues, columns=("state",), show="tree headings", height=6)
     queue.heading("#0", text="Cue")
     queue.heading("state", text="State")

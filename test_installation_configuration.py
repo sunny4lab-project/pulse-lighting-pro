@@ -2,7 +2,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from installation_configuration import ConfigurationCancelled, configure_installation
+try:
+    from installation_configuration import ConfigurationCancelled, configure_installation
+except ImportError:  # No Tk on this Python; the dialog tests below are skipped.
+    configure_installation = None
 from installation_output import Installation
 from patch_engine import Fixture, Patch
 from stage_renderer import physical_stage_values
@@ -14,6 +17,7 @@ class InstallationConfigurationTest(unittest.TestCase):
         self.fixture = Fixture("Front", 1, 17, 2, {"Dimmer": 1, "Pan": 2})
         self.patch.add(self.fixture)
 
+    @unittest.skipIf(configure_installation is None, "tkinter is not available")
     def test_gui_configuration_passes_existing_safety_validator(self):
         answers = ["Maker", "Manual, two-channel mode", "Head", "0,128",
                    "64,192", "Dimmer,Pan", "0,255", "Art-Net", "127.0.0.1"]
@@ -24,6 +28,7 @@ class InstallationConfigurationTest(unittest.TestCase):
         self.assertEqual(installation.plan.encode({"Front": {"Dimmer": 40, "Pan": 142}})[1][16:18],
                          bytes((40, 142)))
 
+    @unittest.skipIf(configure_installation is None, "tkinter is not available")
     def test_cancelling_entry_leaves_patch_disarmed(self):
         with patch("installation_configuration.simpledialog.askstring", return_value=None):
             with self.assertRaises(ConfigurationCancelled):

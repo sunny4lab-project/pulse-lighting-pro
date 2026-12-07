@@ -49,7 +49,7 @@ def validate_effect(config, fixtures):
 def render_dynamic(patch, config, elapsed, energy, limits):
     if not patch.simulation_only or patch.blackout:
         return
-    from advanced_preview import curve_at, pixel_values
+    from preview_math import curve_at, pixel_values
     phase=elapsed*config["rate"]
     targets=config["targets"]
     for index,(name,(x,y)) in enumerate(targets.items()):

@@ -35,7 +35,7 @@ On an empty dashboard, click **Virtual church demo**, or open it anytime from **
 - [ ] Practice the fallback. If Pulse freezes or its preview is wrong, keep it disarmed and continue with the approved house controller.
 - [ ] End in blackout, save the rehearsal notes, and confirm no remote or USB bench session was left active.
 
-The isolated USB acceptance is a technician-only activity. It starts with a DMX analyzer or a verified single-channel dimmer, and uses separate moving-head and production network gates. [Hardware procedures](HARDWARE_VERIFICATION.md)
+The isolated USB acceptance is a technician-only activity. It starts with a DMX analyzer or a verified single-channel dimmer, and uses separate moving-head and production network gates. [Hardware procedures](../../HARDWARE_VERIFICATION.md)
 ## First-time operator practice
 
 Use the virtual church demo with physical interfaces disconnected. Ask a consenting beginner to open the demo, select a group, recall a scene, change its color and brightness, adjust movement speed, recall a named look from **Favorite looks**, turn on Follow Music, return to manual control, advance a cue, find blackout, and recover a saved rehearsal copy.

@@ -24,18 +24,12 @@ Create a virtual MIDI bus, enable Track for its output in Live, and open the sam
 
 Route a Dante source to Dante Virtual Soundcard through Dante Controller. On the Director page, detect input devices, select the visible Dante capture endpoint, and select the channel carrying the signal. Start input and verify that the energy indicator follows a test source. Capture uses the device's reported sample rate through PortAudio. On Windows, use a host mode visible to the installed PortAudio backend. For WING audio, route a verified mixer bus through the device's USB audio interface or through supported Dante equipment, then select the resulting audio input in Pulse. WING mixer control and native Dante control are unavailable. Physical audio routing is pending verification. [Dante Virtual Soundcard](https://dev.audinate.com/GA/dvs/userguide/webhelp/content/about_the_dante_virtual_soundcard.htm)
 
-## OBS and ProPresenter
-
-For OBS, enable its WebSocket server, choose the port and enter the password in Pulse. Map an exact program scene name to an existing bank and executor. Change the program scene in OBS to trigger the preview cue. The adapter subscribes to program scene changes and does not issue OBS control requests. [OBS WebSocket protocol](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md)
-
-For ProPresenter, enable the local network API and set its port. Enter the exact presentation name and the human-facing slide number (starting at 1). Map it to an existing bank and executor. Pulse polls the read-only slide index, takes the first valid response as its baseline, and triggers mapped changes thereafter. [ProPresenter API](https://openapi.propresenter.com/)
-
 ## ATEM, WING and Pulse Studio
 
 - For ATEM, configure Companion's Blackmagic ATEM connection and a local Generic OSC action. On the intended program-input trigger, send a no-argument path such as `/pulse/atem/program/4`. In Pulse, map source `atem` and event `program/4` to a stored executor. Pulse listens to the local bridge, with direct ATEM SDK support still pending. [Companion ATEM connection](https://bitfocus.io/connections/bmd-atem)
 - For WING, use a configured MIDI output or a local bridge that sends an explicit no-argument event such as `/pulse/wing/cue/5`. Map `wing` and `cue/5` in Pulse. WING audio can also feed the Director. Direct mixer control remains unavailable. [Behringer WING documentation](https://www.behringer.com/en/wing/wing-black)
 - In Pulse Studio DAW, export the arrangement as PCM WAV. In Pulse Lighting, use **Director → Analyze Pulse Studio WAV** and select the input channel. The exported audio is analyzed offline for the 2D preview. Direct transport and cue synchronization require a published DAW event interface. An external bridge may send `/pulse/pulse-studio/<event>` for an explicitly mapped local cue. [Pulse Studio DAW export workflow](https://github.com/sunny4lab-project/pulse-studio-daw/blob/97167524548b9811aadd7f07d00b34267a8a9cef/README.md)
 
-Cue mappings save with shows. Credentials and device connections are entered separately each session. External inputs cannot restore blackout or arm an output.
+OBS, ProPresenter and Ableton Link adapters were removed as out of scope for a DMX-only product. Mappings saved under those sources in older shows still load but have no live input. Cue mappings save with shows. Credentials and device connections are entered separately each session. External inputs cannot restore blackout or arm an output.
 
-The Windows and Ubuntu packages include audio and MIDI adapters. The universal macOS DMG supports simulated audio and local OSC, OBS and ProPresenter. On macOS, run from source with the dependencies above for native audio or MIDI devices.
+The Windows and Ubuntu packages include audio and MIDI adapters. The universal macOS DMG supports simulated audio and local OSC. On macOS, run from source with the dependencies above for native audio or MIDI devices.

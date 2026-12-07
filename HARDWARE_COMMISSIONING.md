@@ -13,7 +13,7 @@ The review JSON must contain `kind` (`single-fixture` or `read-only-rdm`), `revi
 1. Record the ENTTEC 70304 case serial, USB serial, firmware and connection. Keep the DMX cable isolated from the installed rig. Verify startup zero, timing, blackout, unplug and reconnect on the dimmer-only bench with an analyzer.
 2. Identify one documented moving head while it is isolated. Before arming, check its actual nameplate, fixture menu, personality and address against the signed scope. Review the manufacturer chart, coarse/fine order, conservative movement limits, safe bytes for every slot and closed shutter behavior. Collect the resulting movement and analyzer observations during the engineering test. Completed moving-head or full-rig production acceptance is not a pre-test requirement.
 3. Record operator, date and engineering review ID. Use the signed pre-test permit for the exact adapter, fixture patch and safe envelope. Start from blackout, load the permit, confirm the isolated line, and arm at the safe frame. Use **Test one attribute** only within the reviewed range. Each pulse returns to the safe frame, and the independent scheduler faults on heartbeat loss. The general programmer and cue stack have no physical route.
-4. Review RDM separately using firmware 2.4 and known responders. The prepared adapter can issue discovery and GET only. Use [the RDM procedure](RDM_COMPATIBILITY.md) to collect evidence. The manual chart path remains available.
+4. Review RDM separately using firmware 2.4 and known responders. The prepared adapter can issue discovery and GET only. Use [the RDM procedure](docs/RDM_COMPATIBILITY.md) to collect evidence. The manual chart path remains available.
 5. Review multi-fixture expansion, cue playback, movement effects, strobe and Follow Music as separate gates. Initial commissioning permits one fixture and manual tests only.
 
 ## Evidence template
@@ -35,4 +35,4 @@ The review JSON must contain `kind` (`single-fixture` or `read-only-rdm`), `revi
 
 ## Rollback
 
-Black out and disconnect the isolated line. Reopen a backed-up show on the [Sunday rehearsal candidate](SUNDAY_RELEASE_CANDIDATE.md) while disarmed. The approved house controller remains the path for live operation.
+Black out and disconnect the isolated line. Reopen a backed-up show on the [Sunday rehearsal candidate](docs/archive/SUNDAY_RELEASE_CANDIDATE.md) while disarmed. The approved house controller remains the path for live operation.

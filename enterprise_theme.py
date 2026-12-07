@@ -306,6 +306,7 @@ def install_chrome(app, tabs, programmer, collapse):
     from enterprise_dashboard import build_dashboard
     dashboard = scroll_workspace(tabs, "Dashboard")
     refresh_dashboard = build_dashboard(dashboard, app)
+    root.bind("<F12>", lambda _event: app.open_stage_view())
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     menu = ttk.Frame(root, padding=(10, 4))
