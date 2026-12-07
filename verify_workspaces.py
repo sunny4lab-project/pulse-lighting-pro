@@ -298,6 +298,55 @@ def verify():
             app.render_stage()
             require(beam3d.call_count==2 and all(call.args[7][3]==0 for call in beam3d.call_args_list),
                     "Global blackout left a visible 3D beam")
+        controls["Visualizer"].invoke()
+        panels=app.visualizer_panels
+        for _ in range(3):
+            root.update()
+        require(panels.tools.winfo_ismapped() and panels.saved.winfo_ismapped(),
+                "Visualizer side panels are not shown in the Visualizer workspace")
+        app.patch.blackout=False
+        app.stage_render_key=None
+        app.render_stage()
+        name,x,y=app.stage_hits[0]
+        app.stage.event_generate("<Button-1>",x=int(x),y=int(y))
+        app.stage.event_generate("<ButtonRelease-1>",x=int(x),y=int(y))
+        panels.refresh()
+        require(app.inspected_fixture==name and panels.inspector_title.cget("text")==name
+                and panels.inspector_values["Patch"].cget("text").startswith("U"),
+                "Clicking a fixture did not fill the Fixture inspector")
+        group=app.patch.fixtures[name].group
+        layer=[w for w in all_widgets(panels.layer_rows) if isinstance(w,ttk.Button)
+               and any(isinstance(l,ttk.Label) and l.cget("text").startswith(group+" ·")
+                       for l in w.master.winfo_children())]
+        require(len(layer)==1,"Stage layers has no row for the fixture group")
+        layer[0].invoke()
+        app.render_stage()
+        require(all(hit[0] not in app.patch.group(group) for hit in app.stage_hits if hit),
+                "Hiding a layer left its fixtures on stage")
+        hidden_hits=len(app.stage_hits)
+        panels.save_view("Hidden group")
+        app.stage_hidden_groups.clear()
+        app.stage_view.set("Top")
+        panels.save_view("Plan")
+        panels.refresh()
+        root.update()
+        main_hits=list(app.stage_hits)
+        panels.thumbnail_due=0
+        panels.refresh_views()
+        require(app.stage_hits==main_hits and app.last_stage_canvas is app.stage,
+                "Rendering saved view thumbnails disturbed the main stage")
+        require(all(canvas.find_all() for canvas,_ in panels.thumbnails),"Saved view thumbnails are empty")
+        panels.apply_view(app.stage_views[0])
+        app.render_stage()
+        require(app.stage_view.get()=="3D" and group in app.stage_hidden_groups and len(app.stage_hits)==hidden_hits,
+                "Recalling a saved view did not restore camera and layers")
+        panels.apply_view(app.stage_views[1])
+        saved_views=list(app.stage_views)
+        panels.open_fixture_controls()
+        root.update()
+        require(not panels.tools.winfo_ismapped() and app.programmer_selected.get()
+                and name in app.programmer_targets(), "Open fixture controls did not select the fixture")
+        app.patch.blackout=True
         with tempfile.TemporaryDirectory() as folder:
             show=str(Path(folder)/"show.json")
             snapshot=str(Path(folder)/"snapshot.json")
@@ -314,6 +363,7 @@ def verify():
             require(app.patch.blackout and app.patch.levels[fixture]["Red"]==240 and app.cue_stack,
                     "Show recall failed or left preview active")
             require(app.cue_names[(1,0)]=="Opening","Cue name was lost on show recall")
+            require(app.stage_views==saved_views,"Saved views were lost on show recall")
             require(app.integration_routes[("atem","program/2")]==(1,0),"Vendor route was lost on show recall")
             from show_recovery import recovery_directory, snapshots
             app.autosave_due=.01

@@ -14,7 +14,7 @@ from dynamic_cues import validate_effect
 
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
-              integration_routes=None, backup=False):
+              integration_routes=None, stage_views=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -30,6 +30,9 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
                      "mounts": validate_mounts(mounts or {}, patch, stage_dimensions[2]),
                      "calibrations": validate_calibrations(calibrations or {}, patch),
                      "optics": validate_optics(optics or {}, patch)}
+    if stage_views:
+        from stage_views import validate_views
+        data["stage"]["views"] = validate_views(stage_views)
     data["palettes"] = validate_palettes(palettes or {})
     data["timeline"] = validate_timeline(timeline or [], cues)
     data["integration_routes"]=encode_routes(integration_routes or {})
@@ -63,7 +66,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         if os.path.exists(tmp): os.unlink(tmp)
 
 def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
-              include_cue_names=False, include_integration_routes=False):
+              include_cue_names=False, include_integration_routes=False, include_stage_views=False):
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
@@ -77,7 +80,8 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         result=(*result,{},[]) if include_programming else result
         if include_cue_names:
             result=(*result,{})
-        return (*result,{}) if include_integration_routes else result
+        result=(*result,{}) if include_integration_routes else result
+        return (*result,[]) if include_stage_views else result
     patch=EnterprisePatch()
     patch.simulation_only=marker
     if "show_favorites" in data:
@@ -132,7 +136,18 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         if any(target not in cues for target in routes.values()):
             raise ValueError("Integration mappings require stored executor cues")
         result=(*result,routes)
+    if include_stage_views:
+        result=(*result,read_stage_views(stage))
     return result
+
+
+def read_stage_views(stage):
+    """Saved views are presentation only: a damaged list must not stop a show from opening."""
+    from stage_views import validate_views
+    try:
+        return validate_views(stage.get("views", []))
+    except ValueError:
+        return []
 
 def validate_cue_name(value):
     if not isinstance(value,str) or not 1<=len(value.strip())<=60 or not value.isprintable():
