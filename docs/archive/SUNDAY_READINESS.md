@@ -13,7 +13,7 @@
 
 For Saturday, use the [hardware acceptance checklist](SATURDAY_HARDWARE_ACCEPTANCE.md). The new production-shaped output scheduler is a packet exercise only. The existing isolated dimmer bench is the only authorized physical output path in this build.
 
-The RC includes a 32-head virtual church show, seven scene cues, saved cue favorites, and simulation-only Follow Music training. Demo files and their backups retain the physical-output block. Add Lights now also assigns editable preview positions. [Fixture configuration](FIXTURE_CONFIGURATION_GUIDE.md) · [Troubleshooting](SATURDAY_TROUBLESHOOTING.md)
+The RC includes a 32-head virtual church show, seven scene cues, saved cue favorites, and simulation-only Follow Music training. Demo files and their backups retain the physical-output block. Add Lights now also assigns editable preview positions. [Fixture configuration](../FIXTURE_CONFIGURATION_GUIDE.md) · [Troubleshooting](SATURDAY_TROUBLESHOOTING.md)
 
 The RC installers were built from `f0f74c9`. Windows and Ubuntu passed packaged installation and startup plus the virtual church and recovery checks. The macOS universal DMG passed mounted startup. The Windows ZIP includes a standalone `Virtual Church Demo.json`, and all platforms can generate the same show from Home. [Windows x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47163650137/artifacts/15754362521) · [Ubuntu x64](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47163650137/artifacts/15754067972) · [macOS universal](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47163650335/artifacts/15755615732)
 
@@ -56,7 +56,7 @@ In **Show Manager**, autosave begins after saving or opening a named show. Set t
 - Connect only an isolated, verified single-channel dimmer or DMX analyzer. Start with blackout active. Confirm the requested channel and startup zero. Use **Enable isolated test levels** to allow the test level. Check that **Blackout USB bench** takes priority and shutdown returns the bench to zero while the link can still write.
 - Unplug and reconnect the interface with the analyzer attached. Record the fixture's hold-last-look behavior and confirm the app requires a new arm from blackout.
 - Keep moving heads outside Pulse's dimmer-only bench. On an approved controller and isolated fixture, verify model, personality, footprint, address, shutter/dimmer behavior and safe movement limits before testing any multi-attribute output.
-- Treat full-rig testing and the complete service rehearsal as separate acceptance gates. See [hardware verification](HARDWARE_VERIFICATION.md#isolated-moving-head-acceptance) for detailed physical procedures.
+- Treat full-rig testing and the complete service rehearsal as separate acceptance gates. See [hardware verification](../../HARDWARE_VERIFICATION.md#isolated-moving-head-acceptance) for detailed physical procedures.
 
 ## Preview downloads and test evidence
 
@@ -93,5 +93,5 @@ The Windows benchmark ran for approximately five seconds per quality and fixture
 
 A separate 120.2-second continuous preview run recalled alternating cues across 1,024 fixtures and 32 simulated universes. It completed 477 decoding checks with matching Art-Net and sACN slots, averaged 29.9 FPS and 32.9% of one CPU core, and used 49.3–50.4 MiB working memory. UI callback lateness was 5.7 ms at the 95th percentile. These are simulated checks.
 The ENTTEC production transport rehearsal accepts only in-memory sinks. Its multi-universe routing and partial-write tests do not change the isolated bench or moving-head acceptance gates.
-Disarmed rehearsals can now use the Pixel Map, curve positions and favorite looks described in [Preview programming](PREVIEW_PROGRAMMING.md). Neither the physical acceptance gates nor the earlier three-hour endurance evidence have changed.
+Disarmed rehearsals can now use the Pixel Map, curve positions and favorite looks described in [Preview programming](../PREVIEW_PROGRAMMING.md). Neither the physical acceptance gates nor the earlier three-hour endurance evidence have changed.
 The expanded three-hour workflow is separate from the earlier hosted run. A 12.2-second expanded scenario check completed with zero errors and exercised dynamic cue sampling, an operator sign-in, favorite recall, autosave recovery, and an observed simulated USB fault. This is a short check only.

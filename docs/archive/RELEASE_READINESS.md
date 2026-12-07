@@ -14,7 +14,7 @@ The artifacts are intended for offline preview and the explicitly armed, isolate
 - [x] Run a 60-second, 1,024-fixture animated preview and a 10-second static preview. Verify the isolated bench worker continues writing to a mock serial port during a Tk stall and attempts a zero frame before Tk resumes.
 - [x] Build and exercise the Windows and Ubuntu installers in CI. Build the universal macOS DMG and verify its contents, both executable architectures and the packaged startup smoke test in CI.
 - [ ] Obtain signed release artifacts where required. macOS notarization requires release credentials. Windows signing is not configured.
-- [ ] Complete purchased device, physical network and hardware verification using [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
+- [ ] Complete purchased device, physical network and hardware verification using [HARDWARE_VERIFICATION.md](../../HARDWARE_VERIFICATION.md).
 
 ## Enterprise workspace audit
 
@@ -44,4 +44,4 @@ Compared actual Windows Programmer and Live Playback screenshots with the approv
 
 - Run `python -m unittest discover -v` and `python verify_workspaces.py`. On Linux with no display, use `xvfb-run -a python verify_workspaces.py`.
 - For browser verification, install `playwright` and `cryptography`. Run `python -m playwright install chromium`, then `python verify_remote_browser.py`. Use `--browser-path` to use an existing Chromium executable.
-- Run `python benchmark_preview.py --fixtures 1024 --seconds 60`. Review the separate [performance notes](PERFORMANCE.md) and the [integration guide](INTEGRATIONS.md).
+- Run `python benchmark_preview.py --fixtures 1024 --seconds 60`. Review the separate [performance notes](../PERFORMANCE.md) and the [integration guide](../INTEGRATIONS.md).

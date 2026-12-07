@@ -16,7 +16,7 @@ For the separate engineering bench, use a verified 70304 with the case serial re
 
 For supervised non-RDM identification, use the fixture's own menu, label and documented personality chart while disconnected from Pulse output. If vendor-approved testing is needed, use a separate isolated fixture test rig under a qualified operator. Record the evidence in the custom profile. Pulse does not sweep unknown channels, and the dimmer-only bench cannot test moving heads.
 
-**Engineering Commissioning Mode** adds a separate signed pre-test path for physical read-only discovery on the reviewed 70304 with firmware 2.4. Fixture Intelligence remains simulation-only. Engineering pre-test approval covers exact adapter identity, isolation and a short expiry. The scan gathers evidence for later production review. See [Engineering Commissioning](HARDWARE_COMMISSIONING.md) for permit and trust setup.
+**Engineering Commissioning Mode** adds a separate signed pre-test path for physical read-only discovery on the reviewed 70304 with firmware 2.4. Fixture Intelligence remains simulation-only. Engineering pre-test approval covers exact adapter identity, isolation and a short expiry. The scan gathers evidence for later production review. See [Engineering Commissioning](../HARDWARE_COMMISSIONING.md) for permit and trust setup.
 
 The controller supports immediate ACK replies. Queued or multi-part RDM replies, physical personality changes and Mk2 transport remain outside this acceptance build. Sensor inspection samples up to eight sensors per fixture.
 

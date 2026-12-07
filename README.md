@@ -2,17 +2,30 @@
 
 Pulse Lighting Pro is a manufacturer-independent enterprise lighting controller. The current branch is a development build with physical USB DMX, Art-Net and sACN paths. Physical equipment acceptance is pending.
 
-See [product requirements](PRODUCT_REQUIREMENTS.md), the [architecture and hardware compatibility handoff](PROJECT_HANDOFF.md), and the [physical output guide](PHYSICAL_OUTPUT_STATUS.md).
+**Current state and next steps: [STATUS.md](STATUS.md).**
+
+| Document | Purpose |
+| --- | --- |
+| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) | Scope and approved workspaces |
+| [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) | Architecture and hardware compatibility |
+| [PHYSICAL_OUTPUT_STATUS.md](PHYSICAL_OUTPUT_STATUS.md) | Installation Output configuration and restrictions |
+| [HARDWARE_COMMISSIONING.md](HARDWARE_COMMISSIONING.md) | Supervised first-time hardware tests |
+| [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md) | Physical acceptance procedures and results |
+| [docs/](docs/) | Reference guides: fixtures, RDM, diagnostics, integrations, preview API |
+| [docs/archive/](docs/archive/README.md) | Historical rehearsal and readiness records |
 
 ## Run
 
 The Enterprise Console is the current development entry point. It opens in a window and starts with physical output disarmed.
 
-The [universal integration requirements and compatibility matrix](UNIVERSAL_INTEGRATION.md) define manufacturer-independent capture, clock, control and API support, including pending protocols and real-device verification.
+The [universal integration requirements and compatibility matrix](docs/UNIVERSAL_INTEGRATION.md) define manufacturer-independent capture, clock, control and API support, including pending protocols and real-device verification.
 
 In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or removes individual targets. Drag the position pad or an attribute dial and release to apply the change. Dials and faders support arrow keys. Use **Exact DMX values** for numeric programming. The Programmer and Live decks share the same executor bank and levels. Double-click a stored executor label to name it, or select a cue in the output monitor and press Enter to play it.
 
 ### Dashboard stage
+
+Open the full-window stage from **Dashboard → Edit stage** or press F12.
+
 
 Use **Front**, **3D**, and **Top** to switch between elevation, perspective and plan views. The expand button opens the stage fullscreen. Press Esc to return to the console. Right-click the stage to select **2D**, **Performance**, **Realistic**, or **Off**. Lighting programming and playback continue with the stage off.
 
@@ -25,6 +38,6 @@ python enterprise_console.py
 python -m unittest discover -v
 ```
 
-Install the platform's Tkinter runtime and pyserial for the documented USB driver. Open **Network → Installation Output** to load a validated route configuration. The application starts disarmed. Configure fixtures from manufacturer channel charts and complete supervised hardware acceptance before using a live rig.
+Install the platform's Tkinter runtime and pyserial for the documented USB driver. Open **Network → Installation Output** to configure, import or export a validated route configuration. The last reviewed configuration is offered again next time if it still matches the patch. The application starts disarmed. Configure fixtures from manufacturer channel charts and complete supervised hardware acceptance before using a live rig.
 
 The [official Figma file](https://www.figma.com/design/Jskv4kOlpFENqQ7bgIGAkX/Pulse-Lighting-Pro?node-id=0-1) defines the enterprise workspaces and Sunday service workflow.

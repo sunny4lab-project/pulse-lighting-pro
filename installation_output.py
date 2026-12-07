@@ -14,6 +14,7 @@ class Installation:
         if patch.simulation_only:
             raise ValueError("Virtual shows cannot drive the installation")
         self.patch=patch
+        self.config=config
         self.entries={}
         self.allowed={}
         for record in config["fixtures"]:

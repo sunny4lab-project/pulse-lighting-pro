@@ -1,11 +1,11 @@
 """Local console for a documented, manually armed installation."""
-import json
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from installation_output import Installation, InstallationOutput
 from installation_configuration import ConfigurationCancelled, configure_installation
+import installation_store
 
 
 def open_installation(app):
@@ -40,6 +40,21 @@ def open_installation(app):
         app.installation_session=None
         status.set(reason)
 
+    def accept(candidate, source):
+        """Validate against the current patch, keep it for this console and remember it."""
+        nonlocal installation
+        current=Installation(app.patch,candidate)
+        installation=current
+        app.installation_configured=True
+        app.installation_fault=None
+        try:
+            installation_store.remember(candidate)
+            kept=""
+        except (OSError,ValueError) as exc:
+            kept=f" · not remembered: {exc}"
+        status.set(f"{source} · {len(current.entries)} fixtures · "
+                   f"{len(current.routes)} universes · disarmed{kept}")
+
     def load():
         nonlocal installation
         if session or not authorized():
@@ -50,37 +65,52 @@ def open_installation(app):
         installation=None
         app.installation_configured=False
         try:
-            with Path(path).open("rb") as source:
-                raw=source.read(4*1024*1024+1)
-            if len(raw)>4*1024*1024:
-                raise ValueError("Installation configuration is too large")
-            installation=Installation(app.patch,json.loads(raw))
-            app.installation_configured=True
-            app.installation_fault=None
-            status.set(f"Reviewed configuration loaded · {len(installation.entries)} fixtures · "
-                       f"{len(installation.routes)} universes · disarmed")
+            accept(installation_store.read_config(path),"Reviewed configuration loaded")
         except (OSError,ValueError,KeyError,TypeError,IndexError) as exc:
             status.set(str(exc))
 
-    def configure():
+    def export():
+        if installation is None:
+            status.set("Configure or import an installation before exporting it.")
+            return
+        path=filedialog.asksaveasfilename(parent=window,defaultextension=".json",
+                                          filetypes=[("Installation JSON","*.json")])
+        if not path:
+            return
+        try:
+            installation_store.write_config(installation.config,path)
+            status.set(f"Configuration exported · {Path(path).name}")
+        except (OSError,ValueError) as exc:
+            status.set(str(exc))
+
+    def restore():
+        """Offer the last reviewed configuration if it still matches the patch. Never arms."""
         nonlocal installation
+        remembered=installation_store.load_remembered()
+        if remembered is None or not authorized():
+            return
+        try:
+            installation=Installation(app.patch,remembered)
+        except (ValueError,KeyError,TypeError,IndexError):
+            status.set("The last reviewed configuration no longer matches this patch. Configure or import again.")
+            return
+        app.installation_configured=True
+        app.installation_fault=None
+        status.set(f"Last reviewed configuration restored · {len(installation.entries)} fixtures · "
+                   f"{len(installation.routes)} universes · disarmed. Check routes before arming.")
+
+    def configure():
         if session is not None or not authorized():
             return
         try:
             candidate = configure_installation(window, app.patch)
             if session is not None or not authorized():
                 return
-            current = Installation(app.patch, candidate)
+            accept(candidate, "Reviewed configuration ready")
         except ConfigurationCancelled:
             return
         except (OSError, ValueError, KeyError, TypeError, IndexError, ImportError) as exc:
             status.set(str(exc))
-            return
-        installation = current
-        app.installation_configured = True
-        app.installation_fault = None
-        status.set(f"Reviewed configuration ready · {len(current.entries)} fixtures · "
-                   f"{len(current.routes)} universes · disarmed")
 
     def arm():
         nonlocal session
@@ -136,8 +166,10 @@ def open_installation(app):
         window.destroy()
 
     app.installation_stop=stop
-    for label,action in (("Configure installation",configure),("Import configuration",load),("Arm at safe frame",arm),("Enable levels",enable),
+    for label,action in (("Configure installation",configure),("Import configuration",load),
+                         ("Export configuration",export),("Arm at safe frame",arm),("Enable levels",enable),
                          ("Blackout / disarm",lambda:app.set_black(True))):
         ttk.Button(window,text=label,command=action).pack(fill="x",padx=10,pady=2)
     window.protocol("WM_DELETE_WINDOW",close)
+    restore()
     tick()

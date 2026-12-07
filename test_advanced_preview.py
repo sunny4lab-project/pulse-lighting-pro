@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from advanced_preview import curve_at, load_favorites, pixel_values, save_favorites
+from preview_math import curve_at, load_favorites, pixel_values, save_favorites
 
 
 class AdvancedPreviewTests(unittest.TestCase):

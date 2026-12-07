@@ -18,4 +18,4 @@ For source installations, install `websockets>=15,<18`. Start HTTPS preview, the
 - The existing roles and command validation apply to every message. Revocation takes effect on the next request for an open socket. The server closes idle connections after 30 seconds, accepts at most eight active sessions, and limits incoming messages to 2 KiB.
 - Stopping HTTPS also stops the WebSocket. The adapter is opt-in and local. Default installers do not bundle the optional WebSocket dependency.
 
-Use `python verify_preview_websocket.py` with `websockets` and `cryptography` installed for a trusted-certificate loopback test. The OBS WebSocket client is an existing, separate vendor adapter.
+Use `python verify_preview_websocket.py` with `websockets` and `cryptography` installed for a trusted-certificate loopback test.

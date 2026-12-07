@@ -1,0 +1,40 @@
+# Project status
+
+The single source of truth for where Pulse Lighting Pro stands. Update this page instead of adding new dated readiness documents. Event-specific documents from earlier rehearsals are kept in [docs/archive](docs/archive/README.md).
+
+## Summary
+
+| Area | State |
+| --- | --- |
+| Software regression suite | Passing. Runs with or without Tk; dialog tests are skipped where Tk is unavailable. |
+| Packaged startup and GUI acceptance scripts | Passing in CI on Windows and Ubuntu, and macOS packaging checks. |
+| Physical DMX output | **Not verified on any real hardware.** Every route below is pending device acceptance. |
+| Code signing | Not configured for Windows. macOS notarization requires release credentials. |
+| Default branch | `main` holds only the initial commit. Development is on `initial-v0.1-prototype`. Merging requires the owner's explicit approval. |
+
+## Output routes
+
+| Route | Software evidence | Physical evidence |
+| --- | --- | --- |
+| ENTTEC DMX USB Pro 70304 | Protocol tests, mocked serial, identity checks | Pending |
+| DMXking ultraDMX Micro | Mocked identity and frame tests | Pending |
+| Art-Net, sACN (unicast) | UDP loopback | Pending |
+| DMX4ALL, Eurolite, uDMX, generic FTDI | Not implemented | — |
+
+Record physical results in [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md). Keep simulated, loopback and physical evidence separate.
+
+## Next steps, in order
+
+1. **First physical acceptance.** One ENTTEC 70304, one documented fixture, a DMX analyzer, following [HARDWARE_COMMISSIONING.md](HARDWARE_COMMISSIONING.md). Record startup safe frame, blackout, cable unplug and replug, and fixture behavior on signal loss.
+2. **First network acceptance.** One Art-Net or sACN node on an isolated network with packet capture.
+3. **Feature freeze until 1 and 2 pass.** Only fixes found during acceptance.
+4. **Fold the stage view into the native workspaces.** Fixture positioning, mounting, backdrop and render quality currently live in the full-window stage view (Dashboard → Edit stage, or F12).
+5. **Release.** Tag a version, configure signing, and request approval to merge to `main`.
+
+## Recent changes
+
+- Restored operator access to the stage editing tools, which the native Dashboard change had left reachable only from tests.
+- Installation Output remembers the last reviewed configuration and can export it. A remembered configuration is offered only if it still matches the patch and never arms output.
+- Removed OBS, ProPresenter and Ableton Link adapters, which were outside the DMX-only scope. Removed the `websocket-client` dependency they required.
+- Moved Tk-free preview math into `preview_math.py`, so the show loader and engine no longer import the GUI toolkit.
+- Consolidated documentation: core documents in the repository root, reference guides in `docs/`, dated rehearsal documents in `docs/archive/`.

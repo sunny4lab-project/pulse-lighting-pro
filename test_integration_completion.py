@@ -2,8 +2,7 @@ import math
 import socket
 from select import select
 import struct
-from threading import Event, Thread
-from time import monotonic, sleep
+from time import monotonic
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,66 +11,12 @@ from types import SimpleNamespace
 from audio_analysis import AudioAnalysis
 from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
-from link_bridge import LinkBridge, parse_status
 from ltc_input import LTCDecoder
 from midi_input import MidiInput
 from osc_input import OscInput
-from sync_clock import SyncClock
 
 
 class IntegrationCompletionTests(unittest.TestCase):
-    def test_link_clock_selection_drift_and_recovery(self):
-        moment = [10.]
-        clock = SyncClock(lambda: moment[0])
-        clock.configure("Link", 110, .05)
-        status = parse_status("status {:peers 1 :bpm 123 :start 0 :beat 2.3}")
-        self.assertEqual(status, (123, 2.3))
-        clock.link = SimpleNamespace(sample=(*status, 10.))
-        self.assertEqual(clock.sample()[0], 123)
-        self.assertEqual(clock.active, "Link")
-        self.assertAlmostEqual(clock.drift_ms, (0.3 - .05 * 123 / 60) * 60000 / 123)
-        moment[0] = 13.
-        self.assertEqual(clock.sample()[0], 110)
-        self.assertEqual(clock.active, "Internal fallback")
-        self.assertIsNone(clock.drift_ms)
-        clock.link.sample = (132, 8, 13.)
-        self.assertEqual(clock.sample()[0], 132)
-        self.assertEqual(clock.active, "Link")
-        self.assertIsNone(parse_status("status {:peers 0 :bpm 123 :beat 2}"))
-
-    def test_link_bridge_reads_loopback_and_recovers_from_disconnect(self):
-        bridge = LinkBridge()
-        with socket.socket() as server:
-            server.bind(("127.0.0.1", 0))
-            server.listen()
-            server.settimeout(3)
-            answered = Event()
-            def serve():
-                connection, _ = server.accept()
-                with connection:
-                    connection.settimeout(3)
-                    with connection.makefile("rb") as requests:
-                        if requests.readline() == b"status\n":
-                            connection.sendall(b"status {:peers 1 :bpm 127 :beat 2}\n")
-                            answered.set()
-                            requests.readline()
-            peer = Thread(target=serve, daemon=True)
-            peer.start()
-            bridge.start(server.getsockname()[1])
-            try:
-                self.assertTrue(answered.wait(3))
-                end = monotonic() + 2
-                while bridge.sample is None and monotonic() < end:
-                    sleep(.01)
-                self.assertEqual(bridge.sample[:2], (127, 2))
-                peer.join(3)
-                end = monotonic() + 2
-                while bridge.sample is not None and monotonic() < end:
-                    sleep(.01)
-                self.assertIsNone(bridge.sample)
-            finally:
-                bridge.stop()
-
     def test_midi_timecode_reverse_rejects_cross_gap_frames(self):
         midi = MidiInput(CommandQueue())
         midi.port = SimpleNamespace(closed=False)

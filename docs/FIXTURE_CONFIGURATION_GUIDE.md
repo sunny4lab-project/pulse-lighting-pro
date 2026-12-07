@@ -6,12 +6,12 @@
 4. Inspect the allocated addresses in **Patch Manager**. The allocator skips occupied ranges and submits the batch only if it fits. The program assigns preview coordinates. Correct positions, mounting height and yaw from the stage's right-click placement menu.
 5. Save the show and reopen it while disarmed. Verify fixture count, groups, channels, start addresses and assignments. The virtual church demonstration uses synthetic channels and must never be used as a physical patch.
 
-The isolated bench accepts only a documented single-channel dimmer or analyzer. See the [Saturday acceptance checklist](SATURDAY_HARDWARE_ACCEPTANCE.md) for the separate moving-head gate.
+The isolated bench accepts only a documented single-channel dimmer or analyzer. See the [Saturday acceptance checklist](archive/SATURDAY_HARDWARE_ACCEPTANCE.md) for the separate moving-head gate.
 
 For offline practice, select **Open offline fixture profile** and choose the bundled **Virtual Head**. The app marks the resulting show simulation-only. The bundled profile contains synthetic offsets for training. For an actual fixture, bring its documented profile or an offline OFL JSON candidate and verify the exact personality against the manufacturer's chart.
 ## Fixture patch migration
 
-Open **Patch Manager → Import / bulk edit fixture patch** with physical output disconnected. Use the [CSV template](reference_artwork/patch_templates/virtual-patch.csv) or [JSON template](reference_artwork/patch_templates/virtual-patch.json). The installer also bundles these templates under `reference_artwork/patch_templates`.
+Open **Patch Manager → Import / bulk edit fixture patch** with physical output disconnected. Use the [CSV template](../reference_artwork/patch_templates/virtual-patch.csv) or [JSON template](../reference_artwork/patch_templates/virtual-patch.json). The installer also bundles these templates under `reference_artwork/patch_templates`.
 
 Export the current patch first and save a copy of the show. In the exported file, keep fixture names unchanged to bulk-edit their addresses, groups and channel maps. Existing attributes must stay available for saved cues and stage settings. A new name adds a fixture. Rows omitted from the file stay in the show. You can swap addresses in one import because validation checks the final patch. A collision reports the universe, conflicting slot and both fixture names before applying changes.
 

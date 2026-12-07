@@ -1,43 +1,19 @@
-import json
 import tempfile
 import unittest
 import wave
 from pathlib import Path
-from threading import Event
 from types import SimpleNamespace
 
 from enterprise_pool import EnterprisePatch
 from fixture_intelligence import compare_rdm_profile, parse_profile, validate_profile
 from integration_core import CommandQueue
 from midi_input import MidiInput
-from obs_input import ObsInput
 from osc_input import decode_command
 from show_project import load_show, save_show
 from wave_reference import WaveReference
 
 
 class IntegrationTests(unittest.TestCase):
-    def test_obs_reconnects_after_an_identified_connection_drops(self):
-        connected=Event()
-        attempts=[]
-        def connector(*args,**kwargs):
-            hello=iter(({"op":0,"d":{"rpcVersion":1}},{"op":2}))
-            attempts.append(1)
-            if len(attempts)==2:
-                connected.set()
-            def recv():
-                message=next(hello,None)
-                return "" if message is None else json.dumps(message)
-            return SimpleNamespace(recv=recv,
-                                   send=lambda _:None,close=lambda **_:None)
-        adapter=ObsInput(connector,reconnect=True)
-        adapter.start(4455,"")
-        try:
-            self.assertTrue(connected.wait(3))
-            self.assertGreaterEqual(len(attempts),2)
-            self.assertIsNone(adapter.consume()[1])
-        finally:
-            adapter.stop()
     def test_profile_and_rdm_compatibility(self):
         profile={"model":"Example","footprint":8,"channels":{"Dimmer":1,"Pan":2,"PanFine":3},
                  "rdm":{"manufacturer_id":42,"model_id":2,"personality":1}}

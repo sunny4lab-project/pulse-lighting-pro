@@ -360,15 +360,23 @@ class EnterpriseConsole(FullStudio):
     def open_dashboard(self):
         self.select_workspace("Dashboard", "Dashboard")
 
-    def open_reference_dashboard_for_testing(self):
+    def open_stage_view(self):
+        """Open the full-window stage view.
+
+        It hosts fixture positioning, mounting and yaw, backdrops, render
+        quality and fullscreen stage. Reachable from the Dashboard and F12.
+        """
         dashboard=getattr(self,"reference_dashboard",None)
         if dashboard is None:
             from reference_dashboard import ReferenceDashboard
             tabs=next(w for w in self.r.winfo_children() if isinstance(w,ttk.Notebook))
             dashboard=self.reference_dashboard=ReferenceDashboard(self,tabs)
-            self.r.bind("<F12>",lambda _:dashboard.show())
         else:
             dashboard.show()
+
+    # Retained name for existing acceptance scripts.
+    open_reference_dashboard_for_testing = open_stage_view
+
     def preview_effect(self,values,level,index,elapsed):
         effect=self.preview_effect_name
         if effect=="Pulse":
@@ -998,7 +1006,6 @@ if __name__=="__main__":
                     raise RuntimeError("Legacy selector is visible on startup")
         if getattr(sys,"frozen",False):
             import serial
-            import websocket
             from websockets.asyncio.server import serve
             if sys.platform in ("win32","linux"):
                 from importlib.util import find_spec

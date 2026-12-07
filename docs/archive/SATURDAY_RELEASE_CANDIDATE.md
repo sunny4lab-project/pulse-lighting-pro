@@ -55,7 +55,7 @@ Installer build `ce23aea` passed the Windows, macOS and Ubuntu build workflows, 
 
 ## Previously completed
 
-Build `79faf89` adds recoverable animated pixel and curve cues, show-specific favorite looks and search, offline operator accounts for privileged commands, signed RDM sensor parsing and authorized mock configuration, and a documented preview-only moving-head profile. All 95 local regressions, offline desktop acceptance, two-size dashboard verification and three platform build workflows passed. [Operator accounts](OPERATOR_ACCOUNTS.md) · [RDM compatibility](RDM_COMPATIBILITY.md)
+Build `79faf89` adds recoverable animated pixel and curve cues, show-specific favorite looks and search, offline operator accounts for privileged commands, signed RDM sensor parsing and authorized mock configuration, and a documented preview-only moving-head profile. All 95 local regressions, offline desktop acceptance, two-size dashboard verification and three platform build workflows passed. [Operator accounts](../OPERATOR_ACCOUNTS.md) · [RDM compatibility](../RDM_COMPATIBILITY.md)
 
 - [Expanded Windows installer and demo](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47271496786/artifacts/15811401724)
 - [Expanded Ubuntu installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47271496786/artifacts/15810912530)
@@ -71,7 +71,7 @@ Responsive installer build `1066bee` passed 97 regressions and all three platfor
 - [Responsive Ubuntu installer](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47400863150/artifacts/15878265688)
 - [Responsive macOS universal DMG](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/47400863165/artifacts/15878021668)
 
-The preceding programming preview added an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor, global favorites and two Chauvet personalities. The expanded build adds animated cue storage and local role gates as described above. Physical ENTTEC and RDM, multi-emitter fixture mapping, full legacy authorization coverage, favorites exchange and broader manufacturer coverage remain open. [Programming guide and fixture sources](PREVIEW_PROGRAMMING.md)
+The preceding programming preview added an RGB/RGBW fixture-cell Pixel Map, a bounded cubic curve editor, global favorites and two Chauvet personalities. The expanded build adds animated cue storage and local role gates as described above. Physical ENTTEC and RDM, multi-emitter fixture mapping, full legacy authorization coverage, favorites exchange and broader manufacturer coverage remain open. [Programming guide and fixture sources](../PREVIEW_PROGRAMMING.md)
 
 Build `640b97e` passed 92 regressions, the two-process offline workflow, dashboard checks at both window sizes, and all three installer workflows. A 45.1-second baseline run with 32 fixtures completed 15 cue recalls and 180 decoder checks with zero errors. It averaged 29.9 FPS and 20.9% of one CPU core, with 47.6 MiB peak working set and 2.113 ms p95 UI lateness. This short baseline did not exercise the editor windows continuously.
 
@@ -95,7 +95,7 @@ The release freeze adds CSV, TSV and JSON fixture migration to Patch Manager. It
 
 - **87 automated regressions passed locally**, including fixture exchange round trips, invalid profiles and address ranges, and atomic conflict rejection.
 - The offline prepare and recover test exercised both migration buttons on a 32-fixture project. It verified address and group changes, preserved stage placement, and played all seven service cues after recovery in a fresh process. On the final build, the two source desktop processes started in 924 and 900 ms and shut down cleanly.
-- [CSV template](reference_artwork/patch_templates/virtual-patch.csv), [JSON template](reference_artwork/patch_templates/virtual-patch.json), and [fixture migration guide](FIXTURE_CONFIGURATION_GUIDE.md#fixture-patch-migration). Lightkey exchanges can be normalized from CSV/TSV. A real Lightkey export sample and native project compatibility remain unverified.
+- [CSV template](../../reference_artwork/patch_templates/virtual-patch.csv), [JSON template](../../reference_artwork/patch_templates/virtual-patch.json), and [fixture migration guide](../FIXTURE_CONFIGURATION_GUIDE.md#fixture-patch-migration). Lightkey exchanges can be normalized from CSV/TSV. A real Lightkey export sample and native project compatibility remain unverified.
 
 ### Verified v1.0 installers
 
@@ -127,8 +127,8 @@ The [hosted Windows run](https://github.com/sunny4lab-project/pulse-lighting-pro
 
 ## Operator material and unresolved gates
 
-- [Volunteer operating guide](SUNDAY_VOLUNTEER_GUIDE.md) and [fixture configuration guide](FIXTURE_CONFIGURATION_GUIDE.md).
-- [Hardware diagnostics guide](HARDWARE_DIAGNOSTICS_GUIDE.md) and [Saturday hardware checklist](SATURDAY_HARDWARE_ACCEPTANCE.md).
-- [Compatibility matrix](UNIVERSAL_INTEGRATION.md), [workspace control audit](WORKSPACE_ACCEPTANCE.md), and [troubleshooting](SATURDAY_TROUBLESHOOTING.md).
+- [Volunteer operating guide](SUNDAY_VOLUNTEER_GUIDE.md) and [fixture configuration guide](../FIXTURE_CONFIGURATION_GUIDE.md).
+- [Hardware diagnostics guide](../HARDWARE_DIAGNOSTICS_GUIDE.md) and [Saturday hardware checklist](SATURDAY_HARDWARE_ACCEPTANCE.md).
+- [Compatibility matrix](../UNIVERSAL_INTEGRATION.md), [workspace control audit](WORKSPACE_ACCEPTANCE.md), and [troubleshooting](SATURDAY_TROUBLESHOOTING.md).
 - The bundled offline profile is synthetic. Documented manufacturer-specific profiles, real receiver timing, signal loss behavior, moving-head safe states and a separate physical production gate remain required.
 - Volunteer ease of use was exercised through scripted operator actions. No first-time human operator trial or physical network deployment was performed.

@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install pyinstaller pyserial websocket-client 'websockets>=15,<18'
+      - run: python -m pip install pyinstaller pyserial 'websockets>=15,<18'
       - name: Install native audio and MIDI support
         if: runner.os != 'macOS'
         run: python -m pip install sounddevice mido python-rtmidi pillow

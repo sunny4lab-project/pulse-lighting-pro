@@ -467,7 +467,7 @@ def install_workspaces(app,tabs):
     sync_bpm=tk.DoubleVar(value=app.sync.internal)
     sync_offset=tk.DoubleVar(value=0)
     ttk.Label(sync_row,text="Tempo source").pack(side="left")
-    ttk.Combobox(sync_row,textvariable=sync_source,values=[source for source in app.sync.SOURCES if source != "Link"],state="readonly",width=12).pack(side="left")
+    ttk.Combobox(sync_row,textvariable=sync_source,values=list(app.sync.SOURCES),state="readonly",width=12).pack(side="left")
     for label,var in (("BPM",sync_bpm),("Offset (s)",sync_offset)):
         ttk.Label(sync_row,text=label).pack(side="left")
         ttk.Entry(sync_row,textvariable=var,width=7).pack(side="left")
