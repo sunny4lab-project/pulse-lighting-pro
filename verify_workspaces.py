@@ -71,7 +71,8 @@ def verify():
     workspaces={
         "Dashboard":"Dashboard",
         "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
-        "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
+        "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Timeline",
+        "Show Control":"Show Control",
         "Effects":"Effects Engine","Hardware":"Network Center","Scenes":"Scenes and Cues",
         "Shows":"Show Manager","Settings":"Settings",
     }
@@ -153,7 +154,7 @@ def verify():
         app.attributes["Tilt"].set(32896)
         app.apply_attribute("Tilt")
         require(app.patch.levels[fixture]["Dimmer"]==180,"Attribute programming failed")
-        controls["Timeline"].invoke()
+        controls["Scenes"].invoke()
         with patch("programming_panel.colorchooser.askcolor",return_value=((240,120,60),"#f0783c")):
             controls["Pick color"].invoke()
         controls["Undo"].invoke()
@@ -346,6 +347,68 @@ def verify():
         root.update()
         require(not panels.tools.winfo_ismapped() and app.programmer_selected.get()
                 and name in app.programmer_targets(), "Open fixture controls did not select the fixture")
+        controls["Timeline"].invoke()
+        root.update()
+        timeline=app.timeline_workspace
+        require(timeline.canvas.winfo_viewable(),"Timeline did not open its own workspace")
+        original_stack=list(app.cue_stack)
+        keys=sorted(app.cues)
+        require(keys,"Verification needs a stored cue")
+        if len(keys)<2:
+            app.cues[(keys[0][0],keys[0][1]+1)]={name:dict(values) for name,values in app.cues[keys[0]].items()}
+            keys=sorted(app.cues)
+        app.cue_stack[:]=[]
+        timeline.selected=None
+        for key,wait in ((keys[0],0.0),(keys[1],1.5)):
+            timeline.add_cue()
+            timeline.add_choice.set(next(v for v in timeline.add_dialog.children["!frame"].children["!combobox"].cget("values")
+                                         if v.endswith(f"(Bank {key[0]} · Executor {key[1]+1})")))
+            timeline.add_wait.set(wait)
+            timeline.add_confirm()
+        require(app.cue_stack==[(*keys[0],0.0),(*keys[1],1.5)],"Add cue did not build the sequence")
+        timeline.select(1)
+        timeline.wait.set(3)
+        timeline.update_cue()
+        require(app.cue_stack[1][2]==3,"Update cue did not change the wait")
+        timeline.move(-1)
+        require(app.cue_stack[0][:2]==keys[1] and timeline.selected==0,"Moving a cue earlier failed")
+        timeline.move(1)
+        timeline.refresh()
+        require(timeline.canvas.find_withtag("cue0") and timeline.canvas.find_withtag("cue1"),
+                "Timeline did not draw the cue blocks")
+        app.patch.blackout=False
+        timeline.play()
+        require(app.timeline_status()["running"],"Timeline Play did not start the sequence")
+        app.stop_playback()
+        require(not app.timeline_status()["running"],"Stop did not stop the sequence")
+        controls["Show Control"].invoke()
+        root.update()
+        show_control=app.show_control
+        show_control.refresh()
+        require(len(show_control.table.get_children())==2,"Show Control cue stack does not match the sequence")
+        app.active_cue=None
+        show_control.go.invoke()
+        require(app.active_cue==keys[0],"GO NEXT CUE did not fire the first cue")
+        show_control.go.invoke()
+        require(app.active_cue==keys[1],"GO NEXT CUE did not advance")
+        app.go_previous_cue()
+        require(app.active_cue==keys[0],"Previous did not return to the earlier cue")
+        show_control.refresh()
+        require(show_control.current[1].cget("text")==app.cue_names.get(keys[0],f"Bank {keys[0][0]} · Cue {keys[0][1]+1}"),
+                "Current cue card does not show the cue on stage")
+        blackout=[w for w in all_widgets(show_control.table.winfo_toplevel()) if isinstance(w,ttk.Button)
+                  and w.cget("text")=="BLACKOUT" and w.winfo_viewable()]
+        require(blackout,"Show Control has no visible BLACKOUT")
+        blackout[0].invoke()
+        require(app.patch.blackout,"Show Control BLACKOUT did not black out")
+        app.stop_playback()
+        app.cue_stack[:]=original_stack
+        app.timeline_refresh()
+        controls["Dashboard"].invoke()
+        root.update()
+        controls["Open show control"].invoke()
+        root.update()
+        require(show_control.table.winfo_viewable(),"Dashboard Open show control did not open Show Control")
         app.patch.blackout=True
         with tempfile.TemporaryDirectory() as folder:
             show=str(Path(folder)/"show.json")

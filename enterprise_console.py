@@ -654,6 +654,43 @@ class EnterpriseConsole(FullStudio):
         try: bank=self.bank.get()
         except tk.TclError: return
         self.go_cue((bank,i))
+    def cue_order(self):
+        """Cues in playback order: the timeline sequence if there is one, else stored order."""
+        if self.cue_stack:
+            return [(b,s) for b,s,_ in self.cue_stack]
+        return sorted(self.cues)
+    def next_cue_key(self):
+        if self.cue_stack:
+            index=self.timeline_status()["index"]
+            return self.cue_order()[index] if index<len(self.cue_stack) else None
+        keys=self.cue_order()
+        if not keys:
+            return None
+        index=keys.index(self.active_cue)+1 if self.active_cue in keys else 0
+        return keys[index%len(keys)]
+    def go_next_cue(self):
+        if self.cue_stack:
+            self.timeline_go()
+            return
+        key=self.next_cue_key()
+        if key is not None:
+            self.go_cue(key)
+    def go_previous_cue(self):
+        if self.cue_stack:
+            index=self.timeline_status()["index"]
+            if index>=2:
+                self.timeline_jump(index-2)
+            return
+        keys=self.cue_order()
+        if self.active_cue in keys and keys.index(self.active_cue)>0:
+            self.go_cue(keys[keys.index(self.active_cue)-1])
+    def stop_playback(self):
+        if self.command_allowed("play"):
+            self.timeline_stop()
+            self.dynamic_playback=None
+            self.transition=self.hold_started=None
+            self.flashes.clear()
+            self.pattern.set("Static")
     def go_cue(self,key):
         if not self.command_allowed("play",notify=False):
             return
@@ -1254,7 +1291,8 @@ if __name__=="__main__":
                     ("Fixtures", "Fixtures"), ("Live", "Live Console"),
                     ("Programmer", "Enterprise programmer"), ("Patch", "Patch Manager"),
                     ("Scenes", "Scenes and Cues"), ("Effects", "Effects Engine"),
-                    ("Timeline", "Scenes and Cues"), ("Visualizer", "Enterprise programmer"),
+                    ("Timeline", "Timeline"), ("Show Control", "Show Control"),
+                    ("Visualizer", "Enterprise programmer"),
                     ("Shows", "Show Manager"), ("Settings", "Settings"),
                     ("Hardware", "Network Center"),
                 )

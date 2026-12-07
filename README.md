@@ -22,6 +22,12 @@ The [universal integration requirements and compatibility matrix](docs/UNIVERSAL
 
 In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or removes individual targets. Drag the position pad or an attribute dial and release to apply the change. Dials and faders support arrow keys. Use **Exact DMX values** for numeric programming. The Programmer and Live decks share the same executor bank and levels. Double-click a stored executor label to name it, or select a cue in the output monitor and press Enter to play it.
 
+### Show Control and Timeline
+
+**Show Control** is the page for running a show: the cue on stage, the next cue, the grand master and output state, the cue stack, and **GO NEXT CUE**, **Previous**, **Hold** and **Stop**. Double-click a cue to go straight to it. GO follows the timeline sequence when it has cues, otherwise the stored cues in order.
+
+**Timeline** arranges the cue sequence. **＋ Add cue** inserts a stored cue after the selected one with a wait time. Click a cue to edit its wait, move it earlier or later, remove it, or GO to it. **Play** runs the sequence on the chosen clock; the playhead and cue markers follow playback.
+
 ### Visualizer
 
 The Visualizer opens in **Perspective**, a 3D camera built from the show's stage dimensions, fixture positions and mounting heights. Beams are traced from each fixture's live pan and tilt to the floor or wall they reach. Drag to orbit, Shift-drag to pan, and scroll or use **−** / **+** to zoom. **Fit stage** resets the camera. On the right, **Stage layers** hides the room, the beams or whole fixture groups, and **Fixture inspector** shows the patch, aim, intensity and mounting of the fixture you click. **Save view…** keeps the current camera and layers with the show; click a saved view to return to it, or right-click it to update, rename or delete it. **Top** is the plan view for dragging fixtures into position, and **Front** shows mounting height. The Dashboard shows the same stage in perspective. On macOS, Tk cannot draw stippled beams, so beams are solid but dimmer.

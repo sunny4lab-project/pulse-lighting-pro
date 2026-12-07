@@ -40,6 +40,14 @@ def configure_console_styles(root):
     style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
     style.configure("Accent.TLabel", foreground=ACCENT)
     style.configure("Metric.TLabel", foreground=ACCENT, font=("Segoe UI", 18, "bold"))
+    style.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor="#1a2a3a",
+                    lightcolor=ACCENT, darkcolor=ACCENT, bordercolor="#1a2a3a", thickness=8)
+    style.configure("Crumb.TLabel", foreground=ACCENT, font=("Segoe UI", 8, "bold"))
+    style.configure("PageTitle.TLabel", foreground=TEXT, font=("Segoe UI", 20, "bold"))
+    style.configure("CardTitle.TLabel", foreground=TEXT, font=("Segoe UI", 18, "bold"))
+    style.configure("Big.Go.TButton", font=("Segoe UI", 12, "bold"), padding=(10, 14),
+                    background="#4fdbe3", foreground="#04222a")
+    style.map("Big.Go.TButton", background=[("active", ACCENT), ("disabled", "#20414a")])
     style.configure("Status.TLabel", foreground="#e9ba73")
     style.configure("Treeview", background=BACKGROUND, fieldbackground=BACKGROUND, rowheight=24)
     style.map("Treeview", background=[("selected", "#245756")])
@@ -130,6 +138,20 @@ def scroll_workspace(tabs,caption):
     shell,content=scroll_column(page,"top",1,allow_horizontal=True)
     shell.pack_configure(fill="both",expand=True)
     return content
+
+
+def workspace_header(parent, crumb, title, subtitle):
+    """Figma workspace heading: breadcrumb, large title, subtitle and a right-hand action area."""
+    header = ttk.Frame(parent, padding=(8, 4, 8, 8))
+    header.pack(fill="x")
+    text = ttk.Frame(header)
+    text.pack(side="left", fill="x", expand=True)
+    ttk.Label(text, text=crumb.upper(), style="Crumb.TLabel").pack(anchor="w")
+    ttk.Label(text, text=title, style="PageTitle.TLabel").pack(anchor="w")
+    ttk.Label(text, text=subtitle, style="Muted.TLabel").pack(anchor="w")
+    actions = ttk.Frame(header)
+    actions.pack(side="right", anchor="s")
+    return actions
 
 
 def horizontal_strip(parent):
@@ -248,22 +270,8 @@ def install_chrome(app, tabs, programmer, collapse):
     engine_status.pack(side="left")
     ttk.Label(footer, textvariable=app.stage_rate, style="Accent.TLabel").pack(side="left", padx=8)
 
-    def next_cue():
-        if app.cue_stack:
-            app.timeline_go()
-            return
-        keys = sorted(app.cues)
-        if keys:
-            index = keys.index(app.active_cue) + 1 if app.active_cue in keys else 0
-            app.go_cue(keys[index % len(keys)])
-
-    def stop_playback():
-        if app.command_allowed("play"):
-            app.timeline_stop()
-            app.dynamic_playback = None
-            app.transition = app.hold_started = None
-            app.flashes.clear()
-            app.pattern.set("Static")
+    next_cue = app.go_next_cue
+    stop_playback = app.stop_playback
 
     ttk.Button(transport, text="BLACKOUT", style="Blackout.TButton",
                command=lambda: app.set_black(True)).pack(side="right")
@@ -323,6 +331,10 @@ def install_chrome(app, tabs, programmer, collapse):
     from enterprise_dashboard import build_dashboard
     dashboard = scroll_workspace(tabs, "Dashboard")
     refresh_dashboard = build_dashboard(dashboard, app)
+    from timeline_workspace import build_timeline
+    build_timeline(scroll_workspace(tabs, "Timeline"), app)
+    from show_control import build_show_control
+    build_show_control(scroll_workspace(tabs, "Show Control"), app)
     root.bind("<F12>", lambda _event: app.open_stage_view())
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
@@ -333,7 +345,8 @@ def install_chrome(app, tabs, programmer, collapse):
         ("Live", "Live Console", "▶"), ("Programmer", "Enterprise programmer", "⌘"),
         ("Patch", "Patch Manager", "#"), ("Fixtures", "Fixtures", "◈"),
         ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
-        ("Timeline", "Scenes and Cues", "▤"), ("Visualizer", "Enterprise programmer", "◇"),
+        ("Timeline", "Timeline", "▤"), ("Show Control", "Show Control", "▷"),
+        ("Visualizer", "Enterprise programmer", "◇"),
         ("Shows", "Show Manager", "◉"), ("Settings", "Settings", "⚙"),
         ("Hardware", "Network Center", "◎"),
     ]

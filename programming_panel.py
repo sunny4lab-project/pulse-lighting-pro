@@ -271,6 +271,38 @@ def install_programming(app, tabs):
         timeline_running=False
         advance()
 
+    def starts():
+        """Seconds from the start of the sequence at which each cue fires."""
+        total, result = 0.0, []
+        for _, _, wait in app.cue_stack:
+            total += wait
+            result.append(total)
+        return result
+
+    def status():
+        """Read-only playback position for the Timeline and Show Control workspaces."""
+        times = starts()
+        fired = times[current - 1] if 0 < current <= len(times) else 0.0
+        position = fired
+        if timeline_running and next_at is not None and current < len(times):
+            now = paused_at if paused else clock()
+            if now is not None:
+                position = max(fired, times[current] - max(0.0, next_at - now))
+        return {"index": current, "running": timeline_running, "paused": paused,
+                "position": position, "starts": times, "length": times[-1] if times else 0.0,
+                "clock": clock_source.get()}
+
+    def jump(index):
+        """Fire the cue at a stack position and continue manually from there."""
+        nonlocal current, next_at, timeline_running
+        if not 0 <= index < len(app.cue_stack):
+            return
+        next_at, timeline_running = None, False
+        current = index
+        advance()
+
+    app.timeline_status = status
+    app.timeline_jump = jump
     app.advance_timeline = tick
     app.timeline_stop = stop
     app.timeline_play = play

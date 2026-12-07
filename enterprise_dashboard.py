@@ -8,7 +8,7 @@ def build_dashboard(page, app):
     title.pack(fill="x")
     ttk.Label(title, text="Dashboard", style="Header.TLabel").pack(side="left")
     ttk.Button(title, text="Open show control",
-               command=lambda: app.select_workspace("Live Console", "Live")).pack(side="right")
+               command=lambda: app.select_workspace("Show Control")).pack(side="right")
 
     metrics = ttk.Frame(page)
     metrics.pack(fill="x", pady=(0, 6))
