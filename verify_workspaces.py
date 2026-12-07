@@ -11,6 +11,7 @@ from bench_output import BenchSession
 from enterprise_console import EnterpriseConsole
 from enterprise_pool import EnterprisePatch
 from patch_engine import Fixture
+import stage3d
 
 
 def all_widgets(widget):
@@ -83,6 +84,13 @@ def verify():
         require(root.state()=="normal" and not root.attributes("-fullscreen"), "Expected windowed startup")
         require(not app.armed and app.patch.blackout and app.preview_remote.server is None,
                 "Expected hardware disarmed, preview blackout and remote disabled")
+        controls["Visualizer"].invoke()
+        deadline=time.monotonic()+.6
+        while time.monotonic()<deadline:
+            root.update()
+            time.sleep(.01)
+        require(app.stage.find_withtag("preview-layout"),
+                "Visualizer opened before the Dashboard stayed blank (hidden Dashboard canvas took the frames)")
         for name, tab in workspaces.items():
             controls[name].invoke()
             root.update()
@@ -242,6 +250,33 @@ def verify():
         flash.event_generate("<ButtonRelease-1>",x=4,y=4)
         require(not app.flashes,"FLASH remained active after release")
         app.patch.blackout=False
+        require(app.stage_view.get()=="3D","Visualizer did not open in the Figma perspective view")
+        app.render_stage()
+        require(app.stage_hits and getattr(app,"stage_camera",None) is not None,"3D stage did not render")
+        stage_buttons={w.cget("text"):w for w in all_widgets(app.stage.master) if isinstance(w,ttk.Button)}
+        require({"Perspective","Top","Front","Grid","Fit stage","−","+"}<=set(stage_buttons),
+                "Visualizer is missing Figma view controls")
+        with patch.object(app,"draw_beam_3d") as beam3d:
+            app.master.set(50)
+            app.render_stage()
+            require(beam3d.called and abs(beam3d.call_args_list[0].args[7][3]-90/255)<1e-6,
+                    "3D beam does not reflect shared fixture and master intensity")
+            app.master.set(100)
+        empty=next((x,y) for x,y in ((5,5),(8,app.stage.winfo_height()-8),(app.stage.winfo_width()-8,8))
+                   if all((hx-x)**2+(hy-y)**2>144 for _,hx,hy in app.stage_hits))
+        app.stage.event_generate("<Button-1>",x=empty[0],y=empty[1])
+        app.stage.event_generate("<B1-Motion>",x=empty[0]+60,y=empty[1]+20)
+        app.stage.event_generate("<ButtonRelease-1>",x=empty[0]+60,y=empty[1]+20)
+        require(app.stage_orbit!=stage3d.DEFAULT_ORBIT,"Dragging the 3D stage did not orbit the camera")
+        stage_buttons["+"].invoke()
+        require(app.stage_zoom>1 and app.stage_zoom_label.cget("text")=="125%","Zoom bar did not zoom")
+        stage_buttons["Fit stage"].invoke()
+        require(app.stage_orbit==stage3d.DEFAULT_ORBIT and app.stage_zoom==1,"Fit stage did not reset the camera")
+        stage_buttons["Grid"].invoke()
+        require(not app.stage_grid.get(),"Grid toggle did not switch")
+        stage_buttons["Grid"].invoke()
+        stage_buttons["Top"].invoke()
+        require(app.stage_view.get()=="Top","Top view button did not switch")
         app.render_stage()
         count=len(app.stage.find_withtag("all"))
         ids=app.stage.find_withtag("all")
@@ -258,6 +293,11 @@ def verify():
             app.render_stage()
             require(draw.call_count==2 and all(call.args[4][3]==0 for call in draw.call_args_list),
                     "Global blackout left a visible beam")
+        app.stage_view.set("3D")
+        with patch.object(app,"draw_beam_3d") as beam3d:
+            app.render_stage()
+            require(beam3d.call_count==2 and all(call.args[7][3]==0 for call in beam3d.call_args_list),
+                    "Global blackout left a visible 3D beam")
         with tempfile.TemporaryDirectory() as folder:
             show=str(Path(folder)/"show.json")
             snapshot=str(Path(folder)/"snapshot.json")

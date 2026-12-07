@@ -23,7 +23,8 @@ from enterprise_theme import horizontal_strip, install_chrome, scroll_column, sc
 from enterprise_controls import AttributePanel, FixturePool, OutputMonitor, build_deck
 from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
-from virtual_beams import DEFAULT_CALIBRATION, beam_state, calibration, draw_effects, optical_profile
+from virtual_beams import DEFAULT_CALIBRATION, aim_angles, beam_color, beam_state, calibration, draw_effects, optical_profile
+import stage3d
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
 
 class EnterpriseConsole(FullStudio):
@@ -90,6 +91,8 @@ class EnterpriseConsole(FullStudio):
         ttk.Label(toolbar,text="STAGE VISUALIZER",style="Section.TLabel").pack(side="left")
         self.stage=tk.Canvas(stage_panel,bg="#0d151f",highlightthickness=0)
         self.stage.pack(fill="both",expand=True)
+        camera_bar=ttk.Frame(stage_panel)
+        camera_bar.pack(fill="x",pady=(3,0))
         stage_panel.pack(side="left",fill="both",expand=True,padx=4)
         self.positions={}
         self.stage_dims=DEFAULT_DIMENSIONS
@@ -99,20 +102,20 @@ class EnterpriseConsole(FullStudio):
         self.stage_render_key=None
         self.stage_geometry_key=None
         self.stage_markers={}
-        self.stage_view=tk.StringVar(value='Top')
-        ttk.Combobox(toolbar,textvariable=self.stage_view,values=['Top','Front'],state='readonly',width=6).pack(side='left',padx=7)
+        self.stage_view=tk.StringVar(value='3D')
         self.stage_grid=tk.BooleanVar(value=True)
         self.stage_snap=tk.BooleanVar(value=False)
         self.stage_zoom=1.0
         self.stage_offset=(0,0)
         self.stage_pan_start=None
-        ttk.Checkbutton(toolbar,text='Grid',variable=self.stage_grid).pack(side='right')
+        self.stage_orbit=stage3d.DEFAULT_ORBIT
+        self.stage_orbit_start=None
+        self.install_stage_toolbar(toolbar,camera_bar)
         ttk.Checkbutton(left,text='Snap to grid',variable=self.stage_snap).pack(anchor='w')
         navigation=ttk.Frame(left)
         navigation.pack(anchor='w')
         ttk.Button(navigation,text='−',width=3,command=lambda:self.zoom_stage(1/1.25)).pack(side='left')
         ttk.Button(navigation,text='+',width=3,command=lambda:self.zoom_stage(1.25)).pack(side='left')
-        ttk.Button(toolbar,text='Fit',style='Compact.TButton',command=self.fit_stage).pack(side='right')
         self.stage.bind('<ButtonPress-2>',self.start_stage_pan)
         self.stage.bind('<B2-Motion>',self.pan_stage)
         self.stage.bind('<Shift-ButtonPress-1>',self.start_stage_pan)
@@ -130,9 +133,11 @@ class EnterpriseConsole(FullStudio):
         ttk.Checkbutton(left,text="Animate slow strobe preview",variable=self.animate_strobe).pack(anchor="w")
         ttk.Label(left,text="Stage page (64 fixtures)").pack(anchor="w")
         ttk.Spinbox(left,from_=1,to=2048,textvariable=self.stage_page,width=6).pack(anchor="w")
-        self.stage.bind("<Button-1>",self.pick_fixture)
+        self.stage.bind("<Button-1>",self.press_stage)
         self.stage.bind("<B1-Motion>",self.move_fixture)
-        self.stage.bind("<ButtonRelease-1>",lambda e:setattr(self,"drag_fixture",None))
+        self.stage.bind("<ButtonRelease-1>",self.release_stage)
+        for sequence in ("<MouseWheel>","<Button-4>","<Button-5>"):
+            self.stage.bind(sequence,self.wheel_stage)
         right_column,right=scroll_column(body,"right",300)
         right_column.pack_configure(before=stage_panel)
         ttk.Label(right,text="ATTRIBUTE PROGRAMMER",style="Section.TLabel").pack(anchor="w",pady=(0,4))
@@ -181,7 +186,7 @@ class EnterpriseConsole(FullStudio):
         ttk.Label(bar,text="Executor bank").pack(side="left")
         ttk.Spinbox(bar,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
         ttk.Label(bar,text="Grand master").pack(side="left")
-        tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master).pack(side="left")
+        tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master,length=220).pack(side="left",padx=(4,10))
         ttk.Button(bar,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
         ttk.Button(bar,text="HOLD / Resume",command=self.hold_cue).pack(side="left")
         ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
@@ -750,7 +755,57 @@ class EnterpriseConsole(FullStudio):
                 self.stage_optics[name]=optical_profile(json.loads(raw),self.patch.fixtures[name].channels)
             except (ValueError,TypeError) as exc:
                 messagebox.showerror("Preview optical mapping",str(exc),parent=self.r)
+    def install_stage_toolbar(self,toolbar,camera_bar):
+        """Figma Visualizer controls: Perspective / Top / Front, Grid, Fit stage and a zoom bar."""
+        views=(("3D","Perspective"),("Top","Top"),("Front","Front"))
+        buttons={}
+        for value,label in views:
+            buttons[value]=ttk.Button(toolbar,text=label,style="Compact.TButton",
+                                      command=lambda v=value:self.stage_view.set(v))
+            buttons[value].pack(side="left",padx=(6 if value=="3D" else 0,1))
+        fit=ttk.Button(toolbar,text="Fit stage",style="Compact.TButton",command=self.fit_stage)
+        fit.pack(side="right")
+        grid=ttk.Button(toolbar,text="Grid",style="Compact.TButton",
+                        command=lambda:self.stage_grid.set(not self.stage_grid.get()))
+        grid.pack(side="right",padx=(0,1))
+        ttk.Button(camera_bar,text="−",width=3,command=lambda:self.zoom_stage(1/1.25)).pack(side="left")
+        self.stage_zoom_label=ttk.Label(camera_bar,text="100%",width=6,anchor="center",style="Accent.TLabel")
+        self.stage_zoom_label.pack(side="left",padx=2)
+        ttk.Button(camera_bar,text="+",width=3,command=lambda:self.zoom_stage(1.25)).pack(side="left")
+        caption=ttk.Label(camera_bar,style="Muted.TLabel")
+        caption.pack(side="left",padx=8)
+        captions={"3D":"Perspective camera · drag to orbit · Shift-drag to pan · scroll to zoom",
+                  "Top":"Top plan · drag fixtures to position · Shift-drag to pan",
+                  "Front":"Front elevation · height from fixture mounting"}
+        def refresh(*_):
+            view=self.stage_view.get()
+            for value,button in buttons.items():
+                button.configure(style="Active.Compact.TButton" if value==view else "Compact.TButton")
+            grid.configure(style="Active.Compact.TButton" if self.stage_grid.get() else "Compact.TButton")
+            caption.configure(text=captions.get(view,""))
+        self.stage_view.trace_add("write",refresh)
+        self.stage_grid.trace_add("write",refresh)
+        refresh()
+    def update_zoom_label(self):
+        label=getattr(self,"stage_zoom_label",None)
+        if label is not None:
+            label.configure(text=f"{round(self.stage_zoom*100)}%")
+    def press_stage(self,event):
+        self.pick_fixture(event)
+        self.stage_orbit_start=None
+        if self.drag_fixture is None and self.stage_view.get()=="3D":
+            self.stage_orbit_start=(event.x,event.y,self.stage_orbit)
+    def release_stage(self,_event=None):
+        self.drag_fixture=None
+        self.stage_orbit_start=None
+    def wheel_stage(self,event):
+        up=getattr(event,"num",None)==4 or getattr(event,"delta",0)>0
+        self.zoom_stage(1.1 if up else 1/1.1)
     def move_fixture(self,event):
+        if self.stage_orbit_start is not None and self.stage_view.get()=="3D":
+            x,y,(yaw,pitch)=self.stage_orbit_start
+            self.stage_orbit=stage3d.clamp_orbit(yaw+(event.x-x)*.4,pitch+(event.y-y)*.3)
+            return
         if self.drag_fixture and self.stage_view.get()=='Top':
             w,h=max(100,self.stage.winfo_width()),max(100,self.stage.winfo_height())
             width,depth,_=self.stage_dims
@@ -761,10 +816,14 @@ class EnterpriseConsole(FullStudio):
             self.positions[self.drag_fixture]=(max(0,min(1,x)),max(0,min(1,y)))
     def zoom_stage(self,factor):
         self.stage_zoom=max(.5,min(4,self.stage_zoom*factor))
+        self.update_zoom_label()
     def fit_stage(self):
         self.stage_zoom=1.0
         self.stage_offset=(0,0)
         self.stage_pan_start=None
+        self.stage_orbit=stage3d.DEFAULT_ORBIT
+        self.stage_orbit_start=None
+        self.update_zoom_label()
     def start_stage_pan(self,event):
         self.drag_fixture=None
         self.stage_pan_start=event.x,event.y
@@ -780,9 +839,12 @@ class EnterpriseConsole(FullStudio):
         dashboard=getattr(self,"reference_dashboard",None)
         dashboard_visible=dashboard is not None and dashboard.winfo_ismapped()
         dashboard_stage = getattr(self, "dashboard_stage", None)
-        target = (dashboard_stage if dashboard_stage is not None and dashboard_stage.winfo_ismapped()
+        # winfo_viewable checks every ancestor. A canvas on a hidden notebook page can still
+        # report winfo_ismapped, which sent every frame to the hidden Dashboard preview and
+        # left the Visualizer blank until the operator switched tabs.
+        target = (dashboard_stage if dashboard_stage is not None and dashboard_stage.winfo_viewable()
                   else self.stage)
-        visible=not dashboard_visible and target.winfo_ismapped()
+        visible=not dashboard_visible and target.winfo_viewable()
         if visible and self.render_stage(target):
             self.stage_frames.append(started)
         if started>=self.next_readout:
@@ -876,8 +938,10 @@ class EnterpriseConsole(FullStudio):
             self.stage_geometry_key = self.stage_render_key = None
             self.last_stage_canvas = c
         w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
-        view=self.stage_view.get()
+        dashboard = c is getattr(self, "dashboard_stage", None)
+        view="3D" if dashboard else self.stage_view.get()
         grid=self.stage_grid.get()
+        camera=(stage3d.DEFAULT_ORBIT,1.0,(0,0)) if dashboard else (self.stage_orbit,self.stage_zoom,self.stage_offset)
         try: page=max(0,self.stage_page.get()-1)
         except tk.TclError: page=0
         total, fixtures=self.patch.search(page=page,size=64)
@@ -898,16 +962,19 @@ class EnterpriseConsole(FullStudio):
                                self.positions.get(f.name),self.mounts.get(f.name),
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
                                self.group_masters.get(f.group)) for f in fixtures)
-            key=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,total,universes,
+            key=(w,h,view,grid,self.stage_dims,camera,total,universes,
                  self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key,physical)
             if key==self.stage_render_key:
                 return
         self.stage_render_key=key
         placements=tuple((f.name,f.group,self.positions.get(f.name),self.mounts.get(f.name))
                          for f in fixtures)
-        geometry=(w,h,view,grid,self.stage_dims,self.stage_zoom,self.stage_offset,placements)
+        geometry=(w,h,view,grid,self.stage_dims,camera,placements)
         if geometry!=self.stage_geometry_key:
-            self.rebuild_stage_geometry(w,h,view,grid,placements,c)
+            if view=="3D":
+                self.rebuild_stage_3d(w,h,grid,placements,c,camera)
+            else:
+                self.rebuild_stage_geometry(w,h,view,grid,placements,c)
             self.stage_geometry_key=geometry
         else:
             c.delete("preview-beam")
@@ -930,9 +997,13 @@ class EnterpriseConsole(FullStudio):
                 values=physical.get(f.name, {})
                 level=0 if self.patch.blackout else values.get("Dimmer", 0)
             optics=self.stage_optics.get(f.name)
+            limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION)
             state=beam_state(values,level,motion[i] if motion else None,
-                             view=view,yaw=yaw,limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION),optics=optics)
-            draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
+                             view=view,yaw=yaw,limits=limits,optics=optics)
+            if view=="3D":
+                self.draw_beam_3d(c,f,i,values,motion[i] if motion else None,yaw,limits,state,elapsed,strobe)
+            else:
+                draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
             marker,color,lit=self.stage_markers[f.name]
             if bool(level)!=lit:
                 c.itemconfigure(marker,fill=color if level else "#263648")
@@ -965,8 +1036,9 @@ class EnterpriseConsole(FullStudio):
                       fill="#a9bed5",tags=layout)
         self.stage_hits=[]
         self.stage_markers={}
+        labels=[]
         rows=max(1,(len(placements)+7)//8)
-        colors=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
+        colors=GROUP_COLORS
         for index,(name,group,position,mount) in enumerate(placements):
             px,py=position or ((index%8+.5)/8,.12+.76*(index//8)/max(1,rows-1))
             elevation=mount[0] if mount else 0
@@ -974,11 +1046,119 @@ class EnterpriseConsole(FullStudio):
             y=y0+(py*depth if view=="Top" else height-elevation)*scale
             color=colors[sum(group.encode())%len(colors)]
             marker=c.create_oval(x-7,y-7,x+7,y+7,fill="#263648",outline=color,tags="preview-marker")
-            suffix=name.rsplit(" ",1)[-1]
-            c.create_text(x+9,y,text=suffix if suffix.isdigit() else name[:9],
-                          anchor="w",fill="#a9bed5",font=("Segoe UI",7),tags="preview-marker")
+            stage3d.place_label(c,labels,x+9,y,stage3d.short_label(name))
             self.stage_hits.append((name,x,y))
             self.stage_markers[name]=(marker,color,False)
+
+    def rebuild_stage_3d(self,w,h,grid,placements,c,camera):
+        """Perspective scene: room, back screen, floor grid, fixtures at mounting height."""
+        orbit,zoom,offset=camera
+        c.delete("preview-beam","preview-layout","preview-marker")
+        cam=stage3d.Camera(self.stage_dims,w,h,orbit,zoom,offset)
+        self.stage_camera=cam
+        W,D,H=self.stage_dims
+        layout="preview-layout"
+        def poly(corners,**style):
+            points=stage3d.flat_polygon(cam,corners)
+            if points:
+                c.create_polygon(*points,tags=layout,**style)
+        def line(a,b,**style):
+            pa,pb=cam.project(a),cam.project(b)
+            if pa and pb:
+                c.create_line(pa[0],pa[1],pb[0],pb[1],tags=layout,**style)
+        if cam.eye[1]<D:
+            poly([(0,D,0),(W,D,0),(W,D,H),(0,D,H)],fill="#0b1622",outline="#22344a")
+            poly([(W*.32,D,H*.34),(W*.68,D,H*.34),(W*.68,D,H*.82),(W*.32,D,H*.82)],
+                 fill="#0e223b",outline="#2a4a73")
+        for x in (0,W):
+            line((x,0,0),(x,D,0),fill="#22344a")
+            line((x,D,0),(x,D,H),fill="#22344a")
+            line((x,D,H),(x,D*.55,H),fill="#1a2838",dash=(3,4))
+        if cam.eye[2]>0:
+            poly([(0,0,0),(W,0,0),(W,D,0),(0,D,0)],fill="#0f1b28",outline="#405369")
+            poly([(W*.19,D*.26,0),(W*.81,D*.26,0),(W*.81,D*.74,0),(W*.19,D*.74,0)],
+                 fill="#1b2a3b",outline="#2c4058")
+            if grid:
+                for i in range(1,8):
+                    line((W*i/8,0,0),(W*i/8,D,0),fill="#1d2d3f")
+                    line((0,D*i/8,0),(W,D*i/8,0),fill="#1d2d3f")
+        c.create_text(w/2,16,text=f"PERSPECTIVE / {W:g} × {D:g} × {H:g} m",fill="#a9bed5",tags=layout)
+        self.stage_hits=[None]*len(placements)
+        self.stage_world=[None]*len(placements)
+        self.stage_markers={}
+        rows=max(1,(len(placements)+7)//8)
+        projected=[]
+        for index,(name,group,position,mount) in enumerate(placements):
+            px,py=position or ((index%8+.5)/8,.12+.76*(index//8)/max(1,rows-1))
+            elevation=mount[0] if mount else 0
+            self.stage_world[index]=(px,py,elevation)
+            point=cam.project(stage3d.world_point(px,py,elevation,self.stage_dims))
+            projected.append((point[2] if point else -1,index,name,group,point))
+        labels=[]
+        for depth,index,name,group,point in sorted(projected,reverse=True):
+            color=GROUP_COLORS[sum(group.encode())%len(GROUP_COLORS)]
+            if point is None:
+                marker=c.create_oval(-20,-20,-10,-10,tags="preview-marker")
+                self.stage_hits[index]=(name,-10000,-10000)
+                self.stage_markers[name]=(marker,color,False)
+                continue
+            x,y,_=point
+            px,py,elevation=self.stage_world[index]
+            if elevation>.05:
+                line(stage3d.world_point(px,py,elevation,self.stage_dims),
+                     stage3d.world_point(px,py,0,self.stage_dims),fill="#22344a",dash=(2,3))
+            radius=max(3,min(8,cam.scale_at(depth)*.13))
+            marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="#263648",outline=color,
+                                 width=1.5,tags="preview-marker")
+            stage3d.place_label(c,labels,x+radius+2,y,stage3d.short_label(name))
+            self.stage_hits[index]=(name,x,y)
+            self.stage_markers[name]=(marker,color,False)
+
+    def draw_beam_3d(self,c,fixture,index,values,motion,yaw,limits,state,elapsed,strobe):
+        """Trace the beam from the fixture to the first surface it meets and draw it in perspective."""
+        from stage_renderer import trace_stage
+        cam=getattr(self,"stage_camera",None)
+        _,_,width,brightness,rgb,softness=state
+        if cam is None or brightness<=0 or not any(rgb):
+            return
+        rate=min(2,max(0,values.get("Strobe",0))/255*2)
+        if rate and strobe and (elapsed*rate)%1>=.5:
+            return
+        heading,pitch=aim_angles(values,motion,yaw,limits)
+        pitch=stage3d.aim_without_tilt("Tilt" in fixture.channels,pitch)
+        fx,fy,elevation=self.stage_world[index]
+        ex,ey,ez,floor,travel=trace_stage(fx,fy,elevation,heading,pitch,self.stage_dims)
+        start=cam.project(stage3d.world_point(fx,fy,elevation,self.stage_dims))
+        end=cam.project(stage3d.world_point(ex,ey,ez,self.stage_dims))
+        if start is None or end is None or travel<=.05:
+            return
+        rgb=tuple(rgb)
+        radius_m=.05+travel*width*.6
+        if floor:
+            W,D,_=self.stage_dims
+            spot=[cam.project((ex*W+dx,ey*D+dy,0)) for dx,dy in
+                  ((-radius_m,0),(radius_m,0),(0,-radius_m),(0,radius_m))]
+            if all(spot):
+                xs=[point[0] for point in spot]; ys=[point[1] for point in spot]
+                c.create_oval(min(xs),min(ys),max(xs),max(ys),fill=beam_color(rgb,brightness*.8),
+                              outline="",tags="preview-beam")
+        dx,dy=end[0]-start[0],end[1]-start[1]
+        length=math.hypot(dx,dy) or 1
+        nx,ny=-dy/length,dx/length
+        radius=cam.scale_at(end[2])*radius_m
+        # Tk has no alpha. Stipple gives see-through beams where Tk supports it (not macOS);
+        # elsewhere the dim outer layers keep the stage readable.
+        for spread,gain,stipple in ((1+softness*.5,.35,"gray25"),(.6,.55,"gray50"),(.22,.9,"")):
+            r=radius*spread
+            c.create_polygon(start[0],start[1],end[0]+nx*r,end[1]+ny*r,end[0]-nx*r,end[1]-ny*r,
+                             fill=beam_color(rgb,brightness*gain),outline="",tags="preview-beam",
+                             stipple=stipple if BEAM_STIPPLE else "")
+
+
+GROUP_COLORS=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
+BEAM_STIPPLE=__import__("sys").platform!="darwin"
+
+
 
 if __name__=="__main__":
     import sys
