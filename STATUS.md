@@ -29,10 +29,15 @@ Record physical results in [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
 2. **First network acceptance.** One Art-Net or sACN node on an isolated network with packet capture.
 3. **Feature freeze until 1 and 2 pass.** Only fixes found during acceptance.
 4. **Fold the stage view into the native workspaces.** Fixture positioning, mounting, backdrop and render quality currently live in the full-window stage view (Dashboard → Edit stage, or F12).
-5. **Release.** Tag a version, configure signing, and request approval to merge to `main`.
+5. **Finish the remaining workspaces against Figma.** Scenes and Timeline open the same page. Shows, Settings and Hardware are still plain control lists. The Visualizer's Stage layers, Fixture inspector and Saved views panels are not built yet.
+6. **Release.** Tag a version, configure signing, and request approval to merge to `main`.
 
 ## Recent changes
 
+- Visualizer: added a 3D perspective view, with orbit, pan and zoom, and beams traced from live pan/tilt. Added Figma view controls (Perspective / Top / Front, Grid, Fit stage, zoom bar). Labels are now unique and never overlap.
+- Fixed the Visualizer staying blank when opened before the Dashboard: the hidden Dashboard canvas was taking every render frame.
+- Dashboard: 3D stage preview, metric cards with details, transmitting/patched universes, universe fill bars and a numbered cue queue with the next cue marked, following Figma frame 53:907.
+- Theme: dropdown and number-box arrows, and slider handles, now draw correctly on the dark theme.
 - Restored operator access to the stage editing tools, which the native Dashboard change had left reachable only from tests.
 - Installation Output remembers the last reviewed configuration and can export it. A remembered configuration is offered only if it still matches the patch and never arms output.
 - Removed OBS, ProPresenter and Ableton Link adapters, which were outside the DMX-only scope. Removed the `websocket-client` dependency they required.

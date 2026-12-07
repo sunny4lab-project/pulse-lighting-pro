@@ -22,6 +22,10 @@ The [universal integration requirements and compatibility matrix](docs/UNIVERSAL
 
 In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or removes individual targets. Drag the position pad or an attribute dial and release to apply the change. Dials and faders support arrow keys. Use **Exact DMX values** for numeric programming. The Programmer and Live decks share the same executor bank and levels. Double-click a stored executor label to name it, or select a cue in the output monitor and press Enter to play it.
 
+### Visualizer
+
+The Visualizer opens in **Perspective**, a 3D camera built from the show's stage dimensions, fixture positions and mounting heights. Beams are traced from each fixture's live pan and tilt to the floor or wall they reach. Drag to orbit, Shift-drag to pan, and scroll or use **−** / **+** to zoom. **Fit stage** resets the camera. **Top** is the plan view for dragging fixtures into position, and **Front** shows mounting height. The Dashboard shows the same stage in perspective. On macOS, Tk cannot draw stippled beams, so beams are solid but dimmer.
+
 ### Dashboard stage
 
 Open the full-window stage from **Dashboard → Edit stage** or press F12.

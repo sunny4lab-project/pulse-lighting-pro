@@ -39,15 +39,29 @@ def configure_console_styles(root):
     style.map("Blackout.TButton", background=[("active", "#b73752")])
     style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
     style.configure("Accent.TLabel", foreground=ACCENT)
+    style.configure("Metric.TLabel", foreground=ACCENT, font=("Segoe UI", 18, "bold"))
     style.configure("Status.TLabel", foreground="#e9ba73")
     style.configure("Treeview", background=BACKGROUND, fieldbackground=BACKGROUND, rowheight=24)
     style.map("Treeview", background=[("selected", "#245756")])
     style.configure("Treeview.Heading", background=CONTROL, foreground=SUBTLE,
                     bordercolor=PANEL, font=("Segoe UI", 9, "bold"), padding=(6, 4))
     style.map("Treeview.Heading", background=[("active", "#35536c")])
+    style.configure("Active.Compact.TButton", background="#245756", foreground="#c8f5eb")
+    style.map("Active.Compact.TButton", background=[("active", "#316764")])
     for field in ("TEntry", "TSpinbox", "TCombobox"):
-        style.configure(field, padding=(6, 4), insertcolor=TEXT, arrowsize=12)
-        style.map(field, bordercolor=[("focus", ACCENT), ("!focus", BACKGROUND)])
+        # The arrow buttons inherit light/dark bevel colours from clam, which drew
+        # them as bright empty boxes on the dark theme. Match them to the field.
+        style.configure(field, padding=(6, 4), insertcolor=TEXT, arrowsize=12,
+                        background=CONTROL, arrowcolor=SUBTLE, lightcolor=CONTROL,
+                        darkcolor=CONTROL, bordercolor=BACKGROUND)
+        style.map(field, bordercolor=[("focus", ACCENT), ("!focus", BACKGROUND)],
+                  background=[("active", "#35536c"), ("!active", CONTROL)],
+                  arrowcolor=[("disabled", "#4b5d6e"), ("active", TEXT)])
+    for orientation in ("Horizontal", "Vertical"):
+        style.configure(f"{orientation}.TScale", background="#3a6f80", troughcolor="#1a2a3a",
+                        lightcolor="#3a6f80", darkcolor="#3a6f80", bordercolor="#1a2a3a",
+                        gripcount=0, sliderlength=16, arrowsize=14)
+        style.map(f"{orientation}.TScale", background=[("active", ACCENT)])
     style.configure("TNotebook", background=BACKGROUND, bordercolor=CONTROL)
     style.configure("TNotebook.Tab", background=CONTROL, foreground=SUBTLE, padding=(10, 5))
     style.map("TNotebook.Tab", background=[("selected", PANEL)],
@@ -208,8 +222,11 @@ def install_chrome(app, tabs, programmer, collapse):
     def theme_scales(widget):
         for child in widget.winfo_children():
             if child.winfo_class()=="Scale":
-                child.configure(background=PANEL,foreground=TEXT,troughcolor=CONTROL,
-                                activebackground="#477176",highlightthickness=0,borderwidth=1)
+                # Classic Tk paints the slider in the background colour, so the trough is
+                # lighter than the panel and the slider is raised, which keeps it visible.
+                child.configure(background=PANEL,foreground=TEXT,troughcolor="#2a4157",
+                                activebackground=ACCENT,highlightthickness=0,borderwidth=1,
+                                sliderrelief="raised",sliderlength=16,width=10)
             theme_scales(child)
     theme_scales(tabs)
 
