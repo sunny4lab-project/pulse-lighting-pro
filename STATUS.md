@@ -29,11 +29,12 @@ Record physical results in [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
 2. **First network acceptance.** One Art-Net or sACN node on an isolated network with packet capture.
 3. **Feature freeze until 1 and 2 pass.** Only fixes found during acceptance.
 4. **Fold the stage view into the native workspaces.** Fixture positioning, mounting, backdrop and render quality currently live in the full-window stage view (Dashboard → Edit stage, or F12).
-5. **Finish the remaining workspaces against Figma.** Scenes and Timeline open the same page. Shows, Settings and Hardware are still plain control lists. The Visualizer's Stage layers, Fixture inspector and Saved views panels are not built yet.
+5. **Finish the remaining workspaces against Figma.** Scenes and Timeline open the same page. Shows, Settings and Hardware are still plain control lists. The Figma top bar (show picker, current-cue button, live-output badge) and engine status bar are not built yet.
 6. **Release.** Tag a version, configure signing, and request approval to merge to `main`.
 
 ## Recent changes
 
+- Visualizer side panels from Figma: Stage layers (room, beams, one toggle per fixture group), Fixture inspector (patch, pan/tilt, live intensity, mounting, Open fixture controls) and Saved views (up to 12 cameras with live thumbnails, saved with the show under `stage.views`; older app versions ignore them).
 - Visualizer: added a 3D perspective view, with orbit, pan and zoom, and beams traced from live pan/tilt. Added Figma view controls (Perspective / Top / Front, Grid, Fit stage, zoom bar). Labels are now unique and never overlap.
 - Fixed the Visualizer staying blank when opened before the Dashboard: the hidden Dashboard canvas was taking every render frame.
 - Dashboard: 3D stage preview, metric cards with details, transmitting/patched universes, universe fill bars and a numbered cue queue with the next cue marked, following Figma frame 53:907.

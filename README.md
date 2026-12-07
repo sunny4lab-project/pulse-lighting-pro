@@ -24,7 +24,7 @@ In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or re
 
 ### Visualizer
 
-The Visualizer opens in **Perspective**, a 3D camera built from the show's stage dimensions, fixture positions and mounting heights. Beams are traced from each fixture's live pan and tilt to the floor or wall they reach. Drag to orbit, Shift-drag to pan, and scroll or use **−** / **+** to zoom. **Fit stage** resets the camera. **Top** is the plan view for dragging fixtures into position, and **Front** shows mounting height. The Dashboard shows the same stage in perspective. On macOS, Tk cannot draw stippled beams, so beams are solid but dimmer.
+The Visualizer opens in **Perspective**, a 3D camera built from the show's stage dimensions, fixture positions and mounting heights. Beams are traced from each fixture's live pan and tilt to the floor or wall they reach. Drag to orbit, Shift-drag to pan, and scroll or use **−** / **+** to zoom. **Fit stage** resets the camera. On the right, **Stage layers** hides the room, the beams or whole fixture groups, and **Fixture inspector** shows the patch, aim, intensity and mounting of the fixture you click. **Save view…** keeps the current camera and layers with the show; click a saved view to return to it, or right-click it to update, rename or delete it. **Top** is the plan view for dragging fixtures into position, and **Front** shows mounting height. The Dashboard shows the same stage in perspective. On macOS, Tk cannot draw stippled beams, so beams are solid but dimmer.
 
 ### Dashboard stage
 

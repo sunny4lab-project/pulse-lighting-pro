@@ -110,6 +110,12 @@ class EnterpriseConsole(FullStudio):
         self.stage_pan_start=None
         self.stage_orbit=stage3d.DEFAULT_ORBIT
         self.stage_orbit_start=None
+        self.stage_hidden_groups=set()
+        self.stage_show_room=tk.BooleanVar(value=True)
+        self.stage_show_beams=tk.BooleanVar(value=True)
+        self.stage_canvas_override={}
+        self.stage_views=[]
+        self.inspected_fixture=None
         self.install_stage_toolbar(toolbar,camera_bar)
         ttk.Checkbutton(left,text='Snap to grid',variable=self.stage_snap).pack(anchor='w')
         navigation=ttk.Frame(left)
@@ -138,6 +144,8 @@ class EnterpriseConsole(FullStudio):
         self.stage.bind("<ButtonRelease-1>",self.release_stage)
         for sequence in ("<MouseWheel>","<Button-4>","<Button-5>"):
             self.stage.bind(sequence,self.wheel_stage)
+        from visualizer_panels import VisualizerPanels
+        self.visualizer_panels=VisualizerPanels(self,body,stage_panel,camera_bar)
         right_column,right=scroll_column(body,"right",300)
         right_column.pack_configure(before=stage_panel)
         ttk.Label(right,text="ATTRIBUTE PROGRAMMER",style="Section.TLabel").pack(anchor="w",pady=(0,4))
@@ -246,6 +254,7 @@ class EnterpriseConsole(FullStudio):
             nonlocal stage_only,attributes_visible
             stage_only=enabled
             attributes_visible=None
+            self.visualizer_panels.show(enabled)
             if enabled:
                 executor_shell.pack_forget()
                 lower.grid_remove()
@@ -538,7 +547,7 @@ class EnterpriseConsole(FullStudio):
         save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
                   mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
-                  integration_routes=self.integration_routes,backup=backup)
+                  integration_routes=self.integration_routes,stage_views=self.stage_views,backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -594,11 +603,14 @@ class EnterpriseConsole(FullStudio):
             if self.physical_session_active():
                 return
             try:
-                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes=load_show(
+                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes,views=load_show(
                     path,include_stage=True,include_programming=True,include_cue_names=True,
-                    include_integration_routes=True)
+                    include_integration_routes=True,include_stage_views=True)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
+                self.stage_views=views
+                self.stage_hidden_groups=set()
+                self.inspected_fixture=None
                 self.palettes=palettes
                 self.history=ProgrammerHistory()
                 self.stage_page.set(1)
@@ -792,6 +804,8 @@ class EnterpriseConsole(FullStudio):
             label.configure(text=f"{round(self.stage_zoom*100)}%")
     def press_stage(self,event):
         self.pick_fixture(event)
+        if self.drag_fixture is not None:
+            self.inspected_fixture=self.drag_fixture
         self.stage_orbit_start=None
         if self.drag_fixture is None and self.stage_view.get()=="3D":
             self.stage_orbit_start=(event.x,event.y,self.stage_orbit)
@@ -939,12 +953,22 @@ class EnterpriseConsole(FullStudio):
             self.last_stage_canvas = c
         w=max(100,c.winfo_width()); h=max(100,c.winfo_height())
         dashboard = c is getattr(self, "dashboard_stage", None)
-        view="3D" if dashboard else self.stage_view.get()
+        override = self.stage_canvas_override.get(c)
         grid=self.stage_grid.get()
-        camera=(stage3d.DEFAULT_ORBIT,1.0,(0,0)) if dashboard else (self.stage_orbit,self.stage_zoom,self.stage_offset)
+        if override is not None:
+            view,camera,hidden,room,beams=override
+        elif dashboard:
+            view,camera,hidden,room,beams="3D",(stage3d.DEFAULT_ORBIT,1.0,(0,0)),frozenset(),True,True
+        else:
+            view=self.stage_view.get()
+            camera=(self.stage_orbit,self.stage_zoom,self.stage_offset)
+            hidden=frozenset(self.stage_hidden_groups)
+            room,beams=self.stage_show_room.get(),self.stage_show_beams.get()
         try: page=max(0,self.stage_page.get()-1)
         except tk.TclError: page=0
         total, fixtures=self.patch.search(page=page,size=64)
+        if hidden:
+            fixtures=[f for f in fixtures if f.group not in hidden]
         from stage_renderer import physical_stage_values
         physical = physical_stage_values(self, fixtures)
         pattern=self.pattern.get() if physical is None else "Static"
@@ -962,19 +986,19 @@ class EnterpriseConsole(FullStudio):
                                self.positions.get(f.name),self.mounts.get(f.name),
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
                                self.group_masters.get(f.group)) for f in fixtures)
-            key=(w,h,view,grid,self.stage_dims,camera,total,universes,
+            key=(w,h,view,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
                  self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key,physical)
             if key==self.stage_render_key:
                 return
         self.stage_render_key=key
         placements=tuple((f.name,f.group,self.positions.get(f.name),self.mounts.get(f.name))
                          for f in fixtures)
-        geometry=(w,h,view,grid,self.stage_dims,camera,placements)
+        geometry=(w,h,view,grid,self.stage_dims,camera,room,placements)
         if geometry!=self.stage_geometry_key:
             if view=="3D":
-                self.rebuild_stage_3d(w,h,grid,placements,c,camera)
+                self.rebuild_stage_3d(w,h,grid,placements,c,camera,room)
             else:
-                self.rebuild_stage_geometry(w,h,view,grid,placements,c)
+                self.rebuild_stage_geometry(w,h,view,grid,placements,c,camera,room)
             self.stage_geometry_key=geometry
         else:
             c.delete("preview-beam")
@@ -1000,25 +1024,34 @@ class EnterpriseConsole(FullStudio):
             limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION)
             state=beam_state(values,level,motion[i] if motion else None,
                              view=view,yaw=yaw,limits=limits,optics=optics)
-            if view=="3D":
+            if not beams:
+                pass
+            elif view=="3D":
                 self.draw_beam_3d(c,f,i,values,motion[i] if motion else None,yaw,limits,state,elapsed,strobe)
             else:
-                draw_effects(c,x,y,min(w,h)*self.stage_zoom,state,values,elapsed,strobe,optics=optics)
+                draw_effects(c,x,y,min(w,h)*camera[1],state,values,elapsed,strobe,optics=optics)
             marker,color,lit=self.stage_markers[f.name]
             if bool(level)!=lit:
                 c.itemconfigure(marker,fill=color if level else "#263648")
                 self.stage_markers[f.name]=(marker,color,bool(level))
+        c.delete("preview-selection")
+        if c is self.stage and self.inspected_fixture:
+            hit=next((hit for hit in self.stage_hits if hit and hit[0]==self.inspected_fixture),None)
+            if hit:
+                _,x,y=hit
+                c.create_oval(x-12,y-12,x+12,y+12,outline="#55ebf0",width=2,tags="preview-selection")
         c.tag_raise("preview-marker")
         monitor=f"{total} fixtures | {universes} universes"
         if self.monitor.cget("text")!=monitor:
             self.monitor.configure(text=monitor)
         return True
 
-    def rebuild_stage_geometry(self,w,h,view,grid,placements,c):
+    def rebuild_stage_geometry(self,w,h,view,grid,placements,c,camera=None,room=True):
         c.delete("preview-beam","preview-layout","preview-marker")
         width,depth,height=self.stage_dims
         vertical=depth if view=="Top" else height
-        x0,y0,scale=viewport(self.stage_dims,view,w,h,self.stage_zoom,self.stage_offset)
+        zoom,offset=(camera[1],camera[2]) if camera else (self.stage_zoom,self.stage_offset)
+        x0,y0,scale=viewport(self.stage_dims,view,w,h,zoom,offset)
         x1,y1=x0+width*scale,y0+vertical*scale
         layout="preview-layout"
         c.create_rectangle(x0,y0,x1,y1,outline="#405369",tags=layout)
@@ -1027,13 +1060,16 @@ class EnterpriseConsole(FullStudio):
                 x,y=x0+i*width*scale/8,y0+i*vertical*scale/8
                 c.create_line(x,y0,x,y1,fill="#263648",tags=layout)
                 c.create_line(x0,y,x1,y,fill="#263648",tags=layout)
-        if view=="Top":
+        compact=w<320
+        if view=="Top" and room:
             c.create_rectangle(x0+(x1-x0)*.19,y0+(y1-y0)*.26,x1-(x1-x0)*.19,y1-(y1-y0)*.26,
                                fill="#243244",outline="",tags=layout)
-            c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
-                          font=("Segoe UI",8,"bold"),tags=layout)
-        c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m",
-                      fill="#a9bed5",tags=layout)
+            if not compact:
+                c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
+                              font=("Segoe UI",8,"bold"),tags=layout)
+        if not compact:
+            c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m",
+                          fill="#a9bed5",tags=layout)
         self.stage_hits=[]
         self.stage_markers={}
         labels=[]
@@ -1045,12 +1081,14 @@ class EnterpriseConsole(FullStudio):
             x=x0+px*width*scale
             y=y0+(py*depth if view=="Top" else height-elevation)*scale
             color=colors[sum(group.encode())%len(colors)]
-            marker=c.create_oval(x-7,y-7,x+7,y+7,fill="#263648",outline=color,tags="preview-marker")
-            stage3d.place_label(c,labels,x+9,y,stage3d.short_label(name))
+            r=2.5 if compact else 7
+            marker=c.create_oval(x-r,y-r,x+r,y+r,fill="#263648",outline=color,tags="preview-marker")
+            if not compact:
+                stage3d.place_label(c,labels,x+9,y,stage3d.short_label(name))
             self.stage_hits.append((name,x,y))
             self.stage_markers[name]=(marker,color,False)
 
-    def rebuild_stage_3d(self,w,h,grid,placements,c,camera):
+    def rebuild_stage_3d(self,w,h,grid,placements,c,camera,room=True):
         """Perspective scene: room, back screen, floor grid, fixtures at mounting height."""
         orbit,zoom,offset=camera
         c.delete("preview-beam","preview-layout","preview-marker")
@@ -1066,23 +1104,26 @@ class EnterpriseConsole(FullStudio):
             pa,pb=cam.project(a),cam.project(b)
             if pa and pb:
                 c.create_line(pa[0],pa[1],pb[0],pb[1],tags=layout,**style)
-        if cam.eye[1]<D:
+        if room and cam.eye[1]<D:
             poly([(0,D,0),(W,D,0),(W,D,H),(0,D,H)],fill="#0b1622",outline="#22344a")
             poly([(W*.32,D,H*.34),(W*.68,D,H*.34),(W*.68,D,H*.82),(W*.32,D,H*.82)],
                  fill="#0e223b",outline="#2a4a73")
-        for x in (0,W):
+        for x in (0,W) if room else ():
             line((x,0,0),(x,D,0),fill="#22344a")
             line((x,D,0),(x,D,H),fill="#22344a")
             line((x,D,H),(x,D*.55,H),fill="#1a2838",dash=(3,4))
         if cam.eye[2]>0:
             poly([(0,0,0),(W,0,0),(W,D,0),(0,D,0)],fill="#0f1b28",outline="#405369")
-            poly([(W*.19,D*.26,0),(W*.81,D*.26,0),(W*.81,D*.74,0),(W*.19,D*.74,0)],
-                 fill="#1b2a3b",outline="#2c4058")
+            if room:
+                poly([(W*.19,D*.26,0),(W*.81,D*.26,0),(W*.81,D*.74,0),(W*.19,D*.74,0)],
+                     fill="#1b2a3b",outline="#2c4058")
             if grid:
                 for i in range(1,8):
                     line((W*i/8,0,0),(W*i/8,D,0),fill="#1d2d3f")
                     line((0,D*i/8,0),(W,D*i/8,0),fill="#1d2d3f")
-        c.create_text(w/2,16,text=f"PERSPECTIVE / {W:g} × {D:g} × {H:g} m",fill="#a9bed5",tags=layout)
+        compact=w<320
+        if not compact:
+            c.create_text(w/2,16,text=f"PERSPECTIVE / {W:g} × {D:g} × {H:g} m",fill="#a9bed5",tags=layout)
         self.stage_hits=[None]*len(placements)
         self.stage_world=[None]*len(placements)
         self.stage_markers={}
@@ -1107,10 +1148,11 @@ class EnterpriseConsole(FullStudio):
             if elevation>.05:
                 line(stage3d.world_point(px,py,elevation,self.stage_dims),
                      stage3d.world_point(px,py,0,self.stage_dims),fill="#22344a",dash=(2,3))
-            radius=max(3,min(8,cam.scale_at(depth)*.13))
+            radius=2 if compact else max(3,min(8,cam.scale_at(depth)*.13))
             marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="#263648",outline=color,
-                                 width=1.5,tags="preview-marker")
-            stage3d.place_label(c,labels,x+radius+2,y,stage3d.short_label(name))
+                                 width=1 if compact else 1.5,tags="preview-marker")
+            if not compact:
+                stage3d.place_label(c,labels,x+radius+2,y,stage3d.short_label(name))
             self.stage_hits[index]=(name,x,y)
             self.stage_markers[name]=(marker,color,False)
 
