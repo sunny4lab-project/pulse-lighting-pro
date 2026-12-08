@@ -64,18 +64,44 @@ jobs:
           # universal bundle uses the vector stage renderer; gpu_stage falls back cleanly.
           # Machine-trusted engineering permits are Windows-only. Keep their
           # native verification dependencies out of the universal macOS bundle.
-          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
-          if [ -n "$CERTIFICATE" ]; then args+=(--codesign-identity "$SIGN_IDENTITY"); fi
+          args=(--noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
           python -m PyInstaller "${args[@]}" enterprise_console.py
-          if [ -z "$CERTIFICATE" ]; then
-            # Unsigned build: add the local network reason and re-sign ad hoc. Signed builds keep
-            # PyInstaller's signature untouched until the reason is added before signing there.
-            plist=dist/PulseLightingPro.app/Contents/Info.plist
-            /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist"
+          # Local network reason for both signed and unsigned builds: add it before signing.
+          plist=dist/PulseLightingPro.app/Contents/Info.plist
+          reason='Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string '$reason'" "$plist" \
+            || /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription '$reason'" "$plist"
+          if [ -n "$CERTIFICATE" ]; then
+            codesign --force --deep --options runtime --timestamp \
+              --entitlements packaging/macos-entitlements.plist --sign "$SIGN_IDENTITY" dist/PulseLightingPro.app
+          else
             codesign --force --deep --sign - dist/PulseLightingPro.app
           fi
-          lipo dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro -verify_arch arm64 x86_64
           codesign --verify --deep --strict dist/PulseLightingPro.app
+          for key in CFBundleName CFBundleIdentifier CFBundleExecutable NSLocalNetworkUsageDescription; do
+            printf '%s = %s\n' "$key" "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")"
+          done
+          codesign -dv dist/PulseLightingPro.app 2>&1 | grep -E 'Identifier|Signature|TeamIdentifier|flags'
+      - name: Verify every binary is universal
+        run: |
+          set -euo pipefail
+          missing=0
+          count=0
+          while IFS= read -r -d '' file; do
+            if file -b "$file" | grep -q 'Mach-O'; then
+              count=$((count+1))
+              archs=$(lipo -archs "$file" 2>/dev/null || echo unknown)
+              case " $archs " in
+                *" arm64 "*) ;; *) echo "missing arm64: $file ($archs)"; missing=$((missing+1));;
+              esac
+              case " $archs " in
+                *" x86_64 "*) ;; *) echo "missing x86_64: $file ($archs)"; missing=$((missing+1));;
+              esac
+            fi
+          done < <(find dist/PulseLightingPro.app -type f -print0)
+          echo "Mach-O files checked: $count, missing slices: $missing"
+          test "$count" -gt 0
+          test "$missing" -eq 0
       - name: Package DMG
         run: |
           mkdir staging
@@ -94,6 +120,36 @@ jobs:
           test "$(readlink "$volume/Applications")" = /Applications
           codesign --verify --deep --strict "$app"
           python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=25)' "$app/Contents/MacOS/PulseLightingPro"
+      - name: Install from DMG, run both architectures and launch through LaunchServices
+        run: |
+          set -euo pipefail
+          volume=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" PulseLightingPro.dmg
+          rm -rf /Applications/PulseLightingPro.app
+          ditto "$volume/PulseLightingPro.app" /Applications/PulseLightingPro.app
+          hdiutil detach "$volume"
+          exe=/Applications/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
+          echo "Native ($(uname -m)) self-test:"
+          python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=60)' "$exe"
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo "x86_64 (Rosetta) self-test:"
+            python -c 'import subprocess, sys; subprocess.run(["arch", "-x86_64", sys.argv[1], "--smoke-test"], check=True, timeout=120)' "$exe"
+          else
+            echo "::warning::Rosetta is not installed on this runner: the x86_64 slice was verified by lipo only"
+          fi
+          # Finder-style launch: LaunchServices starts the app as its own responsible process,
+          # so any permission prompt now names the application, not the Python test harness.
+          mkdir -p launch
+          open -n /Applications/PulseLightingPro.app
+          sleep 15
+          pgrep -fl "PulseLightingPro.app/Contents/MacOS/PulseLightingPro"
+          screencapture -x launch/finder-launch.png || echo "::warning::screen capture unavailable"
+          osascript -e 'tell application "PulseLightingPro" to quit' || true
+          sleep 3
+          pkill -f "PulseLightingPro.app/Contents/MacOS/PulseLightingPro" || true
+          if [ -s launch/finder-launch.png ]; then
+            echo "PULSE-SCREENSHOT-BEGIN macos-finder-launch.png"; base64 -i launch/finder-launch.png | tr -d '\n'; echo; echo "PULSE-SCREENSHOT-END"
+          fi
       - name: Sign and notarize
         if: env.CERTIFICATE != '' && env.APPLE_ID != ''
         run: |
@@ -110,3 +166,4 @@ jobs:
           path: |
             PulseLightingPro.dmg
             SHA256SUMS.txt
+            docs/release/*.md

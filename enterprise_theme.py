@@ -472,7 +472,7 @@ def install_chrome(app, tabs, programmer, collapse):
         assigned = len(hardware.routes()[0]) if hardware is not None and not protocols else 0
         set_segment("routes", "Live" if protocols else "Off",
                     f"{protocols} · Active" if protocols else
-                    f"{assigned} USB route{'s' if assigned != 1 else ''} assigned" if assigned else "No output routes")
+                    f"{assigned} route{'s' if assigned != 1 else ''} assigned" if assigned else "No output routes")
         set_segment("universes", "Live" if live else "Off", f"Universes {live} / {len(counts)}")
         set_segment("fixtures", "Live" if counts else "Off", f"Fixtures {len(app.patch.fixtures)}")
         now=time.perf_counter()

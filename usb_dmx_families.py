@@ -57,6 +57,7 @@ class InterfaceFamily:
     name = "Unknown"
     hints = ()
     widget_dmx = False   # True when DMX frames use the widget "send DMX" packet (label 6)
+    queryable = True     # False when the interface has no identity protocol (raw FTDI)
 
     def match(self, device):
         """AUTO when the descriptor names this family, MANUAL when it may be one, else None."""
@@ -107,11 +108,14 @@ class WidgetProFamily(InterfaceFamily):
                 (device.usb_product or "USB DMX interface") + " (Widget Pro protocol)")
 
     def describe(self, device, identity):
-        from hardware_drivers import EnttecUsbProDriver
+        from hardware_drivers import EnttecProMk2Driver, EnttecUsbProDriver
         manufacturer, model = self._branding(device)
-        drivers = [EnttecUsbProDriver.protocol] if EnttecUsbProDriver.firmware_supported(identity["firmware_major"]) else []
+        major = identity["firmware_major"]
         if model.startswith("DMX USB Pro Mk2"):
-            return manufacturer, model, drivers, "Device capable", "Mk2 RDM transport is not supported in this build"
+            drivers = [EnttecProMk2Driver.protocol] if EnttecProMk2Driver.firmware_supported(major) else []
+            return (manufacturer, model, drivers, "Device capable",
+                    "Mk2 RDM is not verified in this build; output uses port 1 only (port 2 needs ENTTEC's API key)")
+        drivers = [EnttecUsbProDriver.protocol] if EnttecUsbProDriver.firmware_supported(major) else []
         if (identity["firmware_major"], identity["firmware_minor"]) == (2, 4):
             return manufacturer, model, drivers, "Supported", "RDM controller firmware 2.4: discovery and GET only"
         return (manufacturer, model, drivers, "Firmware update needed",
@@ -165,9 +169,18 @@ class DmxkingFamily(WidgetProFamily):
 
 
 class RawFtdiFamily(InterfaceFamily):
-    """Host-timed FTDI interfaces (Open DMX style). Recognised; no validated driver yet."""
+    """Host-timed FTDI interfaces (Open DMX style): no identity protocol, host-timed DMX.
+
+    An Open DMX descriptor is recognised automatically. A generic FTDI adapter is
+    offered the raw driver only after an operator probe found no widget protocol,
+    because an FTDI chip alone does not prove a DMX line is attached.
+    """
     name = "Raw FTDI"
     hints = ("OPEN DMX",)
+    queryable = False
+
+    def heartbeat(self, port):
+        return bool(getattr(port, "is_open", True))
 
     def match(self, device):
         if any(hint in descriptor(device) for hint in self.hints):
@@ -175,10 +188,13 @@ class RawFtdiFamily(InterfaceFamily):
         return MANUAL if device.vid == FTDI_VID or "DMX" in descriptor(device) else None
 
     def describe(self, device, identity):
+        from hardware_drivers import OpenDmxDriver
+        drivers = [OpenDmxDriver.protocol] if device.usb_serial else []
         text = descriptor(device)
         if "OPEN DMX" in text:
-            return "ENTTEC", "Open DMX USB", [], "Not supported", "Open DMX USB has no RDM support"
-        return device.usb_manufacturer or "FTDI", device.usb_product or "USB serial interface", [], "Unknown", ""
+            return "ENTTEC", "Open DMX USB", drivers, "Not supported", "Raw FTDI interfaces have no RDM support"
+        return (device.usb_manufacturer or "FTDI", (device.usb_product or "USB serial interface") + " (raw FTDI)",
+                drivers, "Not supported", "Raw FTDI interfaces have no RDM support")
 
 
 # Probe order: the most specific protocol first.

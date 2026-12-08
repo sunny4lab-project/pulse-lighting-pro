@@ -137,6 +137,98 @@ def build_hardware_manager(page, app, *, manager=None):
     hint = ttk.Label(inspector, style="Muted.TLabel", wraplength=290, justify="left")
     hint.pack(anchor="w", pady=(8, 0))
 
+    # ----- network nodes ------------------------------------------------
+    network_box = ttk.LabelFrame(page, text="Network DMX nodes (Art-Net · sACN)", padding=6)
+    network_box.pack(fill="x", padx=8, pady=(0, 8))
+    network_bar = ttk.Frame(network_box)
+    network_bar.pack(fill="x")
+    network_status = ttk.Label(network_bar, style="Muted.TLabel")
+    network_status.pack(side="right")
+    node_table = ttk.Treeview(network_box, columns=("protocol", "host", "outputs", "assigned", "source"),
+                              show="tree headings", height=4, selectmode="browse", style="Hw.Treeview")
+    node_table.heading("#0", text="Node")
+    node_table.column("#0", width=200)
+    for key, label, width in (("protocol", "Protocol", 80), ("host", "IP address", 120),
+                              ("outputs", "Output universes", 160), ("assigned", "Assigned universes", 150),
+                              ("source", "Source", 140)):
+        node_table.heading(key, text=label)
+        node_table.column(key, width=width, anchor="w")
+    node_table.pack(fill="x", pady=(4, 0))
+    node_assign = ttk.Frame(network_box)
+    node_assign.pack(fill="x", pady=(4, 0))
+    ttk.Label(node_assign, text="Universe", style="Muted.TLabel").pack(side="left")
+    node_universe = tk.StringVar(page, value="1")
+    ttk.Spinbox(node_assign, from_=1, to=MAX_UNIVERSE, textvariable=node_universe, width=6).pack(side="left", padx=4)
+
+    def network_allowed():
+        return allowed()
+
+    def discover_nodes():
+        if network_allowed():
+            manager.request_network_discovery()
+            refresh(force=True)
+
+    def add_node(protocol):
+        if not network_allowed():
+            return
+        from tkinter import simpledialog
+        host = simpledialog.askstring(f"Add {protocol} receiver", f"Unicast IPv4 address of the {protocol} receiver:",
+                                      parent=app.r)
+        if not host:
+            return
+        try:
+            key = manager.add_network_node(protocol, host)
+        except ValueError as exc:
+            messagebox.showerror(f"Add {protocol} receiver", str(exc), parent=app.r)
+            return
+        refresh(force=True)
+        if node_table.exists(key):
+            node_table.selection_set(key)
+
+    def assign_node():
+        chosen = node_table.selection()
+        if not chosen or not network_allowed():
+            return
+        try:
+            manager.assign(chosen[0], int(node_universe.get()))
+        except (ValueError, tk.TclError) as exc:
+            messagebox.showerror("Assign universe", str(exc), parent=app.r)
+        refresh(force=True)
+
+    def clear_node():
+        chosen = node_table.selection()
+        if not chosen or not network_allowed():
+            return
+        try:
+            number = int(node_universe.get())
+        except (ValueError, tk.TclError):
+            return
+        assignment = manager.assignments.get(number)
+        if assignment is not None and assignment.key == chosen[0]:
+            manager.unassign(number)
+        refresh(force=True)
+
+    for label, command in (("Discover Art-Net nodes", discover_nodes),
+                           ("Add Art-Net node…", lambda: add_node("Art-Net")),
+                           ("Add sACN receiver…", lambda: add_node("sACN"))):
+        ttk.Button(network_bar, text=label, style="Compact.TButton", command=command).pack(side="left", padx=(0, 4))
+    for label, command in (("Assign universe", assign_node), ("Clear universe", clear_node)):
+        ttk.Button(node_assign, text=label, style="Compact.TButton", command=command).pack(side="left", padx=(0, 4))
+
+    def draw_nodes(assignments):
+        nodes, note = manager.network_snapshot()
+        chosen = node_table.selection()
+        node_table.delete(*node_table.get_children())
+        for node in sorted(nodes, key=lambda n: (n.protocol, tuple(int(p) for p in n.host.split(".")))):
+            assigned = sorted(u for u, a in assignments.items() if a.key == node.key)
+            node_table.insert("", "end", iid=node.key, text=node.name or node.long_name or node.host,
+                              values=(node.protocol, node.host,
+                                      ", ".join(f"U{u:02}" for u in node.universes) or "—",
+                                      ", ".join(f"U{u:02}" for u in assigned) or "—", node.source))
+        if chosen and node_table.exists(chosen[0]):
+            node_table.selection_set(chosen[0])
+        network_status.configure(text=note or "Discover Art-Net nodes, or add a receiver by its IP address")
+
     # ----- routing + engineering tools ----------------------------------
     lower = ttk.Frame(page)
     lower.pack(fill="x", padx=8, pady=(0, 8))
@@ -290,8 +382,8 @@ def build_hardware_manager(page, app, *, manager=None):
         cards["Universes assigned"][0].configure(text=f"{len(covered)} / {len(needed)}" if needed else str(len(routes)))
         missing = [u for u in needed if str(u) not in routes]
         cards["Universes assigned"][1].configure(
-            text=("Patched universes without a USB route: " + ", ".join(f"{u:02}" for u in missing[:6]))
-            if missing else "Every patched universe has a USB route" if needed else "No fixtures patched")
+            text=("Patched universes without a route: " + ", ".join(f"{u:02}" for u in missing[:6]))
+            if missing else "Every patched universe has a route" if needed else "No fixtures patched")
         faults = [d for d in devices if d.status in (FAULT, NO_RESPONSE, UNPLUGGED) and d.key in universe_of]
         live = [d for d in devices if d.status in (CONNECTED, IN_OUTPUT)]
         value, detail = cards["Communication"]
@@ -328,17 +420,24 @@ def build_hardware_manager(page, app, *, manager=None):
         # routing table
         route_table.delete(*route_table.get_children())
         for universe in sorted(set(needed) | set(assignments)):
-            device = by_key.get(assignments[universe].key) if universe in assignments else None
+            assignment = assignments.get(universe)
+            device = by_key.get(assignment.key) if assignment else None
+            if assignment is not None and assignment.key.startswith("net:"):
+                _net, protocol, host = assignment.key.split(":", 2)
+                route_table.insert("", "end", values=(f"U{universe:02} · {patched.get(universe, 0)}", host, protocol,
+                                                       "network", "Ready · unicast to this node"), tags=("ready",))
+                continue
             if str(universe) in routes:
                 state, tag = "Ready · routes come from this interface", "ready"
             elif universe in problems:
                 state, tag = problems[universe], "problem"
             else:
-                state, tag = "No USB interface assigned (Art-Net / sACN can be set in Installation Output)", "problem"
+                state, tag = "No interface or network node assigned", "problem"
             route_table.insert("", "end", values=(f"U{universe:02} · {patched.get(universe, 0)}",
                                                    device.title if device else "—",
                                                    assignments[universe].driver if universe in assignments else "—",
                                                    device.port if device else "—", state), tags=(tag,))
+        draw_nodes(assignments)
         show_inspector(by_key.get(selected[0]), universe_of, stats)
 
     def show_inspector(device, universe_of, stats):
@@ -408,7 +507,7 @@ def build_hardware_manager(page, app, *, manager=None):
         elif number is None:
             hint.configure(text=f"Driver {device.driver} was selected automatically"
                                 f"{'' if device.driver_auto else ' (changed by operator)'}. Choose a universe and "
-                                "assign: Installation Output uses this interface's reported serial and firmware, "
+                                "assign: Installation Output uses the identity this interface reported, "
                                 "so nothing needs to be typed or imported.")
         else:
             hint.configure(text=f"Assigned to universe {number:02}. Output stays disarmed until you arm it in "
@@ -504,6 +603,11 @@ def build_hardware_manager(page, app, *, manager=None):
     return manager
 
 
+def time_stamp_name():
+    import time as _time
+    return _time.strftime("pulse-hardware-report-%Y%m%d-%H%M%S.json")
+
+
 def build_bench_tools(tools, app, manager, selected_device):
     """Diagnostics, commissioning, accounts and the isolated dimmer-only bench."""
     from bench_output import BenchSession
@@ -526,7 +630,27 @@ def build_bench_tools(tools, app, manager, selected_device):
         from commissioning_workspace import open_commissioning
         open_commissioning(app)
 
-    for label, command in (("Open Hardware Diagnostics Center", diagnostics_center),
+    def export_report():
+        import json
+        from tkinter import filedialog
+        report = manager.report()
+        session = getattr(app, "installation_session", None)
+        if getattr(app, "installation_active", False) and session is not None:
+            report["output_diagnostics"] = {str(u): w.diagnostics() for u, w in getattr(session, "usb", {}).items()}
+        bench = bench_diagnostics()
+        if bench:
+            report["bench_diagnostics"] = bench
+        path = filedialog.asksaveasfilename(parent=app.r, title="Export hardware report", defaultextension=".json",
+                                            initialfile=time_stamp_name(), filetypes=(("JSON", "*.json"),))
+        if path:
+            try:
+                with open(path, "w", encoding="utf-8") as target:
+                    json.dump(report, target, indent=2, default=str)
+            except OSError as exc:
+                messagebox.showerror("Export hardware report", str(exc), parent=app.r)
+
+    for label, command in (("Export hardware report…", export_report),
+                           ("Open Hardware Diagnostics Center", diagnostics_center),
                            ("Hardware Commissioning", commissioning),
                            ("Local operator accounts", app.operator_accounts)):
         ttk.Button(tools, text=label, style="Compact.TButton", command=command).pack(fill="x", pady=1)
