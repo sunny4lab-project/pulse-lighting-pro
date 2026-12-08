@@ -2,16 +2,19 @@
 from tkinter import simpledialog
 
 from commissioning import MANUAL_ATTRIBUTES
-from hardware_drivers import USB_DRIVERS
-from usb_discovery import usb_interfaces
 
 
 class ConfigurationCancelled(Exception):
     pass
 
 
-def configure_installation(parent, patch):
-    """Return one complete reviewed configuration or leave the previous one intact."""
+def configure_installation(parent, patch, hardware=None):
+    """Return one complete reviewed configuration or leave the previous one intact.
+
+    USB routes come from the Hardware Manager assignments, using the serial and
+    firmware each interface reported. Universes without a USB interface can use an
+    explicit Art-Net or sACN receiver.
+    """
     def ask(title, prompt, initial=""):
         value = simpledialog.askstring(title, prompt, initialvalue=initial, parent=parent)
         if value is None:
@@ -59,22 +62,18 @@ def configure_installation(parent, patch):
                       "safe_slots": safe_slots, "movement_limits": movement, "channel_limits": guarded},
             "chart": chart, "ranges": ranges,
         })
-    protocols = (*USB_DRIVERS, "Art-Net", "sACN")
+    usb_routes, problems = hardware.routes() if hardware is not None else ({}, {})
     routes = {}
     for universe in sorted({fixture.universe for fixture in patch.fixtures.values()}):
-        protocol = ask("Universe route", f"Universe {universe}\nSelect one of: {', '.join(protocols)}")
-        if protocol not in protocols:
-            raise ValueError("Select a supported output driver.")
-        if protocol in USB_DRIVERS:
-            devices = usb_interfaces()
-            choices = "\n".join(f"{dev['port']} · {dev['model']}" for dev in devices[:12])
-            port = ask("USB interface", f"Universe {universe}\n{choices or 'No serial interfaces detected.'}\nEnter the reviewed port.")
-            serial = ask("Reviewed device serial", "Enter the eight hexadecimal case serial digits.", "").lower()
-            if len(serial) != 8 or any(character not in "0123456789abcdef" for character in serial):
-                raise ValueError("Use exactly eight hexadecimal serial digits.")
-            firmware = ask("Reviewed firmware", "Enter the expected widget firmware as major.minor.")
-            routes[str(universe)] = {"protocol": protocol, "port": port, "case_serial": serial, "firmware": firmware}
-        else:
-            host = ask("Network receiver", f"Universe {universe}\nEnter the receiver's unicast IPv4 address.")
-            routes[str(universe)] = {"protocol": protocol, "host": host}
+        if str(universe) in usb_routes:
+            routes[str(universe)] = dict(usb_routes[str(universe)])
+            continue
+        if universe in problems:
+            raise ValueError(f"Universe {universe}: {problems[universe]}. Check it in Hardware Manager.")
+        protocol = ask("Universe route", f"Universe {universe} has no USB interface assigned in Hardware Manager.\n"
+                                         "Enter Art-Net or sACN for a network receiver.")
+        if protocol not in ("Art-Net", "sACN"):
+            raise ValueError("Assign a USB interface in Hardware Manager, or choose Art-Net or sACN.")
+        host = ask("Network receiver", f"Universe {universe}\nEnter the receiver's unicast IPv4 address.")
+        routes[str(universe)] = {"protocol": protocol, "host": host}
     return {"fixtures": entries, "routes": routes}

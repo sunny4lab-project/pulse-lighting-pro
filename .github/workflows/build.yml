@@ -69,6 +69,9 @@ jobs:
           }
           if ($app.ExitCode) { exit $app.ExitCode }
           if (-not (Test-Path (Join-Path $env:PULSE_INSTALLED_CAPTURE_DIR 'Fixtures.png'))) { throw 'Installed Fixtures screenshot was not captured' }
+          if (-not (Test-Path (Join-Path $env:PULSE_INSTALLED_CAPTURE_DIR 'Hardware.png'))) { throw 'Installed Hardware Manager screenshot was not captured' }
+          if (-not (Test-Path (Join-Path $env:PULSE_INSTALLED_CAPTURE_DIR 'hardware-discovery.json'))) { throw 'Installed USB discovery did not run' }
+          Get-Content (Join-Path $env:PULSE_INSTALLED_CAPTURE_DIR 'hardware-discovery.json')
           Remove-Item Env:PULSE_INSTALLED_CAPTURE_DIR
           python verify_workspaces.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -85,6 +88,28 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item -LiteralPath HARDWARE_COMMISSIONING.md -Destination installers
           Copy-Item -LiteralPath PHYSICAL_OUTPUT_STATUS.md -Destination installers
+      - name: Package, install and exercise macOS application
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mkdir -p installers staging
+          ditto dist/PulseLightingPro.app staging/PulseLightingPro.app
+          ln -s /Applications staging/Applications
+          hdiutil create -volname "Pulse Lighting Pro" -srcfolder staging -format UDZO installers/PulseLightingPro-macOS-arm64.dmg
+          hdiutil verify installers/PulseLightingPro-macOS-arm64.dmg
+          volume=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" installers/PulseLightingPro-macOS-arm64.dmg
+          rm -rf /Applications/PulseLightingPro.app
+          ditto "$volume/PulseLightingPro.app" /Applications/PulseLightingPro.app
+          hdiutil detach "$volume"
+          capture="$PWD/installers/installed-workspaces-macos"
+          mkdir -p "$capture"
+          PULSE_INSTALLED_CAPTURE_DIR="$capture" python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=90)' /Applications/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
+          test -s "$capture/hardware-discovery.json"
+          cat "$capture/hardware-discovery.json"
+          ls -la "$capture"
+          if [ ! -s "$capture/Hardware.png" ]; then echo "::warning::macOS screen capture unavailable on this runner"; fi
+          (cd installers && shasum -a 256 ./*.dmg > SHA256SUMS-macOS.txt)
       - name: Build and exercise Ubuntu installer
         if: runner.os == 'Linux'
         run: |
@@ -119,7 +144,6 @@ jobs:
           name: PulseLightingPro-${{ matrix.os }}
           path: dist/
       - uses: actions/upload-artifact@v4
-        if: runner.os != 'macOS'
         with:
           name: PulseLightingPro-installer-${{ matrix.os }}
           path: installers/
