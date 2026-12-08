@@ -1,8 +1,14 @@
 """Locally authorized, explicitly armed output for a documented installation."""
+import time
 from ipaddress import IPv4Address
 from socket import AF_INET, SOCK_DGRAM, socket
 
 from commissioning import MANUAL_ATTRIBUTES
+
+# Strobe is transmitted only when a fixture's review explicitly lists it; its range must
+# then sit inside the review's strobe channel limit (checked by the output plan).
+# Service slots (reset, lamp, macros) stay protected at their reviewed safe values.
+TRANSMITTABLE_ATTRIBUTES = MANUAL_ATTRIBUTES | {"Strobe"}
 from hardware_drivers import USB_DRIVERS
 from output_transport import RoutedOutput
 from playback_mix import mix_levels
@@ -29,8 +35,12 @@ class Installation:
                     (None,"Unknown","Simulation only") or not isinstance(chart,str) or not chart.strip()):
                 raise ValueError("A documented manufacturer personality is required")
             ranges=record["ranges"]
-            if not ranges or set(ranges)-MANUAL_ATTRIBUTES or "Dimmer" not in ranges:
-                raise ValueError("Review the dimmer and transmitted attributes. Service and strobe are protected.")
+            if not ranges or set(ranges)-TRANSMITTABLE_ATTRIBUTES or "Dimmer" not in ranges:
+                raise ValueError("Review the dimmer and transmitted attributes. Service slots are protected.")
+            if "Strobe" in ranges and ("Strobe" not in entry.channel_limits
+                                       or not entry.channel_limits["Strobe"][0]<=ranges["Strobe"][0]
+                                       <=ranges["Strobe"][1]<=entry.channel_limits["Strobe"][1]):
+                raise ValueError("Strobe needs a reviewed range inside the fixture's strobe limit")
             channels=fixture.channels
             if entry.safe_slots[channels["Dimmer"]-1] or (
                     "DimmerFine" in channels and entry.safe_slots[channels["DimmerFine"]-1]):
@@ -76,14 +86,19 @@ class Installation:
                 or self.patch_signature(app.patch)!=self.signature):
             raise ValueError("The reviewed patch changed")
         intensities=mix_levels(app.patch,app.cues,app.faders,app.flashes,app.group_masters,app.master.get())
+        # The authoritative resolved state (programmer, playback, movement, intensity/colour
+        # effects, live Pixel Map): the same values the Visualizer draws.
+        from lighting_state import resolve_app
+        elapsed=time.monotonic()-getattr(app,"effect_start",time.monotonic())
+        resolved=resolve_app(app,intensities,elapsed,names=list(self.allowed))
         result={}
         for name,ranges in self.allowed.items():
-            values=app.patch.levels[name]
+            values,intensity,changed=resolved[name]
             result[name]={}
             for attribute,(low,high) in ranges.items():
                 level=values[attribute]
                 if attribute=="Dimmer":
-                    level=intensities[name]
+                    level=intensity
                 fine=attribute+"Fine"
                 if attribute in ("Pan","Tilt","Dimmer") and fine in values:
                     if attribute=="Dimmer":
@@ -91,7 +106,10 @@ class Installation:
                         level*=257
                     else:
                         level=level*256+values[fine]
-                if not low<=level<=high:
+                if attribute in changed:
+                    # Effects move within the reviewed envelope; they never leave it.
+                    level=max(low,min(high,level))
+                elif not low<=level<=high:
                     raise ValueError(f"{name}: {attribute} is outside the reviewed range")
                 result[name][attribute]=level
         return result

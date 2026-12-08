@@ -3,7 +3,9 @@
 The library lists the movement patterns from show_engine and the preview effects the
 visualizer already renders. The graph is computed with the same functions the
 visualizer uses (movement_positions and app.preview_effect), so what is plotted is
-what the stage preview does. Effects are preview-only: they never change DMX output.
+what the stage preview does. Effects are part of the authoritative resolved state
+(lighting_state): the Visualizer draws it and armed output sends it, within each
+fixture's reviewed range.
 """
 import math
 import time
@@ -72,7 +74,7 @@ class EffectsWorkspace:
             ttk.Spinbox(row, from_=0, to=360, increment=15, textvariable=var, width=6).pack(side="right")
         ttk.Checkbutton(params, text="Animate slow strobe in preview",
                         variable=app.animate_strobe).pack(anchor="w", pady=(6, 0))
-        ttk.Label(params, text="Effects run in the stage preview only.\nThey never change DMX output.",
+        ttk.Label(params, text="Effects drive the Visualizer and, when output is armed,\nthe DMX output within each fixture's reviewed range.",
                   style="Muted.TLabel", justify="left").pack(anchor="w", pady=(10, 0))
 
         centre = ttk.LabelFrame(body, text="Effect preview", padding=8)
@@ -239,7 +241,7 @@ class EffectsWorkspace:
                               f"{rate:g} Hz · depth {self.app.effect_depth.get()}" if pattern != "Static" else "Idle"),
                  "Intensity / colour": (preview or "Off", "Preview" if preview else "Idle"),
                  "Strobe preview": ("On" if strobe else "Off", "Slow strobe animation" if strobe else "Idle"),
-                 "Fixtures moving": (str(moving), "Stage preview only")}
+                 "Fixtures moving": (str(moving), "Visualizer and armed output")}
         for name, (value, detail) in cards.items():
             value_label, detail_label = self.cards[name]
             value_label.configure(text=value)
