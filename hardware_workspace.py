@@ -35,9 +35,10 @@ def build_hardware_manager(page, app, *, manager=None):
     titles.pack(side="left")
     ttk.Label(titles, text="SETUP / USB DMX HARDWARE", style="HwCrumb.TLabel").pack(anchor="w")
     ttk.Label(titles, text="Hardware Manager", style="HwTitle.TLabel").pack(anchor="w")
-    ttk.Label(titles, text="Plug in a USB DMX interface: it is found and identified automatically. "
-                           "Assign it to a universe, then arm from Installation Output.",
-              style="Muted.TLabel").pack(anchor="w")
+    intro = ttk.Label(titles, text="Plug in a USB DMX interface: it is found and identified automatically. "
+                                   "Assign it to a universe, then arm from Installation Output.",
+                      style="Muted.TLabel")
+    intro.pack(anchor="w")
     actions = ttk.Frame(header)
     actions.pack(side="right", anchor="s")
 
@@ -392,6 +393,68 @@ def build_hardware_manager(page, app, *, manager=None):
         if visible:
             refresh()
         page.after(400 if visible else 2000, tick)
+
+    # Responsive layout: side by side on wide windows, stacked below 1250 px so every
+    # control stays reachable without horizontal scrolling (down to 800 x 600).
+    layout_mode = [None]
+
+    def relayout(_event=None):
+        try:
+            width = page.master.winfo_width() if page.master.winfo_width() > 1 else page.winfo_width()
+        except tk.TclError:
+            return
+        mode = ("wide" if width >= 1250 else "medium" if width >= 900 else "narrow")
+        if mode == layout_mode[0]:
+            return
+        layout_mode[0] = mode
+        stacked = mode != "wide"
+        devices_box.pack_forget()
+        inspector.pack_forget()
+        if stacked:
+            devices_box.pack(side="top", fill="both", expand=True)
+            inspector.pack(side="top", fill="x", pady=(8, 0))
+        else:
+            inspector.pack(side="right", fill="y", padx=(8, 0))
+            devices_box.pack(side="left", fill="both", expand=True)
+        routing.pack_forget()
+        tools.pack_forget()
+        if stacked:
+            routing.pack(side="top", fill="both", expand=True)
+            tools.pack(side="top", fill="x", pady=(8, 0))
+        else:
+            tools.pack(side="right", fill="y", padx=(8, 0))
+            routing.pack(side="left", fill="both", expand=True)
+        all_columns = [c[0] for c in columns]
+        table.configure(displaycolumns=all_columns if not stacked else
+                        [c for c in all_columns if c not in ("manufacturer", "serial")]
+                        if mode == "medium" else ["port", "driver", "universe", "comms"])
+        compact = {"#0": 165, "port": 58, "firmware": 56, "driver": 118, "universe": 58, "rdm": 108, "comms": 128}
+        table.column("#0", width=compact["#0"] if stacked else 190)
+        for key, _label, wide in columns:
+            table.column(key, width=compact.get(key, wide) if stacked else wide)
+        for key, narrow_width, wide in (("fixtures", 96, 120), ("interface", 160, 200), ("driver", 110, 130),
+                                        ("port", 58, 70), ("state", 220, 300)):
+            route_table.column(key, width=narrow_width if stacked else wide)
+        actions.pack_forget()
+        if stacked:
+            actions.pack(in_=titles, anchor="w", pady=(6, 0))
+        else:
+            actions.pack(in_=header, side="right", anchor="s")
+        intro.configure(wraplength=0 if not stacked else max(300, width - 80))
+        per_row = 4 if mode == "wide" else 2
+        for index, name in enumerate(cards):
+            card = cards[name][0].master
+            card.grid_configure(row=index // per_row, column=index % per_row,
+                                padx=(0 if index % per_row == 0 else 6, 0), pady=(0, 6 if per_row == 2 else 0))
+        for column in range(4):
+            cards_row.columnconfigure(column, weight=1 if column < per_row else 0,
+                                      uniform="hw cards" if column < per_row else "")
+        wrap = 290 if not stacked else max(300, min(900, width - 80))
+        for label in (title, subtitle, hint):
+            label.configure(wraplength=wrap)
+
+    page.master.bind("<Configure>", relayout, add="+")
+    page.bind("<Map>", relayout, add="+")
 
     build_bench_tools(tools, app, manager, selected_device)
     app.r.bind("<Destroy>", lambda e: manager.close() if e.widget is app.r else None, add="+")
