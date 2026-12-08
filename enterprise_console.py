@@ -10,6 +10,7 @@ from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
 from cue_routes import validate_route
 import time
+import weakref
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
 from show_recovery import recovery_directory, save_snapshot, snapshots
@@ -25,6 +26,7 @@ from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, aim_angles, beam_color, beam_state, calibration, draw_effects, optical_profile
 import stage3d
+import gpu_stage
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
 
 class EnterpriseConsole(FullStudio):
@@ -114,6 +116,13 @@ class EnterpriseConsole(FullStudio):
         self.stage_show_room=tk.BooleanVar(value=True)
         self.stage_show_beams=tk.BooleanVar(value=True)
         self.stage_canvas_override={}
+        self.beam_pools=weakref.WeakKeyDictionary()
+        self.stage_renderer=tk.StringVar(value="Auto")
+        self.stage_screen_image=None
+        # Check for a graphics card once the console has settled, off the UI thread.
+        self.r.after(3000,gpu_stage.probe_async)
+        self.gpu_images=weakref.WeakKeyDictionary()
+        self.gpu_frames=weakref.WeakKeyDictionary()
         self.stage_views=[]
         self.inspected_fixture=None
         self.install_stage_toolbar(toolbar,camera_bar)
@@ -134,8 +143,10 @@ class EnterpriseConsole(FullStudio):
         self.drag_fixture=None
         self.stage_page=tk.IntVar(value=1)
         self.animate_strobe=tk.BooleanVar(value=False)
-        self.stage_fps=tk.StringVar(value='10')
-        ttk.Combobox(left,textvariable=self.stage_fps,values=['10','20','30'],state='readonly',width=5).pack(anchor='w')
+        self.stage_fps=tk.StringVar(value='Adaptive')
+        self.next_stage_frame=0.0
+        self.stage_idle_frames=0
+        ttk.Combobox(left,textvariable=self.stage_fps,values=['Adaptive','10','20','30'],state='readonly',width=9).pack(anchor='w')
         ttk.Checkbutton(left,text="Animate slow strobe preview",variable=self.animate_strobe).pack(anchor="w")
         ttk.Label(left,text="Stage page (64 fixtures)").pack(anchor="w")
         ttk.Spinbox(left,from_=1,to=2048,textvariable=self.stage_page,width=6).pack(anchor="w")
@@ -547,7 +558,8 @@ class EnterpriseConsole(FullStudio):
         save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
                   mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
-                  integration_routes=self.integration_routes,stage_views=self.stage_views,backup=backup)
+                  integration_routes=self.integration_routes,stage_views=self.stage_views,
+                  screen_image=self.stage_screen_image,backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -603,12 +615,14 @@ class EnterpriseConsole(FullStudio):
             if self.physical_session_active():
                 return
             try:
-                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes,views=load_show(
-                    path,include_stage=True,include_programming=True,include_cue_names=True,
-                    include_integration_routes=True,include_stage_views=True)
+                (patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes,views,
+                 screen_image)=load_show(path,include_stage=True,include_programming=True,include_cue_names=True,
+                                         include_integration_routes=True,include_stage_views=True,
+                                         include_screen_image=True)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
+                self.stage_screen_image=screen_image
                 self.stage_hidden_groups=set()
                 self.inspected_fixture=None
                 self.palettes=palettes
@@ -654,8 +668,59 @@ class EnterpriseConsole(FullStudio):
         try: bank=self.bank.get()
         except tk.TclError: return
         self.go_cue((bank,i))
+    def cue_order(self):
+        """Cues in playback order: the timeline sequence if there is one, else stored order."""
+        if self.cue_stack:
+            return [(b,s) for b,s,_ in self.cue_stack]
+        return sorted(self.cues)
+    def next_cue_key(self):
+        if self.cue_stack:
+            index=self.timeline_status()["index"]
+            return self.cue_order()[index] if index<len(self.cue_stack) else None
+        keys=self.cue_order()
+        if not keys:
+            return None
+        index=keys.index(self.active_cue)+1 if self.active_cue in keys else 0
+        return keys[index%len(keys)]
+    def go_next_cue(self):
+        if self.cue_stack:
+            self.timeline_go()
+            return
+        key=self.next_cue_key()
+        if key is not None:
+            self.go_cue(key)
+    def go_previous_cue(self):
+        if self.cue_stack:
+            index=self.timeline_status()["index"]
+            if index>=2:
+                self.timeline_jump(index-2)
+            return
+        keys=self.cue_order()
+        if self.active_cue in keys and keys.index(self.active_cue)>0:
+            self.go_cue(keys[keys.index(self.active_cue)-1])
+    def stop_playback(self):
+        if self.command_allowed("play"):
+            self.timeline_stop()
+            self.dynamic_playback=None
+            self.transition=self.hold_started=None
+            self.flashes.clear()
+            self.pattern.set("Static")
+    def cue_advance_paused(self):
+        """GO is paused while an output fault is unresolved (Figma flow 09): re-arm clears it."""
+        return bool(getattr(self,"installation_fault",None))
+    def acknowledge_output_fault(self):
+        """Operator confirms the stage state; output stays disarmed and blacked out."""
+        if not getattr(self,"installation_fault",None):
+            return False
+        if not messagebox.askyesno("Acknowledge output fault",
+                "Confirm the crew has checked the actual stage state. Output stays disarmed and in "
+                "blackout; cues will run in the preview until output is re-armed.",parent=self.r):
+            return False
+        self.set_black(True)
+        self.installation_fault=None
+        return True
     def go_cue(self,key):
-        if not self.command_allowed("play",notify=False):
+        if self.cue_advance_paused() or not self.command_allowed("play",notify=False):
             return
         target=self.cues.get(key)
         if target is None: return
@@ -858,19 +923,59 @@ class EnterpriseConsole(FullStudio):
         # left the Visualizer blank until the operator switched tabs.
         target = (dashboard_stage if dashboard_stage is not None and dashboard_stage.winfo_viewable()
                   else self.stage)
-        visible=not dashboard_visible and target.winfo_viewable()
-        if visible and self.render_stage(target):
-            self.stage_frames.append(started)
+        window_shown = self.window_shown()
+        visible=window_shown and not dashboard_visible and target.winfo_viewable()
+        cap=self.preview_fps_cap()
+        drew=False
+        if visible and started>=self.next_stage_frame:
+            drew=bool(self.render_stage(target))
+            if drew:
+                self.stage_frames.append(started)
+                self.stage_idle_frames=0
+            else:
+                self.stage_idle_frames+=1
+            self.next_stage_frame=started+1/cap-.002
         if started>=self.next_readout:
             if not dashboard_visible and self.attribute_panel.winfo_ismapped():
                 self.refresh_programmer_widgets()
             if not dashboard_visible and self.output_monitor.winfo_ismapped():
                 self.output_monitor.refresh()
             self.next_readout=started+.25
-        period=1000/int(self.stage_fps.get()) if visible else (
-            33 if dashboard_visible else 40 if self.transition or getattr(self,"dynamic_playback",None) else 100)
+        engine_busy=bool(self.transition or getattr(self,"dynamic_playback",None))
+        period=self.preview_period(visible,dashboard_visible,engine_busy,cap)
         delay=max(1,round(period-1000*(time.perf_counter()-started)))
         self.r.after(delay,self.preview_tick)
+    ADAPTIVE_FPS=15
+    IDLE_CHECK_MS=200
+    def preview_fps_cap(self):
+        """Frame cap: a fixed rate from Settings, or 15 for Adaptive (the default)."""
+        try:
+            return max(1,min(60,int(self.stage_fps.get())))
+        except (ValueError,tk.TclError):
+            return self.ADAPTIVE_FPS
+    def window_shown(self):
+        try:
+            return self.r.state()!="iconic" and self.r.winfo_viewable()
+        except tk.TclError:
+            return False
+    def preview_period(self,visible,dashboard_visible,engine_busy,cap):
+        """Milliseconds until the next tick.
+
+        The tick also advances fades and timeline cues, which reach real output, so the
+        engine keeps its cadence (40 ms during fades, 100 ms otherwise) whatever is drawn.
+        Drawing is what adapts: full rate while the picture changes, a slow check when it
+        is still, and nothing while the window is minimised or the stage is hidden.
+        """
+        engine=40 if engine_busy else 100
+        if dashboard_visible:
+            return 33
+        if not visible:
+            return engine
+        if self.stage_fps.get()!="Adaptive":
+            return min(engine,1000/cap)
+        if self.stage_idle_frames>=3:
+            return min(engine*2 if not engine_busy else engine,self.IDLE_CHECK_MS)
+        return min(engine,1000/cap)
     def process_preview_commands(self):
         self.advance_timeline()
         self.advance_transition()
@@ -964,6 +1069,7 @@ class EnterpriseConsole(FullStudio):
             camera=(self.stage_orbit,self.stage_zoom,self.stage_offset)
             hidden=frozenset(self.stage_hidden_groups)
             room,beams=self.stage_show_room.get(),self.stage_show_beams.get()
+        gpu=self.gpu_renderer() if view=="3D" else None
         try: page=max(0,self.stage_page.get()-1)
         except tk.TclError: page=0
         total, fixtures=self.patch.search(page=page,size=64)
@@ -986,22 +1092,30 @@ class EnterpriseConsole(FullStudio):
                                self.positions.get(f.name),self.mounts.get(f.name),
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
                                self.group_masters.get(f.group)) for f in fixtures)
-            key=(w,h,view,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
+            key=(w,h,view,gpu is not None,self.stage_screen_image,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
                  self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key,physical)
-            if key==self.stage_render_key:
+            if key==self.stage_render_key and not (gpu is not None and self.gpu_needs_settle(c)):
                 return
         self.stage_render_key=key
         placements=tuple((f.name,f.group,self.positions.get(f.name),self.mounts.get(f.name))
                          for f in fixtures)
-        geometry=(w,h,view,grid,self.stage_dims,camera,room,placements)
+        geometry=(w,h,view,gpu is not None,grid,self.stage_dims,camera,room,placements)
         if geometry!=self.stage_geometry_key:
             if view=="3D":
-                self.rebuild_stage_3d(w,h,grid,placements,c,camera,room)
+                self.rebuild_stage_3d(w,h,grid,placements,c,camera,room,gpu=gpu is not None)
             else:
                 self.rebuild_stage_geometry(w,h,view,grid,placements,c,camera,room)
             self.stage_geometry_key=geometry
-        else:
+            self.beam_pools.pop(c,None)
+        elif view!="3D":
             c.delete("preview-beam")
+        pool=None
+        scene=([],[],[],[]) if gpu is not None else None
+        if view=="3D" and gpu is None:
+            pool=self.beam_pools.get(c)
+            if pool is None:
+                pool=self.beam_pools[c]=stage3d.BeamPool(c)
+            pool.begin()
         elapsed=time.monotonic()-self.effect_start
         motion=movement_positions(len(fixtures),elapsed,pattern,self.effect_rate.get(),self.effect_depth.get(),
                                   self.effect_spread.get(),self.effect_phase.get()) if pattern!="Static" else None
@@ -1024,16 +1138,23 @@ class EnterpriseConsole(FullStudio):
             limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION)
             state=beam_state(values,level,motion[i] if motion else None,
                              view=view,yaw=yaw,limits=limits,optics=optics)
-            if not beams:
+            if scene is not None:
+                self.collect_gpu_fixture(scene,f,i,values,motion[i] if motion else None,yaw,limits,state,
+                                         elapsed,strobe,beams)
+            elif not beams:
                 pass
             elif view=="3D":
-                self.draw_beam_3d(c,f,i,values,motion[i] if motion else None,yaw,limits,state,elapsed,strobe)
+                self.draw_beam_3d(c,f,i,values,motion[i] if motion else None,yaw,limits,state,elapsed,strobe,pool)
             else:
                 draw_effects(c,x,y,min(w,h)*camera[1],state,values,elapsed,strobe,optics=optics)
             marker,color,lit=self.stage_markers[f.name]
-            if bool(level)!=lit:
+            if scene is None and bool(level)!=lit:
                 c.itemconfigure(marker,fill=color if level else "#263648")
                 self.stage_markers[f.name]=(marker,color,bool(level))
+        if pool is not None:
+            pool.end()
+        if scene is not None:
+            self.present_gpu(c,gpu,w,h,camera,room,scene)
         c.delete("preview-selection")
         if c is self.stage and self.inspected_fixture:
             hit=next((hit for hit in self.stage_hits if hit and hit[0]==self.inspected_fixture),None)
@@ -1047,7 +1168,7 @@ class EnterpriseConsole(FullStudio):
         return True
 
     def rebuild_stage_geometry(self,w,h,view,grid,placements,c,camera=None,room=True):
-        c.delete("preview-beam","preview-layout","preview-marker")
+        c.delete("preview-beam","preview-layout","preview-marker","preview-gpu")
         width,depth,height=self.stage_dims
         vertical=depth if view=="Top" else height
         zoom,offset=(camera[1],camera[2]) if camera else (self.stage_zoom,self.stage_offset)
@@ -1088,10 +1209,15 @@ class EnterpriseConsole(FullStudio):
             self.stage_hits.append((name,x,y))
             self.stage_markers[name]=(marker,color,False)
 
-    def rebuild_stage_3d(self,w,h,grid,placements,c,camera,room=True):
-        """Perspective scene: room, back screen, floor grid, fixtures at mounting height."""
+    def rebuild_stage_3d(self,w,h,grid,placements,c,camera,room=True,gpu=False):
+        """Perspective scene: room, back screen, floor grid, fixtures at mounting height.
+
+        With ``gpu`` the room, rig and beams come from the GPU image underneath; only
+        clickable outline markers, labels and the title are drawn here.
+        """
         orbit,zoom,offset=camera
-        c.delete("preview-beam","preview-layout","preview-marker")
+        c.delete("preview-beam","preview-layout","preview-marker","preview-gpu")
+        vector_room=room and not gpu
         cam=stage3d.Camera(self.stage_dims,w,h,orbit,zoom,offset)
         self.stage_camera=cam
         W,D,H=self.stage_dims
@@ -1104,15 +1230,20 @@ class EnterpriseConsole(FullStudio):
             pa,pb=cam.project(a),cam.project(b)
             if pa and pb:
                 c.create_line(pa[0],pa[1],pb[0],pb[1],tags=layout,**style)
-        if room and cam.eye[1]<D:
+        if gpu:
+            image=self.gpu_images.get(c)
+            if image is None:
+                image=self.gpu_images[c]=(tk.PhotoImage(master=c),tk.PhotoImage(master=c))
+            c.create_image(0,0,anchor="nw",image=image[0],tags="preview-gpu")
+        if vector_room and cam.eye[1]<D:
             poly([(0,D,0),(W,D,0),(W,D,H),(0,D,H)],fill="#0b1622",outline="#22344a")
             poly([(W*.32,D,H*.34),(W*.68,D,H*.34),(W*.68,D,H*.82),(W*.32,D,H*.82)],
                  fill="#0e223b",outline="#2a4a73")
-        for x in (0,W) if room else ():
+        for x in (0,W) if vector_room else ():
             line((x,0,0),(x,D,0),fill="#22344a")
             line((x,D,0),(x,D,H),fill="#22344a")
             line((x,D,H),(x,D*.55,H),fill="#1a2838",dash=(3,4))
-        if cam.eye[2]>0:
+        if cam.eye[2]>0 and not gpu:
             poly([(0,0,0),(W,0,0),(W,D,0),(0,D,0)],fill="#0f1b28",outline="#405369")
             if room:
                 poly([(W*.19,D*.26,0),(W*.81,D*.26,0),(W*.81,D*.74,0),(W*.19,D*.74,0)],
@@ -1145,18 +1276,118 @@ class EnterpriseConsole(FullStudio):
                 continue
             x,y,_=point
             px,py,elevation=self.stage_world[index]
-            if elevation>.05:
+            if elevation>.05 and not gpu:
                 line(stage3d.world_point(px,py,elevation,self.stage_dims),
                      stage3d.world_point(px,py,0,self.stage_dims),fill="#22344a",dash=(2,3))
             radius=2 if compact else max(3,min(8,cam.scale_at(depth)*.13))
-            marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="#263648",outline=color,
-                                 width=1 if compact else 1.5,tags="preview-marker")
+            marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="" if gpu else "#263648",
+                                 outline=color,width=1 if compact else 1.5,tags="preview-marker")
             if not compact:
                 stage3d.place_label(c,labels,x+radius+2,y,stage3d.short_label(name))
             self.stage_hits[index]=(name,x,y)
             self.stage_markers[name]=(marker,color,False)
 
-    def draw_beam_3d(self,c,fixture,index,values,motion,yaw,limits,state,elapsed,strobe):
+    def gpu_renderer(self):
+        """The GPU renderer to use, or None for the vector renderer.
+
+        Auto uses the GPU only on real graphics hardware: software OpenGL (virtual
+        machines, remote desktops) would cost more CPU than the vector view.
+        """
+        mode=self.stage_renderer.get()
+        if mode=="Vector":
+            return None
+        if mode=="Auto" and not gpu_stage.probe_ready():
+            return None  # keep the vector view until the background check finishes
+        gpu=gpu_stage.shared(require_hardware=mode=="Auto")
+        if gpu is None or (mode=="Auto" and gpu.software):
+            return None
+        return gpu
+    def gpu_status(self):
+        mode=self.stage_renderer.get()
+        if mode=="Vector":
+            return "Vector renderer: outlines only, lowest CPU."
+        if mode=="Auto":
+            facts=gpu_stage.probe()
+            if "error" in facts:
+                return f"Vector renderer: OpenGL unavailable ({facts['error']})."
+            if facts.get("software"):
+                return (f"Vector renderer: only software OpenGL found ({facts['renderer']}). "
+                        "Choose GPU to force real 3D (uses more CPU).")
+        gpu=gpu_stage.shared(require_hardware=mode=="Auto")
+        if gpu is None:
+            return f"Vector renderer: {gpu_stage.failure()}."
+        return f"Real 3D on {gpu.renderer}."
+    def gpu_needs_settle(self,c):
+        """After motion stops, draw one full-resolution frame over the half-resolution ones."""
+        frame=self.gpu_frames.get(c)
+        return bool(frame and frame[1] and time.monotonic()-frame[0]>.15)
+    def collect_gpu_fixture(self,scene,fixture,index,values,motion,yaw,limits,state,elapsed,strobe,beams_on):
+        from stage_renderer import trace_stage
+        rig,lights,beams,heads=scene
+        fx,fy,elevation=self.stage_world[index]
+        W,D,_=self.stage_dims
+        origin=(fx*W,fy*D,elevation)
+        rig.append(origin)
+        heading,pitch=aim_angles(values,motion,yaw,limits)
+        pitch=stage3d.aim_without_tilt("Tilt" in fixture.channels,pitch)
+        direction=(math.sin(heading)*math.cos(pitch),math.cos(heading)*math.cos(pitch),math.sin(pitch))
+        _,_,width,brightness,rgb,softness=state
+        rate=min(2,max(0,values.get("Strobe",0))/255*2)
+        lit=brightness>0 and any(rgb) and not (rate and strobe and (elapsed*rate)%1>=.5)
+        heads.append((origin,direction,tuple(c*brightness for c in rgb) if lit else (0.02,0.02,0.025)))
+        if not lit:
+            return
+        *_,travel=trace_stage(fx,fy,elevation,heading,pitch,self.stage_dims)
+        if travel<=.05:
+            return
+        radius=.05+travel*width*.6
+        spread=math.atan(radius/travel)
+        color=tuple(c*brightness for c in rgb)
+        lights.append((origin,direction,color,math.cos(spread*(1.15+softness*.4)),math.cos(spread*.55)))
+        if beams_on:
+            beams.append((origin,direction,travel,radius,tuple(c*.9 for c in color)))
+    def sync_screen_image(self,gpu):
+        """Upload the show's LED screen artwork once; missing or unreadable files show the default."""
+        path=self.stage_screen_image
+        if gpu.screen_source==path:
+            return
+        data=None
+        if path:
+            try:
+                from PIL import Image
+                with Image.open(path,formats=("PNG","JPEG")) as photo:
+                    if max(photo.size)>8192:
+                        raise ValueError("image too large")
+                    photo=photo.convert("RGB")
+                    photo.thumbnail((1280,720))
+                    data=(photo.tobytes(),photo.size)
+            except Exception:
+                data=None
+        gpu.set_screen_image(data[0] if data else None,data[1] if data else None,path)
+    def present_gpu(self,c,gpu,w,h,camera,room,scene):
+        """Render the GPU frame for this canvas: half size while moving, full size when still."""
+        rig,lights,beams,heads=scene
+        now=time.monotonic()
+        last=self.gpu_frames.get(c)
+        moving=last is not None and now-last[0]<.3 and not self.gpu_needs_settle(c)
+        scale=2 if moving and w>=320 else 1
+        orbit,zoom,offset=camera
+        self.sync_screen_image(gpu)
+        cam=stage3d.Camera(self.stage_dims,w//scale,h//scale,orbit,zoom,(offset[0]/scale,offset[1]/scale))
+        try:
+            frame=gpu.render(cam,w//scale,h//scale,self.stage_dims,rig,lights,beams,heads,room=room)
+        except Exception as exc:
+            gpu_stage.disable(f"GPU rendering failed: {exc}")
+            self.stage_geometry_key=self.stage_render_key=None
+            return
+        display,small=self.gpu_images[c]
+        if scale==1:
+            display.configure(data=frame)
+        else:
+            small.configure(data=frame)
+            display.tk.call(display,"copy",small,"-zoom",scale,scale)
+        self.gpu_frames[c]=(now,scale>1)
+    def draw_beam_3d(self,c,fixture,index,values,motion,yaw,limits,state,elapsed,strobe,pool=None):
         """Trace the beam from the fixture to the first surface it meets and draw it in perspective."""
         from stage_renderer import trace_stage
         cam=getattr(self,"stage_camera",None)
@@ -1182,19 +1413,26 @@ class EnterpriseConsole(FullStudio):
                   ((-radius_m,0),(radius_m,0),(0,-radius_m),(0,radius_m))]
             if all(spot):
                 xs=[point[0] for point in spot]; ys=[point[1] for point in spot]
-                c.create_oval(min(xs),min(ys),max(xs),max(ys),fill=beam_color(rgb,brightness*.8),
-                              outline="",tags="preview-beam")
+                box=(min(xs),min(ys),max(xs),max(ys))
+                if pool is not None:
+                    pool.oval((index,"pool"),box,beam_color(rgb,brightness*.8))
+                else:
+                    c.create_oval(*box,fill=beam_color(rgb,brightness*.8),outline="",tags="preview-beam")
         dx,dy=end[0]-start[0],end[1]-start[1]
         length=math.hypot(dx,dy) or 1
         nx,ny=-dy/length,dx/length
         radius=cam.scale_at(end[2])*radius_m
         # Tk has no alpha. Stipple gives see-through beams where Tk supports it (not macOS);
         # elsewhere the dim outer layers keep the stage readable.
-        for spread,gain,stipple in ((1+softness*.5,.35,"gray25"),(.6,.55,"gray50"),(.22,.9,"")):
+        for layer,(spread,gain,stipple) in enumerate(((1+softness*.5,.35,"gray25"),(.6,.55,"gray50"),(.22,.9,""))):
             r=radius*spread
-            c.create_polygon(start[0],start[1],end[0]+nx*r,end[1]+ny*r,end[0]-nx*r,end[1]-ny*r,
-                             fill=beam_color(rgb,brightness*gain),outline="",tags="preview-beam",
-                             stipple=stipple if BEAM_STIPPLE else "")
+            points=(start[0],start[1],end[0]+nx*r,end[1]+ny*r,end[0]-nx*r,end[1]-ny*r)
+            fill=beam_color(rgb,brightness*gain)
+            if pool is not None:
+                pool.polygon((index,layer),points,fill,stipple if BEAM_STIPPLE else "")
+            else:
+                c.create_polygon(*points,fill=fill,outline="",tags="preview-beam",
+                                 stipple=stipple if BEAM_STIPPLE else "")
 
 
 GROUP_COLORS=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
@@ -1204,6 +1442,9 @@ BEAM_STIPPLE=__import__("sys").platform!="darwin"
 
 if __name__=="__main__":
     import sys
+    if len(sys.argv)==3 and sys.argv[1]=="--gpu-probe":
+        gpu_stage.run_probe(sys.argv[2])
+        raise SystemExit(0)
     from window_layout import enable_windows_dpi
 
     enable_windows_dpi()
@@ -1242,9 +1483,32 @@ if __name__=="__main__":
                 smoke_image=ImageTk.PhotoImage(Image.new("RGB",(2,2)),master=root)
                 if smoke_image.width()!=2:
                     raise RuntimeError("Packaged Pillow/Tk renderer failed")
+        from os import environ
+        capture_dir = environ.get("PULSE_INSTALLED_CAPTURE_DIR")
+        if capture_dir:
+            # Installed-app evidence: the real USB discovery path runs inside the package.
+            import json as _json
+            from usb_dmx import describe_port, is_candidate, list_serial_ports
+            ports = list_serial_ports()
+            report = {"serial_ports": len(ports), "platform": sys.platform,
+                      "dmx_candidates": [{"port": d.port, "title": d.title, "auto_probe": d.auto_probe}
+                                         for d in map(describe_port, ports) if is_candidate(d)]}
+            Path(capture_dir).mkdir(parents=True, exist_ok=True)
+            (Path(capture_dir) / "hardware-discovery.json").write_text(_json.dumps(report, indent=2))
+        if sys.platform == "darwin" and capture_dir:
+            import subprocess
+            destination = Path(capture_dir)
+            root.geometry("1536x1024+0+0")
+            for caption, label in (("Fixtures", "Fixtures"), ("Network Center", "Hardware")):
+                app.select_workspace(caption, label)
+                for _ in range(40):
+                    root.update()
+                    root.after(50)
+                x, y = root.winfo_rootx(), root.winfo_rooty()
+                w, h = root.winfo_width(), root.winfo_height()
+                subprocess.run(["screencapture", "-x", f"-R{x},{y},{w},{h}", str(destination / f"{label}.png")],
+                               check=False, timeout=20)
         if sys.platform == "win32":
-            from os import environ
-            capture_dir = environ.get("PULSE_INSTALLED_CAPTURE_DIR")
             if capture_dir:
                 from PIL import ImageGrab
                 destination = Path(capture_dir)
@@ -1254,13 +1518,19 @@ if __name__=="__main__":
                     ("Fixtures", "Fixtures"), ("Live", "Live Console"),
                     ("Programmer", "Enterprise programmer"), ("Patch", "Patch Manager"),
                     ("Scenes", "Scenes and Cues"), ("Effects", "Effects Engine"),
-                    ("Timeline", "Scenes and Cues"), ("Visualizer", "Enterprise programmer"),
+                    ("Timeline", "Timeline"), ("Show Control", "Show Control"),
+                    ("Visualizer", "Enterprise programmer"),
                     ("Shows", "Show Manager"), ("Settings", "Settings"),
                     ("Hardware", "Network Center"),
                 )
                 for label, caption in workspaces:
                     app.select_workspace(caption, label)
                     root.update()
+                    if label == "Hardware":
+                        # Let the first automatic discovery pass finish before the capture.
+                        for _ in range(40):
+                            root.update()
+                            root.after(50)
                     ImageGrab.grab(window=root.winfo_id()).save(destination / f"{label}.png")
                 app.open_dashboard()
                 root.update()

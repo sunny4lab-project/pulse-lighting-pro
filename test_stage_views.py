@@ -76,6 +76,18 @@ class ShowFileTest(unittest.TestCase):
         self.assertEqual(self.load_views(), [])
         self.assertIn("Front 1", load_show(self.path)[0].fixtures)
 
+    def test_screen_image_path_round_trips_and_is_validated(self):
+        save_show(self.path, self.patch, {}, screen_image="C:/Shows/cross.png")
+        self.assertEqual(load_show(self.path, include_screen_image=True)[-1], "C:/Shows/cross.png")
+        save_show(self.path, self.patch, {})
+        self.assertIsNone(load_show(self.path, include_screen_image=True)[-1])
+        with self.assertRaises(ValueError):
+            save_show(self.path, self.patch, {}, screen_image="slides.pdf")
+        data = json.loads(self.path.read_text())
+        data["stage"]["screen_image"] = "x" * 2000 + ".png"
+        self.path.write_text(json.dumps(data))
+        self.assertIsNone(load_show(self.path, include_screen_image=True)[-1], "bad path must not block opening")
+
     def test_saving_invalid_views_is_refused(self):
         with self.assertRaises(ValueError):
             save_show(self.path, self.patch, {}, stage_views=[{"name": "x", "mode": "Side"}])

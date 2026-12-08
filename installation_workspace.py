@@ -16,7 +16,7 @@ def open_installation(app):
     window=tk.Toplevel(app.r)
     app.installation_window=window
     window.title("Installation Output")
-    status=tk.StringVar(value="Disarmed. Configure the installation or import a reviewed configuration.")
+    status=tk.StringVar(value="Disarmed. Assign USB interfaces in Hardware Manager, then configure the installation.")
     ttk.Label(window,textvariable=status,wraplength=450,padding=10).pack(fill="x")
     installation=None
     session=None
@@ -89,6 +89,10 @@ def open_installation(app):
         remembered=installation_store.load_remembered()
         if remembered is None or not authorized():
             return
+        hardware=getattr(app,"hardware",None)
+        if hardware is not None:
+            # Follow each reviewed USB interface to the port its case serial is plugged into now.
+            remembered=dict(remembered,routes=hardware.refresh_routes(remembered["routes"]))
         try:
             installation=Installation(app.patch,remembered)
         except (ValueError,KeyError,TypeError,IndexError):
@@ -103,7 +107,7 @@ def open_installation(app):
         if session is not None or not authorized():
             return
         try:
-            candidate = configure_installation(window, app.patch)
+            candidate = configure_installation(window, app.patch, getattr(app, "hardware", None))
             if session is not None or not authorized():
                 return
             accept(candidate, "Reviewed configuration ready")
@@ -124,6 +128,9 @@ def open_installation(app):
             return
         try:
             installation.snapshot(app)
+            hardware=getattr(app,"hardware",None)
+            if hardware is not None:
+                hardware.release_for_output({route["port"] for route in installation.routes.values() if "port" in route})
             session=InstallationOutput(installation)
             session.arm(confirm_simulated=True)
             app.installation_fault=None

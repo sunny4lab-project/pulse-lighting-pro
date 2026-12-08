@@ -7,7 +7,7 @@ inspected. They never change levels, cues or output.
 import math
 import time
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import stage_views
 from playback_mix import mix_levels
@@ -64,6 +64,7 @@ class VisualizerPanels:
         self.thumbnails = []
         self.card_widgets = []
         self.thumbnail_due = 0.0
+        self.thumbnail_look = None
 
         self.tools = ttk.Frame(body, width=300)
         self.tools.pack_propagate(False)
@@ -71,6 +72,13 @@ class VisualizerPanels:
         layers.pack(fill="x", pady=(0, 6))
         self.layer_rows = ttk.Frame(layers)
         self.layer_rows.pack(fill="x")
+        screen = ttk.Frame(layers)
+        screen.pack(fill="x", pady=(6, 0))
+        ttk.Label(screen, text="LED screen", style="Muted.TLabel").pack(side="left")
+        ttk.Button(screen, text="Default", style="Compact.TButton",
+                   command=self.default_screen).pack(side="right")
+        ttk.Button(screen, text="Screen image…", style="Compact.TButton",
+                   command=self.choose_screen).pack(side="right", padx=(0, 4))
 
         inspector = ttk.LabelFrame(self.tools, text="Fixture inspector", padding=6)
         inspector.pack(fill="both", expand=True)
@@ -166,6 +174,29 @@ class VisualizerPanels:
                        command=command).pack(side="right")
         if not counts:
             ttk.Label(self.layer_rows, text="No fixtures patched", style="Muted.TLabel").pack(anchor="w")
+
+    def choose_screen(self):
+        """Put artwork (PNG or JPEG) on the 3D LED screen; saved with the show as a file path."""
+        from show_project import validate_screen_image
+        path = filedialog.askopenfilename(parent=self.tools, title="LED screen image",
+                                          filetypes=[("Images", ("*.png", "*.jpg", "*.jpeg"))])
+        if not path:
+            return
+        try:
+            validate_screen_image(path)
+            from PIL import Image
+            with Image.open(path, formats=("PNG", "JPEG")) as photo:
+                photo.verify()
+        except ImportError:
+            messagebox.showerror("LED screen image", "Screen images need the Pillow package.", parent=self.tools)
+            return
+        except Exception as exc:
+            messagebox.showerror("LED screen image", f"This image cannot be used: {exc}", parent=self.tools)
+            return
+        self.app.stage_screen_image = path
+
+    def default_screen(self):
+        self.app.stage_screen_image = None
 
     def toggle_group(self, group):
         hidden = self.app.stage_hidden_groups
@@ -294,8 +325,12 @@ class VisualizerPanels:
             if title.cget("style") != style:
                 title.configure(style=style)
         now = time.monotonic()
-        if now >= self.thumbnail_due and self.thumbnails:
+        look = app.stage_render_key
+        unchanged = look is not None and look == self.thumbnail_look and self.thumbnail_due > 0
+        if now >= self.thumbnail_due and self.thumbnails and not unchanged:
+            # Redraw thumbnails only when the look changed (key None means animating).
             self.thumbnail_due = now + THUMBNAIL_SECONDS
+            self.thumbnail_look = look
             for canvas, view in self.thumbnails:
                 self.render_thumbnail(canvas, view)
 

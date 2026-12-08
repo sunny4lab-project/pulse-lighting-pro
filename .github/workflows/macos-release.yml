@@ -60,11 +60,20 @@ jobs:
       - name: Build application
         run: |
           set -euo pipefail
+          # The GPU stage renderer (moderngl, numpy) has no universal2 wheels, so the
+          # universal bundle uses the vector stage renderer; gpu_stage falls back cleanly.
           # Machine-trusted engineering permits are Windows-only. Keep their
           # native verification dependencies out of the universal macOS bundle.
-          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend)
+          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
           if [ -n "$CERTIFICATE" ]; then args+=(--codesign-identity "$SIGN_IDENTITY"); fi
           python -m PyInstaller "${args[@]}" enterprise_console.py
+          if [ -z "$CERTIFICATE" ]; then
+            # Unsigned build: add the local network reason and re-sign ad hoc. Signed builds keep
+            # PyInstaller's signature untouched until the reason is added before signing there.
+            plist=dist/PulseLightingPro.app/Contents/Info.plist
+            /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist"
+            codesign --force --deep --sign - dist/PulseLightingPro.app
+          fi
           lipo dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro -verify_arch arm64 x86_64
           codesign --verify --deep --strict dist/PulseLightingPro.app
       - name: Package DMG

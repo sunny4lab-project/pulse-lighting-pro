@@ -9,7 +9,7 @@ view.
 """
 import math
 
-DEFAULT_ORBIT = (0.0, 24.0)   # yaw, pitch in degrees
+DEFAULT_ORBIT = (0.0, 16.0)   # audience-level view, as in the Figma stage   # yaw, pitch in degrees
 PITCH_LIMITS = (5.0, 80.0)
 
 
@@ -104,3 +104,52 @@ def place_label(canvas,placed,x,y,text):
     placed.append(box)
     canvas.create_text(x,y,text=text,anchor="w",fill="#a9bed5",font=("Segoe UI",7),tags="preview-marker")
     return True
+
+
+class BeamPool:
+    """Reuses Canvas items for beams between frames.
+
+    Deleting and recreating every beam polygon each frame is the main cost of an
+    animated preview in Tk. The pool keeps one item per (fixture, layer) slot,
+    moves it with ``coords`` and only reconfigures colour when it changes. Slots
+    not drawn in a frame are hidden, not deleted.
+    """
+
+    def __init__(self, canvas, tag="preview-beam"):
+        self.canvas = canvas
+        self.tag = tag
+        self.items = {}
+        self.used = set()
+
+    def begin(self):
+        self.used = set()
+
+    def _place(self, slot, kind, coords, fill, stipple):
+        canvas = self.canvas
+        entry = self.items.get(slot)
+        if entry is None or entry[1] != kind:
+            if entry is not None:
+                canvas.delete(entry[0])
+            create = canvas.create_polygon if kind == "polygon" else canvas.create_oval
+            item = create(*coords, fill=fill, outline="", stipple=stipple, tags=self.tag)
+            self.items[slot] = [item, kind, fill, True]
+        else:
+            item = entry[0]
+            canvas.coords(item, *coords)
+            if entry[2] != fill or not entry[3]:
+                canvas.itemconfigure(item, fill=fill, state="normal")
+                entry[2], entry[3] = fill, True
+        self.used.add(slot)
+
+    def polygon(self, slot, coords, fill, stipple=""):
+        self._place(slot, "polygon", coords, fill, stipple)
+
+    def oval(self, slot, coords, fill):
+        self._place(slot, "oval", coords, fill, "")
+
+    def end(self):
+        for slot, entry in self.items.items():
+            if slot not in self.used and entry[3]:
+                self.canvas.itemconfigure(entry[0], state="hidden")
+                entry[3] = False
+

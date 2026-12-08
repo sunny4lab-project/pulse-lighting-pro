@@ -101,6 +101,7 @@ class InstallationOutput(SimulatedOutput):
     def __init__(self,installation):
         super().__init__(installation.plan)
         self.last_written_frames = {}
+        self.route_protocols = sorted({route["protocol"] for route in installation.routes.values()})
         self.usb={}
         self.ports=[]
         self.sock=None

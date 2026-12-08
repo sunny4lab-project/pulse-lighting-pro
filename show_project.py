@@ -14,7 +14,7 @@ from dynamic_cues import validate_effect
 
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
-              integration_routes=None, stage_views=None, backup=False):
+              integration_routes=None, stage_views=None, screen_image=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -33,6 +33,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     if stage_views:
         from stage_views import validate_views
         data["stage"]["views"] = validate_views(stage_views)
+    if screen_image:
+        data["stage"]["screen_image"] = validate_screen_image(screen_image)
     data["palettes"] = validate_palettes(palettes or {})
     data["timeline"] = validate_timeline(timeline or [], cues)
     data["integration_routes"]=encode_routes(integration_routes or {})
@@ -66,7 +68,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         if os.path.exists(tmp): os.unlink(tmp)
 
 def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
-              include_cue_names=False, include_integration_routes=False, include_stage_views=False):
+              include_cue_names=False, include_integration_routes=False, include_stage_views=False,
+              include_screen_image=False):
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
@@ -81,7 +84,8 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         if include_cue_names:
             result=(*result,{})
         result=(*result,{}) if include_integration_routes else result
-        return (*result,[]) if include_stage_views else result
+        result=(*result,[]) if include_stage_views else result
+        return (*result,None) if include_screen_image else result
     patch=EnterprisePatch()
     patch.simulation_only=marker
     if "show_favorites" in data:
@@ -138,7 +142,21 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         result=(*result,routes)
     if include_stage_views:
         result=(*result,read_stage_views(stage))
+    if include_screen_image:
+        try:
+            result=(*result,validate_screen_image(stage["screen_image"]) if "screen_image" in stage else None)
+        except ValueError:
+            result=(*result,None)
     return result
+
+
+def validate_screen_image(path):
+    """The LED screen artwork is stored as a file path, so shows stay small."""
+    if not isinstance(path, str) or not 1 <= len(path) <= 1024 or not path.isprintable():
+        raise ValueError("Invalid LED screen image path")
+    if not path.lower().endswith((".png", ".jpg", ".jpeg")):
+        raise ValueError("The LED screen image must be a PNG or JPEG")
+    return path
 
 
 def read_stage_views(stage):

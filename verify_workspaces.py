@@ -46,6 +46,13 @@ def verify_bench_clock():
         return len(packet)
     port.write.side_effect=write
     bench=BenchSession(patch,port,1)
+    # Collect leftover cyclic garbage here, on the GUI thread, and keep the cycle
+    # collector out of the timed window. Otherwise a collection that happens to run
+    # on the worker can finalize Tk variables, which waits up to a second for a GUI
+    # thread this check deliberately blocks: interpreter noise, not bench timing.
+    import gc
+    gc.collect()
+    gc.disable()
     bench.start(bench_confirmed=True)
     try:
         bench.submit(patch,100)
@@ -57,6 +64,7 @@ def verify_bench_clock():
         require(during[-1][1]==0,"Watchdog did not send zero before GUI resumed")
         print(f"Mock bench wrote {len(during)} frames while Tk was blocked; final slot was zero")
     finally:
+        gc.enable()
         bench.close()
 
 
@@ -71,7 +79,8 @@ def verify():
     workspaces={
         "Dashboard":"Dashboard",
         "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
-        "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Scenes and Cues",
+        "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Timeline",
+        "Show Control":"Show Control",
         "Effects":"Effects Engine","Hardware":"Network Center","Scenes":"Scenes and Cues",
         "Shows":"Show Manager","Settings":"Settings",
     }
@@ -140,20 +149,23 @@ def verify():
         root.update()
         patch_panel=notebook.nametowidget(notebook.select())
         patch_universe=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Spinbox))
-        patch_label=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Label) and "Occupied" in widget.cget("text"))
+        assigned,_=app.patch_workspace.cards["Assigned addresses"]
+        selected,_=app.patch_workspace.cards["Selected universe"]
         patch_universe.set("2")
         root.update()
-        require("Universe 2" in patch_label.cget("text"),"Patch map did not follow universe control")
+        require(selected.cget("text")=="U02" and assigned.cget("text")=="0 / 512",
+                "Patch map did not follow universe control")
         patch_universe.set("1")
         root.update()
-        require("Occupied 16" in patch_label.cget("text"),"Patch map footprint differs from the fixture")
+        require(assigned.cget("text")=="16 / 512","Patch map footprint differs from the fixture")
+        require(len(app.patch_workspace.table.get_children())==1,"Patch assignments did not list the fixture")
         app.target.set("Front")
         app.attributes["Dimmer"].set(180)
         app.apply_attribute("Dimmer")
         app.attributes["Tilt"].set(32896)
         app.apply_attribute("Tilt")
         require(app.patch.levels[fixture]["Dimmer"]==180,"Attribute programming failed")
-        controls["Timeline"].invoke()
+        controls["Scenes"].invoke()
         with patch("programming_panel.colorchooser.askcolor",return_value=((240,120,60),"#f0783c")):
             controls["Pick color"].invoke()
         controls["Undo"].invoke()
@@ -346,6 +358,135 @@ def verify():
         root.update()
         require(not panels.tools.winfo_ismapped() and app.programmer_selected.get()
                 and name in app.programmer_targets(), "Open fixture controls did not select the fixture")
+        require(app.stage_fps.get()=="Adaptive","Stage preview does not default to Adaptive")
+        with patch.object(app,"render_stage",return_value=True) as drawn, \
+             patch.object(app.r,"after"), patch.object(app.r,"state",return_value="iconic"):
+            app.preview_tick()
+            require(not drawn.called,"The stage drew while the window was minimised")
+        require(app.preview_period(False,False,True,15)==40 and app.preview_period(False,False,False,15)==100,
+                "Hiding the stage changed fade or cue timing")
+        app.stage_idle_frames=5
+        require(app.preview_period(True,False,False,15)==app.IDLE_CHECK_MS,"A still stage did not slow its checks")
+        require(app.preview_period(True,False,True,15)==40,"A fade did not keep the engine cadence")
+        app.stage_idle_frames=0
+        require(abs(app.preview_period(True,False,False,15)-1000/15)<1,"A changing stage did not draw at 15 FPS")
+        import gpu_stage
+        controls["Visualizer"].invoke()
+        root.update()
+        app.stage_view.set("3D")
+        facts=gpu_stage.probe()
+        require(app.stage_renderer.get()=="Auto","3D renderer does not default to Auto")
+        if facts.get("software"):
+            app.stage_render_key=None
+            app.render_stage()
+            require(gpu_stage._shared is None,"Auto loaded software OpenGL into the console process")
+        gpu=gpu_stage.shared()
+        if gpu is not None and gpu.software:
+            app.stage_render_key=None
+            app.render_stage()
+            require(not app.stage.find_withtag("preview-gpu"),"Auto used software OpenGL instead of the vector view")
+        if gpu is not None:
+            app.stage_renderer.set("GPU")
+            app.stage_render_key=None
+            app.render_stage()
+            require(app.stage.find_withtag("preview-gpu") and app.gpu_frames.get(app.stage),
+                    "Forcing GPU did not draw the real 3D image")
+            name,x,y=next(hit for hit in app.stage_hits if hit)
+            app.stage.event_generate("<Button-1>",x=int(x),y=int(y))
+            app.stage.event_generate("<ButtonRelease-1>",x=int(x),y=int(y))
+            require(app.inspected_fixture==name,"Clicking a fixture over the GPU image did not select it")
+            with patch.object(gpu,"render",side_effect=RuntimeError("lost device")):
+                app.stage_render_key=None
+                app.render_stage()
+            require(gpu_stage.shared() is None and "lost device" in app.gpu_status(),
+                    "A GPU failure did not fall back to the vector renderer")
+            app.render_stage()
+            require(not app.stage.find_withtag("preview-gpu") and app.stage_hits,
+                    "The stage did not keep working after the GPU fallback")
+            gpu_stage._failed=None
+        app.stage_renderer.set("Vector")
+        app.stage_render_key=None
+        app.render_stage()
+        require(not app.stage.find_withtag("preview-gpu"),"Vector renderer still drew the GPU image")
+        app.stage_renderer.set("Auto")
+        controls["Timeline"].invoke()
+        root.update()
+        timeline=app.timeline_workspace
+        require(timeline.canvas.winfo_viewable(),"Timeline did not open its own workspace")
+        original_stack=list(app.cue_stack)
+        keys=sorted(app.cues)
+        require(keys,"Verification needs a stored cue")
+        if len(keys)<2:
+            app.cues[(keys[0][0],keys[0][1]+1)]={name:dict(values) for name,values in app.cues[keys[0]].items()}
+            keys=sorted(app.cues)
+        app.cue_stack[:]=[]
+        timeline.selected=None
+        for key,wait in ((keys[0],0.0),(keys[1],1.5)):
+            timeline.add_cue()
+            timeline.add_choice.set(next(v for v in timeline.add_dialog.children["!frame"].children["!combobox"].cget("values")
+                                         if v.endswith(f"(Bank {key[0]} · Executor {key[1]+1})")))
+            timeline.add_wait.set(wait)
+            timeline.add_confirm()
+        require(app.cue_stack==[(*keys[0],0.0),(*keys[1],1.5)],"Add cue did not build the sequence")
+        timeline.select(1)
+        timeline.wait.set(3)
+        timeline.update_cue()
+        require(app.cue_stack[1][2]==3,"Update cue did not change the wait")
+        timeline.move(-1)
+        require(app.cue_stack[0][:2]==keys[1] and timeline.selected==0,"Moving a cue earlier failed")
+        timeline.move(1)
+        timeline.refresh()
+        require(timeline.canvas.find_withtag("cue0") and timeline.canvas.find_withtag("cue1"),
+                "Timeline did not draw the cue blocks")
+        app.patch.blackout=False
+        timeline.play()
+        require(app.timeline_status()["running"],"Timeline Play did not start the sequence")
+        app.stop_playback()
+        require(not app.timeline_status()["running"],"Stop did not stop the sequence")
+        controls["Show Control"].invoke()
+        root.update()
+        show_control=app.show_control
+        show_control.refresh()
+        require(len(show_control.table.get_children())==2,"Show Control cue stack does not match the sequence")
+        app.active_cue=None
+        show_control.go.invoke()
+        require(app.active_cue==keys[0],"GO NEXT CUE did not fire the first cue")
+        show_control.go.invoke()
+        require(app.active_cue==keys[1],"GO NEXT CUE did not advance")
+        app.go_previous_cue()
+        require(app.active_cue==keys[0],"Previous did not return to the earlier cue")
+        show_control.refresh()
+        require(show_control.current[1].cget("text")==app.cue_names.get(keys[0],f"Bank {keys[0][0]} · Cue {keys[0][1]+1}"),
+                "Current cue card does not show the cue on stage")
+        blackout=[w for w in all_widgets(show_control.table.winfo_toplevel()) if isinstance(w,ttk.Button)
+                  and w.cget("text")=="BLACKOUT" and w.winfo_viewable()]
+        require(blackout,"Show Control has no visible BLACKOUT")
+        blackout[0].invoke()
+        require(app.patch.blackout,"Show Control BLACKOUT did not black out")
+        app.stop_playback()
+        app.cue_stack[:]=original_stack
+        app.timeline_refresh()
+        def pump(seconds):
+            deadline=time.monotonic()+seconds
+            while time.monotonic()<deadline:
+                root.update()
+                time.sleep(.01)
+        pump(.4)
+        require("OUTPUT DISARMED" in app.output_badge.cget("text") and app.output_badge.cget("style")=="Badge.Off.TLabel",
+                "Output badge does not show the disarmed state")
+        require(app.status_segments["fixtures"][1].cget("text")==f"Fixtures {len(app.patch.fixtures)}",
+                "Status bar does not count fixtures")
+        app.installation_fault="Lost route"
+        pump(.4)
+        require(app.output_badge.cget("style")=="Badge.Fault.TLabel"
+                and app.status_segments["output"][0].cget("style")=="Dot.Fault.TLabel",
+                "A communication fault is not shown in red")
+        app.installation_fault=None
+        controls["Dashboard"].invoke()
+        root.update()
+        controls["Open show control"].invoke()
+        root.update()
+        require(show_control.table.winfo_viewable(),"Dashboard Open show control did not open Show Control")
         app.patch.blackout=True
         with tempfile.TemporaryDirectory() as folder:
             show=str(Path(folder)/"show.json")
@@ -425,7 +566,7 @@ def verify():
         graph=next(w for w in effect_controls if w.winfo_name()=="movement_graph")
         root.after(260,root.quit)
         root.mainloop()
-        trace=graph.find_all()
+        trace=graph.find_withtag("pan")
         require(app.pattern.get()=="Circle" and app.effect_rate.get()==1.5 and app.effect_depth.get()==62
                 and trace and len(set(graph.coords(trace[0])[1::2]))>4,
                 "Effects workspace did not update shared state and plotted motion")
@@ -484,6 +625,27 @@ def verify():
         require(len(custom)==2 and len(app.positions)==4 and
                 all(app.patch.fixtures[name].channels=={"Dimmer":1,"Red":2} for name in custom),
                 "Documented custom profile did not preserve its channel chart during bulk addition")
+        from dataclasses import replace as replaced
+        first,second=sorted(app.patch.group("Choir"))
+        base=app.patch.fixtures[first]
+        app.patch.fixtures[second]=replaced(app.patch.fixtures[second],universe=base.universe,address=base.address+1)
+        controls["Patch"].invoke()
+        app.patch_workspace.universe.set(base.universe)
+        app.patch_workspace.refresh(force=True)
+        require(app.patch_workspace.moves and app.patch_workspace.fix_box.winfo_manager(),
+                "Patch conflict did not offer a suggested fix")
+        with patch("patch_workspace.messagebox.askyesno",return_value=True):
+            app.patch_workspace.apply_fix()
+        require(app.patch_workspace.cards["Address conflicts"][0].cget("text")=="0"
+                and app.patch.fixtures[first].address==base.address and app.patch.blackout,
+                "Suggested fix did not clear the overlap while keeping the other fixture in blackout")
+        app.installation_fault="Simulated node loss"
+        with patch.object(app,"command_allowed",side_effect=AssertionError("GO ran during an output fault")):
+            app.go_cue((1,0))
+            app.go_next_cue()
+        with patch("enterprise_console.messagebox.askyesno",return_value=True):
+            require(app.acknowledge_output_fault() and app.installation_fault is None and app.patch.blackout,
+                    "Acknowledging an output fault must keep blackout and clear the pause")
         root.after(200,root.quit)
         root.mainloop()
     finally:
