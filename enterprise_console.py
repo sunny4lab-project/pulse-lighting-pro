@@ -10,6 +10,7 @@ from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
 from cue_routes import validate_route
 import time
+import weakref
 from workspace_panels import install_workspaces
 from show_project import save_show, load_show, validate_cue_name
 from show_recovery import recovery_directory, save_snapshot, snapshots
@@ -114,6 +115,7 @@ class EnterpriseConsole(FullStudio):
         self.stage_show_room=tk.BooleanVar(value=True)
         self.stage_show_beams=tk.BooleanVar(value=True)
         self.stage_canvas_override={}
+        self.beam_pools=weakref.WeakKeyDictionary()
         self.stage_views=[]
         self.inspected_fixture=None
         self.install_stage_toolbar(toolbar,camera_bar)
@@ -134,8 +136,10 @@ class EnterpriseConsole(FullStudio):
         self.drag_fixture=None
         self.stage_page=tk.IntVar(value=1)
         self.animate_strobe=tk.BooleanVar(value=False)
-        self.stage_fps=tk.StringVar(value='10')
-        ttk.Combobox(left,textvariable=self.stage_fps,values=['10','20','30'],state='readonly',width=5).pack(anchor='w')
+        self.stage_fps=tk.StringVar(value='Adaptive')
+        self.next_stage_frame=0.0
+        self.stage_idle_frames=0
+        ttk.Combobox(left,textvariable=self.stage_fps,values=['Adaptive','10','20','30'],state='readonly',width=9).pack(anchor='w')
         ttk.Checkbutton(left,text="Animate slow strobe preview",variable=self.animate_strobe).pack(anchor="w")
         ttk.Label(left,text="Stage page (64 fixtures)").pack(anchor="w")
         ttk.Spinbox(left,from_=1,to=2048,textvariable=self.stage_page,width=6).pack(anchor="w")
@@ -895,19 +899,59 @@ class EnterpriseConsole(FullStudio):
         # left the Visualizer blank until the operator switched tabs.
         target = (dashboard_stage if dashboard_stage is not None and dashboard_stage.winfo_viewable()
                   else self.stage)
-        visible=not dashboard_visible and target.winfo_viewable()
-        if visible and self.render_stage(target):
-            self.stage_frames.append(started)
+        window_shown = self.window_shown()
+        visible=window_shown and not dashboard_visible and target.winfo_viewable()
+        cap=self.preview_fps_cap()
+        drew=False
+        if visible and started>=self.next_stage_frame:
+            drew=bool(self.render_stage(target))
+            if drew:
+                self.stage_frames.append(started)
+                self.stage_idle_frames=0
+            else:
+                self.stage_idle_frames+=1
+            self.next_stage_frame=started+1/cap-.002
         if started>=self.next_readout:
             if not dashboard_visible and self.attribute_panel.winfo_ismapped():
                 self.refresh_programmer_widgets()
             if not dashboard_visible and self.output_monitor.winfo_ismapped():
                 self.output_monitor.refresh()
             self.next_readout=started+.25
-        period=1000/int(self.stage_fps.get()) if visible else (
-            33 if dashboard_visible else 40 if self.transition or getattr(self,"dynamic_playback",None) else 100)
+        engine_busy=bool(self.transition or getattr(self,"dynamic_playback",None))
+        period=self.preview_period(visible,dashboard_visible,engine_busy,cap)
         delay=max(1,round(period-1000*(time.perf_counter()-started)))
         self.r.after(delay,self.preview_tick)
+    ADAPTIVE_FPS=15
+    IDLE_CHECK_MS=200
+    def preview_fps_cap(self):
+        """Frame cap: a fixed rate from Settings, or 15 for Adaptive (the default)."""
+        try:
+            return max(1,min(60,int(self.stage_fps.get())))
+        except (ValueError,tk.TclError):
+            return self.ADAPTIVE_FPS
+    def window_shown(self):
+        try:
+            return self.r.state()!="iconic" and self.r.winfo_viewable()
+        except tk.TclError:
+            return False
+    def preview_period(self,visible,dashboard_visible,engine_busy,cap):
+        """Milliseconds until the next tick.
+
+        The tick also advances fades and timeline cues, which reach real output, so the
+        engine keeps its cadence (40 ms during fades, 100 ms otherwise) whatever is drawn.
+        Drawing is what adapts: full rate while the picture changes, a slow check when it
+        is still, and nothing while the window is minimised or the stage is hidden.
+        """
+        engine=40 if engine_busy else 100
+        if dashboard_visible:
+            return 33
+        if not visible:
+            return engine
+        if self.stage_fps.get()!="Adaptive":
+            return min(engine,1000/cap)
+        if self.stage_idle_frames>=3:
+            return min(engine*2 if not engine_busy else engine,self.IDLE_CHECK_MS)
+        return min(engine,1000/cap)
     def process_preview_commands(self):
         self.advance_timeline()
         self.advance_transition()
@@ -1037,8 +1081,15 @@ class EnterpriseConsole(FullStudio):
             else:
                 self.rebuild_stage_geometry(w,h,view,grid,placements,c,camera,room)
             self.stage_geometry_key=geometry
-        else:
+            self.beam_pools.pop(c,None)
+        elif view!="3D":
             c.delete("preview-beam")
+        pool=None
+        if view=="3D":
+            pool=self.beam_pools.get(c)
+            if pool is None:
+                pool=self.beam_pools[c]=stage3d.BeamPool(c)
+            pool.begin()
         elapsed=time.monotonic()-self.effect_start
         motion=movement_positions(len(fixtures),elapsed,pattern,self.effect_rate.get(),self.effect_depth.get(),
                                   self.effect_spread.get(),self.effect_phase.get()) if pattern!="Static" else None
@@ -1064,13 +1115,15 @@ class EnterpriseConsole(FullStudio):
             if not beams:
                 pass
             elif view=="3D":
-                self.draw_beam_3d(c,f,i,values,motion[i] if motion else None,yaw,limits,state,elapsed,strobe)
+                self.draw_beam_3d(c,f,i,values,motion[i] if motion else None,yaw,limits,state,elapsed,strobe,pool)
             else:
                 draw_effects(c,x,y,min(w,h)*camera[1],state,values,elapsed,strobe,optics=optics)
             marker,color,lit=self.stage_markers[f.name]
             if bool(level)!=lit:
                 c.itemconfigure(marker,fill=color if level else "#263648")
                 self.stage_markers[f.name]=(marker,color,bool(level))
+        if pool is not None:
+            pool.end()
         c.delete("preview-selection")
         if c is self.stage and self.inspected_fixture:
             hit=next((hit for hit in self.stage_hits if hit and hit[0]==self.inspected_fixture),None)
@@ -1193,7 +1246,7 @@ class EnterpriseConsole(FullStudio):
             self.stage_hits[index]=(name,x,y)
             self.stage_markers[name]=(marker,color,False)
 
-    def draw_beam_3d(self,c,fixture,index,values,motion,yaw,limits,state,elapsed,strobe):
+    def draw_beam_3d(self,c,fixture,index,values,motion,yaw,limits,state,elapsed,strobe,pool=None):
         """Trace the beam from the fixture to the first surface it meets and draw it in perspective."""
         from stage_renderer import trace_stage
         cam=getattr(self,"stage_camera",None)
@@ -1219,19 +1272,26 @@ class EnterpriseConsole(FullStudio):
                   ((-radius_m,0),(radius_m,0),(0,-radius_m),(0,radius_m))]
             if all(spot):
                 xs=[point[0] for point in spot]; ys=[point[1] for point in spot]
-                c.create_oval(min(xs),min(ys),max(xs),max(ys),fill=beam_color(rgb,brightness*.8),
-                              outline="",tags="preview-beam")
+                box=(min(xs),min(ys),max(xs),max(ys))
+                if pool is not None:
+                    pool.oval((index,"pool"),box,beam_color(rgb,brightness*.8))
+                else:
+                    c.create_oval(*box,fill=beam_color(rgb,brightness*.8),outline="",tags="preview-beam")
         dx,dy=end[0]-start[0],end[1]-start[1]
         length=math.hypot(dx,dy) or 1
         nx,ny=-dy/length,dx/length
         radius=cam.scale_at(end[2])*radius_m
         # Tk has no alpha. Stipple gives see-through beams where Tk supports it (not macOS);
         # elsewhere the dim outer layers keep the stage readable.
-        for spread,gain,stipple in ((1+softness*.5,.35,"gray25"),(.6,.55,"gray50"),(.22,.9,"")):
+        for layer,(spread,gain,stipple) in enumerate(((1+softness*.5,.35,"gray25"),(.6,.55,"gray50"),(.22,.9,""))):
             r=radius*spread
-            c.create_polygon(start[0],start[1],end[0]+nx*r,end[1]+ny*r,end[0]-nx*r,end[1]-ny*r,
-                             fill=beam_color(rgb,brightness*gain),outline="",tags="preview-beam",
-                             stipple=stipple if BEAM_STIPPLE else "")
+            points=(start[0],start[1],end[0]+nx*r,end[1]+ny*r,end[0]-nx*r,end[1]-ny*r)
+            fill=beam_color(rgb,brightness*gain)
+            if pool is not None:
+                pool.polygon((index,layer),points,fill,stipple if BEAM_STIPPLE else "")
+            else:
+                c.create_polygon(*points,fill=fill,outline="",tags="preview-beam",
+                                 stipple=stipple if BEAM_STIPPLE else "")
 
 
 GROUP_COLORS=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")

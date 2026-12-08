@@ -84,6 +84,8 @@ def configure_console_styles(root):
     root.option_add("*TCombobox*Listbox.foreground", TEXT)
     root.option_add("*TCombobox*Listbox.selectBackground", "#245756")
     root.option_add("*TCombobox*Listbox.selectForeground", TEXT)
+    from depth_theme import apply_depth
+    apply_depth(root, style, panel=PANEL, background=BACKGROUND, control=CONTROL, accent=ACCENT)
     return style
 
 
@@ -285,8 +287,11 @@ def install_chrome(app, tabs, programmer, collapse):
     settings = scroll_workspace(tabs,"Settings")
     ttk.Label(settings, text="Preview settings", style="Header.TLabel").pack(anchor="w")
     ttk.Label(settings, text="Stage refresh rate").pack(anchor="w", pady=(8, 0))
-    ttk.Combobox(settings, textvariable=app.stage_fps, values=["10", "20", "30"],
-                 state="readonly", width=8).pack(anchor="w")
+    ttk.Combobox(settings, textvariable=app.stage_fps, values=["Adaptive", "10", "20", "30"],
+                 state="readonly", width=10).pack(anchor="w")
+    ttk.Label(settings, text="Adaptive draws up to 15 FPS while the stage changes, checks 5 times a "
+                             "second when it is still, and stops drawing while the window is minimised.",
+              style="Muted.TLabel", wraplength=420).pack(anchor="w")
     ttk.Checkbutton(settings, text="Stage grid", variable=app.stage_grid).pack(anchor="w")
     ttk.Checkbutton(settings, text="Snap fixture positions to grid", variable=app.stage_snap).pack(anchor="w")
     ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")

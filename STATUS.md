@@ -34,6 +34,8 @@ Record physical results in [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
 
 ## Recent changes
 
+- 3D interface look: bevelled buttons (pressed buttons sink), raised cards with drop shadows, inset fields with an accent focus rim, gradient table headings, rounded progress bars and scrollbar thumbs. Drawn once at start-up as small images (about 124 KB in total), so they cost nothing per frame.
+- Adaptive stage preview (new default): up to 15 FPS while the stage changes, 5 checks a second when it is still, no drawing while minimised. Fade and cue timing are unchanged. 3D beams reuse canvas items instead of being recreated each frame. Measured: memory unchanged (about 60 MB); CPU equal or lower on every page, with animation now at 15 FPS for the CPU that 10 FPS used before.
 - Timeline workspace (Figma 53:1191) built on the real cue sequence: transport, playhead, cue and console-fade tracks, zoom, cue inspector (edit wait, reorder, remove, GO) and cue markers. Timeline no longer opens the Scenes page.
 - Show Control workspace (Figma 53:1262): current and next cue, grand master and output state, BLACKOUT, cue stack with states, GO NEXT CUE / Previous / Hold / Stop, output monitor. Dashboard's Open show control now opens it.
 - Visualizer side panels from Figma: Stage layers (room, beams, one toggle per fixture group), Fixture inspector (patch, pan/tilt, live intensity, mounting, Open fixture controls) and Saved views (up to 12 cameras with live thumbnails, saved with the show under `stage.views`; older app versions ignore them).

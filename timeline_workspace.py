@@ -8,6 +8,7 @@ console's ``go_cue`` path, so operator permissions and blackout still apply.
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from depth_theme import bevel_canvas_box
 from enterprise_theme import workspace_header
 from timeline_math import block_spans, format_clock, tick_step
 
@@ -119,9 +120,11 @@ class TimelineWorkspace:
             visible = self.canvas.winfo_viewable()
             if visible:
                 self.refresh()
+            playing = visible and self.status()["running"] and not self.status()["paused"]
         except tk.TclError:
             return
-        self.canvas.after(100 if visible else 500, self.tick)
+        # Smooth playhead while playing; a slow check otherwise keeps CPU near zero.
+        self.canvas.after(100 if playing else 300 if visible else 700, self.tick)
 
     def refresh(self):
         status = self.status()
@@ -153,9 +156,11 @@ class TimelineWorkspace:
             fade = 0.0
         stack = tuple(app.cue_stack)
         names = tuple(cue_label(app, (b, s)) for b, s, _ in stack)
-        signature = (stack, names, round(status["position"], 1), status["index"], app.active_cue,
-                     self.selected, fade, c.winfo_width(), c.winfo_height(), self.zoom)
+        signature = (stack, names, status["index"], app.active_cue,
+                     self.selected, fade, c.winfo_width(), c.winfo_height(), self.zoom, round(status["length"], 3))
         if signature == self.signature and not force:
+            # Only the playhead moved: shift its three items instead of redrawing everything.
+            self.place_playhead(status["position"])
             return
         self.signature = signature
         c.delete("all")
@@ -181,6 +186,7 @@ class TimelineWorkspace:
             c.create_oval(10, y + 19, 17, y + 26, fill="#55ebf0" if row == 0 else "#ab8afa", outline="")
             c.create_text(24, y + TRACK_HEIGHT / 2, text=label, anchor="w", fill="#edf6fd", font=("Segoe UI", 9))
         if not stack:
+            self.playhead = None
             c.create_text(GUTTER + 12, RULER_HEIGHT + TRACK_HEIGHT / 2, anchor="w", fill="#a1b4c6",
                           text="No cues in the sequence yet. Store cues, then choose ＋ Add cue.")
             return
@@ -191,8 +197,8 @@ class TimelineWorkspace:
             active = index == status["index"] - 1 and app.active_cue == (b, s)
             fill = ACTIVE if active else FIRED if index < status["index"] else CUE
             outline = "#55ebf0" if index == self.selected else NEXT if index == upcoming else "#2a4157"
-            c.create_rectangle(x0, y + 6, x1, y + TRACK_HEIGHT - 6, fill=fill, outline=outline,
-                               width=2 if index in (self.selected, upcoming) else 1, tags=(f"cue{index}",))
+            bevel_canvas_box(c, x0, y + 6, x1, y + TRACK_HEIGHT - 6, fill, tags=(f"cue{index}",),
+                             width=2 if index in (self.selected, upcoming) else 1, outline=outline)
             label = f"{index + 1:02} · {names[index]}"
             room = max(0, int((x1 - x0 - 10) / 6.2))
             if room >= 3:
@@ -203,11 +209,26 @@ class TimelineWorkspace:
                 fx1 = min(x1, x0 + fade * pps)
                 c.create_polygon(x0, fy + TRACK_HEIGHT - 8, fx1, fy + 8, fx1, fy + TRACK_HEIGHT - 8,
                                  fill=FADE, outline="#6b5aa8", tags=(f"cue{index}",))
-        x = GUTTER + status["position"] * pps
-        c.create_line(x, RULER_HEIGHT - 4, x, height, fill="#55ebf0", width=2)
-        c.create_rectangle(x - 24, 2, x + 24, RULER_HEIGHT - 6, fill="#14323f", outline="#55ebf0")
-        c.create_text(x, (RULER_HEIGHT - 4) / 2, text=format_clock(status["position"])[:5], fill="#55ebf0",
-                      font=("Segoe UI", 8, "bold"))
+        self.pps, self.height = pps, height
+        self.playhead = (c.create_line(0, RULER_HEIGHT - 4, 0, height, fill="#55ebf0", width=2),
+                         c.create_rectangle(0, 2, 0, RULER_HEIGHT - 6, fill="#14323f", outline="#55ebf0"),
+                         c.create_text(0, (RULER_HEIGHT - 4) / 2, fill="#55ebf0", font=("Segoe UI", 8, "bold")))
+        self.playhead_text = None
+        self.place_playhead(status["position"])
+
+    def place_playhead(self, position):
+        playhead = getattr(self, "playhead", None)
+        if not playhead:
+            return
+        c, x = self.canvas, GUTTER + position * self.pps
+        line, box, label = playhead
+        c.coords(line, x, RULER_HEIGHT - 4, x, self.height)
+        c.coords(box, x - 24, 2, x + 24, RULER_HEIGHT - 6)
+        c.coords(label, x, (RULER_HEIGHT - 4) / 2)
+        text = format_clock(position)[:5]
+        if text != self.playhead_text:
+            c.itemconfigure(label, text=text)
+            self.playhead_text = text
 
     def click(self, event):
         x = self.canvas.canvasx(event.x)

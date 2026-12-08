@@ -64,6 +64,7 @@ class VisualizerPanels:
         self.thumbnails = []
         self.card_widgets = []
         self.thumbnail_due = 0.0
+        self.thumbnail_look = None
 
         self.tools = ttk.Frame(body, width=300)
         self.tools.pack_propagate(False)
@@ -294,8 +295,12 @@ class VisualizerPanels:
             if title.cget("style") != style:
                 title.configure(style=style)
         now = time.monotonic()
-        if now >= self.thumbnail_due and self.thumbnails:
+        look = app.stage_render_key
+        unchanged = look is not None and look == self.thumbnail_look and self.thumbnail_due > 0
+        if now >= self.thumbnail_due and self.thumbnails and not unchanged:
+            # Redraw thumbnails only when the look changed (key None means animating).
             self.thumbnail_due = now + THUMBNAIL_SECONDS
+            self.thumbnail_look = look
             for canvas, view in self.thumbnails:
                 self.render_thumbnail(canvas, view)
 

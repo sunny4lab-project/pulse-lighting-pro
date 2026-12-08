@@ -146,9 +146,10 @@ class ShowControl:
             visible = self.table.winfo_viewable()
             if visible:
                 self.refresh()
+            busy = visible and (self.app.transition is not None or self.app.timeline_status()["running"])
         except tk.TclError:
             return
-        self.table.after(150 if visible else 500, self.tick)
+        self.table.after(250 if busy else 400 if visible else 800, self.tick)
 
     def refresh(self):
         app = self.app

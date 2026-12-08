@@ -28,6 +28,10 @@ In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or re
 
 **Timeline** arranges the cue sequence. **＋ Add cue** inserts a stored cue after the selected one with a wait time. Click a cue to edit its wait, move it earlier or later, remove it, or GO to it. **Play** runs the sequence on the chosen clock; the playhead and cue markers follow playback.
 
+### Performance
+
+**Settings → Stage refresh rate** defaults to **Adaptive**: the 3D preview draws up to 15 frames a second while lights change, checks five times a second when the stage is still, and stops drawing while the window is minimised. Fades and timeline cues keep their own timing either way. Fixed 10, 20 and 30 FPS remain available.
+
 ### Visualizer
 
 The Visualizer opens in **Perspective**, a 3D camera built from the show's stage dimensions, fixture positions and mounting heights. Beams are traced from each fixture's live pan and tilt to the floor or wall they reach. Drag to orbit, Shift-drag to pan, and scroll or use **−** / **+** to zoom. **Fit stage** resets the camera. On the right, **Stage layers** hides the room, the beams or whole fixture groups, and **Fixture inspector** shows the patch, aim, intensity and mounting of the fixture you click. **Save view…** keeps the current camera and layers with the show; click a saved view to return to it, or right-click it to update, rename or delete it. **Top** is the plan view for dragging fixtures into position, and **Front** shows mounting height. The Dashboard shows the same stage in perspective. On macOS, Tk cannot draw stippled beams, so beams are solid but dimmer.

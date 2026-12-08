@@ -347,6 +347,18 @@ def verify():
         root.update()
         require(not panels.tools.winfo_ismapped() and app.programmer_selected.get()
                 and name in app.programmer_targets(), "Open fixture controls did not select the fixture")
+        require(app.stage_fps.get()=="Adaptive","Stage preview does not default to Adaptive")
+        with patch.object(app,"render_stage",return_value=True) as drawn, \
+             patch.object(app.r,"after"), patch.object(app.r,"state",return_value="iconic"):
+            app.preview_tick()
+            require(not drawn.called,"The stage drew while the window was minimised")
+        require(app.preview_period(False,False,True,15)==40 and app.preview_period(False,False,False,15)==100,
+                "Hiding the stage changed fade or cue timing")
+        app.stage_idle_frames=5
+        require(app.preview_period(True,False,False,15)==app.IDLE_CHECK_MS,"A still stage did not slow its checks")
+        require(app.preview_period(True,False,True,15)==40,"A fade did not keep the engine cadence")
+        app.stage_idle_frames=0
+        require(abs(app.preview_period(True,False,False,15)-1000/15)<1,"A changing stage did not draw at 15 FPS")
         controls["Timeline"].invoke()
         root.update()
         timeline=app.timeline_workspace
