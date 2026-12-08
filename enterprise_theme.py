@@ -42,6 +42,10 @@ def configure_console_styles(root):
     style.configure("Metric.TLabel", foreground=ACCENT, font=("Segoe UI", 18, "bold"))
     style.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor="#1a2a3a",
                     lightcolor=ACCENT, darkcolor=ACCENT, bordercolor="#1a2a3a", thickness=8)
+    for tone, (fg, bg) in {"Live": ("#5de1a0", "#123a2a"), "Armed": ("#e9ba73", "#3a2c14"),
+                           "Fault": ("#ff8a9a", "#45161f"), "Off": ("#a1b4c6", "#1a2836")}.items():
+        style.configure(f"Badge.{tone}.TLabel", foreground=fg, background=bg, font=("Segoe UI", 9, "bold"))
+        style.configure(f"Dot.{tone}.TLabel", foreground=fg, font=("Segoe UI", 9))
     style.configure("Crumb.TLabel", foreground=ACCENT, font=("Segoe UI", 8, "bold"))
     style.configure("PageTitle.TLabel", foreground=TEXT, font=("Segoe UI", 20, "bold"))
     style.configure("CardTitle.TLabel", foreground=TEXT, font=("Segoe UI", 18, "bold"))
@@ -254,23 +258,53 @@ def install_chrome(app, tabs, programmer, collapse):
             theme_scales(child)
     theme_scales(tabs)
 
-    header = ttk.Frame(root, padding=(10, 5))
+    # Figma platform bar: brand mark on the left, live-output badge on the right.
+    header = ttk.Frame(root, padding=(10, 6))
     header.pack(fill="x", before=tabs)
-    ttk.Label(header, text="PULSE LIGHTING", style="Header.TLabel").pack(side="left", padx=8)
-    ttk.Label(header, text="ENTERPRISE", style="Accent.TLabel").pack(side="left")
+    brand = ttk.Frame(header)
+    brand.pack(side="left", padx=(6, 0))
+    mark = tk.Canvas(brand, width=38, height=32, background=BACKGROUND, highlightthickness=0)
+    from depth_theme import bevel_canvas_box
+    bevel_canvas_box(mark, 1, 1, 37, 31, "#14323f", outline="#2a6a74")
+    mark.create_line(7, 17, 13, 17, 16, 9, 21, 25, 24, 14, 26, 17, 31, 17, fill=ACCENT, width=2)
+    mark.pack(side="left", padx=(0, 8))
+    names_box = ttk.Frame(brand)
+    names_box.pack(side="left")
+    ttk.Label(names_box, text="PULSE LIGHTING", style="Header.TLabel").pack(anchor="w")
+    ttk.Label(names_box, text="E N T E R P R I S E", style="Crumb.TLabel").pack(anchor="w")
+    output_badge = ttk.Label(header, style="Badge.Off.TLabel", padding=(12, 6))
+    output_badge.pack(side="right", padx=6)
 
     transport = ttk.Frame(root, padding=(10, 4))
     transport.pack(fill="x", before=tabs)
-    ttk.Label(transport, textvariable=app.show_name, style="Muted.TLabel").pack(side="left")
-    cue_status = ttk.Label(transport, style="Accent.TLabel", width=18, anchor="w")
+    show_pill = ttk.Button(transport, textvariable=app.show_name, style="Compact.TButton",
+                           command=lambda: app.select_workspace("Show Manager", "Shows"))
+    show_pill.pack(side="left")
+    cue_status = ttk.Button(transport, style="Active.Compact.TButton", width=22,
+                            command=lambda: app.select_workspace("Show Control"))
     cue_status.pack(side="left", padx=6)
-    footer = ttk.Frame(root, padding=(10, 4))
+
+    # The legacy status line only repeats the output state, which the badge and status bar show.
+    for child in root.winfo_children():
+        if isinstance(child, ttk.Label) and str(child.cget("textvariable")) == str(app.status):
+            child.pack_forget()
+    # Figma engine status bar: dotted segments separated by thin rules, all from live state.
+    footer = ttk.Frame(root, padding=(12, 5))
     footer.pack(side="bottom", fill="x", before=tabs)
-    output_status = ttk.Label(footer, style="Status.TLabel")
-    output_status.pack(side="right")
-    engine_status = ttk.Label(footer, style="Muted.TLabel")
-    engine_status.pack(side="left")
-    ttk.Label(footer, textvariable=app.stage_rate, style="Accent.TLabel").pack(side="left", padx=8)
+    status_segments = {}
+    for index, key in enumerate(("engine", "output", "routes", "universes", "fixtures", "preview")):
+        if index:
+            ttk.Separator(footer, orient="vertical").pack(side="left", fill="y", padx=10, pady=2)
+        segment = ttk.Frame(footer)
+        segment.pack(side="left")
+        dot = ttk.Label(segment, text="●", style="Dot.Off.TLabel")
+        dot.pack(side="left", padx=(0, 5))
+        text = ttk.Label(segment, style="Muted.TLabel")
+        text.pack(side="left")
+        status_segments[key] = (dot, text)
+    session_status = ttk.Label(footer, style="Muted.TLabel")
+    session_status.pack(side="right")
+    app.output_badge, app.status_segments = output_badge, status_segments
 
     next_cue = app.go_next_cue
     stop_playback = app.stop_playback
@@ -384,9 +418,10 @@ def install_chrome(app, tabs, programmer, collapse):
 
     ttk.Checkbutton(settings, text="Icon-only navigation", variable=compact_requested).pack(anchor="w")
     def adapt(_event=None):
-        compact = compact_requested.get() or menu.winfo_width() < 1150
+        width = menu.winfo_width()
+        compact = compact_requested.get() or width < 1150
         for name, _, glyph in names:
-            label = glyph if compact else name
+            label = glyph if compact else f"{glyph}  {name}" if width >= 1500 else name
             if buttons[name].cget("text") != label:
                 buttons[name].configure(text=label)
 
@@ -399,25 +434,47 @@ def install_chrome(app, tabs, programmer, collapse):
         fit()
     ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
 
+    def set_segment(key, tone, text):
+        dot, label = status_segments[key]
+        style = f"Dot.{tone}.TLabel"
+        if dot.cget("style") != style:
+            dot.configure(style=style)
+        if label.cget("text") != text:
+            label.configure(text=text)
+
     def update_status():
         if dashboard.winfo_ismapped():
             refresh_dashboard()
         state = app.output_caption()
-        if output_status.cget("text") != state:
-            output_status.configure(text=state)
-        cue = f"Cue {app.cue_names.get(app.active_cue, app.active_cue)}" if app.active_cue else "No active cue"
+        tone = ("Fault" if "FAULT" in state else "Live" if state == "OUTPUT ACTIVE"
+                else "Armed" if "ARMED" in state and "DISARMED" not in state or "BENCH" in state
+                or "COMMISSIONING" in state else "Off")
+        badge = f"●  {'LIVE OUTPUT' if tone == 'Live' else state}"
+        if output_badge.cget("text") != badge:
+            output_badge.configure(text=badge, style=f"Badge.{tone}.TLabel")
+        cue = f"Cue · {app.cue_names.get(app.active_cue, app.active_cue)}" if app.active_cue else "No active cue"
         if cue != cue_status.cget("text"):
             cue_status.configure(text=cue)
-        fixture_count = len(app.patch.fixtures)
-        universes = len({fixture.universe for fixture in app.patch.fixtures.values()})
-        engine = f"Lighting engine  ·  {fixture_count} fixtures  ·  {universes} patched universes"
-        if engine != engine_status.cget("text"):
-            engine_status.configure(text=engine)
+        counts = {}
+        for fixture in app.patch.fixtures.values():
+            counts[fixture.universe] = counts.get(fixture.universe, 0) + 1
+        session = getattr(app, "installation_session", None)
+        live = len(set(getattr(session, "last_written_frames", {})) & set(counts)) if session else 0
+        protocols = " · ".join(getattr(session, "route_protocols", [])) if session else ""
+        set_segment("engine", "Live", "Engine online")
+        set_segment("output", tone, f"DMX · {state.title()}")
+        set_segment("routes", "Live" if protocols else "Off", f"{protocols} · Active" if protocols else "No output routes")
+        set_segment("universes", "Live" if live else "Off", f"Universes {live} / {len(counts)}")
+        set_segment("fixtures", "Live" if counts else "Off", f"Fixtures {len(app.patch.fixtures)}")
         now=time.perf_counter()
         frames=sum(now-stamp<=1 for stamp in app.stage_frames)
         rate=f"Stage {frames} FPS" if frames>1 and (app.stage.winfo_ismapped() or dashboard.winfo_ismapped()) else ""
         if app.stage_rate.get()!=rate:
             app.stage_rate.set(rate)
+        set_segment("preview", "Live" if rate else "Off", rate or "Preview idle")
+        mode = "Simulation · no physical output" if app.patch.simulation_only and not session else "Physical output session"
+        if session_status.cget("text") != mode:
+            session_status.configure(text=mode)
         root.after(300, update_status)
 
     select("Programmer", programmer)

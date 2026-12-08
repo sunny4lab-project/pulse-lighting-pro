@@ -455,6 +455,22 @@ def verify():
         app.stop_playback()
         app.cue_stack[:]=original_stack
         app.timeline_refresh()
+        def pump(seconds):
+            deadline=time.monotonic()+seconds
+            while time.monotonic()<deadline:
+                root.update()
+                time.sleep(.01)
+        pump(.4)
+        require("OUTPUT DISARMED" in app.output_badge.cget("text") and app.output_badge.cget("style")=="Badge.Off.TLabel",
+                "Output badge does not show the disarmed state")
+        require(app.status_segments["fixtures"][1].cget("text")==f"Fixtures {len(app.patch.fixtures)}",
+                "Status bar does not count fixtures")
+        app.installation_fault="Lost route"
+        pump(.4)
+        require(app.output_badge.cget("style")=="Badge.Fault.TLabel"
+                and app.status_segments["output"][0].cget("style")=="Dot.Fault.TLabel",
+                "A communication fault is not shown in red")
+        app.installation_fault=None
         controls["Dashboard"].invoke()
         root.update()
         controls["Open show control"].invoke()
