@@ -403,17 +403,14 @@ class EnterpriseConsole(FullStudio):
     open_reference_dashboard_for_testing = open_stage_view
 
     def preview_effect(self,values,level,index,elapsed):
+        """One fixture through the authoritative effect formulas (used by the Effects graph)."""
+        from lighting_state import COLOR_EFFECTS,color_effect
         effect=self.preview_effect_name
+        rate=self.effect_rate.get()
         if effect=="Pulse":
-            return values,round(level*(.55+.45*math.cos(elapsed*math.tau*self.effect_rate.get())))
-        if effect in ("Color Fade","Rainbow","Random"):
-            hue=elapsed*self.effect_rate.get()
-            if effect=="Rainbow":
-                hue+=index*.137
-            elif effect=="Random":
-                hue=math.floor(hue*3)*.618034+index*.381966
-            rgb=tuple(round(channel*255) for channel in colorsys.hsv_to_rgb(hue%1,.91,1))
-            values={**values,**dict(zip(("Red","Green","Blue"),rgb))}
+            return values,round(level*(.55+.45*math.cos(elapsed*math.tau*rate)))
+        if effect in COLOR_EFFECTS:
+            values={**values,**color_effect(effect,rate,index,elapsed)}
         return values,level
     def set_fader(self,i,value):
         if self.syncing_faders or not self.command_allowed("play",notify=False,audit=False):
@@ -1079,13 +1076,13 @@ class EnterpriseConsole(FullStudio):
         physical = physical_stage_values(self, fixtures)
         pattern=self.pattern.get() if physical is None else "Static"
         master=self.master.get()
-        strobe=self.animate_strobe.get() if physical is None else False
+        strobe=self.animate_strobe.get()
         look=None if self.director_override.get() or self.auto_mode.get()=="Manual" else self.director_look
         mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
         universes=len({fixture.universe for fixture in self.patch.fixtures.values()})
-        animated=physical is None and not self.patch.blackout and (
-            pattern!="Static" or strobe or self.preview_effect_name or
-            any(self.patch.levels[f.name].get("GoboRotation") for f in fixtures))
+        animated=not self.patch.blackout and (strobe or (physical is None and (
+            pattern!="Static" or self.preview_effect_name or getattr(self,"pixel_layer",None) is not None or
+            any(self.patch.levels[f.name].get("GoboRotation") for f in fixtures))))
         key=None
         if not animated:
             fixture_key=tuple((f.name,f.group,tuple(self.patch.levels[f.name].items()),mixed[f.name],
@@ -1117,20 +1114,20 @@ class EnterpriseConsole(FullStudio):
                 pool=self.beam_pools[c]=stage3d.BeamPool(c)
             pool.begin()
         elapsed=time.monotonic()-self.effect_start
-        motion=movement_positions(len(fixtures),elapsed,pattern,self.effect_rate.get(),self.effect_depth.get(),
-                                  self.effect_spread.get(),self.effect_phase.get()) if pattern!="Static" else None
+        from lighting_state import resolve_app
+        # The same resolved state Installation Output encodes; armed views decode the sent frames.
+        resolved=resolve_app(self,mixed,elapsed,names=[f.name for f in fixtures]) if physical is None else {}
+        motion=None
         for i,f in enumerate(fixtures):
             yaw=self.mounts.get(f.name,(0,0,"Floor"))[1]
             _,x,y=self.stage_hits[i]
-            level=mixed[f.name]
-            values=self.patch.levels[f.name]
-            if physical is None and look is not None and self.director_group.get() in ("All preview groups",f.group):
-                scale=master*self.group_masters.get(f.group,100)/10000
-                values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
-                if self.patch.blackout:
-                    level=0
             if physical is None:
-                values,level=self.preview_effect(values,level,i,elapsed)
+                values,level,_=resolved[f.name]
+                if look is not None and self.director_group.get() in ("All preview groups",f.group):
+                    scale=master*self.group_masters.get(f.group,100)/10000
+                    values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
+                    if self.patch.blackout:
+                        level=0
             else:
                 values=physical.get(f.name, {})
                 level=0 if self.patch.blackout else values.get("Dimmer", 0)
@@ -1452,6 +1449,17 @@ if __name__=="__main__":
     app=EnterpriseConsole(root)
     app.select_workspace("Fixtures", "Fixtures")
     if sys.argv[1:]==["--smoke-test"]:
+        import faulthandler as _faulthandler, os as _os, time as _time
+        _started=_time.monotonic()
+        _tracing=bool(_os.environ.get("PULSE_INSTALLED_CAPTURE_DIR"))
+        def smoke_trace(stage):
+            # Installed-app CI diagnostics: elapsed time per self-test stage.
+            if _tracing:
+                print(f"[smoke {_time.monotonic()-_started:6.1f}s] {stage}",flush=True)
+        if _tracing and sys.stderr is not None:
+            # A stalled self-test prints every thread's stack and exits instead of hanging silently.
+            _faulthandler.dump_traceback_later(60,exit=True,file=sys.stderr)
+        smoke_trace("window created")
         failures=[]
         root.report_callback_exception=lambda _,error,trace:failures.append(error)
         root.update_idletasks()
@@ -1485,6 +1493,7 @@ if __name__=="__main__":
                     raise RuntimeError("Packaged Pillow/Tk renderer failed")
         from os import environ
         capture_dir = environ.get("PULSE_INSTALLED_CAPTURE_DIR")
+        smoke_trace("workspace checks done")
         if capture_dir:
             # Installed-app evidence: the real USB discovery path runs inside the package.
             import json as _json
@@ -1495,6 +1504,7 @@ if __name__=="__main__":
                                          for d in map(describe_port, ports) if is_candidate(d)]}
             Path(capture_dir).mkdir(parents=True, exist_ok=True)
             (Path(capture_dir) / "hardware-discovery.json").write_text(_json.dumps(report, indent=2))
+            smoke_trace(f"USB discovery: {report['serial_ports']} serial ports")
         if sys.platform == "darwin" and capture_dir:
             import subprocess
             destination = Path(capture_dir)
@@ -1506,8 +1516,12 @@ if __name__=="__main__":
                     root.after(50)
                 x, y = root.winfo_rootx(), root.winfo_rooty()
                 w, h = root.winfo_width(), root.winfo_height()
-                subprocess.run(["screencapture", "-x", f"-R{x},{y},{w},{h}", str(destination / f"{label}.png")],
-                               check=False, timeout=20)
+                try:
+                    subprocess.run(["screencapture", "-x", f"-R{x},{y},{w},{h}", str(destination / f"{label}.png")],
+                                   check=False, timeout=20)
+                except subprocess.TimeoutExpired:
+                    smoke_trace(f"screen capture of {label} timed out (screen recording permission?)")
+                smoke_trace(f"captured {label}")
         if sys.platform == "win32":
             if capture_dir:
                 from PIL import ImageGrab
@@ -1538,6 +1552,8 @@ if __name__=="__main__":
         root.after(350,root.quit)
         root.mainloop()
         app.quit()
+        # The watchdog stays armed through interpreter shutdown, so a hang there is reported too.
+        smoke_trace("self-test finished; exiting")
         if failures:
             raise RuntimeError("Console raised a callback error") from failures[0]
     else:

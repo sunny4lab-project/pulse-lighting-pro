@@ -1,7 +1,7 @@
 """Enter reviewed physical routes and safety envelopes inside the console."""
 from tkinter import simpledialog
 
-from commissioning import MANUAL_ATTRIBUTES
+from installation_output import TRANSMITTABLE_ATTRIBUTES
 
 
 class ConfigurationCancelled(Exception):
@@ -45,7 +45,8 @@ def configure_installation(parent, patch, hardware=None):
             raise ValueError(f"{name} requires exactly {fixture.footprint} values from 0 to 255.")
         movement = {axis: bounds(axis) for axis in ("Pan", "Tilt") if axis in fixture.channels}
         guarded = {axis: bounds(axis) for axis in ("Shutter", "Strobe") if axis in fixture.channels}
-        supported = sorted(MANUAL_ATTRIBUTES.intersection(fixture.channels))
+        # Strobe can be chosen only when the fixture has one; its range is the reviewed strobe limit.
+        supported = sorted(TRANSMITTABLE_ATTRIBUTES.intersection(fixture.channels))
         attributes = [part.strip() for part in ask(
             "Physical attributes", f"{name}\nReviewed attributes to transmit, separated by commas.\nAvailable: {', '.join(supported)}",
             "Dimmer",

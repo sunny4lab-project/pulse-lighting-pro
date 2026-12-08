@@ -15,6 +15,7 @@ Release candidate for supervised evaluation. **Not a stable release** and not ye
   - hardware report export for acceptance.
 - Output drivers: ENTTEC DMX USB Pro and compatibles, ENTTEC DMX USB Pro Mk2 (port 1), DMXking ultraDMX Micro, Open DMX / raw FTDI, unicast Art-Net and sACN. See `DRIVER_COMPATIBILITY.md`.
 - Installation Output takes routes from Hardware Manager; no JSON preparation is needed.
+- Effects and Pixel Map drive physical output: movement, intensity, colour and Pixel Map run through one resolved lighting state shared by the Visualizer and armed USB, Art-Net and sACN output, inside each fixture's reviewed ranges. Strobe is sent only when a fixture's review lists it. Blackout overrides every effect.
 - macOS universal (arm64 + x86_64) DMG with local-network permission text.
 
 ## Verification so far

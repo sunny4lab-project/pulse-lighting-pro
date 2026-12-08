@@ -646,6 +646,23 @@ def verify():
         with patch("enterprise_console.messagebox.askyesno",return_value=True):
             require(app.acknowledge_output_fault() and app.installation_fault is None and app.patch.blackout,
                     "Acknowledging an output fault must keep blackout and clear the pause")
+        from advanced_preview import open_pixel_map
+        from lighting_state import resolve_app
+        pixel_window=open_pixel_map(app) or next(w for w in root.winfo_children()
+                                                 if isinstance(w,tk.Toplevel) and w.title()=="Pixel Map")
+        root.update()
+        require(callable(getattr(app,"pixel_layer",None)),"An animating Pixel Map must feed the lighting engine")
+        app.pattern.set("Circle")
+        app.preview_effect_name="Rainbow"
+        controls["Visualizer"].invoke()
+        root.update()
+        resolved=resolve_app(app,{name:255 for name in app.patch.fixtures},.3)
+        require(set(resolved)==set(app.patch.fixtures),"The resolved state must cover the whole patch")
+        pixel_window.destroy()
+        root.update()
+        require(getattr(app,"pixel_layer",None) is None,"Closing Pixel Map must remove its engine layer")
+        app.pattern.set("Static")
+        app.preview_effect_name=None
         root.after(200,root.quit)
         root.mainloop()
     finally:
