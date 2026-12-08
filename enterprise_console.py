@@ -118,6 +118,7 @@ class EnterpriseConsole(FullStudio):
         self.stage_canvas_override={}
         self.beam_pools=weakref.WeakKeyDictionary()
         self.stage_renderer=tk.StringVar(value="Auto")
+        self.stage_screen_image=None
         # Check for a graphics card once the console has settled, off the UI thread.
         self.r.after(3000,gpu_stage.probe_async)
         self.gpu_images=weakref.WeakKeyDictionary()
@@ -557,7 +558,8 @@ class EnterpriseConsole(FullStudio):
         save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
                   mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
-                  integration_routes=self.integration_routes,stage_views=self.stage_views,backup=backup)
+                  integration_routes=self.integration_routes,stage_views=self.stage_views,
+                  screen_image=self.stage_screen_image,backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -613,12 +615,14 @@ class EnterpriseConsole(FullStudio):
             if self.physical_session_active():
                 return
             try:
-                patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes,views=load_show(
-                    path,include_stage=True,include_programming=True,include_cue_names=True,
-                    include_integration_routes=True,include_stage_views=True)
+                (patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes,views,
+                 screen_image)=load_show(path,include_stage=True,include_programming=True,include_cue_names=True,
+                                         include_integration_routes=True,include_stage_views=True,
+                                         include_screen_image=True)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
+                self.stage_screen_image=screen_image
                 self.stage_hidden_groups=set()
                 self.inspected_fixture=None
                 self.palettes=palettes
@@ -1074,7 +1078,7 @@ class EnterpriseConsole(FullStudio):
                                self.positions.get(f.name),self.mounts.get(f.name),
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
                                self.group_masters.get(f.group)) for f in fixtures)
-            key=(w,h,view,gpu is not None,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
+            key=(w,h,view,gpu is not None,self.stage_screen_image,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
                  self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key,physical)
             if key==self.stage_render_key and not (gpu is not None and self.gpu_needs_settle(c)):
                 return
@@ -1328,6 +1332,24 @@ class EnterpriseConsole(FullStudio):
         lights.append((origin,direction,color,math.cos(spread*(1.15+softness*.4)),math.cos(spread*.55)))
         if beams_on:
             beams.append((origin,direction,travel,radius,tuple(c*.9 for c in color)))
+    def sync_screen_image(self,gpu):
+        """Upload the show's LED screen artwork once; missing or unreadable files show the default."""
+        path=self.stage_screen_image
+        if gpu.screen_source==path:
+            return
+        data=None
+        if path:
+            try:
+                from PIL import Image
+                with Image.open(path,formats=("PNG","JPEG")) as photo:
+                    if max(photo.size)>8192:
+                        raise ValueError("image too large")
+                    photo=photo.convert("RGB")
+                    photo.thumbnail((1280,720))
+                    data=(photo.tobytes(),photo.size)
+            except Exception:
+                data=None
+        gpu.set_screen_image(data[0] if data else None,data[1] if data else None,path)
     def present_gpu(self,c,gpu,w,h,camera,room,scene):
         """Render the GPU frame for this canvas: half size while moving, full size when still."""
         rig,lights,beams,heads=scene
@@ -1336,6 +1358,7 @@ class EnterpriseConsole(FullStudio):
         moving=last is not None and now-last[0]<.3 and not self.gpu_needs_settle(c)
         scale=2 if moving and w>=320 else 1
         orbit,zoom,offset=camera
+        self.sync_screen_image(gpu)
         cam=stage3d.Camera(self.stage_dims,w//scale,h//scale,orbit,zoom,(offset[0]/scale,offset[1]/scale))
         try:
             frame=gpu.render(cam,w//scale,h//scale,self.stage_dims,rig,lights,beams,heads,room=room)

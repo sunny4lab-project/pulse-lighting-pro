@@ -9,7 +9,7 @@ view.
 """
 import math
 
-DEFAULT_ORBIT = (0.0, 24.0)   # yaw, pitch in degrees
+DEFAULT_ORBIT = (0.0, 16.0)   # audience-level view, as in the Figma stage   # yaw, pitch in degrees
 PITCH_LIMITS = (5.0, 80.0)
 
 

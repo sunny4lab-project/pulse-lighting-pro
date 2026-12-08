@@ -82,6 +82,26 @@ class RenderTest(unittest.TestCase):
         mid_beam = (6.0, 3.0, 2.2)
         self.assertGreater(pixel(lit, mid_beam), pixel(dark, mid_beam) + 60, "beam volume not drawn")
 
+    def test_led_screen_shows_default_content_and_custom_images(self):
+        gpu_stage._load()
+        np = gpu_stage.np
+        camera = stage3d.Camera(DIMS, 400, 240)
+        x0, z0, x1, z1 = gpu_stage.screen_rect(DIMS)
+        x, y, _ = camera.project(((x0 + x1) / 2, DIMS[1] - .05, z0 + (z1 - z0) * .55))
+
+        def centre(frame):
+            body = np.frombuffer(frame, np.uint8, offset=len(b"P6 400 240 255\n")).reshape(240, 400, 3)
+            return body[int(y), int(x)].astype(int)
+
+        default = centre(self.gpu.render(camera, 400, 240, DIMS, [], [], [], []))
+        self.assertGreater(default.sum(), 300, "default screen shows a bright cross at its centre")
+        red = bytes([255, 0, 0]) * (8 * 8)
+        self.gpu.set_screen_image(red, (8, 8), "red.png")
+        image = centre(self.gpu.render(camera, 400, 240, DIMS, [], [], [], []))
+        self.assertGreater(image[0], image[2] + 80, "custom screen image is not shown")
+        self.gpu.set_screen_image(None, None, None)
+        self.assertIsNone(self.gpu.screen_texture)
+
     def test_resources_stay_bounded_across_many_sizes(self):
         camera = stage3d.Camera(DIMS, 64, 64)
         for size in range(64, 64 + 12 * 8, 8):

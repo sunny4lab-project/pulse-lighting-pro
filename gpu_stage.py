@@ -51,12 +51,39 @@ uniform vec2 l_cone[MAX_LIGHTS];
 uniform vec3 eye;
 uniform vec3 ambient;
 uniform float fill;
+uniform vec4 screen_rect;      // x0, z0, x1, z1 of the LED screen on the back wall
+uniform sampler2D screen_image;
+uniform bool has_image;
+uniform vec3 haze_color;
+uniform float haze_density;
 in vec3 v_world; in vec3 v_normal; in vec3 v_color; in float v_emit;
 out vec4 frag;
+
+vec3 screen_content(vec2 uv) {
+    if (has_image) return texture(screen_image, vec2(uv.x, 1.0 - uv.y)).rgb;
+    // Default worship-wall look: deep blue glow, faint stars and a soft cross.
+    vec3 c = mix(vec3(0.02, 0.07, 0.22), vec3(0.06, 0.16, 0.45), 1.0 - abs(uv.x - 0.5) * 1.4);
+    float star = step(0.996, fract(sin(dot(floor(uv * vec2(160.0, 90.0)), vec2(12.9898, 78.233))) * 43758.5453));
+    c += star * 0.35;
+    float bar_v = smoothstep(0.035, 0.02, abs(uv.x - 0.5)) * step(0.18, uv.y) * step(uv.y, 0.86);
+    float bar_h = smoothstep(0.035, 0.02, abs(uv.y - 0.62) * 0.56) * step(0.38, uv.x) * step(uv.x, 0.62);
+    float cross_mask = max(bar_v, bar_h);
+    float glow = exp(-abs(uv.x - 0.5) * 9.0) * exp(-abs(uv.y - 0.55) * 4.0) * 0.35;
+    return c + cross_mask * vec3(0.85, 0.92, 1.0) + glow * vec3(0.3, 0.5, 1.0);
+}
+
 void main() {
     vec3 n = normalize(v_normal);
     vec3 view = normalize(eye - v_world);
     vec3 c = v_color * ambient + v_color * v_emit;
+    if (v_emit > 1.5) {
+        vec2 uv = vec2((v_world.x - screen_rect.x) / (screen_rect.z - screen_rect.x),
+                       (v_world.z - screen_rect.y) / (screen_rect.w - screen_rect.y));
+        c = screen_content(clamp(uv, 0.0, 1.0)) * 0.9;
+    }
+    bool floor_surface = n.z > 0.99 && v_world.z < 0.02;
+    float shine = floor_surface ? 0.9 : 0.25;
+    float power = floor_surface ? 60.0 : 24.0;
     for (int i = 0; i < n_lights; ++i) {
         vec3 L = l_pos[i] - v_world;
         float d = length(L);
@@ -64,13 +91,16 @@ void main() {
         float spot = smoothstep(l_cone[i].x, l_cone[i].y, dot(-L, l_dir[i]));
         if (spot <= 0.0) continue;
         float diffuse = max(dot(n, L), 0.0);
-        float gloss = pow(max(dot(n, normalize(L + view)), 0.0), 24.0) * 0.25;
+        float gloss = pow(max(dot(n, normalize(L + view)), 0.0), power) * shine;
         c += (v_color * diffuse + gloss) * l_col[i] * spot * (9.0 / (1.0 + 0.06 * d * d));
     }
     // Soft house light from above the audience so the room reads without any fixture on.
     c += v_color * fill * (0.35 + 0.65 * max(dot(n, normalize(vec3(0.0, -0.6, 0.8))), 0.0));
     float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0) * 0.05;
     c += rim * vec3(0.4, 0.6, 0.8);
+    // Atmospheric haze: distant surfaces sink into a deep blue, as in the Figma stage.
+    float haze_amount = 1.0 - exp(-haze_density * length(eye - v_world));
+    c = mix(c, haze_color, haze_amount);
     c = c / (1.0 + 0.35 * c);             // gentle tone map keeps bright pools from clipping
     frag = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }
@@ -109,6 +139,13 @@ WALL = (0.10, 0.12, 0.15)
 TRUSS = (0.55, 0.57, 0.60)
 BODY = (0.10, 0.11, 0.12)
 SCREEN = (0.05, 0.12, 0.26)
+SPEAKER = (0.07, 0.075, 0.08)
+
+
+def screen_rect(dims):
+    """LED screen on the back wall: x0, z0, x1, z1 in metres."""
+    W, _, H = dims
+    return W * .3, H * .3, W * .7, H * .85
 
 
 def available():
@@ -200,8 +237,14 @@ def static_scene(dims, fixtures, room=True):
         mesh.quad((0, D, 0), (W, D, 0), (W, D, H), (0, D, H), (0, -1, 0), WALL)
         mesh.quad((0, 0, 0), (0, D, 0), (0, D, H), (0, 0, H), (1, 0, 0), WALL)
         mesh.quad((W, 0, 0), (W, D, 0), (W, D, H), (W, 0, H), (-1, 0, 0), WALL)
-        mesh.quad((W * .32, D - .02, H * .34), (W * .68, D - .02, H * .34), (W * .68, D - .02, H * .82),
-                  (W * .32, D - .02, H * .82), (0, -1, 0), SCREEN, 1.0)
+        x0, z0, x1, z1 = screen_rect(dims)
+        mesh.quad((x0, D - .02, z0), (x1, D - .02, z0), (x1, D - .02, z1), (x0, D - .02, z1), (0, -1, 0), SCREEN, 2.0)
+        # Stage set from the Figma worship stage: front step, drum riser and speaker stacks,
+        # lit only by the real fixtures.
+        mesh.box(W * .3, D * .22, 0, W * .7, D * .26, rise * .5, RISER)
+        mesh.box(W * .43, D * .6, rise, W * .57, D * .72, rise + .3, RISER)
+        for x in (.13, .87):
+            mesh.box(W * x - .35, D * .28, 0, W * x + .35, D * .28 + .6, 1.7, SPEAKER)
     rows = {}
     for x, y, z in fixtures:
         if z > 1.2:
@@ -318,11 +361,27 @@ class GpuStage:
         self.beam = self.ctx.program(vertex_shader=BEAM_VS, fragment_shader=BEAM_FS)
         self.targets = {}
         self.static = {}
+        self.screen_texture = None
+        self.screen_source = None
         self.renderer = self.ctx.info.get("GL_RENDERER", "OpenGL")
         self.software = is_software(self.renderer)
 
     def release(self):
         self.ctx.release()
+
+    def set_screen_image(self, rgb_bytes, size, source):
+        """Show an RGB image (top row first) on the LED screen; ``None`` restores the default."""
+        if source == self.screen_source:
+            return
+        if self.screen_texture is not None:
+            self.screen_texture.release()
+            self.screen_texture = None
+        self.screen_source = source
+        if rgb_bytes is not None:
+            texture = self.ctx.texture(size, 3, rgb_bytes, alignment=1)
+            texture.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+            texture.build_mipmaps()
+            self.screen_texture = texture
 
     def _target(self, width, height):
         key = (width, height)
@@ -355,7 +414,7 @@ class GpuStage:
         return self.static[key][1]
 
     def render(self, camera, width, height, dims, rig, lights, beams, heads, room=True, haze=.35, static_key=None,
-               fill=.022):
+               fill=.022, haze_density=.03):
         """Render one frame; returns binary PPM bytes (top row first).
 
         rig: fixture world positions for truss placement.
@@ -377,6 +436,13 @@ class GpuStage:
         self.solid["eye"].value = tuple(camera.eye)
         self.solid["ambient"].value = (0.006, 0.007, 0.01)
         self.solid["fill"].value = fill
+        self.solid["screen_rect"].value = screen_rect(dims)
+        self.solid["haze_color"].value = (0.0015, 0.004, 0.014)
+        self.solid["haze_density"].value = haze_density
+        self.solid["has_image"].value = self.screen_texture is not None
+        if self.screen_texture is not None:
+            self.screen_texture.use(0)
+            self.solid["screen_image"].value = 0
         self.solid["n_lights"].value = len(lights)
         if lights:
             pad = MAX_LIGHTS - len(lights)
