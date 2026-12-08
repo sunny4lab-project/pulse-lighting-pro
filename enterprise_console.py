@@ -118,7 +118,8 @@ class EnterpriseConsole(FullStudio):
         self.stage_canvas_override={}
         self.beam_pools=weakref.WeakKeyDictionary()
         self.stage_renderer=tk.StringVar(value="Auto")
-        gpu_stage.probe_async()
+        # Check for a graphics card once the console has settled, off the UI thread.
+        self.r.after(3000,gpu_stage.probe_async)
         self.gpu_images=weakref.WeakKeyDictionary()
         self.gpu_frames=weakref.WeakKeyDictionary()
         self.stage_views=[]
@@ -1404,8 +1405,8 @@ BEAM_STIPPLE=__import__("sys").platform!="darwin"
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:]==["--gpu-probe"]:
-        print(json.dumps(gpu_stage.describe_context()))
+    if len(sys.argv)==3 and sys.argv[1]=="--gpu-probe":
+        gpu_stage.run_probe(sys.argv[2])
         raise SystemExit(0)
     from window_layout import enable_windows_dpi
 

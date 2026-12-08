@@ -290,11 +290,13 @@ def head_geometry(heads, segments=10):
     return np.concatenate([side.reshape(-1), cap.reshape(-1), back_cap.reshape(-1)])
 
 
-def create_context():
+def create_context(in_console=True):
     """Off-screen OpenGL 3.3 context.
 
-    On Linux EGL is tried first: it needs no X window, so it cannot interfere with
-    Tk's own X connection. Other platforms use the native default (WGL, CGL).
+    On Linux the console only uses EGL, which needs no X window: an X11 context in
+    the same process as Tk faults with BadWindow when either side walks or destroys
+    windows. The probe process may fall back to X11 because it has no Tk.
+    Other platforms use the native default (WGL, CGL).
     """
     _load()
     import sys
@@ -302,7 +304,8 @@ def create_context():
         try:
             return moderngl.create_standalone_context(require=330, backend="egl")
         except Exception:
-            pass
+            if in_console:
+                raise
     return moderngl.create_standalone_context(require=330)
 
 
@@ -429,7 +432,7 @@ def is_software(renderer):
 
 def describe_context():
     """Renderer facts for the probe process: create a context, report, release."""
-    ctx = create_context()
+    ctx = create_context(in_console=False)
     try:
         renderer = ctx.info.get("GL_RENDERER", "OpenGL")
         return {"renderer": renderer, "software": is_software(renderer)}
@@ -437,7 +440,21 @@ def describe_context():
         ctx.release()
 
 
-def probe(timeout=15):
+def run_probe(path):
+    """Entry point for the probe process: write the renderer facts as JSON to ``path``.
+
+    A file, not stdout, because windowed builds on Windows have no usable stdout.
+    """
+    import json
+    try:
+        facts = describe_context()
+    except Exception as exc:
+        facts = {"error": str(exc)[:200]}
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(facts, handle)
+
+
+def probe(timeout=8):
     """Find out which OpenGL renderer exists without loading it into this process.
 
     Opening a context loads the driver (about 90 MB for software OpenGL). Auto mode
@@ -454,19 +471,27 @@ def probe(timeout=15):
     import os
     import subprocess
     import sys
+    import tempfile
+    handle, path = tempfile.mkstemp(prefix="pulse-gpu-", suffix=".json")
+    os.close(handle)
     if getattr(sys, "frozen", False):
-        command = [sys.executable, "--gpu-probe"]
+        command = [sys.executable, "--gpu-probe", path]
     else:
-        command = [sys.executable, "-c", "import json, gpu_stage; print(json.dumps(gpu_stage.describe_context()))"]
+        command = [sys.executable, "-c", "import sys, gpu_stage; gpu_stage.run_probe(sys.argv[1])", path]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
-                                cwd=os.path.dirname(os.path.abspath(__file__)),
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        line = next((l for l in reversed(result.stdout.splitlines()) if l.startswith("{")), None)
-        _probe = json.loads(line) if line else {"error": (result.stderr.strip().splitlines() or
-                                                           ["no OpenGL context"])[-1][:200]}
+        subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=timeout, cwd=os.path.dirname(os.path.abspath(__file__)),
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        with open(path, encoding="utf-8") as result:
+            text = result.read()
+        _probe = json.loads(text) if text.strip() else {"error": "the OpenGL check did not report"}
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         _probe = {"error": str(exc)[:200]}
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
     return _probe
 
 

@@ -72,6 +72,10 @@ jobs:
           }
           if ($app.ExitCode) { exit $app.ExitCode }
           if (-not (Test-Path (Join-Path $env:PULSE_INSTALLED_CAPTURE_DIR 'Fixtures.png'))) { throw 'Installed Fixtures screenshot was not captured' }
+          $probeFile = Join-Path $env:RUNNER_TEMP 'gpu-probe.json'
+          $probe = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--gpu-probe',('"' + $probeFile + '"') -WorkingDirectory $target -PassThru
+          if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'Installed GPU probe did not exit' }
+          if (Test-Path $probeFile) { Get-Content $probeFile } else { throw 'Installed GPU probe wrote no result' }
           Remove-Item Env:PULSE_INSTALLED_CAPTURE_DIR
           python verify_workspaces.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
