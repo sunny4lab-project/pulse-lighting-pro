@@ -598,6 +598,33 @@ class HardwareManager:
             return (self.version, [replace(d) for d in self.devices.values()],
                     {u: replace(a) for u, a in self.assignments.items()}, self.scan_error)
 
+    def report(self):
+        """A plain record of what this computer detected, for supervised acceptance."""
+        import platform
+        _version, devices, assignments, error = self.snapshot()
+        nodes, note = self.network_snapshot()
+        routes, problems = self.routes()
+        return {
+            "generated": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()},
+            "scan_error": error,
+            "usb_interfaces": [{
+                "port": d.port, "present": d.present, "usb_id": f"{d.vid:04X}:{d.pid:04X}" if d.vid is not None and d.pid is not None else None,
+                "usb_serial": d.usb_serial, "manufacturer": d.manufacturer, "model": d.model, "family": d.family,
+                "case_serial": d.case_serial, "firmware": d.firmware, "identified": d.identified,
+                "drivers": list(d.drivers), "driver": d.driver, "driver_selected_automatically": d.driver_auto,
+                "rdm": d.rdm, "rdm_detail": d.rdm_detail, "rdm_scan": d.rdm_scan, "rdm_responders": list(d.rdm_responders),
+                "communication": d.status, "communication_detail": d.status_detail, "identity_note": d.probe_note,
+            } for d in devices],
+            "network_nodes": [{"protocol": n.protocol, "host": n.host, "name": n.name, "long_name": n.long_name,
+                               "oem": n.oem, "output_universes": list(n.universes), "source": n.source} for n in nodes],
+            "network_note": note,
+            "assignments": {str(u): {"key": a.key, "driver": a.driver} for u, a in sorted(assignments.items())},
+            "routes": routes,
+            "route_problems": {str(u): text for u, text in problems.items()},
+            "note": "Detection record only. Physical acceptance results are recorded by the supervising engineer.",
+        }
+
     def network_snapshot(self):
         with self.lock:
             return list(self.network_nodes.values()), self.network_note

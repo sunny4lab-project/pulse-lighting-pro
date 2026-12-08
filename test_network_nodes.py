@@ -123,6 +123,15 @@ class ManagerNetworkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.manager.assign(other, 4)
 
+    def test_report_records_detection_and_routes(self):
+        import json
+        key = self.manager.add_network_node("sACN", "10.0.0.20")
+        self.manager.assign(key, 2)
+        report = json.loads(json.dumps(self.manager.report()))
+        self.assertEqual(report["routes"], {"2": {"protocol": "sACN", "host": "10.0.0.20"}})
+        self.assertEqual(report["network_nodes"][0]["host"], "10.0.0.20")
+        self.assertIn("Physical acceptance results", report["note"])
+
     def test_discovery_failure_is_reported(self):
         def broken():
             raise OSError("network unreachable")

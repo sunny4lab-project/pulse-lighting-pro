@@ -64,7 +64,7 @@ jobs:
           # universal bundle uses the vector stage renderer; gpu_stage falls back cleanly.
           # Machine-trusted engineering permits are Windows-only. Keep their
           # native verification dependencies out of the universal macOS bundle.
-          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
+          args=(--noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
           python -m PyInstaller "${args[@]}" enterprise_console.py
           # Local network reason for both signed and unsigned builds: add it before signing.
           plist=dist/PulseLightingPro.app/Contents/Info.plist
@@ -166,3 +166,4 @@ jobs:
           path: |
             PulseLightingPro.dmg
             SHA256SUMS.txt
+            docs/release/*.md

@@ -34,7 +34,7 @@ jobs:
         run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder --collect-submodules glcontext --hidden-import moderngl enterprise_console.py
       - name: Build macOS executable
         if: runner.os == 'macOS'
-        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --hidden-import serial enterprise_console.py
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --add-data reference_artwork:reference_artwork --hidden-import serial enterprise_console.py
       - name: Build and exercise Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -164,6 +164,9 @@ jobs:
         with:
           name: PulseLightingPro-${{ matrix.os }}
           path: dist/
+      - name: Add release documents to the package
+        shell: bash
+        run: mkdir -p installers/docs && cp docs/release/*.md installers/docs/
       - uses: actions/upload-artifact@v4
         with:
           name: PulseLightingPro-installer-${{ matrix.os }}

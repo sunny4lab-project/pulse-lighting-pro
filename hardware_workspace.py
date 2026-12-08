@@ -603,6 +603,11 @@ def build_hardware_manager(page, app, *, manager=None):
     return manager
 
 
+def time_stamp_name():
+    import time as _time
+    return _time.strftime("pulse-hardware-report-%Y%m%d-%H%M%S.json")
+
+
 def build_bench_tools(tools, app, manager, selected_device):
     """Diagnostics, commissioning, accounts and the isolated dimmer-only bench."""
     from bench_output import BenchSession
@@ -625,7 +630,27 @@ def build_bench_tools(tools, app, manager, selected_device):
         from commissioning_workspace import open_commissioning
         open_commissioning(app)
 
-    for label, command in (("Open Hardware Diagnostics Center", diagnostics_center),
+    def export_report():
+        import json
+        from tkinter import filedialog
+        report = manager.report()
+        session = getattr(app, "installation_session", None)
+        if getattr(app, "installation_active", False) and session is not None:
+            report["output_diagnostics"] = {str(u): w.diagnostics() for u, w in getattr(session, "usb", {}).items()}
+        bench = bench_diagnostics()
+        if bench:
+            report["bench_diagnostics"] = bench
+        path = filedialog.asksaveasfilename(parent=app.r, title="Export hardware report", defaultextension=".json",
+                                            initialfile=time_stamp_name(), filetypes=(("JSON", "*.json"),))
+        if path:
+            try:
+                with open(path, "w", encoding="utf-8") as target:
+                    json.dump(report, target, indent=2, default=str)
+            except OSError as exc:
+                messagebox.showerror("Export hardware report", str(exc), parent=app.r)
+
+    for label, command in (("Export hardware report…", export_report),
+                           ("Open Hardware Diagnostics Center", diagnostics_center),
                            ("Hardware Commissioning", commissioning),
                            ("Local operator accounts", app.operator_accounts)):
         ttk.Button(tools, text=label, style="Compact.TButton", command=command).pack(fill="x", pady=1)
