@@ -46,6 +46,13 @@ def verify_bench_clock():
         return len(packet)
     port.write.side_effect=write
     bench=BenchSession(patch,port,1)
+    # Collect leftover cyclic garbage here, on the GUI thread, and keep the cycle
+    # collector out of the timed window. Otherwise a collection that happens to run
+    # on the worker can finalize Tk variables, which waits up to a second for a GUI
+    # thread this check deliberately blocks: interpreter noise, not bench timing.
+    import gc
+    gc.collect()
+    gc.disable()
     bench.start(bench_confirmed=True)
     try:
         bench.submit(patch,100)
@@ -57,6 +64,7 @@ def verify_bench_clock():
         require(during[-1][1]==0,"Watchdog did not send zero before GUI resumed")
         print(f"Mock bench wrote {len(during)} frames while Tk was blocked; final slot was zero")
     finally:
+        gc.enable()
         bench.close()
 
 
