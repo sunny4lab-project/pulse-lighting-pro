@@ -1483,9 +1483,32 @@ if __name__=="__main__":
                 smoke_image=ImageTk.PhotoImage(Image.new("RGB",(2,2)),master=root)
                 if smoke_image.width()!=2:
                     raise RuntimeError("Packaged Pillow/Tk renderer failed")
+        from os import environ
+        capture_dir = environ.get("PULSE_INSTALLED_CAPTURE_DIR")
+        if capture_dir:
+            # Installed-app evidence: the real USB discovery path runs inside the package.
+            import json as _json
+            from usb_dmx import describe_port, is_candidate, list_serial_ports
+            ports = list_serial_ports()
+            report = {"serial_ports": len(ports), "platform": sys.platform,
+                      "dmx_candidates": [{"port": d.port, "title": d.title, "auto_probe": d.auto_probe}
+                                         for d in map(describe_port, ports) if is_candidate(d)]}
+            Path(capture_dir).mkdir(parents=True, exist_ok=True)
+            (Path(capture_dir) / "hardware-discovery.json").write_text(_json.dumps(report, indent=2))
+        if sys.platform == "darwin" and capture_dir:
+            import subprocess
+            destination = Path(capture_dir)
+            root.geometry("1536x1024+0+0")
+            for caption, label in (("Fixtures", "Fixtures"), ("Network Center", "Hardware")):
+                app.select_workspace(caption, label)
+                for _ in range(40):
+                    root.update()
+                    root.after(50)
+                x, y = root.winfo_rootx(), root.winfo_rooty()
+                w, h = root.winfo_width(), root.winfo_height()
+                subprocess.run(["screencapture", "-x", f"-R{x},{y},{w},{h}", str(destination / f"{label}.png")],
+                               check=False, timeout=20)
         if sys.platform == "win32":
-            from os import environ
-            capture_dir = environ.get("PULSE_INSTALLED_CAPTURE_DIR")
             if capture_dir:
                 from PIL import ImageGrab
                 destination = Path(capture_dir)
@@ -1503,6 +1526,11 @@ if __name__=="__main__":
                 for label, caption in workspaces:
                     app.select_workspace(caption, label)
                     root.update()
+                    if label == "Hardware":
+                        # Let the first automatic discovery pass finish before the capture.
+                        for _ in range(40):
+                            root.update()
+                            root.after(50)
                     ImageGrab.grab(window=root.winfo_id()).save(destination / f"{label}.png")
                 app.open_dashboard()
                 root.update()

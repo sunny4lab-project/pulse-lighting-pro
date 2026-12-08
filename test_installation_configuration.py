@@ -29,6 +29,25 @@ class InstallationConfigurationTest(unittest.TestCase):
                          bytes((40, 142)))
 
     @unittest.skipIf(configure_installation is None, "tkinter is not available")
+    def test_assigned_usb_interface_needs_no_typed_route(self):
+        route = {"protocol": "ENTTEC", "port": "COM3", "case_serial": "01234567", "firmware": "2.4"}
+        hardware = SimpleNamespace(routes=lambda: ({"1": route}, {}))
+        answers = ["Maker", "Manual, two-channel mode", "Head", "0,128", "64,192", "Dimmer,Pan", "0,255"]
+        with patch("installation_configuration.simpledialog.askstring", side_effect=answers) as asked:
+            config = configure_installation(None, self.patch, hardware)
+        self.assertEqual(asked.call_count, len(answers))
+        self.assertEqual(config["routes"], {"1": route})
+        Installation(self.patch, config)
+
+    @unittest.skipIf(configure_installation is None, "tkinter is not available")
+    def test_unplugged_assignment_stops_configuration(self):
+        hardware = SimpleNamespace(routes=lambda: ({}, {1: "Assigned interface is not plugged in"}))
+        answers = ["Maker", "Manual, two-channel mode", "Head", "0,128", "64,192", "Dimmer,Pan", "0,255"]
+        with patch("installation_configuration.simpledialog.askstring", side_effect=answers):
+            with self.assertRaisesRegex(ValueError, "not plugged in"):
+                configure_installation(None, self.patch, hardware)
+
+    @unittest.skipIf(configure_installation is None, "tkinter is not available")
     def test_cancelling_entry_leaves_patch_disarmed(self):
         with patch("installation_configuration.simpledialog.askstring", return_value=None):
             with self.assertRaises(ConfigurationCancelled):

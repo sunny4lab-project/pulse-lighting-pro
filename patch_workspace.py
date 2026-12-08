@@ -18,13 +18,21 @@ CONFLICT, EMPTY, CANVAS = "#a8283f", "#1a2836", "#0a1520"
 COLUMNS, ROWS = 32, 8
 
 
-def remembered_routes():
+def remembered_routes(app=None):
+    """Reviewed Installation Output routes plus USB routes assigned in Hardware Manager."""
     try:
         import installation_store
         config = installation_store.load_remembered()
     except Exception:
-        return {}
-    return config.get("routes", {}) if config else {}
+        config = None
+    routes = dict(config.get("routes", {})) if config else {}
+    hardware = getattr(app, "hardware", None)
+    if hardware is not None:
+        try:
+            routes.update(hardware.routes()[0])
+        except Exception:
+            pass
+    return routes
 
 
 class PatchWorkspace:
@@ -146,7 +154,7 @@ class PatchWorkspace:
         universe = self.current_universe()
         session = getattr(app, "installation_session", None)
         live = set(getattr(session, "last_written_frames", {})) if session else set()
-        routes = remembered_routes()
+        routes = remembered_routes(app)
         signature = (tuple((f.name, f.universe, f.address, f.footprint, f.group) for f in fixtures), universe,
                      self.page_start, self.selected, frozenset(live), tuple(sorted(routes)),
                      self.map.winfo_width(), self.map.winfo_height())

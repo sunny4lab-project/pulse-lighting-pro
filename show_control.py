@@ -182,7 +182,6 @@ class ShowControl:
             self.refresh_safety()
 
     def refresh_safety(self):
-        from installation_store import load_remembered
         from output_preflight import FAIL, PASS, preflight_checks, ready_to_arm
         app = self.app
         fault = getattr(app, "installation_fault", None)
@@ -193,10 +192,8 @@ class ShowControl:
         if fault:
             self.banner_detail.configure(text=f"{fault}\nShow Control has paused cue advances. "
                                               "Fixture state cannot be confirmed.")
-        try:
-            routes = (load_remembered() or {}).get("routes", {})
-        except Exception:
-            routes = {}
+        from patch_workspace import remembered_routes
+        routes = remembered_routes(app)
         cue = cue_label(app, app.active_cue) if app.active_cue else None
         checks = preflight_checks(list(app.patch.fixtures.values()), routes, cue=cue, fault=fault,
                                   armed=bool(getattr(app, "installation_active", False)),

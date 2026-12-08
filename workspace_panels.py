@@ -271,7 +271,7 @@ def install_workspaces(app,tabs):
                                                         ("Pixel Map",open_pixel_map),
                                                         ("Favorite looks",open_favorites)))
 
-    network=panel("Network Center",scroll=True)
+    network=scroll_workspace(tabs,"Network Center")
     def network_preview():
         from network_preview import simulate_network
         from playback_mix import mix_levels
@@ -285,138 +285,8 @@ def install_workspaces(app,tabs):
             messagebox.showerror("Simulated network output",str(exc),parent=app.r)
     # Keep loopback verification available to internal tests without an operator control.
     app.test_network_loopback = network_preview
-    ttk.Label(network, text="Hardware Manager", style="Header.TLabel").pack(anchor="w")
-    from bench_output import BenchSession
-    port_name=tk.StringVar()
-    output_universe=tk.IntVar(value=1)
-    session=[None]
-    last_bench=[None]
-    app.bench_connected=False
-    def bench_diagnostics():
-        active=session[0]
-        if active is None:
-            return last_bench[0]
-        return {"source":"Isolated USB bench host writes; receiver timing unverified",
-                "connected":True,**active.controller.transport.diagnostics()}
-    def diagnostics_center():
-        from hardware_diagnostics import open_diagnostics
-        return open_diagnostics(app,bench_diagnostics)
-    ttk.Button(network,text="Open Hardware Diagnostics Center",command=diagnostics_center).pack(anchor="w")
-    def blackout_bench():
-        if session[0] is not None:
-            session[0].blackout()
-    app.blackout_bench=blackout_bench
-    output_status=ttk.Label(network,text="USB bench output disconnected")
-    output_status.pack(anchor="w")
-    ttk.Label(network,text="Verified single-channel dimmer bench only; moving heads not supported in this mode.").pack(anchor="w")
-    port_select=ttk.Combobox(network,textvariable=port_name)
-    port_select.pack(anchor="w")
-    def find_usb_ports():
-        try:
-            ports=usb_interfaces()
-            port_select.configure(values=[item["port"] for item in ports])
-            candidates=[item["port"] for item in ports if item["candidate"]]
-            output_status.configure(text="Possible interfaces: "+(", ".join(candidates) or "none found")+
-                                    " · verify the device and port before connecting")
-        except (ImportError,OSError) as exc:
-            messagebox.showerror("USB discovery",str(exc),parent=app.r)
-    ttk.Button(network,text="Find USB interfaces",command=find_usb_ports).pack(anchor="w")
-    ttk.Spinbox(network,from_=1,to=256,textvariable=output_universe).pack(anchor="w")
-    def disconnect(*, update_status=True, reason=None):
-        old,session[0]=session[0],None
-        status_text=reason or "USB bench output disconnected"
-        if old:
-            try:
-                old.close()
-            except Exception as exc:
-                if not update_status:
-                    raise
-                status_text=(status_text + " | " if reason else "") + "Disconnect fault: "+str(exc)
-            last_bench[0]={"source":"Previous isolated USB bench host writes; receiver timing unverified",
-                           "connected":False,"status":status_text,**old.controller.transport.diagnostics()}
-        if update_status:
-            output_status.configure(text=status_text)
-        app.bench_connected=False
-        if old and update_status:
-            app.set_black(True)
-    def connect():
-        if getattr(app,"installation_active",False):
-            messagebox.showerror("USB bench","Disarm installation output first.",parent=app.r)
-            return
-        if getattr(app,"commissioning_active",False):
-            messagebox.showerror("USB bench","Close the engineering session first.",parent=app.r)
-            return
-        if session[0]:return
-        if not app.command_allowed("hardware"):
-            return
-        if app.external_preview_active():
-            messagebox.showerror("USB bench","Stop external preview controls before connecting the bench.",parent=app.r)
-            return
-        port=None
-        candidate=None
-        try:
-            import serial
-            if not app.patch.blackout:raise ValueError("Enable preview blackout before connecting")
-            universe=output_universe.get()
-            BenchSession.verify_patch(app.patch,universe)
-            selected=next((item for item in usb_interfaces() if item["port"]==port_name.get().strip()),None)
-            if selected is None:
-                raise ValueError("Select a currently enumerated USB serial port.")
-            if not selected["candidate"]:
-                raise ValueError("The selected port has no compatible USB interface indication.")
-            details=" · ".join(str(part) for part in (selected["port"],selected["description"],
-                             selected["manufacturer"],selected["serial"]) if part)
-            if not messagebox.askyesno("Isolated bench only",
-                  f"Candidate device: {details}\n\n"
-                  "Confirm its identity independently and that only an isolated analyzer or verified single-channel dimmer is attached.",
-                  parent=app.r):
-                return
-            port=serial.Serial(selected["port"],57600,timeout=.1,write_timeout=.05)
-            candidate=BenchSession(app.patch,port,universe)
-            candidate.start(bench_confirmed=True)
-            session[0]=candidate
-            last_bench[0]=None
-            app.bench_connected=True
-            output_status.configure(text="USB bench armed — unverified hardware")
-        except Exception as exc:
-            fault=str(exc)
-            try:
-                if candidate is not None:
-                    candidate.close()
-                elif port is not None:
-                    port.close()
-            except Exception as close_error:
-                fault += " | " + str(close_error)
-            session[0]=None
-            app.bench_connected=False
-            messagebox.showerror("USB bench",fault)
-    def output_tick():
-        if session[0]:
-            if not app.command_allowed("hardware",notify=False,audit=False):
-                disconnect(reason="Output stopped: operator session locked or expired")
-                app.r.after(40,output_tick)
-                return
-            try:
-                session[0].submit(app.patch,app.master.get())
-            except Exception as exc:
-                disconnect(reason="Output stopped: "+str(exc))
-        app.r.after(40,output_tick)
-    def enable_test_levels():
-        if session[0] is not None and app.command_allowed("hardware") and messagebox.askyesno(
-                "Enable isolated test levels",
-                "Confirm the isolated dimmer rig is clear and its test levels may become visible.",parent=app.r):
-            app.set_black(False,bench_confirmed=True)
-    ttk.Button(network,text="Connect isolated USB bench",command=connect).pack(anchor="w")
-    ttk.Button(network,text="Local operator accounts",command=app.operator_accounts).pack(anchor="w")
-    from commissioning_workspace import open_commissioning
-    ttk.Button(network,text="Hardware Commissioning",command=lambda:open_commissioning(app)).pack(anchor="w")
-    from installation_workspace import open_installation
-    ttk.Button(network,text="Installation Output",command=lambda:open_installation(app)).pack(anchor="w")
-    ttk.Button(network,text="Enable isolated test levels",command=enable_test_levels).pack(anchor="w")
-    ttk.Button(network,text="Blackout USB bench",command=lambda:app.set_black(True)).pack(anchor="w")
-    ttk.Button(network,text="Disconnect USB",command=disconnect).pack(anchor="w")
-    app.r.bind("<Destroy>",lambda e:disconnect(update_status=False) if e.widget is app.r else None,add="+")
-    output_tick()
+    from hardware_workspace import build_hardware_manager
+    build_hardware_manager(network,app)
     shell,integrations=scroll_column(panel("Integrations"),"left",850)
     shell.pack_configure(fill="both",expand=True)
     sync_row=ttk.Frame(integrations)
