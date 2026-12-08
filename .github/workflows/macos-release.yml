@@ -1,0 +1,169 @@
+name: macOS distribution
+on:
+  workflow_dispatch:
+  push:
+    branches: [initial-v0.1-prototype]
+jobs:
+  package:
+    runs-on: macos-15
+    env:
+      CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+      CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate optional signing settings
+        run: |
+          set -euo pipefail
+          if [ -n "$CERTIFICATE" ] && [ -z "$SIGN_IDENTITY" ]; then
+            echo "A signing identity is required when supplying a certificate."
+            exit 1
+          fi
+          if [ -n "$APPLE_ID$APPLE_PASSWORD$APPLE_TEAM_ID" ]; then
+            if [ -z "$CERTIFICATE" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+              echo "Notarization requires a signing certificate and all Apple account settings."
+              exit 1
+            fi
+          fi
+      - name: Set up universal Python
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/python-universal.pkg"
+          curl --fail --silent --show-error --location \
+            https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg --output "$package"
+          pkgutil --check-signature "$package"
+          sudo installer -pkg "$package" -target /
+          python=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+          lipo "$python" -verify_arch arm64 x86_64
+          "$python" -m venv "$RUNNER_TEMP/pulse-python"
+          echo "$RUNNER_TEMP/pulse-python/bin" >> "$GITHUB_PATH"
+      - run: python -m pip install pyinstaller pyserial cryptography
+      - run: python -m pip install --no-binary websockets 'websockets>=15,<18'
+        env:
+          WEBSOCKETS_NO_EXTENSIONS: '1'
+      - run: python -m unittest discover -v
+      - name: Prepare signing
+        if: env.CERTIFICATE != ''
+        run: |
+          set -euo pipefail
+          echo "$CERTIFICATE" | base64 -D > "$RUNNER_TEMP/cert.p12"
+          PASS=$(openssl rand -hex 24)
+          security create-keychain -p "$PASS" build.keychain
+          security unlock-keychain -p "$PASS" build.keychain
+          security import "$RUNNER_TEMP/cert.p12" -k build.keychain -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" build.keychain
+          security list-keychains -d user -s build.keychain
+          rm "$RUNNER_TEMP/cert.p12"
+      - name: Build application
+        run: |
+          set -euo pipefail
+          # The GPU stage renderer (moderngl, numpy) has no universal2 wheels, so the
+          # universal bundle uses the vector stage renderer; gpu_stage falls back cleanly.
+          # Machine-trusted engineering permits are Windows-only. Keep their
+          # native verification dependencies out of the universal macOS bundle.
+          args=(--noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
+          python -m PyInstaller "${args[@]}" enterprise_console.py
+          # Local network reason for both signed and unsigned builds: add it before signing.
+          plist=dist/PulseLightingPro.app/Contents/Info.plist
+          reason='Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string '$reason'" "$plist" \
+            || /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription '$reason'" "$plist"
+          if [ -n "$CERTIFICATE" ]; then
+            codesign --force --deep --options runtime --timestamp \
+              --entitlements packaging/macos-entitlements.plist --sign "$SIGN_IDENTITY" dist/PulseLightingPro.app
+          else
+            codesign --force --deep --sign - dist/PulseLightingPro.app
+          fi
+          codesign --verify --deep --strict dist/PulseLightingPro.app
+          for key in CFBundleName CFBundleIdentifier CFBundleExecutable NSLocalNetworkUsageDescription; do
+            printf '%s = %s\n' "$key" "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")"
+          done
+          codesign -dv dist/PulseLightingPro.app 2>&1 | grep -E 'Identifier|Signature|TeamIdentifier|flags'
+      - name: Verify every binary is universal
+        run: |
+          set -euo pipefail
+          missing=0
+          count=0
+          while IFS= read -r -d '' file; do
+            if file -b "$file" | grep -q 'Mach-O'; then
+              count=$((count+1))
+              archs=$(lipo -archs "$file" 2>/dev/null || echo unknown)
+              case " $archs " in
+                *" arm64 "*) ;; *) echo "missing arm64: $file ($archs)"; missing=$((missing+1));;
+              esac
+              case " $archs " in
+                *" x86_64 "*) ;; *) echo "missing x86_64: $file ($archs)"; missing=$((missing+1));;
+              esac
+            fi
+          done < <(find dist/PulseLightingPro.app -type f -print0)
+          echo "Mach-O files checked: $count, missing slices: $missing"
+          test "$count" -gt 0
+          test "$missing" -eq 0
+      - name: Package DMG
+        run: |
+          mkdir staging
+          ditto dist/PulseLightingPro.app staging/PulseLightingPro.app
+          ln -s /Applications staging/Applications
+          hdiutil create -volname "Pulse Lighting Pro" -srcfolder staging -format UDZO PulseLightingPro.dmg
+      - name: Verify packaged DMG
+        run: |
+          set -euo pipefail
+          hdiutil verify PulseLightingPro.dmg
+          volume=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" PulseLightingPro.dmg
+          trap 'hdiutil detach "$volume"; if test -d "$volume"; then rmdir "$volume"; fi' EXIT
+          app="$volume/PulseLightingPro.app"
+          test -x "$app/Contents/MacOS/PulseLightingPro"
+          test "$(readlink "$volume/Applications")" = /Applications
+          codesign --verify --deep --strict "$app"
+          python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=25)' "$app/Contents/MacOS/PulseLightingPro"
+      - name: Install from DMG, run both architectures and launch through LaunchServices
+        run: |
+          set -euo pipefail
+          volume=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" PulseLightingPro.dmg
+          rm -rf /Applications/PulseLightingPro.app
+          ditto "$volume/PulseLightingPro.app" /Applications/PulseLightingPro.app
+          hdiutil detach "$volume"
+          exe=/Applications/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
+          echo "Native ($(uname -m)) self-test:"
+          python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=60)' "$exe"
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo "x86_64 (Rosetta) self-test:"
+            python -c 'import subprocess, sys; subprocess.run(["arch", "-x86_64", sys.argv[1], "--smoke-test"], check=True, timeout=120)' "$exe"
+          else
+            echo "::warning::Rosetta is not installed on this runner: the x86_64 slice was verified by lipo only"
+          fi
+          # Finder-style launch: LaunchServices starts the app as its own responsible process,
+          # so any permission prompt now names the application, not the Python test harness.
+          mkdir -p launch
+          open -n /Applications/PulseLightingPro.app
+          sleep 15
+          pgrep -fl "PulseLightingPro.app/Contents/MacOS/PulseLightingPro"
+          screencapture -x launch/finder-launch.png || echo "::warning::screen capture unavailable"
+          osascript -e 'tell application "PulseLightingPro" to quit' || true
+          sleep 3
+          pkill -f "PulseLightingPro.app/Contents/MacOS/PulseLightingPro" || true
+          if [ -s launch/finder-launch.png ]; then
+            echo "PULSE-SCREENSHOT-BEGIN macos-finder-launch.png"; base64 -i launch/finder-launch.png | tr -d '\n'; echo; echo "PULSE-SCREENSHOT-END"
+          fi
+      - name: Sign and notarize
+        if: env.CERTIFICATE != '' && env.APPLE_ID != ''
+        run: |
+          set -euo pipefail
+          codesign --force --timestamp --sign "$SIGN_IDENTITY" PulseLightingPro.dmg
+          xcrun notarytool submit PulseLightingPro.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD" --wait
+          xcrun stapler staple PulseLightingPro.dmg
+          xcrun stapler validate PulseLightingPro.dmg
+      - name: Record DMG checksum
+        run: shasum -a 256 PulseLightingPro.dmg > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseLightingPro-macOS-universal-DMG
+          path: |
+            PulseLightingPro.dmg
+            SHA256SUMS.txt
+            docs/release/*.md

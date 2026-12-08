@@ -1,0 +1,64 @@
+"""Allowlisted local preferences. Hardware and integration state are excluded."""
+import json
+import os
+from pathlib import Path
+import tempfile
+
+
+DEFAULTS={"autosave_seconds":120,"autosave_versions":5,"stage_quality":"Realistic",
+          "audio_device":"System default"}
+
+def validate_preferences(values):
+    if not isinstance(values,dict):
+        return dict(DEFAULTS)
+    result=dict(DEFAULTS)
+    seconds=values.get("autosave_seconds")
+    if type(seconds) is int and (seconds==0 or 15<=seconds<=3600):
+        result["autosave_seconds"]=seconds
+    versions=values.get("autosave_versions")
+    if type(versions) is int and 1<=versions<=20:
+        result["autosave_versions"]=versions
+    quality=values.get("stage_quality")
+    if quality in ("2D","Performance","Realistic","Off"):
+        result["stage_quality"]=quality
+    device=values.get("audio_device")
+    if isinstance(device,str) and 0<len(device)<=256 and device.isprintable():
+        result["audio_device"]=device
+    window=values.get("window")
+    if (isinstance(window,(list,tuple)) and len(window)==4 and all(type(v) is int for v in window)
+            and 320<=window[0]<=16384 and 240<=window[1]<=16384
+            and all(-32768<=v<=32768 for v in window[2:])):
+        result["window"]=list(window)
+    if type(values.get("ui_scale")) is int and values["ui_scale"] in (80,90,100,110,125,150):
+        result["ui_scale"]=values["ui_scale"]
+    if type(values.get("compact_navigation")) is bool:
+        result["compact_navigation"]=values["compact_navigation"]
+    return result
+
+def preferences_path():
+    base=os.environ.get("LOCALAPPDATA") if os.name=="nt" else os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else Path.home()/".config")/"PulseLightingPro"/"preferences.json"
+
+def load_preferences(path=None):
+    path=Path(path) if path else preferences_path()
+    try:
+        with path.open("rb") as source:
+            data=source.read(8193)
+        if len(data)<=8192:
+            return validate_preferences(json.loads(data))
+    except (OSError,ValueError):
+        pass
+    return dict(DEFAULTS)
+
+def save_preferences(values,path=None):
+    path=Path(path) if path else preferences_path()
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,temp=tempfile.mkstemp(dir=path.parent,prefix=".pulse-settings-")
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as target:
+            json.dump(validate_preferences(values),target)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(temp,path)
+    finally:
+        Path(temp).unlink(missing_ok=True)

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "io.sunny4lab.pulselighting",
+  "Name": "Pulse Lighting Pro",
+  "Description": "Trigger local Pulse Lighting preview cues and blackout.",
+  "Author": "Pulse Lighting Pro",
+  "Version": "0.1.0.0",
+  "CodePath": "plugin.mjs",
+  "Icon": "plugin",
+  "Category": "Pulse Lighting Pro",
+  "CategoryIcon": "category",
+  "PropertyInspectorPath": "inspector.html",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.6"
+  },
+  "Nodejs": {
+    "Version": "24"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "io.sunny4lab.pulselighting.preview",
+      "Name": "Preview Control",
+      "Tooltip": "Run a local Pulse Lighting preview action.",
+      "Icon": "icon",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "state",
+          "TitleAlignment": "middle"
+        }
+      ]
+    }
+  ]
+}

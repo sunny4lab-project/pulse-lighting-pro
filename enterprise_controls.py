@@ -1,0 +1,416 @@
+"""Interactive controls for the Tk Enterprise programmer and playback deck."""
+import math
+import tkinter as tk
+from tkinter import ttk
+
+from enterprise_theme import ACCENT, CONTROL, PANEL, SUBTLE, TEXT
+
+WELL = "#0d151f"
+RING = "#30485f"
+CATEGORIES = {
+    "Dimmer": ("Dimmer", "Shutter", "Strobe"),
+    "Position": ("Pan", "Tilt", "Dimmer", "Zoom"),
+    "Color": ("Red", "Green", "Blue", "White", "ColorWheel"),
+    "Gobo": ("Gobo", "GoboRotation", "Prism"),
+    "Beam": ("Zoom", "Iris", "Frost", "Shutter"),
+    "Focus": ("Focus", "Zoom", "Iris"),
+}
+COLOR_SWATCHES = ("#f1f4fb", "#fb6969", "#f8bf53", "#5ed39e", "#5189e8", "#ac87ee")
+
+
+def channel_max(name):
+    return 65535 if name in ("Pan", "Tilt") else 255
+
+
+def read_attribute(values, name):
+    coarse = values.get(name)
+    if coarse is None or name not in ("Pan", "Tilt"):
+        return coarse
+    fine = values.get(name + "Fine")
+    return coarse * 257 if fine is None else coarse * 256 + fine
+
+
+class FixturePool(ttk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent)
+        self.app = app
+        self.page = 0
+        self.signature = None
+        self.buttons = {}
+        self.groups = ttk.Frame(self)
+        self.groups.pack(fill="x", pady=(2, 4))
+        bar = ttk.Frame(self)
+        bar.pack(fill="x", pady=(0, 3))
+        ttk.Button(bar, text="‹", style="Compact.TButton", command=lambda:self.step(-1)).pack(side="left")
+        self.caption = ttk.Label(bar, style="Muted.TLabel")
+        self.caption.pack(side="left", fill="x", expand=True)
+        ttk.Button(bar, text="›", style="Compact.TButton", command=lambda:self.step(1)).pack(side="right")
+        self.tiles = ttk.Frame(self)
+        self.tiles.pack(fill="x")
+        self.tiles.bind("<Configure>",lambda _:self.refresh(),add="+")
+        for column in range(4):
+            self.tiles.columnconfigure(column, weight=1, uniform="tile")
+
+    def step(self, delta):
+        self.page = max(0, self.page + delta)
+        self.refresh()
+
+    def group(self, name):
+        self.page = 0
+        self.app.programmer_selected.set(False)
+        self.app.target.set(name)
+        self.refresh()
+
+    def choose(self, name, toggle=False):
+        self.app.choose_programmer_fixture(name, toggle)
+        self.refresh()
+
+    def refresh(self):
+        app = self.app
+        group = app.target.get()
+        groups = tuple(app.groups.cget("values"))
+        if not self.signature or (groups, group, app.programmer_selected.get()) != self.signature[:3]:
+            for child in self.groups.winfo_children():
+                child.destroy()
+            for i, value in enumerate(groups[:6]):
+                label = value
+                style = "Active.TButton" if value == group and not app.programmer_selected.get() else "Compact.TButton"
+                button = ttk.Button(self.groups, text=label[:12], style=style, command=lambda g=value:self.group(g))
+                button.grid(row=i//3,column=i%3,sticky="ew",padx=1,pady=1)
+                self.groups.columnconfigure(i%3,weight=1,uniform="group")
+        viewport=self.master.master
+        size=32 if viewport.winfo_height()>=350 else 16
+        group_filter="" if group=="All" else group
+        count, fixtures = app.patch.search(group=group_filter,page=self.page,size=size)
+        pages = max(1,(count+size-1)//size)
+        if self.page>=pages:
+            self.page=pages-1
+            count, fixtures=app.patch.search(group=group_filter,page=self.page,size=size)
+        chosen = set(app.programmer_targets()) if app.programmer_selected.get() else set()
+        columns=max(2,min(6,self.tiles.winfo_width()//50))
+        fixture_key=(columns,tuple((fixture.name,fixture.universe,fixture.address) for fixture in fixtures))
+        structure_changed=not self.signature or fixture_key!=self.signature[3]
+        if structure_changed:
+            for child in self.tiles.winfo_children():
+                child.destroy()
+            self.buttons.clear()
+            for column in range(6):
+                self.tiles.columnconfigure(column,weight=int(column<columns),
+                                           uniform="tile" if column<columns else "")
+            for index, fixture in enumerate(fixtures):
+                button=ttk.Button(self.tiles,text=f"{fixture.name[:11]}\n{fixture.universe:03}.{fixture.address:03}",
+                                  width=6,style="Tile.TButton",command=lambda name=fixture.name:self.choose(name))
+                button.bind("<Control-Button-1>",lambda _,name=fixture.name:(self.choose(name,True),"break")[1])
+                button.grid(row=index//columns,column=index%columns,padx=1,pady=1,sticky="ew")
+                self.buttons[fixture.name]=button
+        if structure_changed or not self.signature or chosen!=self.signature[4]:
+            for name,button in self.buttons.items():
+                button.configure(style="Selected.Tile.TButton" if name in chosen else "Tile.TButton")
+        text=f"{len(chosen)} selected  ·  {self.page+1}/{pages}" if chosen else f"{count} fixtures  ·  {self.page+1}/{pages}"
+        if text!=self.caption.cget("text"):
+            self.caption.configure(text=text)
+        self.signature=(groups,group,app.programmer_selected.get(),fixture_key,chosen)
+
+
+class Dial(tk.Canvas):
+    def __init__(self,parent,name,commit):
+        super().__init__(parent,width=52,height=68,background=PANEL,
+                         highlightthickness=1,highlightbackground=PANEL,highlightcolor=ACCENT,takefocus=True)
+        self.name,self.commit=name,commit
+        self.high=channel_max(name)
+        self.value=None
+        self.pending=None
+        self.bind("<Configure>",lambda _:self.paint())
+        self.bind("<Button-1>",self.pointer)
+        self.bind("<B1-Motion>",self.pointer)
+        self.bind("<ButtonRelease-1>",self.release)
+        for key,direction in (("Left",-1),("Down",-1),("Right",1),("Up",1)):
+            self.bind(f"<{key}>",lambda _,direction=direction:self.nudge(direction))
+        self.bind("<Home>",lambda _:self.commit(self.name,0) if self.value is not None else None)
+        self.bind("<End>",lambda _:self.commit(self.name,self.high) if self.value is not None else None)
+
+    def update_value(self,value):
+        if self.value!=value:
+            self.value=value
+            self.paint()
+
+    def pointer(self,event):
+        if self.value is None:
+            return
+        self.focus_set()
+        radius=self.winfo_width()/2
+        angle=math.degrees(math.atan2(event.x-radius,25-event.y))%360
+        self.pending=round(angle/360*self.high)
+        self.paint()
+
+    def release(self,_):
+        if self.pending is not None:
+            value,self.pending=self.pending,None
+            self.commit(self.name,value)
+
+    def nudge(self,direction):
+        if self.value is not None:
+            self.commit(self.name,min(self.high,max(0,self.value+direction)))
+        return "break"
+
+    def paint(self):
+        self.delete("all")
+        cx=self.winfo_width()/2
+        radius=max(10,min(20,(self.winfo_width()-6)/2))
+        value=self.pending if self.pending is not None else self.value
+        self.create_oval(cx-radius,25-radius,cx+radius,25+radius,outline=RING,width=4)
+        if value is not None:
+            angle=value/self.high*math.tau
+            self.create_line(cx+math.sin(angle)*(radius-7),25-math.cos(angle)*(radius-7),
+                             cx+math.sin(angle)*radius,25-math.cos(angle)*radius,fill=ACCENT,width=2)
+        label="—" if value is None else (str(value) if self.high==65535 else f"{round(value/255*100)}%")
+        self.create_text(cx,51,text=self.name,fill=TEXT,font=("Segoe UI",8))
+        self.create_text(cx,64,text=label,fill=SUBTLE,font=("Segoe UI",7))
+
+
+class AttributePanel(ttk.Frame):
+    def __init__(self,parent,app):
+        super().__init__(parent)
+        self.app=app
+        self.controls={}
+        self.category="Position"
+        self.xy=tk.Canvas(self,height=76,background=WELL,highlightthickness=0)
+        selectors=ttk.Frame(self)
+        selectors.pack(fill="x",pady=(0,4))
+        for index,category in enumerate(CATEGORIES):
+            button=ttk.Button(selectors,text=category,style="Compact.TButton",
+                              command=lambda key=category:self.select_category(key))
+            button.grid(row=index//3,column=index%3,sticky="ew",padx=1,pady=1)
+            selectors.columnconfigure(index%3,weight=1,uniform="attribute")
+            self.controls[category]=button
+        self.xy.pack(fill="x",pady=2)
+        self.xy.bind("<Configure>",lambda _:self.draw_pad())
+        self.xy.bind("<Button-1>",self.preview_pointer)
+        self.xy.bind("<B1-Motion>",self.preview_pointer)
+        self.xy.bind("<ButtonRelease-1>",self.commit_pointer)
+        self.positions=(None,None)
+        self.pending=None
+        self.dials=ttk.Frame(self)
+        self.dials.pack(fill="x",pady=(2,0))
+        self.knobs={}
+        colors=ttk.Frame(self)
+        colors.pack(fill="x",pady=(3,4))
+        for index,color in enumerate(COLOR_SWATCHES):
+            swatch=tk.Button(colors,background=color,activebackground=color,width=2,height=1,
+                             highlightthickness=1,highlightbackground=PANEL,highlightcolor=ACCENT,
+                             relief="flat",command=lambda rgb=color:self.color(rgb))
+            swatch.grid(row=0,column=index,padx=2,sticky="ew")
+            colors.columnconfigure(index,weight=1,uniform="swatch")
+        self.readout=ttk.Label(self,style="Muted.TLabel")
+        self.readout.pack(anchor="w")
+        self.select_category(self.category)
+
+    def select_category(self,category):
+        self.category=category
+        for name,button in self.controls.items():
+            button.configure(style="Active.TButton" if name==category else "Compact.TButton")
+        for child in self.dials.winfo_children():
+            child.destroy()
+        self.knobs.clear()
+        for index,name in enumerate(CATEGORIES[category]):
+            dial=Dial(self.dials,name,lambda key,value:self.app.program_attributes({key:value}))
+            self.knobs[name]=dial
+            dial.grid(row=index//4,column=index%4,sticky="ew",padx=1)
+            self.dials.columnconfigure(index%4,weight=1,uniform="dial")
+        self.refresh()
+
+    def refresh(self):
+        if not hasattr(self.app,"programmer_selected"):
+            return
+        app=self.app
+        names=app.programmer_targets()
+        primary=app.patch.levels[names[0]] if len(names)==1 else {}
+        def selected_value(name):
+            if primary:
+                return read_attribute(primary,name)
+            for fixture in names:
+                value=read_attribute(app.patch.levels[fixture],name)
+                if value is not None:
+                    return value
+            return None
+        positions=(selected_value("Pan"),selected_value("Tilt"))
+        if positions!=self.positions:
+            self.positions=positions
+            self.draw_pad()
+        for name,dial in self.knobs.items():
+            dial.update_value(selected_value(name))
+        text=f"First of {len(names)} targets · 16-bit position" if len(names)>1 else (
+            "Selected fixture · 16-bit position" if names else "No target fixture")
+        if text!=self.readout.cget("text"):
+            self.readout.configure(text=text)
+
+    def preview_pointer(self,event):
+        if None in self.positions:
+            return
+        w,h=max(1,self.xy.winfo_width()-16),max(1,self.xy.winfo_height()-16)
+        self.pending=tuple(round(65535*min(1,max(0,fraction))) for fraction in
+                           ((event.x-8)/w,1-(event.y-8)/h))
+        self.draw_pad()
+
+    def commit_pointer(self,_):
+        if self.pending is not None:
+            (pan,tilt),self.pending=self.pending,None
+            self.app.program_attributes({"Pan":pan,"Tilt":tilt})
+            self.draw_pad()
+
+    def draw_pad(self):
+        c=self.xy
+        w,h=c.winfo_width(),c.winfo_height()
+        c.delete("all")
+        c.create_line(8,h/2,w-8,h/2,fill=RING)
+        c.create_line(w/2,8,w/2,h-8,fill=RING)
+        pan,tilt=self.pending if self.pending is not None else self.positions
+        if pan is not None and tilt is not None:
+            x,y=8+pan/65535*(w-16),8+(1-tilt/65535)*(h-16)
+            c.create_oval(x-5,y-5,x+5,y+5,fill=ACCENT,outline="")
+
+    def color(self,rgb):
+        values={key:int(rgb[i:i+2],16) for key,i in zip(("Red","Green","Blue"),(1,3,5))}
+        self.app.program_attributes(values)
+
+
+class Fader(tk.Canvas):
+    def __init__(self,parent,variable,height):
+        super().__init__(parent,height=height,width=40,background="#202d3d",takefocus=True,
+                         highlightthickness=1,highlightbackground="#202d3d",highlightcolor=ACCENT)
+        self.variable=variable
+        self.bind("<Configure>",lambda _:self.paint())
+        self.bind("<Button-1>",self.pointer)
+        self.bind("<B1-Motion>",self.pointer)
+        self.bind("<Home>",lambda _:self.set(0))
+        self.bind("<End>",lambda _:self.set(100))
+        for key,change in (("Up",1),("Down",-1),("Prior",10),("Next",-10)):
+            self.bind(f"<{key}>",lambda _,change=change:self.set(self.variable.get()+change))
+        variable.trace_add("write",lambda *_:self.paint())
+
+    def set(self,value):
+        self.variable.set(max(0,min(100,round(value))))
+
+    def pointer(self,event):
+        self.focus_set()
+        self.set(100*(1-(event.y-7)/max(1,self.winfo_height()-14)))
+
+    def paint(self):
+        self.delete("all")
+        x,h=self.winfo_width()/2,self.winfo_height()
+        if h<=14:
+            return
+        y=h-7-(h-14)*self.variable.get()/100
+        self.create_line(x,7,x,h-7,width=7,capstyle="round",fill="#0b131d")
+        if y<h-7:
+            self.create_line(x,y,x,h-7,width=5,capstyle="round",fill=ACCENT)
+        self.create_rectangle(x-14,y-4,x+14,y+4,fill="#b5c7d7",outline="")
+
+
+def build_deck(parent,app,compact=False):
+    faders=[]
+    for index,variable in enumerate(app.live_vars):
+        card=ttk.Frame(parent,style="Executor.TFrame",padding=(3,2))
+        card.grid(row=0,column=index,sticky="nsew",padx=2)
+        parent.columnconfigure(index,weight=1,uniform="executor")
+        ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel").pack(anchor="w")
+        status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True)
+        status.pack(anchor="w")
+        status.bind("<Double-Button-1>",lambda _,i=index:app.rename_cue(i))
+        status.bind("<Return>",lambda _,i=index:app.rename_cue(i))
+        app.executor_labels[index].append(status)
+        ttk.Button(card,text="GO",style="Go.TButton",command=lambda i=index:app.go(i)).pack(fill="x",pady=2)
+        fader=Fader(card,variable,50 if compact else 150)
+        fader.pack()
+        faders.append(fader)
+        percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel")
+        percent.pack()
+        variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
+        flash=ttk.Button(card,text="FLASH",style="Compact.TButton")
+        flash.pack(fill="x",pady=(1,0))
+        for press,release in (("<ButtonPress-1>","<ButtonRelease-1>"),("<KeyPress-space>","<KeyRelease-space>")):
+            flash.bind(press,lambda _,i=index:app.flash_on(i))
+            flash.bind(release,lambda _:app.flashes.clear())
+        flash.bind("<Leave>",lambda _:app.flashes.clear())
+        ttk.Button(card,text="Store",style="Compact.TButton",command=lambda i=index:app.store(i)).pack(fill="x",pady=(1,0))
+    return faders
+
+
+class OutputMonitor(ttk.Frame):
+    def __init__(self,parent,app):
+        super().__init__(parent,padding=(7,4))
+        self.app=app
+        self.last=None
+        ttk.Label(self,text="CUE STACK / OUTPUT MONITOR",style="Section.TLabel").pack(anchor="w",pady=(0,2))
+        cue_list=ttk.Frame(self)
+        cue_list.pack(fill="x")
+        self.cues=ttk.Treeview(cue_list,columns=("cue","fade"),show="headings",height=3,style="Monitor.Treeview")
+        self.cues.heading("cue",text="Cue")
+        self.cues.heading("fade",text="In / Out")
+        self.cues.column("cue",width=104,minwidth=45)
+        self.cues.column("fade",width=75,minwidth=42)
+        self.cues.pack(side="left",fill="x",expand=True)
+        scroll=ttk.Scrollbar(cue_list,orient="vertical",command=self.cues.yview)
+        scroll.pack(side="right",fill="y")
+        self.cues.configure(yscrollcommand=scroll.set)
+        self.cues.bind("<Double-1>",self.activate)
+        self.cues.bind("<Return>",self.activate)
+        self.bars=[]
+        for _ in range(3):
+            row=ttk.Frame(self)
+            row.pack(fill="x",pady=1)
+            label=ttk.Label(row,width=16,style="Muted.TLabel")
+            label.pack(side="left")
+            meter=ttk.Progressbar(row,maximum=512,style="Monitor.Horizontal.TProgressbar")
+            meter.pack(side="left",fill="x",expand=True)
+            self.bars.append((label,meter))
+        self.status=ttk.Label(self,style="Status.TLabel")
+        self.status.pack(anchor="w")
+
+    def activate(self,_):
+        selected=self.cues.selection()
+        if selected:
+            bank,slot=map(int,selected[0].split(":"))
+            self.app.go_cue((bank,slot))
+
+    def refresh(self):
+        app=self.app
+        try:
+            bank=app.bank.get()
+            fades=(app.fade_seconds.get(),app.fade_out_seconds.get())
+        except tk.TclError:
+            return
+        keys=tuple((slot,app.cue_names.get((bank,slot),f"Executor {slot+1:02d}"))
+                   for _,slot in sorted(key for key in app.cues if key[0]==bank))
+        occupied={}
+        for fixture in app.patch.fixtures.values():
+            occupied[fixture.universe]=occupied.get(fixture.universe,0)+fixture.footprint
+        universes=tuple(sorted(occupied.items()))
+        status=("USB bench connected" if app.bench_connected else
+                "Legacy output armed" if app.armed else "Output disarmed")
+        preview="Blackout" if app.patch.blackout else "Preview"
+        key=(bank,keys,fades,app.active_cue,universes,status,preview)
+        if self.last==key:
+            return
+        if self.last is None or key[:4]!=self.last[:4]:
+            retained=self.cues.selection()
+            self.cues.delete(*self.cues.get_children())
+            for slot,name in keys:
+                item=f"{bank}:{slot}"
+                self.cues.insert("","end",iid=item,values=(name,f"{fades[0]:g} / {fades[1]:g} s"),
+                                 tags=("active",) if app.active_cue==(bank,slot) else ())
+            self.cues.tag_configure("active",background="#245756")
+            if retained and self.cues.exists(retained[0]):
+                self.cues.selection_set(retained)
+        shown=universes[:3]
+        for index,(label,meter) in enumerate(self.bars):
+            if index<len(shown):
+                universe,slots=shown[index]
+                label.configure(text=f"U{universe:03}  {slots}/512")
+                meter.configure(value=slots)
+            else:
+                label.configure(text="—")
+                meter.configure(value=0)
+        more=f"  ·  +{len(universes)-3} universes" if len(universes)>3 else ""
+        self.status.configure(text=f"{status}  ·  {preview}{more}")
+        self.last=key

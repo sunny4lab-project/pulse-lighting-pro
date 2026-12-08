@@ -1,0 +1,7 @@
+{
+  "manufacturer": "Chauvet DJ",
+  "model": "SlimPAR 56 7CH",
+  "footprint": 7,
+  "preview_only": true,
+  "channels": {"Red": 1, "Green": 2, "Blue": 3, "Dimmer": 7}
+}

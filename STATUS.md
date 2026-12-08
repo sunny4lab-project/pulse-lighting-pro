@@ -1,0 +1,104 @@
+# Project status
+
+The single source of truth for where Pulse Lighting Pro stands. Update this page instead of adding new dated readiness documents. Event-specific documents from earlier rehearsals are kept in [docs/archive](docs/archive/README.md).
+
+## Summary
+
+| Area | State |
+| --- | --- |
+| Release candidate | **0.1.0 RC1** = the tip of `initial-v0.1-prototype` after PRs #11, #12, #13 (effects to physical DMX) and #14 (supervised acceptance session). Not a stable release; not tagged (a tag push would start CI). |
+| Release-candidate packages | GitHub Actions artifacts of the runs on the branch tip (see [Release candidate packages](#release-candidate-packages)). Not published. |
+| Software regression suite | Passing on Python 3.12 (Tk) and 3.13 (no Tk). |
+| Packaged startup and GUI acceptance | Installed apps exercised in CI on Windows, Ubuntu and macOS (arm64 and universal). |
+| Physical DMX output | **Not verified on any real hardware.** Output stays disarmed until supervised testing is authorised. |
+| Code signing | **Deferred** until authorised credentials exist. The signed macOS path (hardened runtime, entitlements) is prepared but has not run. |
+| Default branch | `main` holds only the initial commit. Merging to `main` requires the owner's explicit approval. |
+
+## Release candidate packages
+
+Built by the push runs on the tip of `initial-v0.1-prototype`: **Pulse Lighting build** (Windows x64 installer and commissioning edition, Ubuntu x64 `.deb`, Apple Silicon DMG) and **macOS distribution** (universal DMG, arm64 + x86_64). Each artifact contains `SHA256SUMS.txt` and the documents in [docs/release](docs/release/). Archive the packages you deploy before the artifacts expire (90 days).
+
+## Output routes
+
+| Route | Software evidence | Physical evidence |
+| --- | --- | --- |
+| ENTTEC DMX USB Pro and Widget Pro compatibles (firmware 1.x/2.x) | Protocol tests, emulated widget, identity checks | Pending |
+| ENTTEC DMX USB Pro, firmware 2.4: RDM discovery + GET | Simulated widget and RDM bus | Pending |
+| ENTTEC DMX USB Pro Mk2, port 1 | Emulated widget | Pending |
+| DMXking ultraDMX Micro | Emulated identity and frame tests | Pending |
+| Open DMX USB / raw FTDI (host-timed) | Frame-sequence unit tests | Pending |
+| Art-Net (unicast) with ArtPoll node discovery | UDP loopback, ArtPollReply parsing, fake-socket discovery | Pending |
+| sACN (unicast) receivers by IP | UDP loopback, route tests | Pending |
+| Mk2 port 2, Mk2 RDM, DMXking RDM, uDMX, DMX4ALL | Recognised and shown as unsupported | — |
+
+Full matrix: [docs/release/DRIVER_COMPATIBILITY.md](docs/release/DRIVER_COMPATIBILITY.md). Record physical results in [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md) using a supervised acceptance session (Hardware → Engineering tools → Supervised acceptance session…). Keep simulated, loopback and physical evidence separate.
+
+## Outstanding requirements
+
+This checklist is authoritative. Tick an item only with evidence.
+
+**Physical acceptance** (supervised; output disarmed until the supervisor authorises armed steps in the session; procedure in [docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md](docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md)):
+
+- [ ] ENTTEC DMX USB Pro (or Widget Pro compatible) with one documented fixture: detection, identity, driver, connect/disconnect, unplug/replug
+- [ ] Same interface armed: actual DMX transmission, universe and address, dimmer, shutter, pan/tilt, colour, gobo/prism where fitted, cue playback, emergency blackout
+- [ ] Signal loss: fault shown, GO paused; recovery requires explicit re-arm
+- [ ] Device disconnection and recovery on the interface (unplug while armed, replug, explicit re-arm)
+- [ ] Effects on real fixtures: movement, intensity (Pulse) and colour effects, and Pixel Map playback, seen on the fixtures and matching the Visualizer
+- [ ] Strobe on a fixture whose review lists it, staying inside the reviewed strobe limit; an unreviewed fixture's strobe stays at its safe value
+- [ ] Emergency blackout with effects and strobe running
+- [ ] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture
+- [ ] ENTTEC DMX USB Pro Mk2, port 1
+- [ ] DMXking ultraDMX Micro
+- [ ] Open DMX USB or a raw FTDI DMX adapter (break and timing on an analyzer)
+- [ ] One Art-Net node: ArtPoll discovery and unicast output on an isolated network with packet capture
+- [ ] One sACN receiver: unicast output with packet capture
+- [ ] Several interfaces at once on different universes
+
+**Platform and release:**
+
+- [ ] Real GPU 3D view on a Windows PC with a hardware GPU: works, and CPU/GPU use measured
+- [ ] macOS: confirm on a real Mac that a Finder launch shows no unexpected prompts and that the local-network prompt appears with the app name on first Art-Net/sACN use
+- [ ] Watch the intermittent macOS installed self-test timeout (one CI run of `4d129cc` hung for 90 s; the self-test now prints stage timings, dumps every thread's stack after 60 s instead of hanging, and the CI limit is 240 s)
+- [ ] Code signing and notarisation (deferred until credentials are authorised)
+- [ ] Owner approval to merge to `main` and tag a release
+
+**Product work still open:**
+
+- [ ] Shows, Settings and Hardware have no Figma designs; designs are needed before any restyling
+- [ ] Fold the stage editing tools (positioning, mounting, backdrop, render quality) into the native workspaces
+- [ ] Real 3D on macOS (the universal bundle uses the vector renderer; separate arm64/x86_64 builds would allow the GPU renderer)
+
+**Done in this release candidate** (software and CI evidence only):
+
+- [x] Figma enterprise UI: Dashboard, Fixtures, Patch, Effects, Timeline, Show Control, Visualizer, platform bar, status bar
+- [x] Realistic 3D stage with GPU renderer and vector fallback; adaptive rendering; low CPU and memory use
+- [x] Patch conflict fixes, live preflight, GO paused on output faults with explicit re-arm
+- [x] Hardware Manager: discovery, identification by protocol family, automatic driver selection, universe assignment for several interfaces, connect/disconnect, communication status, RDM discovery where supported, Art-Net/sACN nodes, hardware report
+- [x] No mandatory JSON for hardware setup; Installation Output takes routes from Hardware Manager
+- [x] Universal macOS DMG: all binaries carry arm64 and x86_64; runs natively and under Rosetta; Finder-style launch without harness prompts; local-network reason in signed and unsigned builds
+- [x] Release documents: install guide, driver matrix, acceptance checklist, rollback, release notes
+- [x] Interactive supervised acceptance session with output interlock (prepared; not yet used on hardware)
+- [x] Effects and Pixel Map in the physical output path: one resolved lighting state for the Visualizer and USB / Art-Net / sACN output, effect values kept in reviewed ranges, blackout overriding effects, strobe only where reviewed (software and loopback evidence only)
+
+## Recent changes
+
+- Effects and Pixel Map drive physical DMX through `lighting_state.py`, the same state the Visualizer draws. Strobe is transmitted only when a fixture's review lists it.
+
+- Supervised acceptance session (Hardware → Engineering tools): guided checklist for any identified interface or node, detection evidence captured from Hardware Manager, operator Pass/Fail/N/A with observations, supervisor authorisation for armed steps, JSON and Markdown record export. While a session is open and not authorised, Installation Output refuses to arm.
+- Release candidate RC1 integrated (#11, #12): interface protocol families, Mk2 port 1, Open DMX/raw FTDI, Art-Net discovery and sACN receivers, hardware report, universal macOS verification, release documents.
+
+- Real 3D stage (gpu_stage.py, OpenGL 3.3 via moderngl): lit floor, riser, back wall and LED screen, truss bars where fixtures are flown, fixture heads that turn with pan and tilt, volumetric beams and per-pixel spotlight pools. Used in the Visualizer, the Dashboard preview and saved-view thumbnails, with clickable markers, labels and selection drawn on top. Settings → 3D renderer: Auto (default: GPU only on real graphics hardware, decided by a short background check so software-only systems never load OpenGL), GPU, or Vector. Half resolution while moving, one full-resolution frame when still, nothing when nothing changes. Any GPU error falls back to the vector renderer.
+- 3D interface look: bevelled buttons (pressed buttons sink), raised cards with drop shadows, inset fields with an accent focus rim, gradient table headings, rounded progress bars and scrollbar thumbs. Drawn once at start-up as small images (about 124 KB in total), so they cost nothing per frame.
+- Adaptive stage preview (new default): up to 15 FPS while the stage changes, 5 checks a second when it is still, no drawing while minimised. Fade and cue timing are unchanged. 3D beams reuse canvas items instead of being recreated each frame. Measured: memory unchanged (about 60 MB); CPU equal or lower on every page, with animation now at 15 FPS for the CPU that 10 FPS used before.
+- Timeline workspace (Figma 53:1191) built on the real cue sequence: transport, playhead, cue and console-fade tracks, zoom, cue inspector (edit wait, reorder, remove, GO) and cue markers. Timeline no longer opens the Scenes page.
+- Show Control workspace (Figma 53:1262): current and next cue, grand master and output state, BLACKOUT, cue stack with states, GO NEXT CUE / Previous / Hold / Stop, output monitor. Dashboard's Open show control now opens it.
+- Visualizer side panels from Figma: Stage layers (room, beams, one toggle per fixture group), Fixture inspector (patch, pan/tilt, live intensity, mounting, Open fixture controls) and Saved views (up to 12 cameras with live thumbnails, saved with the show under `stage.views`; older app versions ignore them).
+- Visualizer: added a 3D perspective view, with orbit, pan and zoom, and beams traced from live pan/tilt. Added Figma view controls (Perspective / Top / Front, Grid, Fit stage, zoom bar). Labels are now unique and never overlap.
+- Fixed the Visualizer staying blank when opened before the Dashboard: the hidden Dashboard canvas was taking every render frame.
+- Dashboard: 3D stage preview, metric cards with details, transmitting/patched universes, universe fill bars and a numbered cue queue with the next cue marked, following Figma frame 53:907.
+- Theme: dropdown and number-box arrows, and slider handles, now draw correctly on the dark theme.
+- Restored operator access to the stage editing tools, which the native Dashboard change had left reachable only from tests.
+- Installation Output remembers the last reviewed configuration and can export it. A remembered configuration is offered only if it still matches the patch and never arms output.
+- Removed OBS, ProPresenter and Ableton Link adapters, which were outside the DMX-only scope. Removed the `websocket-client` dependency they required.
+- Moved Tk-free preview math into `preview_math.py`, so the show loader and engine no longer import the GUI toolkit.
+- Consolidated documentation: core documents in the repository root, reference guides in `docs/`, dated rehearsal documents in `docs/archive/`.

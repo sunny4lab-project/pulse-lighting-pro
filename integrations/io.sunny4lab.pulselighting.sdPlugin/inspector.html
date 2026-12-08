@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Pulse Lighting Preview</title>
+<style>body{font:13px system-ui;background:#20252b;color:#f4f7fb}label{display:flex;justify-content:space-between;margin:.5rem}input{width:6em}</style>
+<label>Preview action <select id="mode"><option value="cue">Cue GO</option><option value="master">Master</option><option value="blackout">Blackout</option></select></label>
+<label>Local OSC port <input id="port" type="number" min="1024" max="65535" value="9010"></label>
+<label>Bank <input id="bank" type="number" min="1" max="9999" value="1"></label>
+<label>Executor <input id="slot" type="number" min="1" max="10" value="1"></label>
+<label>Master % <input id="master" type="number" min="0" max="100" value="100"></label>
+<script>
+function connectElgatoStreamDeckSocket(port,uuid,event,info,actionInfo){
+ const socket=new WebSocket('ws://127.0.0.1:'+port);
+ const fields=['mode','port','bank','slot','master'].map(id=>document.getElementById(id));
+ const load=settings=>{for(const input of fields)if(settings?.[input.id]!==undefined)input.value=settings[input.id]};
+ load(JSON.parse(actionInfo).payload.settings);
+ socket.onopen=()=>socket.send(JSON.stringify({event,uuid}));
+ socket.onmessage=message=>{const data=JSON.parse(message.data);if(data.event==='didReceiveSettings') load(data.payload.settings)};
+ for(const input of fields)input.onchange=()=>{
+  if(socket.readyState===1)socket.send(JSON.stringify({event:'setSettings',context:uuid,
+   payload:Object.fromEntries(fields.map(field=>[field.id,field.value]))}));
+ };
+}
+</script></html>

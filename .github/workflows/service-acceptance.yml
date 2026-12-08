@@ -1,0 +1,31 @@
+name: Three-hour service acceptance
+on:
+  push:
+    branches: [initial-v0.1-prototype]
+    paths: [.github/workflows/service-acceptance.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-preview:
+    runs-on: windows-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run the disarmed 32-fixture service simulation
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path acceptance-evidence | Out-Null
+          python -u soak_preview.py --expanded --seconds 10800 --fixtures 32 2>&1 |
+            Tee-Object -FilePath acceptance-evidence/service-soak.log
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: three-hour-service-acceptance
+          path: acceptance-evidence/
