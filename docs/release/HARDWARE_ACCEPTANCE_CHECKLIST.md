@@ -2,7 +2,9 @@
 
 **Status: not yet performed.** No physical DMX interface or fixture has been tested. Every result below must be filled in by the supervising engineer from what actually happens on the bench. Do not mark a step passed from emulated, simulated or CI results.
 
-Output stays **disarmed** until the supervising engineer explicitly authorises the armed steps (section C). Use one interface and one documented fixture at a time, on an isolated rig with the fixture's DMX chart at hand.
+Run it in the app: **Hardware → Engineering tools → Supervised acceptance session…**. The session works with any interface or network node Hardware Manager has identified, captures detection evidence for each step, records your Pass / Fail / N/A with observations, and exports a JSON and Markdown record (with the hardware report). It never arms or sends output itself.
+
+Output stays **disarmed** until the supervising engineer explicitly authorises the armed steps (section C): while a session is open and not authorised, Installation Output refuses to arm. Authorisation is accepted only after sections A and B are recorded without failures. Use one interface and one documented fixture at a time, on an isolated rig with the fixture's DMX chart at hand.
 
 ## Record
 

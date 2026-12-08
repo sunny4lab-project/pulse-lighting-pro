@@ -646,6 +646,19 @@ def verify():
         with patch("enterprise_console.messagebox.askyesno",return_value=True):
             require(app.acknowledge_output_fault() and app.installation_fault is None and app.patch.blackout,
                     "Acknowledging an output fault must keep blackout and clear the pause")
+        from acceptance_session import AcceptanceSession
+        from installation_workspace import open_installation
+        app.acceptance_session=AcceptanceSession(engineer="Verifier",interface_key="case:00000000",
+                                                 interface_summary={"model":"check"})
+        open_installation(app)
+        window=app.installation_window
+        arm_button=next(w for w in all_widgets(window) if isinstance(w,ttk.Button) and w.cget("text")=="Arm at safe frame")
+        with patch("installation_workspace.messagebox.askyesno",side_effect=AssertionError("arm prompt during acceptance")):
+            arm_button.invoke()
+        require(not getattr(app,"installation_active",False),"An open acceptance session must keep output disarmed")
+        app.acceptance_session.close()
+        window.destroy()
+        app.acceptance_session=None
         from advanced_preview import open_pixel_map
         from lighting_state import resolve_app
         pixel_window=open_pixel_map(app) or next(w for w in root.winfo_children()
