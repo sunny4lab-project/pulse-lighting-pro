@@ -67,6 +67,13 @@ jobs:
           args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
           if [ -n "$CERTIFICATE" ]; then args+=(--codesign-identity "$SIGN_IDENTITY"); fi
           python -m PyInstaller "${args[@]}" enterprise_console.py
+          plist=dist/PulseLightingPro.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist"
+          if [ -n "$CERTIFICATE" ]; then
+            codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" dist/PulseLightingPro.app
+          else
+            codesign --force --deep --sign - dist/PulseLightingPro.app
+          fi
           lipo dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro -verify_arch arm64 x86_64
           codesign --verify --deep --strict dist/PulseLightingPro.app
       - name: Package DMG

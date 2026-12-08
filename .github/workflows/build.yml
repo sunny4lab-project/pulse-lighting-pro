@@ -104,6 +104,10 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
+          plist=dist/PulseLightingPro.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist"
+          codesign --force --deep --sign - dist/PulseLightingPro.app
+          /usr/libexec/PlistBuddy -c "Print :NSLocalNetworkUsageDescription" "$plist"
           mkdir -p installers staging
           ditto dist/PulseLightingPro.app staging/PulseLightingPro.app
           ln -s /Applications staging/Applications
