@@ -64,8 +64,8 @@ class IdentificationTests(unittest.TestCase):
         self.assertFalse(generic.auto_probe)
         self.assertTrue(usb_dmx.is_candidate(generic))
         open_dmx = describe_port(port_info("COM5", product="Open DMX USB", description="Open DMX USB"))
-        self.assertEqual((open_dmx.model, open_dmx.rdm, open_dmx.auto_probe, open_dmx.drivers),
-                         ("Open DMX USB", "Not supported", False, ()))
+        self.assertEqual((open_dmx.model, open_dmx.rdm, open_dmx.auto_probe, open_dmx.drivers, open_dmx.identified),
+                         ("Open DMX USB", "Not supported", False, ("Open DMX (FTDI)",), True))
         modem = describe_port(port_info("COM9", vid=0x1234, manufacturer="Acme", product="Modem", description="Modem"))
         self.assertFalse(usb_dmx.is_candidate(modem))
 
@@ -81,10 +81,12 @@ class IdentificationTests(unittest.TestCase):
         self.assertEqual(device.drivers, ("ENTTEC",))
         self.assertEqual(device.rdm, "Firmware update needed")
 
-    def test_mk2_has_no_driver_in_this_build(self):
+    def test_mk2_uses_its_documented_first_port(self):
         info = port_info("COM6", product="DMX USB PRO Mk2", description="DMX USB PRO Mk2")
         device = identify(describe_port(info), FakeWidget(firmware=(4, 13)))
-        self.assertEqual((device.model, device.drivers, device.rdm), ("DMX USB Pro Mk2", (), "Device capable"))
+        self.assertEqual((device.model, device.drivers, device.rdm),
+                         ("DMX USB Pro Mk2", ("ENTTEC DMX USB Pro Mk2 (port 1)",), "Device capable"))
+        self.assertIn("port 2 needs", device.rdm_detail)
 
     def test_dmxking_prefers_its_own_driver(self):
         info = port_info("COM7", manufacturer="DMXking.com", product="ultraDMX Micro", description="ultraDMX Micro")
@@ -106,9 +108,27 @@ class IdentificationTests(unittest.TestCase):
 
     def test_silent_device_sends_only_identity_queries(self):
         widget = FakeWidget(silent=True)
-        device = identify(describe_port(port_info("COM3")), widget, manual=True)
+        device = identify(describe_port(port_info("COM3")), widget)
         self.assertFalse(device.identified)
         self.assertTrue(all(packet[1] in (3, 10, 77, 78) for packet in widget.writes))
+
+    def test_silent_generic_ftdi_is_offered_as_raw_line_only_after_manual_probe(self):
+        generic = describe_port(port_info("COM4", manufacturer="FTDI", product="FT232R", description="USB Serial"))
+        self.assertFalse(identify(generic, FakeWidget(silent=True)).identified)
+        raw = identify(generic, FakeWidget(silent=True), manual=True)
+        self.assertEqual((raw.identified, raw.family, raw.drivers), (True, "Raw FTDI", ("Open DMX (FTDI)",)))
+        self.assertIn("wired for DMX", raw.probe_note)
+
+    def test_routes_come_from_each_driver(self):
+        from hardware_drivers import USB_DRIVERS
+        mk2 = identify(describe_port(port_info("COM6", product="DMX USB PRO Mk2", description="DMX USB PRO Mk2")),
+                       FakeWidget(firmware=(4, 13)))
+        self.assertEqual(USB_DRIVERS[mk2.driver].route(mk2),
+                         {"protocol": "ENTTEC DMX USB Pro Mk2 (port 1)", "port": "COM6", "case_serial": "01234567",
+                          "firmware": "4.13"})
+        raw = describe_port(port_info("COM5", serial="FT77", product="Open DMX USB", description="Open DMX USB"))
+        self.assertEqual(USB_DRIVERS[raw.driver].route(raw),
+                         {"protocol": "Open DMX (FTDI)", "port": "COM5", "usb_serial": "FT77"})
 
     def test_families_are_pluggable(self):
         class AcmeFamily(InterfaceFamily):
@@ -270,6 +290,19 @@ class ManagerTests(unittest.TestCase):
         self.assertIn("not available", self.manager.devices[key].rdm_scan)
         self.assertEqual(self.manager.devices[key].rdm_responders, ())
 
+    def test_raw_interface_connects_without_sending_anything(self):
+        self.ports = [port_info("COM5", serial="FT77", product="Open DMX USB", description="Open DMX USB")]
+        self.widgets["COM5"] = FakeWidget()
+        self.manager.scan()
+        self.assertEqual(self.opened, [])
+        key = self.device("COM5").key
+        self.manager.assign(key, 3)
+        self.assertEqual(self.manager.routes()[0]["3"]["protocol"], "Open DMX (FTDI)")
+        self.manager.connect(key)
+        self.manager.heartbeat()
+        self.assertEqual(self.manager.devices[key].status, CONNECTED)
+        self.assertEqual(self.widgets["COM5"].writes, [])
+
     def test_store_ignores_bad_records(self):
         self.store.path.write_text('{"assignments": {"1": {"key": "case:1"}, "x": {}, "999": {"key": "k"}}}')
         self.assertEqual(self.store.load(), {1: {"key": "case:1", "driver": ""}})
@@ -277,3 +310,45 @@ class ManagerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenDmxDriverTests(unittest.TestCase):
+    class Port:
+        def __init__(self):
+            self.events, self.closed = [], False
+        @property
+        def break_condition(self):
+            return None
+        @break_condition.setter
+        def break_condition(self, value):
+            self.events.append(("break", value))
+        def write(self, data):
+            self.events.append(("write", bytes(data)))
+            return len(data)
+        def close(self):
+            self.closed = True
+
+    def lister(self, serial="FT77"):
+        return lambda: [SimpleNamespace(device="COM5", serial_number=serial)]
+
+    def test_frame_is_break_mab_start_code_and_slots(self):
+        from hardware_drivers import OpenDmxDriver
+        port = self.Port()
+        route = {"protocol": "Open DMX (FTDI)", "port": "COM5", "usb_serial": "FT77"}
+        self.assertEqual(OpenDmxDriver.endpoint(route), "com5")
+        writer, handle = OpenDmxDriver.open(route, 2, lister=self.lister(), opener=lambda name: port)
+        frame = bytes(range(256)) * 2
+        writer.send({2: frame})
+        self.assertEqual(port.events[:2], [("break", True), ("break", False)])
+        self.assertEqual(port.events[2], ("write", b"\0" + frame))
+        self.assertEqual(writer.diagnostics()["packets_written"], 1)
+
+    def test_refuses_a_different_or_missing_interface(self):
+        from hardware_drivers import OpenDmxDriver
+        route = {"protocol": "Open DMX (FTDI)", "port": "COM5", "usb_serial": "FT77"}
+        with self.assertRaisesRegex(ValueError, "differs"):
+            OpenDmxDriver.open(route, 1, lister=self.lister("OTHER"), opener=lambda name: self.Port())
+        with self.assertRaisesRegex(OSError, "not plugged in"):
+            OpenDmxDriver.open(route, 1, lister=lambda: [], opener=lambda name: self.Port())
+        with self.assertRaises(ValueError):
+            OpenDmxDriver.endpoint({"protocol": "Open DMX (FTDI)", "port": "COM5"})

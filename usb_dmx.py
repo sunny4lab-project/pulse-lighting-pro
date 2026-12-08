@@ -89,11 +89,10 @@ def describe_port(info):
         return device
     family, mode = matches[0]
     if not device.auto_probe and mode == AUTO:
-        # Recognised from the descriptor alone (no query protocol): show what it is.
-        manufacturer, model, drivers, rdm, detail = family.describe(device, {})
-        device.manufacturer, device.model, device.family = manufacturer, model, family.name
-        device.rdm, device.rdm_detail = rdm, detail
-        device.probe_note = "Recognised from its USB descriptor: no validated driver in this build"
+        # Recognised from the descriptor alone (no identity protocol, e.g. Open DMX).
+        device = apply_identity(device, family, {})
+        device.probe_note = ("Recognised from its USB descriptor · driver " + device.driver + " selected automatically"
+                             if device.drivers else "Recognised from its USB descriptor: no USB serial to bind a route")
     elif device.auto_probe:
         device.manufacturer = device.usb_manufacturer
         device.probe_note = "Identity check pending"
@@ -115,9 +114,18 @@ def identify(device, port, *, manual=False):
     """
     tried = [family for family, mode in matching_families(device) if mode == AUTO] if not manual else list(usb_dmx_families.FAMILIES)
     for family in tried:
+        if not family.queryable:
+            continue
         identity = family.probe(port)
         if identity is not None:
             return apply_identity(device, family, identity)
+    if manual:
+        raw = next((family for family, _mode in matching_families(device) if not family.queryable), None)
+        if raw is not None:
+            result = apply_identity(device, raw, {})
+            result.probe_note = ("No identity protocol answered: offered as a raw FTDI DMX line (host-timed). "
+                                 "Use it only if this adapter is wired for DMX.")
+            return result
     return replace(device, identified=False, probe_note="No interface protocol answered the identity queries")
 
 
@@ -135,7 +143,8 @@ def apply_identity(device, family, identity):
         device.driver, device.driver_auto = (device.drivers[0] if device.drivers else ""), True
     device.rdm, device.rdm_detail = rdm, detail
     device.probe_note = (f"Identity verified · driver {device.driver} selected automatically" if drivers
-                         else f"Identified, but no validated driver for firmware {device.firmware}")
+                         else f"Identified, but no validated driver for firmware {device.firmware}"
+                         if device.firmware else "Identified, but no validated driver")
     return device
 
 
@@ -167,6 +176,8 @@ class HardwareManager:
         self.connections = {}           # key -> open serial handle
         self.assignments = {}           # universe -> Assignment
         self.output_ports = set()       # port names held by an armed output session
+        self.network_nodes = {}        # key -> NetworkNode
+        self.network_note = ""
         self.last_scan = None
         self.scan_error = ""
         self.version = 0
@@ -175,8 +186,12 @@ class HardwareManager:
         self._closed = False
         self._next_heartbeat = 0.0
         if store is not None:
+            from network_nodes import NetworkNode
             for universe, record in store.load().items():
                 self.assignments[universe] = Assignment(universe, record["key"], record.get("driver", ""))
+                if record["key"].startswith("net:"):
+                    _net, protocol, host = record["key"].split(":", 2)
+                    self.network_nodes[record["key"]] = NetworkNode(protocol, host, source="Saved assignment")
 
     # -- worker plumbing
     def _submit(self, job, *args):
@@ -320,6 +335,13 @@ class HardwareManager:
             return
         started = self.clock()
         family = family_named(device.family)
+        if family is not None and not family.queryable:
+            with self.lock:
+                self.devices[key] = replace(device, status=CONNECTED, latency_ms=None,
+                                            status_detail="Port open · no identity protocol (raw FTDI)")
+                self.connections[key] = handle
+                self.version += 1
+            return
         try:
             identity = family.probe(handle) if family is not None else None
         except OSError as exc:
@@ -445,6 +467,8 @@ class HardwareManager:
 
     def assign(self, key, universe, driver=None):
         """Assign one identified, supported interface to one universe. Raises ValueError."""
+        if key.startswith("net:"):
+            return self._assign_network(key, universe)
         with self.lock:
             device = self.devices.get(key)
             if device is None or not device.identified:
@@ -466,6 +490,54 @@ class HardwareManager:
             self.devices[key] = replace(device, driver=driver)
             self.version += 1
             self._save()
+
+    def _assign_network(self, key, universe):
+        with self.lock:
+            node = self.network_nodes.get(key)
+            if node is None:
+                raise ValueError("Add or discover the network node first")
+            if not 1 <= int(universe) <= MAX_UNIVERSE:
+                raise ValueError(f"Choose a universe from 1 to {MAX_UNIVERSE}")
+            universe = int(universe)
+            other = self.assignments.get(universe)
+            if other is not None and other.key != key:
+                raise ValueError(f"Universe {universe} is already assigned")
+            # A node can carry several universes, so earlier assignments stay.
+            self.assignments[universe] = Assignment(universe, key, node.protocol)
+            self.version += 1
+            self._save()
+
+    def add_network_node(self, protocol, host, name=""):
+        from network_nodes import NetworkNode, unicast_host
+        if protocol not in ("Art-Net", "sACN"):
+            raise ValueError("Choose Art-Net or sACN")
+        node = NetworkNode(protocol, unicast_host(host), name=name)
+        with self.lock:
+            self.network_nodes.setdefault(node.key, node)
+            self.version += 1
+        return node.key
+
+    def discover_network(self, discover=None):
+        """ArtPoll discovery job: lists Art-Net nodes; keeps operator-added receivers."""
+        from network_nodes import discover_artnet
+        try:
+            nodes, note = (discover or discover_artnet)()
+        except OSError as exc:
+            nodes, note = [], f"Art-Net discovery failed: {exc}"
+        with self.lock:
+            for node in nodes:
+                self.network_nodes[node.key] = node
+            stamp = time.strftime("%H:%M:%S")
+            self.network_note = note or f"{len(nodes)} Art-Net node{'s' if len(nodes) != 1 else ''} answered at {stamp}"
+            self.version += 1
+
+    def request_network_discovery(self):
+        self.network_note = "Discovering Art-Net nodes…"
+        self.version += 1
+        self._submit(self.discover_network)
+
+    def universes_of(self, key):
+        return sorted(u for u, a in self.assignments.items() if a.key == key)
 
     def set_driver(self, key, driver):
         with self.lock:
@@ -497,14 +569,18 @@ class HardwareManager:
         routes, problems = {}, {}
         with self.lock:
             for universe, assignment in sorted(self.assignments.items()):
+                if assignment.key.startswith("net:"):
+                    _net, protocol, host = assignment.key.split(":", 2)
+                    routes[str(universe)] = {"protocol": protocol, "host": host}
+                    continue
                 device = self.devices.get(assignment.key)
                 if device is None or not device.present:
                     problems[universe] = "Assigned interface is not plugged in"
                 elif not device.identified or assignment.driver not in device.drivers:
                     problems[universe] = "Assigned interface is not identified with a supported driver"
                 else:
-                    routes[str(universe)] = {"protocol": assignment.driver, "port": device.port,
-                                             "case_serial": device.case_serial, "firmware": device.firmware}
+                    from hardware_drivers import USB_DRIVERS
+                    routes[str(universe)] = USB_DRIVERS[assignment.driver].route(device)
         return routes, problems
 
     def refresh_routes(self, routes):
@@ -521,6 +597,10 @@ class HardwareManager:
         with self.lock:
             return (self.version, [replace(d) for d in self.devices.values()],
                     {u: replace(a) for u, a in self.assignments.items()}, self.scan_error)
+
+    def network_snapshot(self):
+        with self.lock:
+            return list(self.network_nodes.values()), self.network_note
 
     def close(self):
         self._closed = True
