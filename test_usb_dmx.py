@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import usb_dmx
 from usb_dmx import (CONNECTED, FAULT, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED, AssignmentStore,
-                     HardwareManager, apply_identity, describe_port, probe)
+                     HardwareManager, describe_port, identify)
+from usb_dmx_families import FAMILIES, InterfaceFamily, WidgetProFamily
 
 
 def port_info(device, *, vid=0x0403, pid=0x6001, serial="A1", manufacturer="ENTTEC", product="DMX USB PRO",
@@ -63,45 +64,72 @@ class IdentificationTests(unittest.TestCase):
         self.assertFalse(generic.auto_probe)
         self.assertTrue(usb_dmx.is_candidate(generic))
         open_dmx = describe_port(port_info("COM5", product="Open DMX USB", description="Open DMX USB"))
-        self.assertEqual((open_dmx.model, open_dmx.rdm, open_dmx.auto_probe), ("Open DMX USB", "Not supported", False))
+        self.assertEqual((open_dmx.model, open_dmx.rdm, open_dmx.auto_probe, open_dmx.drivers),
+                         ("Open DMX USB", "Not supported", False, ()))
         modem = describe_port(port_info("COM9", vid=0x1234, manufacturer="Acme", product="Modem", description="Modem"))
         self.assertFalse(usb_dmx.is_candidate(modem))
 
-    def test_enttec_pro_with_rdm_firmware(self):
-        device = apply_identity(describe_port(port_info("COM3")), probe(FakeWidget(firmware=(2, 4))))
+    def test_enttec_pro_with_rdm_firmware_selects_driver_automatically(self):
+        device = identify(describe_port(port_info("COM3")), FakeWidget(firmware=(2, 4)))
         self.assertEqual((device.manufacturer, device.model, device.case_serial, device.firmware),
                          ("ENTTEC", "DMX USB Pro", "01234567", "2.4"))
-        self.assertEqual((device.drivers, device.driver, device.rdm), (("ENTTEC",), "ENTTEC", "Supported"))
+        self.assertEqual((device.drivers, device.driver, device.driver_auto, device.rdm),
+                         (("ENTTEC",), "ENTTEC", True, "Supported"))
 
-    def test_enttec_old_firmware_needs_update_for_rdm(self):
-        device = apply_identity(describe_port(port_info("COM3")), probe(FakeWidget(firmware=(1, 44))))
+    def test_old_firmware_needs_update_for_rdm(self):
+        device = identify(describe_port(port_info("COM3")), FakeWidget(firmware=(1, 44)))
         self.assertEqual(device.drivers, ("ENTTEC",))
         self.assertEqual(device.rdm, "Firmware update needed")
 
     def test_mk2_has_no_driver_in_this_build(self):
         info = port_info("COM6", product="DMX USB PRO Mk2", description="DMX USB PRO Mk2")
-        device = apply_identity(describe_port(info), probe(FakeWidget(firmware=(4, 13))))
+        device = identify(describe_port(info), FakeWidget(firmware=(4, 13)))
         self.assertEqual((device.model, device.drivers, device.rdm), ("DMX USB Pro Mk2", (), "Device capable"))
 
-    def test_dmxking_micro(self):
+    def test_dmxking_prefers_its_own_driver(self):
         info = port_info("COM7", manufacturer="DMXking.com", product="ultraDMX Micro", description="ultraDMX Micro")
-        device = apply_identity(describe_port(info), probe(FakeWidget(firmware=(1, 7), dmxking=3)))
-        self.assertEqual((device.manufacturer, device.model), ("DMXking.com", "ultraDMX Micro"))
-        self.assertEqual(device.drivers, ("DMXking ultraDMX Micro", "ENTTEC"))
+        device = identify(describe_port(info), FakeWidget(firmware=(1, 7), dmxking=3))
+        self.assertEqual((device.manufacturer, device.model, device.family), ("DMXking.com", "ultraDMX Micro", "DMXking widget"))
+        self.assertEqual((device.drivers, device.driver), (("DMXking ultraDMX Micro", "ENTTEC"), "DMXking ultraDMX Micro"))
         self.assertEqual(device.rdm, "Not supported")
 
-    def test_unbranded_pro_protocol_clone(self):
+    def test_other_manufacturers_on_the_widget_protocol(self):
         info = port_info("COM8", manufacturer="Eurolite", product="USB-DMX512 PRO", description="USB-DMX512 PRO")
-        device = apply_identity(describe_port(info), probe(FakeWidget(firmware=(1, 44))))
-        self.assertEqual(device.manufacturer, "Eurolite")
-        self.assertIn("ENTTEC Pro protocol", device.model)
-        self.assertEqual(device.drivers, ("ENTTEC",))
+        device = identify(describe_port(info), FakeWidget(firmware=(1, 44)))
+        self.assertEqual((device.manufacturer, device.family), ("Eurolite", "Widget Pro protocol"))
+        self.assertEqual(device.driver, "ENTTEC")
 
-    def test_probe_sends_no_dmx_and_fails_cleanly_when_silent(self):
+    def test_manual_probe_finds_an_unbranded_widget(self):
+        generic = describe_port(port_info("COM4", manufacturer="FTDI", product="FT232R", description="USB Serial"))
+        self.assertFalse(identify(generic, FakeWidget()).identified)
+        self.assertTrue(identify(generic, FakeWidget(), manual=True).identified)
+
+    def test_silent_device_sends_only_identity_queries(self):
         widget = FakeWidget(silent=True)
-        with self.assertRaises(LookupError):
-            probe(widget)
+        device = identify(describe_port(port_info("COM3")), widget, manual=True)
+        self.assertFalse(device.identified)
         self.assertTrue(all(packet[1] in (3, 10, 77, 78) for packet in widget.writes))
+
+    def test_families_are_pluggable(self):
+        class AcmeFamily(InterfaceFamily):
+            name, hints = "Acme", ("ACME DMX",)
+            def probe(self, port):
+                return {"case_serial": "acme0001", "firmware": "3.1"}
+            def describe(self, device, identity):
+                return "Acme", "DMX One", [], "Not supported", ""
+        original = usb_dmx_families_module().FAMILIES
+        try:
+            usb_dmx_families_module().FAMILIES = (AcmeFamily(),) + original
+            device = identify(describe_port(port_info("COM2", vid=0x1234, manufacturer="Acme", product="ACME DMX",
+                                                      description="ACME DMX")), FakeWidget())
+            self.assertEqual((device.manufacturer, device.model, device.family), ("Acme", "DMX One", "Acme"))
+        finally:
+            usb_dmx_families_module().FAMILIES = original
+
+
+def usb_dmx_families_module():
+    import usb_dmx_families
+    return usb_dmx_families
 
 
 class ManagerTests(unittest.TestCase):
@@ -216,6 +244,31 @@ class ManagerTests(unittest.TestCase):
             time.sleep(.05)
         self.assertTrue(self.manager.devices)
         self.assertIsNone(self.manager._worker)
+
+    def test_rdm_discovery_on_a_supported_interface(self):
+        from enttec_rdm import SimulatedWidget
+        from rdm_discovery import SimulatedRdmBus
+        responder = {"model_id": 1, "footprint": 16, "manufacturer": "Maker", "model": "Spot", "firmware_label": "1.0",
+                     "personality": 1, "personality_count": 2, "supported_parameters": [0x0060]}
+        bus = SimulatedRdmBus({0x123400000001: dict(responder, address=1), 0x123400000002: dict(responder, address=17)})
+        self.widgets["COM3"] = SimulatedWidget(bus, firmware=(2, 4), serial=bytes.fromhex("67452301"))
+        self.widgets["COM3"].close = lambda: None
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.assertEqual(self.manager.devices[key].rdm, "Supported")
+        self.manager.rdm_discover(key)
+        found = self.manager.devices[key].rdm_responders
+        self.assertEqual([r["uid"] for r in found], ["1234:00000001", "1234:00000002"])
+        self.assertEqual([r["address"] for r in found], [1, 17])
+        self.assertIn("2 RDM devices found", self.manager.devices[key].rdm_scan)
+
+    def test_rdm_discovery_refused_where_unsupported(self):
+        self.widgets["COM3"].firmware = (1, 44)
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.rdm_discover(key)
+        self.assertIn("not available", self.manager.devices[key].rdm_scan)
+        self.assertEqual(self.manager.devices[key].rdm_responders, ())
 
     def test_store_ignores_bad_records(self):
         self.store.path.write_text('{"assignments": {"1": {"key": "case:1"}, "x": {}, "999": {"key": "k"}}}')

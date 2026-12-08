@@ -87,6 +87,22 @@ def build_hardware_manager(page, app, *, manager=None):
     table.pack(fill="both", expand=True)
     scan_note = ttk.Label(devices_box, style="Muted.TLabel")
     scan_note.pack(anchor="w", pady=(4, 0))
+    rdm_box = ttk.LabelFrame(devices_box, text="RDM devices on the selected interface's line", padding=6)
+    rdm_box.pack(fill="x", pady=(8, 0))
+    rdm_bar = ttk.Frame(rdm_box)
+    rdm_bar.pack(fill="x")
+    rdm_status = ttk.Label(rdm_bar, style="Muted.TLabel")
+    rdm_status.pack(side="left")
+    rdm_table = ttk.Treeview(rdm_box, columns=("manufacturer", "model", "address", "footprint", "personality",
+                                               "software"), show="tree headings", height=4, style="Hw.Treeview")
+    rdm_table.heading("#0", text="UID")
+    rdm_table.column("#0", width=130)
+    for key, label, width in (("manufacturer", "Manufacturer", 130), ("model", "Model", 170), ("address", "Address", 70),
+                              ("footprint", "Footprint", 70), ("personality", "Personality", 80),
+                              ("software", "Software", 110)):
+        rdm_table.heading(key, text=label)
+        rdm_table.column(key, width=width, anchor="w")
+    rdm_table.pack(fill="x", pady=(4, 0))
 
     title = ttk.Label(inspector, style="HwDevice.TLabel", wraplength=290, justify="left")
     title.pack(anchor="w")
@@ -95,8 +111,8 @@ def build_hardware_manager(page, app, *, manager=None):
     facts = ttk.Frame(inspector)
     facts.pack(fill="x")
     fact_labels = {}
-    for row, label in enumerate(("Manufacturer", "Model", "USB ID", "USB serial", "Case serial", "Firmware",
-                                 "Identity", "RDM", "Communication")):
+    for row, label in enumerate(("Manufacturer", "Model", "Protocol family", "USB ID", "USB serial", "Case serial",
+                                 "Firmware", "Identity", "RDM", "Communication")):
         ttk.Label(facts, text=label, style="Muted.TLabel").grid(row=row, column=0, sticky="nw", pady=2)
         value = ttk.Label(facts, wraplength=200, justify="right", anchor="e")
         value.grid(row=row, column=1, sticky="e", padx=(8, 0), pady=2)
@@ -170,6 +186,13 @@ def build_hardware_manager(page, app, *, manager=None):
                 "on a raw FTDI or Open DMX interface those bytes reach the DMX line.\n\n"
                 "Disconnect fixtures or confirm the line is safe, then continue.", parent=app.r):
             return
+        if action == "rdm_discover" and not messagebox.askyesno(
+                "Discover RDM devices",
+                f"Send RDM discovery and GET requests on the line of {device.title}?\n\n"
+                "Fixtures are only queried (no settings are changed and no DMX levels are sent), but some "
+                "older fixtures flicker while RDM traffic is on the line. Run it before the show, not during it.",
+                parent=app.r):
+            return
         manager.request(action, device.key)
 
     def assign():
@@ -209,7 +232,8 @@ def build_hardware_manager(page, app, *, manager=None):
     for parent, label, command in ((assign_row, "Assign universe", assign), (assign_row, "Clear", unassign),
                                    (connect_row, "Connect", lambda: act("connect")),
                                    (connect_row, "Disconnect", lambda: act("disconnect")),
-                                   (connect_row, "Probe identity", lambda: act("probe_now"))):
+                                   (connect_row, "Probe identity", lambda: act("probe_now")),
+                                   (rdm_bar, "Discover RDM devices", lambda: act("rdm_discover"))):
         button = ttk.Button(parent, text=label, style="Compact.TButton", command=command)
         button.pack(side="left", padx=(0, 4))
         buttons[label] = button
@@ -320,20 +344,24 @@ def build_hardware_manager(page, app, *, manager=None):
     def show_inspector(device, universe_of, stats):
         if device is None:
             title.configure(text="No interface selected")
-            subtitle.configure(text="Plug in a USB DMX interface. Supported drivers: ENTTEC DMX USB Pro and "
-                                    "compatible widgets, DMXking ultraDMX Micro.")
+            from usb_dmx_families import FAMILIES
+            subtitle.configure(text="Plug in a USB DMX interface. Recognised protocol families: "
+                                    + ", ".join(family.name for family in FAMILIES) + ".")
             for value in fact_labels.values():
                 value.configure(text="—", foreground="")
             for button in buttons.values():
                 button.state(["disabled"])
             driver_box.configure(values=())
             driver_var.set("")
+            rdm_table.delete(*rdm_table.get_children())
+            rdm_status.configure(text="Select an interface")
             hint.configure(text="")
             return
         title.configure(text=device.title)
         subtitle.configure(text=f"{device.port} · {device.probe_note}")
         usb_id = f"{device.vid:04X}:{device.pid:04X}" if device.vid is not None and device.pid is not None else "—"
         values = {"Manufacturer": device.manufacturer or "—", "Model": device.model or "Not identified",
+                  "Protocol family": device.family or "—",
                   "USB ID": usb_id, "USB serial": device.usb_serial or "—", "Case serial": device.case_serial or "—",
                   "Firmware": device.firmware or "—",
                   "Identity": "Verified" if device.identified else "Not verified",
@@ -348,6 +376,15 @@ def build_hardware_manager(page, app, *, manager=None):
             elif name == "Identity":
                 color = GOOD if device.identified else WARN
             fact_labels[name].configure(text=value, foreground=color)
+        rdm_table.delete(*rdm_table.get_children())
+        for index, responder in enumerate(device.rdm_responders):
+            rdm_table.insert("", "end", iid=f"r{index}", text=responder["uid"],
+                             values=(responder["manufacturer"], responder["model"],
+                                     f"{responder['address']:03}" if responder["address"] else "—",
+                                     responder["footprint"] or "—", responder["personality"], responder["software"]))
+        rdm_status.configure(text=device.rdm_scan or (
+            "Discover the fixtures on this line with RDM" if device.rdm == "Supported"
+            else f"RDM discovery: {device.rdm.lower()}" + (f" ({device.rdm_detail})" if device.rdm_detail else "")))
         driver_box.configure(values=device.drivers or ("No supported driver",))
         driver_var.set(device.driver or ("No supported driver" if not device.drivers else device.drivers[0]))
         number = universe_of.get(device.key)
@@ -357,7 +394,9 @@ def build_hardware_manager(page, app, *, manager=None):
         for label, enabled in (("Assign universe", ready), ("Clear", number is not None),
                                ("Connect", device.present and device.identified and device.status not in (CONNECTED, IN_OUTPUT)),
                                ("Disconnect", device.status == CONNECTED),
-                               ("Probe identity", device.present and not device.identified and not device.auto_probe)):
+                               ("Probe identity", device.present and not device.identified and not device.auto_probe),
+                               ("Discover RDM devices", device.present and device.rdm == "Supported"
+                                and device.status != IN_OUTPUT and not device.rdm_scan.endswith("…"))):
             buttons[label].state(["!disabled"] if enabled else ["disabled"])
         if not device.present:
             hint.configure(text="Unplugged. Plug it back in: the assignment follows the case serial to any port.")
@@ -367,8 +406,10 @@ def build_hardware_manager(page, app, *, manager=None):
         elif not device.drivers:
             hint.configure(text="Identified, but this build has no validated driver for it.")
         elif number is None:
-            hint.configure(text="Choose a universe and assign. Installation Output then uses this interface's "
-                                "reported serial and firmware; nothing needs to be typed or imported.")
+            hint.configure(text=f"Driver {device.driver} was selected automatically"
+                                f"{'' if device.driver_auto else ' (changed by operator)'}. Choose a universe and "
+                                "assign: Installation Output uses this interface's reported serial and firmware, "
+                                "so nothing needs to be typed or imported.")
         else:
             hint.configure(text=f"Assigned to universe {number:02}. Output stays disarmed until you arm it in "
                                 "Installation Output.")
@@ -542,6 +583,10 @@ def build_bench_tools(tools, app, manager, selected_device):
                 raise ValueError("Select a plugged-in interface in the table.")
             if not device.identified or not device.drivers:
                 raise ValueError("The selected interface has no verified identity and supported driver.")
+            from usb_dmx_families import family_named
+            family = family_named(device.family)
+            if family is None or not family.widget_dmx:
+                raise ValueError("The isolated bench needs an interface that takes widget DMX packets.")
             universe = manager.universe_of(device.key) or 1
             BenchSession.verify_patch(app.patch, universe)
             if not messagebox.askyesno(

@@ -1,28 +1,24 @@
 """Universal USB DMX interface discovery, identification and connection state.
 
-No Tk. The manager lists serial ports, identifies DMX interfaces with read-only
-widget queries, matches them to the validated drivers in hardware_drivers, keeps
-universe assignments and reports communication status. It never sends DMX levels:
-output is armed only through Installation Output, which takes its USB routes from
-the identities the devices reported here.
+No Tk and no manufacturer-specific code: protocols live in usb_dmx_families. The
+manager lists serial ports, identifies interfaces with each family's read-only
+queries, selects the best validated driver automatically, keeps universe
+assignments, runs RDM discovery where the family supports it, and reports
+communication status. It never sends DMX levels: output is armed only through
+Installation Output, which takes its USB routes from the identities reported here.
 
-Probing safety: a port is probed automatically only when its USB descriptor names a
-widget-API interface (ENTTEC DMX USB Pro, DMXking, Eurolite PRO). Other FTDI or
-serial devices are listed but probed only on an operator request, because raw
-FTDI interfaces put any bytes straight onto the DMX line.
+Probing safety: a port is probed automatically only when its USB descriptor names
+a family with a query protocol. Other FTDI or serial devices are listed and probed
+only on an operator request, because raw interfaces put bytes onto the DMX line.
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import queue
 import threading
 import time
 
-from enttec_rdm import widget_packet
+import usb_dmx_families
+from usb_dmx_families import AUTO, InterfaceFamily, family_named, matching_families
 
-FTDI_VID = 0x0403
-WIDGET_HINTS = ("DMX USB PRO", "ULTRADMX", "DMXKING", "USB-DMX512 PRO", "USB-DMX512-PRO")
-DMX_HINTS = WIDGET_HINTS + ("OPEN DMX", "DMX", "ENTTEC", "EUROLITE", "DMX4ALL", "UDMX")
-DMXKING_MANUFACTURER = 0x6A6B
-DMXKING_MODELS = {3: "ultraDMX Micro"}
 PROBE_TIMEOUT = .12
 HEARTBEAT_SECONDS = 2.0
 SCAN_SECONDS = 3.0
@@ -44,16 +40,20 @@ class Device:
     description: str = ""
     manufacturer: str = ""
     model: str = ""
-    protocol: str = ""          # wire protocol family that answered: "ENTTEC widget", "DMXking widget" or ""
+    family: str = ""
     case_serial: str = ""
     firmware: str = ""
-    drivers: tuple = ()         # supported driver names, best first
+    drivers: tuple = ()         # validated drivers, best first; the first is chosen automatically
     driver: str = ""
+    driver_auto: bool = True
     rdm: str = "Unknown"
     rdm_detail: str = ""
+    rdm_responders: tuple = ()
+    rdm_scan: str = ""
     identified: bool = False
     probe_note: str = ""
     auto_probe: bool = False
+    candidate: bool = False
     present: bool = True
     status: str = NOT_CONNECTED
     status_detail: str = ""
@@ -75,133 +75,67 @@ class Device:
         return self.usb_product or self.description or "Serial device"
 
 
-def descriptor_text(device):
-    return " ".join((device.usb_manufacturer, device.usb_product, device.description)).upper()
-
-
 def describe_port(info):
     """A Device from a pyserial ListPortInfo (or anything with the same attributes)."""
     device = Device(port=info.device, vid=info.vid, pid=info.pid, usb_serial=info.serial_number or "",
                     usb_manufacturer=info.manufacturer or "", usb_product=getattr(info, "product", None) or "",
                     description=info.description or "")
-    text = descriptor_text(device)
-    device.auto_probe = any(hint in text for hint in WIDGET_HINTS)
-    candidate = device.auto_probe or device.vid == FTDI_VID or any(hint in text for hint in DMX_HINTS)
-    if "OPEN DMX" in text:
-        device.manufacturer, device.model = "ENTTEC", "Open DMX USB"
-        device.rdm, device.rdm_detail = "Not supported", "Open DMX USB has no RDM support"
-        device.probe_note = "Host-timed interface: no supported driver in this build"
-    elif candidate:
-        device.manufacturer = device.usb_manufacturer or ("FTDI-based interface" if device.vid == FTDI_VID else "")
-        device.probe_note = ("Identity check pending" if device.auto_probe
-                             else "Not probed automatically: confirm it is a DMX interface, then probe")
-    else:
+    matches = matching_families(device)
+    device.candidate = bool(matches)
+    probing = [family for family, mode in matches if mode == AUTO and type(family).probe is not InterfaceFamily.probe]
+    device.auto_probe = bool(probing)
+    if not matches:
         device.probe_note = "Not a recognised DMX interface"
+        return device
+    family, mode = matches[0]
+    if not device.auto_probe and mode == AUTO:
+        # Recognised from the descriptor alone (no query protocol): show what it is.
+        manufacturer, model, drivers, rdm, detail = family.describe(device, {})
+        device.manufacturer, device.model, device.family = manufacturer, model, family.name
+        device.rdm, device.rdm_detail = rdm, detail
+        device.probe_note = "Recognised from its USB descriptor: no validated driver in this build"
+    elif device.auto_probe:
+        device.manufacturer = device.usb_manufacturer
+        device.probe_note = "Identity check pending"
+    else:
+        device.manufacturer = device.usb_manufacturer or "USB serial interface"
+        device.probe_note = "Not probed automatically: confirm it is a DMX interface, then probe"
     return device
 
 
 def is_candidate(device):
-    return device.probe_note != "Not a recognised DMX interface"
+    return device.candidate
 
 
-# ----- read-only widget queries -------------------------------------------------
-def _read_reply(port, label):
-    header = port.read(4)
-    if len(header) != 4 or header[0] != 0x7E or header[1] != label:
-        return None
-    size = int.from_bytes(header[2:4], "little")
-    if size > 600:
-        return None
-    data = port.read(size + 1)
-    if len(data) != size + 1 or data[-1] != 0xE7:
-        return None
-    return data[:-1]
+def identify(device, port, *, manual=False):
+    """Probe with each family that may own the device. Returns an updated Device.
 
-
-def _query(port, label, payload=b""):
-    packet = widget_packet(label, payload)
-    if port.write(packet) != len(packet):
-        raise OSError("Incomplete identity request")
-    return _read_reply(port, label)
-
-
-def _drain(port):
-    try:
-        port.reset_input_buffer()
-    except (AttributeError, OSError):
-        pass
-
-
-def probe(port):
-    """Identify a widget-API interface with read-only queries. Sends no DMX.
-
-    Returns a dict with protocol, manufacturer, model, case_serial, firmware and
-    dmxking_model, or raises LookupError when nothing answers.
+    Automatic probes use only families named by the descriptor; a manual probe
+    (operator confirmed) tries every family with a query protocol.
     """
-    _drain(port)
-    identity = {}
-    maker = _query(port, 77)
-    if maker is not None and len(maker) >= 2 and int.from_bytes(maker[:2], "little") == DMXKING_MANUFACTURER:
-        identity["protocol"] = "DMXking widget"
-        identity["manufacturer"] = maker[2:].split(b"\0")[0].decode("ascii", "replace").strip() or "DMXking"
-        model = _query(port, 78)
-        if model is not None and len(model) >= 2:
-            number = int.from_bytes(model[:2], "little")
-            identity["dmxking_model"] = number
-            name = model[2:].split(b"\0")[0].decode("ascii", "replace").strip()
-            identity["model"] = DMXKING_MODELS.get(number) or name or f"model {number}"
-    _drain(port)
-    firmware = _query(port, 3, bytes(2))
-    serial = _query(port, 10)
-    if firmware is None or serial is None or len(firmware) < 2 or len(serial) != 4:
-        if identity:
-            raise LookupError("DMXking answered its identity request but not the widget serial and firmware")
-        raise LookupError("No widget identity reply")
-    identity.setdefault("protocol", "ENTTEC widget")
-    identity["firmware"] = f"{firmware[1]}.{firmware[0]}"
-    identity["firmware_major"] = firmware[1]
-    identity["case_serial"] = serial[::-1].hex()
-    return identity
+    tried = [family for family, mode in matching_families(device) if mode == AUTO] if not manual else list(usb_dmx_families.FAMILIES)
+    for family in tried:
+        identity = family.probe(port)
+        if identity is not None:
+            return apply_identity(device, family, identity)
+    return replace(device, identified=False, probe_note="No interface protocol answered the identity queries")
 
 
-def apply_identity(device, identity):
-    """Fill model, drivers and RDM capability from a probe result."""
-    from hardware_drivers import EnttecUsbProDriver, DmxkingMicroDriver
+def apply_identity(device, family, identity):
+    """Fill manufacturer, model, drivers (auto-selected) and RDM capability from a probe."""
     device = replace(device)
-    text = descriptor_text(device)
-    device.protocol = identity["protocol"]
-    device.case_serial = identity["case_serial"]
-    device.firmware = identity["firmware"]
+    manufacturer, model, drivers, rdm, detail = family.describe(device, identity)
+    device.family = family.name
+    device.manufacturer, device.model = manufacturer, model
+    device.case_serial = identity.get("case_serial", "")
+    device.firmware = identity.get("firmware", "")
     device.identified = True
-    major = identity["firmware_major"]
-    drivers = []
-    if identity["protocol"] == "DMXking widget":
-        device.manufacturer = identity.get("manufacturer") or "DMXking"
-        device.model = identity.get("model", "")
-        if identity.get("dmxking_model") == 3:
-            drivers.append(DmxkingMicroDriver.protocol)
-        device.rdm, device.rdm_detail = "Not supported", "The DMXking driver in this build sends DMX output only"
-    else:
-        if "ENTTEC" in text or "DMX USB PRO" in text:
-            device.manufacturer = "ENTTEC"
-            device.model = "DMX USB Pro Mk2" if ("MK2" in text or "MKII" in text) else "DMX USB Pro"
-        else:
-            device.manufacturer = device.usb_manufacturer or "Unbranded"
-            device.model = (device.usb_product or "USB DMX interface") + " (ENTTEC Pro protocol)"
-        if device.model.startswith("DMX USB Pro Mk2"):
-            device.rdm, device.rdm_detail = "Device capable", "Mk2 RDM transport is not supported in this build"
-        elif (major, int(device.firmware.split(".")[1])) == (2, 4):
-            device.rdm, device.rdm_detail = "Supported", "Firmware 2.4 RDM controller · read-only via Hardware Commissioning"
-        else:
-            device.rdm, device.rdm_detail = "Firmware update needed", f"RDM needs ENTTEC firmware 2.4 (device reports {device.firmware})"
-    if identity["protocol"] == "ENTTEC widget" or major in (1, 2):
-        if EnttecUsbProDriver.firmware_supported(major):
-            drivers.append(EnttecUsbProDriver.protocol)
     device.drivers = tuple(drivers)
-    if device.driver not in device.drivers:
-        device.driver = device.drivers[0] if device.drivers else ""
-    device.probe_note = ("Identity verified" if drivers else
-                         f"Identified, but no supported driver for firmware {device.firmware}")
+    if device.driver_auto or device.driver not in device.drivers:
+        device.driver, device.driver_auto = (device.drivers[0] if device.drivers else ""), True
+    device.rdm, device.rdm_detail = rdm, detail
+    device.probe_note = (f"Identity verified · driver {device.driver} selected automatically" if drivers
+                         else f"Identified, but no validated driver for firmware {device.firmware}")
     return device
 
 
@@ -337,15 +271,13 @@ class HardwareManager:
                 return device
         return None
 
-    def _identify(self, device):
+    def _identify(self, device, manual=False):
         try:
             handle = self.opener(device.port)
         except (OSError, ValueError, ImportError) as exc:
             return replace(device, status=BUSY, status_detail=f"Port could not be opened: {exc}")
         try:
-            return apply_identity(device, probe(handle))
-        except LookupError as exc:
-            return replace(device, identified=False, probe_note=str(exc))
+            return identify(device, handle, manual=manual)
         except OSError as exc:
             return replace(device, status=FAULT, status_detail=str(exc))
         finally:
@@ -357,7 +289,7 @@ class HardwareManager:
             device = self.devices.get(key)
         if device is None or not device.present or key in self.connections or device.port in self.output_ports:
             return
-        result = self._identify(device)
+        result = self._identify(device, manual=True)
         with self.lock:
             self.devices.pop(key, None)
             self.devices[result.key] = result
@@ -387,18 +319,22 @@ class HardwareManager:
             self._update(key, status=BUSY, status_detail=f"Port could not be opened: {exc}")
             return
         started = self.clock()
+        family = family_named(device.family)
         try:
-            identity = probe(handle)
-        except (LookupError, OSError) as exc:
+            identity = family.probe(handle) if family is not None else None
+        except OSError as exc:
+            identity, problem = None, str(exc)
+        else:
+            problem = "The interface did not answer its identity queries"
+        if identity is None:
             _close(handle)
-            self._update(key, status=NO_RESPONSE, status_detail=str(exc))
+            self._update(key, status=NO_RESPONSE, status_detail=problem)
             return
-        refreshed = apply_identity(device, identity)
+        refreshed = apply_identity(device, family, identity)
         if device.case_serial and refreshed.case_serial != device.case_serial:
             _close(handle)
             self._update(key, status=FAULT, status_detail="A different interface answered on this port")
             return
-        refreshed.driver = device.driver if device.driver in refreshed.drivers else refreshed.driver
         refreshed.status, refreshed.status_detail = CONNECTED, "Identity verified · read-only heartbeat"
         refreshed.latency_ms = round((self.clock() - started) * 1000, 1)
         with self.lock:
@@ -420,20 +356,57 @@ class HardwareManager:
             held = list(self.connections.items())
         for key, handle in held:
             started = self.clock()
+            with self.lock:
+                family = family_named(self.devices[key].family) if key in self.devices else None
             try:
-                _drain(handle)
-                reply = _query(handle, 3, bytes(2))
+                answered = family is not None and family.heartbeat(handle)
             except OSError as exc:
                 with self.lock:
                     self.connections.pop(key, None)
                 _close(handle)
                 self._update(key, status=FAULT, status_detail=f"Communication lost: {exc}", latency_ms=None)
                 continue
-            if reply is None:
+            if not answered:
                 self._update(key, status=NO_RESPONSE, status_detail="Heartbeat not answered", latency_ms=None)
             else:
                 self._update(key, status=CONNECTED, status_detail="Responding to heartbeat",
                              latency_ms=round((self.clock() - started) * 1000, 1))
+
+    def rdm_discover(self, key):
+        """RDM discovery on the interface's line, where its family supports it.
+
+        Discovery and GET requests only (no SET, no DMX levels). Uses the open
+        connection, or opens the port for the scan and closes it again.
+        """
+        with self.lock:
+            device = self.devices.get(key)
+            handle = self.connections.get(key)
+        family = family_named(device.family) if device else None
+        if device is None or family is None or not device.present or device.port in self.output_ports:
+            return
+        self._update(key, rdm_scan="Discovering…")
+        owned = handle is None
+        try:
+            if owned:
+                handle = self.opener(device.port)
+            controller = family.rdm_controller(handle, device)
+            if controller is None:
+                self._update(key, rdm_scan=f"RDM discovery is not available: {device.rdm_detail or device.rdm}")
+                return
+            responders = tuple(controller.discover())
+            stamp = time.strftime("%H:%M:%S")
+            self._update(key, rdm_responders=responders,
+                         rdm_scan=f"{len(responders)} RDM device{'s' if len(responders) != 1 else ''} found at {stamp}")
+        except (OSError, ValueError, RuntimeError, TimeoutError, PermissionError, ImportError) as exc:
+            self._update(key, rdm_scan=f"RDM discovery failed: {exc}")
+        finally:
+            if owned and handle is not None:
+                _close(handle)
+            elif handle is not None:
+                try:
+                    family.heartbeat(handle)  # leave the shared connection in a known state
+                except OSError:
+                    pass
 
     def release_for_output(self, ports=None):
         """Close every held port (or the given ones) so an output session can own it."""
@@ -499,7 +472,7 @@ class HardwareManager:
             device = self.devices.get(key)
             if device is None or driver not in device.drivers:
                 raise ValueError("Choose a driver this interface supports")
-            self.devices[key] = replace(device, driver=driver)
+            self.devices[key] = replace(device, driver=driver, driver_auto=False)
             for assignment in self.assignments.values():
                 if assignment.key == key:
                     assignment.driver = driver
