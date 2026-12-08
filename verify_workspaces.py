@@ -141,13 +141,16 @@ def verify():
         root.update()
         patch_panel=notebook.nametowidget(notebook.select())
         patch_universe=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Spinbox))
-        patch_label=next(widget for widget in all_widgets(patch_panel) if isinstance(widget,ttk.Label) and "Occupied" in widget.cget("text"))
+        assigned,_=app.patch_workspace.cards["Assigned addresses"]
+        selected,_=app.patch_workspace.cards["Selected universe"]
         patch_universe.set("2")
         root.update()
-        require("Universe 2" in patch_label.cget("text"),"Patch map did not follow universe control")
+        require(selected.cget("text")=="U02" and assigned.cget("text")=="0 / 512",
+                "Patch map did not follow universe control")
         patch_universe.set("1")
         root.update()
-        require("Occupied 16" in patch_label.cget("text"),"Patch map footprint differs from the fixture")
+        require(assigned.cget("text")=="16 / 512","Patch map footprint differs from the fixture")
+        require(len(app.patch_workspace.table.get_children())==1,"Patch assignments did not list the fixture")
         app.target.set("Front")
         app.attributes["Dimmer"].set(180)
         app.apply_attribute("Dimmer")
@@ -555,7 +558,7 @@ def verify():
         graph=next(w for w in effect_controls if w.winfo_name()=="movement_graph")
         root.after(260,root.quit)
         root.mainloop()
-        trace=graph.find_all()
+        trace=graph.find_withtag("pan")
         require(app.pattern.get()=="Circle" and app.effect_rate.get()==1.5 and app.effect_depth.get()==62
                 and trace and len(set(graph.coords(trace[0])[1::2]))>4,
                 "Effects workspace did not update shared state and plotted motion")

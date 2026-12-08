@@ -16,29 +16,8 @@ def install_workspaces(app,tabs):
             tabs.add(f,text=title)
         ttk.Label(f,text=title,font=("Arial",20,"bold")).pack(anchor="w")
         return f
-    patch=panel("Patch Manager")
-    universe=tk.IntVar(value=1)
-    ttk.Spinbox(patch,from_=1,to=256,textvariable=universe,width=8).pack(anchor="w")
-    grid=tk.Canvas(patch,bg="#101925",highlightthickness=0,height=420)
-    grid.pack(fill="both",expand=True)
-    info=ttk.Label(patch); info.pack(anchor="w")
-    def draw(event=None):
-        try: u=universe.get()
-        except tk.TclError: return
-        used=set()
-        for f in app.patch.fixtures.values():
-            if f.universe==u: used.update(range(f.address,f.address+f.footprint))
-        grid.delete("all")
-        w=max(1,grid.winfo_width())/32
-        h=max(1,grid.winfo_height())/16
-        for i in range(512):
-            x,y=(i%32)*w,(i//32)*h
-            grid.create_rectangle(x+1,y+1,x+w-1,y+h-1,fill="#287a70" if i+1 in used else "#263648",outline="")
-            if w>=24 and h>=16: grid.create_text(x+w/2,y+h/2,text=str(i+1),fill="white",font=("Arial",8))
-        info.configure(text=f"Universe {u} | Occupied {len(used)} | Available {512-len(used)}")
-    ttk.Button(patch,text="Refresh address map",command=draw).pack(anchor="w")
-    exchange=ttk.Frame(patch)
-    exchange.pack(anchor="w")
+    patch=ttk.Frame(tabs,padding=(4,0))
+    tabs.add(patch,text="Patch Manager")
     patch_formats=[("JSON patch","*.json"),("CSV patch","*.csv"),("TSV patch","*.tsv")]
     def import_patch():
         from patch_exchange import apply_patch, plan_patch, read_patch
@@ -76,7 +55,7 @@ def install_workspaces(app,tabs):
                 app.positions.update(place_fixture_batch(names,group,app.positions))
             app.set_black(True)
             app.refresh_table()
-            draw()
+            app.patch_workspace.refresh(force=True)
         except (OSError,ValueError,TypeError,csv.Error) as exc:
             messagebox.showerror("Fixture migration",str(exc),parent=app.r)
     def export_patch():
@@ -87,11 +66,8 @@ def install_workspaces(app,tabs):
                 write_patch(Path(path),app.patch.fixtures)
             except (OSError,ValueError) as exc:
                 messagebox.showerror("Export fixture patch",str(exc),parent=app.r)
-    ttk.Button(exchange,text="Import / bulk edit fixture patch",command=import_patch).pack(side="left")
-    ttk.Button(exchange,text="Export fixture patch",command=export_patch).pack(side="left")
-    universe.trace_add("write",lambda *_:draw() if grid.winfo_ismapped() else None)
-    grid.bind("<Map>",draw)
-    grid.bind("<Configure>",draw)
+    from patch_workspace import PatchWorkspace
+    app.patch_workspace=PatchWorkspace(patch,app,import_patch,export_patch)
     profile_shell,profile=scroll_column(panel("Fixture Intelligence"),"top",850,allow_horizontal=True)
     profile_shell.pack_configure(fill="both",expand=True)
     ttk.Label(profile,text="Paste a verified fixture profile JSON. Validation does not identify physical hardware.").pack(anchor="w")
@@ -288,30 +264,12 @@ def install_workspaces(app,tabs):
                             "Check every offset against the chart before selecting Add Lights. "
                             "This profile is preview-only and applies no physical settings.",parent=app.r)
     ttk.Button(profile,text="Enter a documented channel chart",command=enter_documented_profile).pack(anchor="w")
-    effects=panel("Effects Engine",scroll=True)
+    effects=scroll_workspace(tabs,"Effects Engine")
     from advanced_preview import open_curve_editor, open_favorites, open_pixel_map
-    preview_tools=ttk.Frame(effects)
-    preview_tools.pack(anchor="w")
-    for label,action in (("Movement curve",open_curve_editor),("Pixel Map",open_pixel_map),
-                         ("Favorite looks",open_favorites)):
-        ttk.Button(preview_tools,text=label,command=lambda run=action:run(app)).pack(side="left")
-    rate=app.effect_rate; depth=app.effect_depth
-    ttk.Combobox(effects,textvariable=app.pattern,values=MOVEMENT_PATTERNS,state="readonly").pack(anchor="w")
-    for label,var,maximum in [("Rate (Hz)",rate,4),("Depth",depth,127)]:
-        ttk.Label(effects,text=label).pack(anchor="w")
-        tk.Scale(effects,variable=var,from_=0,to=maximum,resolution=.1 if label.startswith("Rate") else 1,orient="horizontal").pack(fill="x")
-    graph=tk.Canvas(effects,name="movement_graph",bg="#101925",height=220); graph.pack(fill="both",expand=True)
-    def preview():
-        if graph.winfo_ismapped():
-            graph.delete("all")
-            w,h=graph.winfo_width(),graph.winfo_height()
-            points=[]
-            for i in range(100):
-                v=movement_positions(1,i/50,app.pattern.get(),rate.get(),depth.get(),app.effect_spread.get(),app.effect_phase.get())[0][0]
-                points.extend((i*w/99,h-v*h/255))
-            graph.create_line(*points,fill="#57d8c5",width=2)
-        app.r.after(200,preview)
-    preview()
+    from effects_workspace import EffectsWorkspace
+    app.effects_workspace=EffectsWorkspace(effects,app,(("Movement curve",open_curve_editor),
+                                                        ("Pixel Map",open_pixel_map),
+                                                        ("Favorite looks",open_favorites)))
 
     network=panel("Network Center",scroll=True)
     def network_preview():

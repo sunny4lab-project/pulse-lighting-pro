@@ -1,0 +1,272 @@
+"""Patch workspace (Figma frame 53:978), built from the show's real patch.
+
+Summary cards, a DMX channel map coloured by fixture, the universe list, output
+routing from the reviewed Installation Output configuration, and the fixture
+assignments of the selected universe. Viewing never changes the patch; edits go
+through the existing import / bulk edit path, which keeps its checks.
+"""
+import tkinter as tk
+from tkinter import ttk
+
+from depth_theme import bevel_canvas_box
+from enterprise_theme import workspace_header
+from patch_math import universe_usage
+
+FIXTURE_COLORS = ("#2f7d84", "#4d5fb8", "#7b52b8", "#2f8a6a", "#8a6a2f", "#3c6fa0", "#8a3f6a", "#5a7d2f")
+CONFLICT, EMPTY, CANVAS = "#a8283f", "#1a2836", "#0a1520"
+COLUMNS, ROWS = 32, 8
+
+
+def remembered_routes():
+    try:
+        import installation_store
+        config = installation_store.load_remembered()
+    except Exception:
+        return {}
+    return config.get("routes", {}) if config else {}
+
+
+class PatchWorkspace:
+    def __init__(self, page, app, import_patch, export_patch):
+        self.app = app
+        self.universe = tk.IntVar(value=1)
+        self.page_start = 1
+        self.selected = None
+        self.signature = None
+        actions = workspace_header(page, "Setup / DMX addressing", "Patch",
+                                   "Assign fixture addresses and inspect channel usage across DMX universes.")
+        ttk.Button(actions, text="Export fixture patch", style="Compact.TButton",
+                   command=export_patch).pack(side="right", padx=(4, 0))
+        ttk.Button(actions, text="Import / bulk edit fixture patch", style="Active.Compact.TButton",
+                   command=import_patch).pack(side="right")
+
+        metrics = ttk.Frame(page)
+        metrics.pack(fill="x", padx=8)
+        self.cards = {}
+        for column, name in enumerate(("Selected universe", "Assigned addresses", "Patched fixtures",
+                                       "Address conflicts")):
+            card = ttk.LabelFrame(metrics, text=name, padding=8)
+            card.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 4, 0))
+            metrics.columnconfigure(column, weight=1, uniform="patch cards")
+            value = ttk.Label(card, style="Metric.TLabel")
+            value.pack(anchor="w")
+            detail = ttk.Label(card, style="Muted.TLabel")
+            detail.pack(anchor="w")
+            self.cards[name] = (value, detail)
+
+        middle = ttk.Frame(page)
+        middle.pack(fill="both", expand=True, padx=8, pady=6)
+        chart = ttk.LabelFrame(middle, text="DMX channel map", padding=8)
+        chart.pack(side="left", fill="both", expand=True)
+        tools = ttk.Frame(chart)
+        tools.pack(fill="x")
+        ttk.Label(tools, text="Universe", style="Muted.TLabel").pack(side="left")
+        self.universe_box = ttk.Spinbox(tools, from_=1, to=32768, textvariable=self.universe, width=6)
+        self.universe_box.pack(side="left", padx=(4, 10))
+        self.range_buttons = {}
+        for start, label in ((1, "001–256"), (257, "257–512")):
+            button = ttk.Button(tools, text=label, style="Compact.TButton", command=lambda s=start: self.set_page(s))
+            button.pack(side="left", padx=1)
+            self.range_buttons[start] = button
+        ttk.Label(tools, text=f"{COLUMNS} addresses per row", style="Muted.TLabel").pack(side="right")
+        self.map = tk.Canvas(chart, height=ROWS * 26 + 8, background=CANVAS, highlightthickness=0)
+        self.map.pack(fill="both", expand=True, pady=(6, 4))
+        self.map.bind("<Configure>", lambda _e: self.refresh(force=True))
+        self.map.bind("<Button-1>", self.click_map)
+        self.legend = ttk.Frame(chart)
+        self.legend.pack(fill="x")
+
+        side = ttk.Frame(middle)
+        side.pack(side="right", fill="y", padx=(8, 0))
+        ttk.Frame(side, width=300, height=1).pack()
+        universes = ttk.LabelFrame(side, text="Universes", padding=6)
+        universes.pack(fill="x")
+        self.universe_list = ttk.Frame(universes)
+        self.universe_list.pack(fill="x")
+        routing = ttk.LabelFrame(side, text="Output routing", padding=6)
+        routing.pack(fill="x", pady=(8, 0))
+        self.routing_rows = {}
+        for label in ("Protocol", "Output node", "Universe"):
+            row = ttk.Frame(routing, padding=(4, 3))
+            row.pack(fill="x")
+            ttk.Label(row, text=label, style="Muted.TLabel").pack(side="left")
+            self.routing_rows[label] = ttk.Label(row)
+            self.routing_rows[label].pack(side="right")
+        ttk.Button(routing, text="Edit routing", style="Compact.TButton",
+                   command=self.edit_routing).pack(anchor="w", pady=(6, 0))
+
+        table_frame = ttk.LabelFrame(page, text="Fixture assignments", padding=6)
+        table_frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self.table = ttk.Treeview(table_frame, columns=("group", "range", "channels", "status"),
+                                  show="tree headings", height=7, selectmode="browse")
+        self.table.heading("#0", text="Fixture")
+        self.table.column("#0", width=180)
+        for column, label, width in (("group", "Group", 140), ("range", "DMX range", 120),
+                                     ("channels", "Channels", 80), ("status", "Status", 120)):
+            self.table.heading(column, text=label)
+            self.table.column(column, width=width, stretch=column == "group")
+        self.table.tag_configure("conflict", foreground="#ff8a9a")
+        self.table.pack(fill="both", expand=True)
+        self.table.bind("<<TreeviewSelect>>", self.select_row)
+        self.universe.trace_add("write", lambda *_: self.refresh(force=True))
+        self.tick()
+
+    # ----- state ------------------------------------------------------
+    def current_universe(self):
+        try:
+            return max(1, int(self.universe.get()))
+        except (tk.TclError, ValueError):
+            return 1
+
+    def set_page(self, start):
+        self.page_start = start
+        self.refresh(force=True)
+
+    def tick(self):
+        try:
+            if self.map.winfo_viewable():
+                self.refresh()
+        except tk.TclError:
+            return
+        self.map.after(1000, self.tick)
+
+    def refresh(self, force=False):
+        app = self.app
+        fixtures = list(app.patch.fixtures.values())
+        universe = self.current_universe()
+        session = getattr(app, "installation_session", None)
+        live = set(getattr(session, "last_written_frames", {})) if session else set()
+        routes = remembered_routes()
+        signature = (tuple((f.name, f.universe, f.address, f.footprint, f.group) for f in fixtures), universe,
+                     self.page_start, self.selected, frozenset(live), tuple(sorted(routes)),
+                     self.map.winfo_width(), self.map.winfo_height())
+        if signature == self.signature and not force:
+            return
+        self.signature = signature
+        members, slots, conflicts = universe_usage(fixtures, universe)
+        used = len(slots)
+        route = routes.get(str(universe))
+        route_text = f"{route['protocol']} · {'output live' if universe in live else 'reviewed route'}" if route \
+            else "No reviewed output route"
+        cards = {"Selected universe": (f"U{universe:02}", route_text),
+                 "Assigned addresses": (f"{used} / 512", f"{512 - used} addresses available"),
+                 "Patched fixtures": (str(len(members)), f"On universe {universe:02}"),
+                 "Address conflicts": (str(len(conflicts)), "No overlaps in this universe" if not conflicts
+                                       else "Fixtures share addresses: fix before output")}
+        for name, (value, detail) in cards.items():
+            value_label, detail_label = self.cards[name]
+            value_label.configure(text=value)
+            detail_label.configure(text=detail)
+        self.cards["Address conflicts"][0].configure(foreground="#ff8a9a" if conflicts else "#5de1a0")
+        for start, button in self.range_buttons.items():
+            button.configure(style="Active.Compact.TButton" if start == self.page_start else "Compact.TButton")
+        colors = {f.name: FIXTURE_COLORS[i % len(FIXTURE_COLORS)] for i, f in enumerate(members)}
+        self.draw_map(members, slots, conflicts, colors)
+        self.draw_legend(members, colors)
+        self.draw_universes(fixtures, live, routes, universe)
+        self.routing_rows["Protocol"].configure(text=route["protocol"] if route else "—")
+        self.routing_rows["Output node"].configure(text=(route.get("host") or "USB device") if route else "—")
+        self.routing_rows["Universe"].configure(text=f"U{universe:02}")
+        self.fill_table(members, conflicts, live, universe)
+
+    # ----- drawing ----------------------------------------------------
+    def draw_map(self, members, slots, conflicts, colors):
+        c = self.map
+        c.delete("all")
+        width = max(200, c.winfo_width())
+        gutter = 40
+        cell_w = (width - gutter - 8) / COLUMNS
+        cell_h = 24
+        starts = {f.address: f.name for f in members}
+        for row in range(ROWS):
+            first = self.page_start + row * COLUMNS
+            y = 4 + row * (cell_h + 2)
+            c.create_text(gutter - 8, y + cell_h / 2, text=f"{first:03}", anchor="e", fill="#8ba5bc",
+                          font=("Segoe UI", 8))
+            for column in range(COLUMNS):
+                slot = first + column
+                x = gutter + column * cell_w
+                names = slots.get(slot)
+                if names:
+                    fill = CONFLICT if any(n in conflicts for n in names) else colors[names[0]]
+                    if self.selected in names:
+                        fill = "#55a8b0"
+                    bevel_canvas_box(c, x + 1, y, x + cell_w - 1, y + cell_h, fill, tags=(f"slot{slot}",))
+                    if slot in starts and cell_w > 22:
+                        c.create_text(x + cell_w / 2, y + cell_h / 2, text=f"{slot:03}", fill="#edf6fd",
+                                      font=("Segoe UI", 7, "bold"), tags=(f"slot{slot}",))
+                else:
+                    c.create_rectangle(x + 1, y, x + cell_w - 1, y + cell_h, fill=EMPTY, outline="",
+                                       tags=(f"slot{slot}",))
+        self.slot_names = slots
+
+    def draw_legend(self, members, colors):
+        for child in self.legend.winfo_children():
+            child.destroy()
+        shown = [f for f in members if self.page_start <= f.address < self.page_start + 256][:6]
+        for fixture in shown:
+            dot = tk.Canvas(self.legend, width=10, height=10, background="#0d1823", highlightthickness=0)
+            dot.create_oval(2, 2, 9, 9, fill=colors[fixture.name], outline="")
+            dot.pack(side="left", padx=(8, 3))
+            ttk.Label(self.legend, text=fixture.name, style="Muted.TLabel").pack(side="left")
+        remaining = len([f for f in members if self.page_start <= f.address < self.page_start + 256]) - len(shown)
+        if remaining > 0:
+            ttk.Label(self.legend, text=f"+{remaining} more", style="Muted.TLabel").pack(side="left", padx=8)
+        dot = tk.Canvas(self.legend, width=10, height=10, background="#0d1823", highlightthickness=0)
+        dot.create_oval(2, 2, 9, 9, fill=EMPTY, outline="#3b4b5c")
+        dot.pack(side="left", padx=(12, 3))
+        ttk.Label(self.legend, text="Unassigned", style="Muted.TLabel").pack(side="left")
+
+    def draw_universes(self, fixtures, live, routes, selected):
+        for child in self.universe_list.winfo_children():
+            child.destroy()
+        counts = {}
+        for fixture in fixtures:
+            counts[fixture.universe] = counts.get(fixture.universe, 0) + 1
+        for number in sorted(counts)[:12]:
+            state = "Online" if number in live else "Routed" if str(number) in routes else "Patched"
+            text = f"U{number:02}   {counts[number]} fixture{'s' if counts[number] != 1 else ''}"
+            row = ttk.Button(self.universe_list, text=f"{text:<24}{state:>10}",
+                             style="Active.Compact.TButton" if number == selected else "Compact.TButton",
+                             command=lambda n=number: self.universe.set(n))
+            row.pack(fill="x", pady=1)
+        if not counts:
+            ttk.Label(self.universe_list, text="No fixtures patched", style="Muted.TLabel").pack(anchor="w")
+
+    def fill_table(self, members, conflicts, live, universe):
+        table = self.table
+        table.delete(*table.get_children())
+        for fixture in members:
+            end = fixture.address + fixture.footprint - 1
+            status = ("Address conflict" if fixture.name in conflicts
+                      else "Output live" if universe in live else "Patched")
+            table.insert("", "end", iid=fixture.name, text=fixture.name,
+                         values=(fixture.group, f"{fixture.address:03}–{end:03}", fixture.footprint, status),
+                         tags=("conflict",) if fixture.name in conflicts else ())
+        if self.selected and table.exists(self.selected):
+            table.selection_set(self.selected)
+            table.see(self.selected)
+
+    # ----- interaction ------------------------------------------------
+    def click_map(self, event):
+        for item in self.map.find_overlapping(event.x, event.y, event.x, event.y):
+            for tag in self.map.gettags(item):
+                if tag.startswith("slot"):
+                    names = getattr(self, "slot_names", {}).get(int(tag[4:]))
+                    self.selected = names[0] if names else None
+                    self.refresh(force=True)
+                    return
+
+    def select_row(self, _event=None):
+        selection = self.table.selection()
+        name = selection[0] if selection else None
+        if name != self.selected:
+            self.selected = name
+            if name in self.app.patch.fixtures:
+                address = self.app.patch.fixtures[name].address
+                self.page_start = 1 if address <= 256 else 257
+            self.refresh(force=True)
+
+    def edit_routing(self):
+        from installation_workspace import open_installation
+        open_installation(self.app)

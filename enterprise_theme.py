@@ -415,6 +415,7 @@ def install_chrome(app, tabs, programmer, collapse):
         menu.columnconfigure(index, weight=1)
         buttons[label] = button
         tooltip(button, label)
+    app.nav_buttons = buttons
 
     ttk.Checkbutton(settings, text="Icon-only navigation", variable=compact_requested).pack(anchor="w")
     def adapt(_event=None):
