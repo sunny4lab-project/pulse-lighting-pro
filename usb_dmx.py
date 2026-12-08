@@ -248,16 +248,22 @@ class HardwareManager:
     def _submit(self, job, *args):
         if self._closed:
             return
-        if self._worker is None or not self._worker.is_alive():
-            self._worker = threading.Thread(target=self._run, name="Pulse USB DMX", daemon=True)
-            self._worker.start()
-        self._jobs.put((job, args))
+        with self.lock:
+            self._jobs.put((job, args))
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(target=self._run, name="Pulse USB DMX", daemon=True)
+                self._worker.start()
 
     def _run(self):
+        """Work queued jobs, then exit after a short idle period so no thread lingers."""
         while not self._closed:
             try:
-                job, args = self._jobs.get(timeout=1)
+                job, args = self._jobs.get(timeout=2)
             except queue.Empty:
+                with self.lock:
+                    if self._jobs.empty():
+                        self._worker = None
+                        return
                 continue
             try:
                 job(*args)

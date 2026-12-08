@@ -208,6 +208,15 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual(updated["1"]["port"], "COM3")
         self.assertEqual(updated["2"], routes["2"])
 
+    def test_worker_runs_jobs_and_exits_when_idle(self):
+        import time
+        self.manager.request_scan()
+        deadline = time.monotonic() + 5
+        while (self.manager._worker is not None or not self.manager.devices) and time.monotonic() < deadline:
+            time.sleep(.05)
+        self.assertTrue(self.manager.devices)
+        self.assertIsNone(self.manager._worker)
+
     def test_store_ignores_bad_records(self):
         self.store.path.write_text('{"assignments": {"1": {"key": "case:1"}, "x": {}, "999": {"key": "k"}}}')
         self.assertEqual(self.store.load(), {1: {"key": "case:1", "driver": ""}})
