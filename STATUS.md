@@ -6,34 +6,85 @@ The single source of truth for where Pulse Lighting Pro stands. Update this page
 
 | Area | State |
 | --- | --- |
-| Software regression suite | Passing. Runs with or without Tk; dialog tests are skipped where Tk is unavailable. |
-| Packaged startup and GUI acceptance scripts | Passing in CI on Windows and Ubuntu, and macOS packaging checks. |
-| Physical DMX output | **Not verified on any real hardware.** Every route below is pending device acceptance. |
-| Code signing | Not configured for Windows. macOS notarization requires release credentials. |
-| Default branch | `main` holds only the initial commit. Development is on `initial-v0.1-prototype`. Merging requires the owner's explicit approval. |
+| Release candidate | **0.1.0 RC1** = `initial-v0.1-prototype` at merge commit `4d129cc` (PR #12, on top of #11 `3d46548`). Not a stable release; not tagged (a tag push would start CI). |
+| Release-candidate packages | GitHub Actions artifacts of the runs on `4d129cc` (see [Release candidate packages](#release-candidate-packages)). Not published. |
+| Software regression suite | Passing on Python 3.12 (Tk) and 3.13 (no Tk). |
+| Packaged startup and GUI acceptance | Installed apps exercised in CI on Windows, Ubuntu and macOS (arm64 and universal). |
+| Physical DMX output | **Not verified on any real hardware.** Output stays disarmed until supervised testing is authorised. |
+| Code signing | **Deferred** until authorised credentials exist. The signed macOS path (hardened runtime, entitlements) is prepared but has not run. |
+| Default branch | `main` holds only the initial commit. Merging to `main` requires the owner's explicit approval. |
+
+## Release candidate packages
+
+| Package | Run | Artifact | Expires |
+| --- | --- | --- | --- |
+| Windows x64 installer (+ commissioning edition) | [48159652604](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/48159652604) | `PulseLightingPro-installer-windows-latest` | 2027-03-08 |
+| Ubuntu x64 `.deb` | [48159652604](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/48159652604) | `PulseLightingPro-installer-ubuntu-latest` | 2027-03-08 |
+| macOS universal DMG (arm64 + x86_64) | [48159652697](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/48159652697) | `PulseLightingPro-macOS-universal-DMG` | 2027-03-08 |
+
+Each artifact contains `SHA256SUMS.txt` and the documents in [docs/release](docs/release/). Archive the packages you deploy before the artifacts expire.
 
 ## Output routes
 
 | Route | Software evidence | Physical evidence |
 | --- | --- | --- |
-| ENTTEC DMX USB Pro 70304 | Protocol tests, mocked serial, identity checks | Pending |
-| DMXking ultraDMX Micro | Mocked identity and frame tests | Pending |
-| Art-Net, sACN (unicast) | UDP loopback | Pending |
-| DMX4ALL, Eurolite, uDMX, generic FTDI | Not implemented | — |
+| ENTTEC DMX USB Pro and Widget Pro compatibles (firmware 1.x/2.x) | Protocol tests, emulated widget, identity checks | Pending |
+| ENTTEC DMX USB Pro, firmware 2.4: RDM discovery + GET | Simulated widget and RDM bus | Pending |
+| ENTTEC DMX USB Pro Mk2, port 1 | Emulated widget | Pending |
+| DMXking ultraDMX Micro | Emulated identity and frame tests | Pending |
+| Open DMX USB / raw FTDI (host-timed) | Frame-sequence unit tests | Pending |
+| Art-Net (unicast) with ArtPoll node discovery | UDP loopback, ArtPollReply parsing, fake-socket discovery | Pending |
+| sACN (unicast) receivers by IP | UDP loopback, route tests | Pending |
+| Mk2 port 2, Mk2 RDM, DMXking RDM, uDMX, DMX4ALL | Recognised and shown as unsupported | — |
 
-Record physical results in [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md). Keep simulated, loopback and physical evidence separate.
+Full matrix: [docs/release/DRIVER_COMPATIBILITY.md](docs/release/DRIVER_COMPATIBILITY.md). Record physical results in [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md) using a supervised acceptance session (Hardware → Engineering tools → Supervised acceptance session…). Keep simulated, loopback and physical evidence separate.
 
-## Next steps, in order
+## Outstanding requirements
 
-1. **First physical acceptance.** One ENTTEC 70304, one documented fixture, a DMX analyzer, following [HARDWARE_COMMISSIONING.md](HARDWARE_COMMISSIONING.md). Record startup safe frame, blackout, cable unplug and replug, and fixture behavior on signal loss.
-2. **First network acceptance.** One Art-Net or sACN node on an isolated network with packet capture.
-3. **Feature freeze until 1 and 2 pass.** Only fixes found during acceptance.
-4. **Fold the stage view into the native workspaces.** Fixture positioning, mounting, backdrop and render quality currently live in the full-window stage view (Dashboard → Edit stage, or F12).
-5. **Finish the remaining workspaces against Figma.** The Figma file has no designs for Shows, Settings or Hardware, which are still plain control lists; designs are needed before restyling them. The Figma top bar (show picker, current-cue button, live-output badge) and engine status bar are not built yet. Figma's Fixtures, Patch and Effects frames have not been compared against the app.
-6. **Real 3D on macOS.** The universal2 macOS bundle excludes moderngl and numpy (no universal2 wheels) and uses the vector renderer. Options: separate arm64 and x86_64 builds, or a Metal-free OpenGL path once wheels exist. Also measure CPU and GPU use of the real 3D view on typical Windows hardware.
-7. **Release.** Tag a version, configure signing, and request approval to merge to `main`.
+This checklist is authoritative. Tick an item only with evidence.
+
+**Physical acceptance** (supervised; output disarmed until the supervisor authorises armed steps in the session; procedure in [docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md](docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md)):
+
+- [ ] ENTTEC DMX USB Pro (or Widget Pro compatible) with one documented fixture: detection, identity, driver, connect/disconnect, unplug/replug
+- [ ] Same interface armed: actual DMX transmission, universe and address, dimmer, shutter, pan/tilt, colour, gobo/prism where fitted, cue playback, emergency blackout
+- [ ] Signal loss: fault shown, GO paused; recovery requires explicit re-arm
+- [ ] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture
+- [ ] ENTTEC DMX USB Pro Mk2, port 1
+- [ ] DMXking ultraDMX Micro
+- [ ] Open DMX USB or a raw FTDI DMX adapter (break and timing on an analyzer)
+- [ ] One Art-Net node: ArtPoll discovery and unicast output on an isolated network with packet capture
+- [ ] One sACN receiver: unicast output with packet capture
+- [ ] Several interfaces at once on different universes
+
+**Platform and release:**
+
+- [ ] Real GPU 3D view on a Windows PC with a hardware GPU: works, and CPU/GPU use measured
+- [ ] macOS: confirm on a real Mac that a Finder launch shows no unexpected prompts and that the local-network prompt appears with the app name on first Art-Net/sACN use
+- [ ] Watch the intermittent macOS installed self-test timeout (one CI run of `4d129cc` exceeded 90 s; the self-test now prints stage timings and the CI limit is 240 s)
+- [ ] Code signing and notarisation (deferred until credentials are authorised)
+- [ ] Owner approval to merge to `main` and tag a release
+
+**Product work still open:**
+
+- [ ] Shows, Settings and Hardware have no Figma designs; designs are needed before any restyling
+- [ ] Fold the stage editing tools (positioning, mounting, backdrop, render quality) into the native workspaces
+- [ ] Real 3D on macOS (the universal bundle uses the vector renderer; separate arm64/x86_64 builds would allow the GPU renderer)
+
+**Done in this release candidate** (software and CI evidence only):
+
+- [x] Figma enterprise UI: Dashboard, Fixtures, Patch, Effects, Timeline, Show Control, Visualizer, platform bar, status bar
+- [x] Realistic 3D stage with GPU renderer and vector fallback; adaptive rendering; low CPU and memory use
+- [x] Patch conflict fixes, live preflight, GO paused on output faults with explicit re-arm
+- [x] Hardware Manager: discovery, identification by protocol family, automatic driver selection, universe assignment for several interfaces, connect/disconnect, communication status, RDM discovery where supported, Art-Net/sACN nodes, hardware report
+- [x] No mandatory JSON for hardware setup; Installation Output takes routes from Hardware Manager
+- [x] Universal macOS DMG: all binaries carry arm64 and x86_64; runs natively and under Rosetta; Finder-style launch without harness prompts; local-network reason in signed and unsigned builds
+- [x] Release documents: install guide, driver matrix, acceptance checklist, rollback, release notes
+- [x] Interactive supervised acceptance session with output interlock (prepared; not yet used on hardware)
 
 ## Recent changes
+
+- Supervised acceptance session (Hardware → Engineering tools): guided checklist for any identified interface or node, detection evidence captured from Hardware Manager, operator Pass/Fail/N/A with observations, supervisor authorisation for armed steps, JSON and Markdown record export. While a session is open and not authorised, Installation Output refuses to arm.
+- Release candidate RC1 integrated (#11, #12): interface protocol families, Mk2 port 1, Open DMX/raw FTDI, Art-Net discovery and sACN receivers, hardware report, universal macOS verification, release documents.
 
 - Real 3D stage (gpu_stage.py, OpenGL 3.3 via moderngl): lit floor, riser, back wall and LED screen, truss bars where fixtures are flown, fixture heads that turn with pan and tilt, volumetric beams and per-pixel spotlight pools. Used in the Visualizer, the Dashboard preview and saved-view thumbnails, with clickable markers, labels and selection drawn on top. Settings → 3D renderer: Auto (default: GPU only on real graphics hardware, decided by a short background check so software-only systems never load OpenGL), GPU, or Vector. Half resolution while moving, one full-resolution frame when still, nothing when nothing changes. Any GPU error falls back to the vector renderer.
 - 3D interface look: bevelled buttons (pressed buttons sink), raised cards with drop shadows, inset fields with an accent focus rim, gradient table headings, rounded progress bars and scrollbar thumbs. Drawn once at start-up as small images (about 124 KB in total), so they cost nothing per frame.

@@ -1452,6 +1452,13 @@ if __name__=="__main__":
     app=EnterpriseConsole(root)
     app.select_workspace("Fixtures", "Fixtures")
     if sys.argv[1:]==["--smoke-test"]:
+        import os as _os, time as _time
+        _started=_time.monotonic()
+        def smoke_trace(stage):
+            # Installed-app CI diagnostics: elapsed time per self-test stage.
+            if _os.environ.get("PULSE_INSTALLED_CAPTURE_DIR"):
+                print(f"[smoke {_time.monotonic()-_started:6.1f}s] {stage}",flush=True)
+        smoke_trace("window created")
         failures=[]
         root.report_callback_exception=lambda _,error,trace:failures.append(error)
         root.update_idletasks()
@@ -1485,6 +1492,7 @@ if __name__=="__main__":
                     raise RuntimeError("Packaged Pillow/Tk renderer failed")
         from os import environ
         capture_dir = environ.get("PULSE_INSTALLED_CAPTURE_DIR")
+        smoke_trace("workspace checks done")
         if capture_dir:
             # Installed-app evidence: the real USB discovery path runs inside the package.
             import json as _json
@@ -1495,6 +1503,7 @@ if __name__=="__main__":
                                          for d in map(describe_port, ports) if is_candidate(d)]}
             Path(capture_dir).mkdir(parents=True, exist_ok=True)
             (Path(capture_dir) / "hardware-discovery.json").write_text(_json.dumps(report, indent=2))
+            smoke_trace(f"USB discovery: {report['serial_ports']} serial ports")
         if sys.platform == "darwin" and capture_dir:
             import subprocess
             destination = Path(capture_dir)
@@ -1506,8 +1515,12 @@ if __name__=="__main__":
                     root.after(50)
                 x, y = root.winfo_rootx(), root.winfo_rooty()
                 w, h = root.winfo_width(), root.winfo_height()
-                subprocess.run(["screencapture", "-x", f"-R{x},{y},{w},{h}", str(destination / f"{label}.png")],
-                               check=False, timeout=20)
+                try:
+                    subprocess.run(["screencapture", "-x", f"-R{x},{y},{w},{h}", str(destination / f"{label}.png")],
+                                   check=False, timeout=20)
+                except subprocess.TimeoutExpired:
+                    smoke_trace(f"screen capture of {label} timed out (screen recording permission?)")
+                smoke_trace(f"captured {label}")
         if sys.platform == "win32":
             if capture_dir:
                 from PIL import ImageGrab

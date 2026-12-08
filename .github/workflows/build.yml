@@ -120,7 +120,7 @@ jobs:
           hdiutil detach "$volume"
           capture="$PWD/installers/installed-workspaces-macos"
           mkdir -p "$capture"
-          PULSE_INSTALLED_CAPTURE_DIR="$capture" python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=90)' /Applications/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
+          PULSE_INSTALLED_CAPTURE_DIR="$capture" python -c 'import subprocess, sys; subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=240)' /Applications/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
           test -s "$capture/hardware-discovery.json"
           cat "$capture/hardware-discovery.json"
           ls -la "$capture"

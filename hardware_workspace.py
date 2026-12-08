@@ -649,7 +649,12 @@ def build_bench_tools(tools, app, manager, selected_device):
             except OSError as exc:
                 messagebox.showerror("Export hardware report", str(exc), parent=app.r)
 
-    for label, command in (("Export hardware report…", export_report),
+    def acceptance():
+        from acceptance_workspace import open_acceptance
+        open_acceptance(app, manager)
+
+    for label, command in (("Supervised acceptance session…", acceptance),
+                           ("Export hardware report…", export_report),
                            ("Open Hardware Diagnostics Center", diagnostics_center),
                            ("Hardware Commissioning", commissioning),
                            ("Local operator accounts", app.operator_accounts)):

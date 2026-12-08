@@ -116,15 +116,23 @@ def open_installation(app):
         except (OSError, ValueError, KeyError, TypeError, IndexError, ImportError) as exc:
             status.set(str(exc))
 
+    def acceptance_blocks():
+        acceptance=getattr(app,"acceptance_session",None)
+        return acceptance is not None and acceptance.blocks_arming()
+
     def arm():
         nonlocal session
+        if acceptance_blocks():
+            status.set("A supervised acceptance session is open: output stays disarmed until the supervisor "
+                       "authorises the armed steps in that session.")
+            return
         if session or not installation or not authorized() or not app.patch.blackout:
             status.set("Start in blackout with an authorized engineer and no other output session.")
             return
         if not messagebox.askyesno("Arm reviewed installation",
                 "Confirm these are the reviewed routes and the installation is clear to test.",parent=window):
             return
-        if not authorized() or not app.patch.blackout:
+        if not authorized() or not app.patch.blackout or acceptance_blocks():
             return
         try:
             installation.snapshot(app)
