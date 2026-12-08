@@ -359,6 +359,45 @@ def verify():
         require(app.preview_period(True,False,True,15)==40,"A fade did not keep the engine cadence")
         app.stage_idle_frames=0
         require(abs(app.preview_period(True,False,False,15)-1000/15)<1,"A changing stage did not draw at 15 FPS")
+        import gpu_stage
+        controls["Visualizer"].invoke()
+        root.update()
+        app.stage_view.set("3D")
+        facts=gpu_stage.probe()
+        require(app.stage_renderer.get()=="Auto","3D renderer does not default to Auto")
+        if facts.get("software"):
+            app.stage_render_key=None
+            app.render_stage()
+            require(gpu_stage._shared is None,"Auto loaded software OpenGL into the console process")
+        gpu=gpu_stage.shared()
+        if gpu is not None and gpu.software:
+            app.stage_render_key=None
+            app.render_stage()
+            require(not app.stage.find_withtag("preview-gpu"),"Auto used software OpenGL instead of the vector view")
+        if gpu is not None:
+            app.stage_renderer.set("GPU")
+            app.stage_render_key=None
+            app.render_stage()
+            require(app.stage.find_withtag("preview-gpu") and app.gpu_frames.get(app.stage),
+                    "Forcing GPU did not draw the real 3D image")
+            name,x,y=next(hit for hit in app.stage_hits if hit)
+            app.stage.event_generate("<Button-1>",x=int(x),y=int(y))
+            app.stage.event_generate("<ButtonRelease-1>",x=int(x),y=int(y))
+            require(app.inspected_fixture==name,"Clicking a fixture over the GPU image did not select it")
+            with patch.object(gpu,"render",side_effect=RuntimeError("lost device")):
+                app.stage_render_key=None
+                app.render_stage()
+            require(gpu_stage.shared() is None and "lost device" in app.gpu_status(),
+                    "A GPU failure did not fall back to the vector renderer")
+            app.render_stage()
+            require(not app.stage.find_withtag("preview-gpu") and app.stage_hits,
+                    "The stage did not keep working after the GPU fallback")
+            gpu_stage._failed=None
+        app.stage_renderer.set("Vector")
+        app.stage_render_key=None
+        app.render_stage()
+        require(not app.stage.find_withtag("preview-gpu"),"Vector renderer still drew the GPU image")
+        app.stage_renderer.set("Auto")
         controls["Timeline"].invoke()
         root.update()
         timeline=app.timeline_workspace

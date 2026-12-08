@@ -28,6 +28,10 @@ In **Programmer**, choose a group or click a fixture tile. Ctrl-click adds or re
 
 **Timeline** arranges the cue sequence. **＋ Add cue** inserts a stored cue after the selected one with a wait time. Click a cue to edit its wait, move it earlier or later, remove it, or GO to it. **Play** runs the sequence on the chosen clock; the playhead and cue markers follow playback.
 
+### Real 3D stage
+
+On computers with a graphics card, the Visualizer, the Dashboard preview and saved-view thumbnails show a real 3D stage rendered with OpenGL: lit floor, riser, LED wall and truss, fixture heads that turn with pan and tilt, hazy beams and the light pools they throw. **Settings → 3D renderer** chooses **Auto** (real 3D only on real graphics hardware), **GPU** (always try real 3D; heavy on software-only OpenGL) or **Vector** (outline view, lowest CPU). The status line under the setting says which renderer is in use and why. The macOS universal build currently uses the vector view.
+
 ### Performance
 
 **Settings → Stage refresh rate** defaults to **Adaptive**: the 3D preview draws up to 15 frames a second while lights change, checks five times a second when the stage is still, and stops drawing while the window is minimised. Fades and timeline cues keep their own timing either way. Fixed 10, 20 and 30 FPS remain available.

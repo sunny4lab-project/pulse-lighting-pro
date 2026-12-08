@@ -26,6 +26,7 @@ from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, aim_angles, beam_color, beam_state, calibration, draw_effects, optical_profile
 import stage3d
+import gpu_stage
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
 
 class EnterpriseConsole(FullStudio):
@@ -116,6 +117,10 @@ class EnterpriseConsole(FullStudio):
         self.stage_show_beams=tk.BooleanVar(value=True)
         self.stage_canvas_override={}
         self.beam_pools=weakref.WeakKeyDictionary()
+        self.stage_renderer=tk.StringVar(value="Auto")
+        gpu_stage.probe_async()
+        self.gpu_images=weakref.WeakKeyDictionary()
+        self.gpu_frames=weakref.WeakKeyDictionary()
         self.stage_views=[]
         self.inspected_fixture=None
         self.install_stage_toolbar(toolbar,camera_bar)
@@ -1045,6 +1050,7 @@ class EnterpriseConsole(FullStudio):
             camera=(self.stage_orbit,self.stage_zoom,self.stage_offset)
             hidden=frozenset(self.stage_hidden_groups)
             room,beams=self.stage_show_room.get(),self.stage_show_beams.get()
+        gpu=self.gpu_renderer() if view=="3D" else None
         try: page=max(0,self.stage_page.get()-1)
         except tk.TclError: page=0
         total, fixtures=self.patch.search(page=page,size=64)
@@ -1067,17 +1073,17 @@ class EnterpriseConsole(FullStudio):
                                self.positions.get(f.name),self.mounts.get(f.name),
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
                                self.group_masters.get(f.group)) for f in fixtures)
-            key=(w,h,view,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
+            key=(w,h,view,gpu is not None,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
                  self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key,physical)
-            if key==self.stage_render_key:
+            if key==self.stage_render_key and not (gpu is not None and self.gpu_needs_settle(c)):
                 return
         self.stage_render_key=key
         placements=tuple((f.name,f.group,self.positions.get(f.name),self.mounts.get(f.name))
                          for f in fixtures)
-        geometry=(w,h,view,grid,self.stage_dims,camera,room,placements)
+        geometry=(w,h,view,gpu is not None,grid,self.stage_dims,camera,room,placements)
         if geometry!=self.stage_geometry_key:
             if view=="3D":
-                self.rebuild_stage_3d(w,h,grid,placements,c,camera,room)
+                self.rebuild_stage_3d(w,h,grid,placements,c,camera,room,gpu=gpu is not None)
             else:
                 self.rebuild_stage_geometry(w,h,view,grid,placements,c,camera,room)
             self.stage_geometry_key=geometry
@@ -1085,7 +1091,8 @@ class EnterpriseConsole(FullStudio):
         elif view!="3D":
             c.delete("preview-beam")
         pool=None
-        if view=="3D":
+        scene=([],[],[],[]) if gpu is not None else None
+        if view=="3D" and gpu is None:
             pool=self.beam_pools.get(c)
             if pool is None:
                 pool=self.beam_pools[c]=stage3d.BeamPool(c)
@@ -1112,18 +1119,23 @@ class EnterpriseConsole(FullStudio):
             limits=self.stage_calibrations.get(f.name,DEFAULT_CALIBRATION)
             state=beam_state(values,level,motion[i] if motion else None,
                              view=view,yaw=yaw,limits=limits,optics=optics)
-            if not beams:
+            if scene is not None:
+                self.collect_gpu_fixture(scene,f,i,values,motion[i] if motion else None,yaw,limits,state,
+                                         elapsed,strobe,beams)
+            elif not beams:
                 pass
             elif view=="3D":
                 self.draw_beam_3d(c,f,i,values,motion[i] if motion else None,yaw,limits,state,elapsed,strobe,pool)
             else:
                 draw_effects(c,x,y,min(w,h)*camera[1],state,values,elapsed,strobe,optics=optics)
             marker,color,lit=self.stage_markers[f.name]
-            if bool(level)!=lit:
+            if scene is None and bool(level)!=lit:
                 c.itemconfigure(marker,fill=color if level else "#263648")
                 self.stage_markers[f.name]=(marker,color,bool(level))
         if pool is not None:
             pool.end()
+        if scene is not None:
+            self.present_gpu(c,gpu,w,h,camera,room,scene)
         c.delete("preview-selection")
         if c is self.stage and self.inspected_fixture:
             hit=next((hit for hit in self.stage_hits if hit and hit[0]==self.inspected_fixture),None)
@@ -1137,7 +1149,7 @@ class EnterpriseConsole(FullStudio):
         return True
 
     def rebuild_stage_geometry(self,w,h,view,grid,placements,c,camera=None,room=True):
-        c.delete("preview-beam","preview-layout","preview-marker")
+        c.delete("preview-beam","preview-layout","preview-marker","preview-gpu")
         width,depth,height=self.stage_dims
         vertical=depth if view=="Top" else height
         zoom,offset=(camera[1],camera[2]) if camera else (self.stage_zoom,self.stage_offset)
@@ -1178,10 +1190,15 @@ class EnterpriseConsole(FullStudio):
             self.stage_hits.append((name,x,y))
             self.stage_markers[name]=(marker,color,False)
 
-    def rebuild_stage_3d(self,w,h,grid,placements,c,camera,room=True):
-        """Perspective scene: room, back screen, floor grid, fixtures at mounting height."""
+    def rebuild_stage_3d(self,w,h,grid,placements,c,camera,room=True,gpu=False):
+        """Perspective scene: room, back screen, floor grid, fixtures at mounting height.
+
+        With ``gpu`` the room, rig and beams come from the GPU image underneath; only
+        clickable outline markers, labels and the title are drawn here.
+        """
         orbit,zoom,offset=camera
-        c.delete("preview-beam","preview-layout","preview-marker")
+        c.delete("preview-beam","preview-layout","preview-marker","preview-gpu")
+        vector_room=room and not gpu
         cam=stage3d.Camera(self.stage_dims,w,h,orbit,zoom,offset)
         self.stage_camera=cam
         W,D,H=self.stage_dims
@@ -1194,15 +1211,20 @@ class EnterpriseConsole(FullStudio):
             pa,pb=cam.project(a),cam.project(b)
             if pa and pb:
                 c.create_line(pa[0],pa[1],pb[0],pb[1],tags=layout,**style)
-        if room and cam.eye[1]<D:
+        if gpu:
+            image=self.gpu_images.get(c)
+            if image is None:
+                image=self.gpu_images[c]=(tk.PhotoImage(master=c),tk.PhotoImage(master=c))
+            c.create_image(0,0,anchor="nw",image=image[0],tags="preview-gpu")
+        if vector_room and cam.eye[1]<D:
             poly([(0,D,0),(W,D,0),(W,D,H),(0,D,H)],fill="#0b1622",outline="#22344a")
             poly([(W*.32,D,H*.34),(W*.68,D,H*.34),(W*.68,D,H*.82),(W*.32,D,H*.82)],
                  fill="#0e223b",outline="#2a4a73")
-        for x in (0,W) if room else ():
+        for x in (0,W) if vector_room else ():
             line((x,0,0),(x,D,0),fill="#22344a")
             line((x,D,0),(x,D,H),fill="#22344a")
             line((x,D,H),(x,D*.55,H),fill="#1a2838",dash=(3,4))
-        if cam.eye[2]>0:
+        if cam.eye[2]>0 and not gpu:
             poly([(0,0,0),(W,0,0),(W,D,0),(0,D,0)],fill="#0f1b28",outline="#405369")
             if room:
                 poly([(W*.19,D*.26,0),(W*.81,D*.26,0),(W*.81,D*.74,0),(W*.19,D*.74,0)],
@@ -1235,17 +1257,98 @@ class EnterpriseConsole(FullStudio):
                 continue
             x,y,_=point
             px,py,elevation=self.stage_world[index]
-            if elevation>.05:
+            if elevation>.05 and not gpu:
                 line(stage3d.world_point(px,py,elevation,self.stage_dims),
                      stage3d.world_point(px,py,0,self.stage_dims),fill="#22344a",dash=(2,3))
             radius=2 if compact else max(3,min(8,cam.scale_at(depth)*.13))
-            marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="#263648",outline=color,
-                                 width=1 if compact else 1.5,tags="preview-marker")
+            marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="" if gpu else "#263648",
+                                 outline=color,width=1 if compact else 1.5,tags="preview-marker")
             if not compact:
                 stage3d.place_label(c,labels,x+radius+2,y,stage3d.short_label(name))
             self.stage_hits[index]=(name,x,y)
             self.stage_markers[name]=(marker,color,False)
 
+    def gpu_renderer(self):
+        """The GPU renderer to use, or None for the vector renderer.
+
+        Auto uses the GPU only on real graphics hardware: software OpenGL (virtual
+        machines, remote desktops) would cost more CPU than the vector view.
+        """
+        mode=self.stage_renderer.get()
+        if mode=="Vector":
+            return None
+        if mode=="Auto" and not gpu_stage.probe_ready():
+            return None  # keep the vector view until the background check finishes
+        gpu=gpu_stage.shared(require_hardware=mode=="Auto")
+        if gpu is None or (mode=="Auto" and gpu.software):
+            return None
+        return gpu
+    def gpu_status(self):
+        mode=self.stage_renderer.get()
+        if mode=="Vector":
+            return "Vector renderer: outlines only, lowest CPU."
+        if mode=="Auto":
+            facts=gpu_stage.probe()
+            if "error" in facts:
+                return f"Vector renderer: OpenGL unavailable ({facts['error']})."
+            if facts.get("software"):
+                return (f"Vector renderer: only software OpenGL found ({facts['renderer']}). "
+                        "Choose GPU to force real 3D (uses more CPU).")
+        gpu=gpu_stage.shared(require_hardware=mode=="Auto")
+        if gpu is None:
+            return f"Vector renderer: {gpu_stage.failure()}."
+        return f"Real 3D on {gpu.renderer}."
+    def gpu_needs_settle(self,c):
+        """After motion stops, draw one full-resolution frame over the half-resolution ones."""
+        frame=self.gpu_frames.get(c)
+        return bool(frame and frame[1] and time.monotonic()-frame[0]>.15)
+    def collect_gpu_fixture(self,scene,fixture,index,values,motion,yaw,limits,state,elapsed,strobe,beams_on):
+        from stage_renderer import trace_stage
+        rig,lights,beams,heads=scene
+        fx,fy,elevation=self.stage_world[index]
+        W,D,_=self.stage_dims
+        origin=(fx*W,fy*D,elevation)
+        rig.append(origin)
+        heading,pitch=aim_angles(values,motion,yaw,limits)
+        pitch=stage3d.aim_without_tilt("Tilt" in fixture.channels,pitch)
+        direction=(math.sin(heading)*math.cos(pitch),math.cos(heading)*math.cos(pitch),math.sin(pitch))
+        _,_,width,brightness,rgb,softness=state
+        rate=min(2,max(0,values.get("Strobe",0))/255*2)
+        lit=brightness>0 and any(rgb) and not (rate and strobe and (elapsed*rate)%1>=.5)
+        heads.append((origin,direction,tuple(c*brightness for c in rgb) if lit else (0.02,0.02,0.025)))
+        if not lit:
+            return
+        *_,travel=trace_stage(fx,fy,elevation,heading,pitch,self.stage_dims)
+        if travel<=.05:
+            return
+        radius=.05+travel*width*.6
+        spread=math.atan(radius/travel)
+        color=tuple(c*brightness for c in rgb)
+        lights.append((origin,direction,color,math.cos(spread*(1.15+softness*.4)),math.cos(spread*.55)))
+        if beams_on:
+            beams.append((origin,direction,travel,radius,tuple(c*.9 for c in color)))
+    def present_gpu(self,c,gpu,w,h,camera,room,scene):
+        """Render the GPU frame for this canvas: half size while moving, full size when still."""
+        rig,lights,beams,heads=scene
+        now=time.monotonic()
+        last=self.gpu_frames.get(c)
+        moving=last is not None and now-last[0]<.3 and not self.gpu_needs_settle(c)
+        scale=2 if moving and w>=320 else 1
+        orbit,zoom,offset=camera
+        cam=stage3d.Camera(self.stage_dims,w//scale,h//scale,orbit,zoom,(offset[0]/scale,offset[1]/scale))
+        try:
+            frame=gpu.render(cam,w//scale,h//scale,self.stage_dims,rig,lights,beams,heads,room=room)
+        except Exception as exc:
+            gpu_stage.disable(f"GPU rendering failed: {exc}")
+            self.stage_geometry_key=self.stage_render_key=None
+            return
+        display,small=self.gpu_images[c]
+        if scale==1:
+            display.configure(data=frame)
+        else:
+            small.configure(data=frame)
+            display.tk.call(display,"copy",small,"-zoom",scale,scale)
+        self.gpu_frames[c]=(now,scale>1)
     def draw_beam_3d(self,c,fixture,index,values,motion,yaw,limits,state,elapsed,strobe,pool=None):
         """Trace the beam from the fixture to the first surface it meets and draw it in perspective."""
         from stage_renderer import trace_stage
@@ -1301,6 +1404,9 @@ BEAM_STIPPLE=__import__("sys").platform!="darwin"
 
 if __name__=="__main__":
     import sys
+    if sys.argv[1:]==["--gpu-probe"]:
+        print(json.dumps(gpu_stage.describe_context()))
+        raise SystemExit(0)
     from window_layout import enable_windows_dpi
 
     enable_windows_dpi()

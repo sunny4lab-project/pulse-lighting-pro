@@ -292,6 +292,13 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Label(settings, text="Adaptive draws up to 15 FPS while the stage changes, checks 5 times a "
                              "second when it is still, and stops drawing while the window is minimised.",
               style="Muted.TLabel", wraplength=420).pack(anchor="w")
+    ttk.Label(settings, text="3D renderer").pack(anchor="w", pady=(8, 0))
+    ttk.Combobox(settings, textvariable=app.stage_renderer, values=["Auto", "GPU", "Vector"],
+                 state="readonly", width=10).pack(anchor="w")
+    renderer_status = ttk.Label(settings, style="Muted.TLabel", wraplength=420)
+    renderer_status.pack(anchor="w")
+    app.stage_renderer.trace_add("write", lambda *_: renderer_status.configure(text=app.gpu_status()))
+    settings.after(1500, lambda: renderer_status.configure(text=app.gpu_status()))
     ttk.Checkbutton(settings, text="Stage grid", variable=app.stage_grid).pack(anchor="w")
     ttk.Checkbutton(settings, text="Snap fixture positions to grid", variable=app.stage_snap).pack(anchor="w")
     ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")

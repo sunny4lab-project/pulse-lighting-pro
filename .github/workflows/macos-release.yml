@@ -60,9 +60,11 @@ jobs:
       - name: Build application
         run: |
           set -euo pipefail
+          # The GPU stage renderer (moderngl, numpy) has no universal2 wheels, so the
+          # universal bundle uses the vector stage renderer; gpu_stage falls back cleanly.
           # Machine-trusted engineering permits are Windows-only. Keep their
           # native verification dependencies out of the universal macOS bundle.
-          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend)
+          args=(--noconfirm --windowed --name PulseLightingPro --target-arch universal2 --add-data reference_artwork:reference_artwork --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
           if [ -n "$CERTIFICATE" ]; then args+=(--codesign-identity "$SIGN_IDENTITY"); fi
           python -m PyInstaller "${args[@]}" enterprise_console.py
           lipo dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro -verify_arch arm64 x86_64

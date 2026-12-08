@@ -16,6 +16,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pyinstaller pyserial 'websockets>=15,<18'
+      - name: Install GPU stage renderer (Windows and Linux)
+        if: runner.os != 'macOS'
+        run: python -m pip install moderngl numpy
       - name: Install native audio and MIDI support
         if: runner.os != 'macOS'
         run: python -m pip install sounddevice mido python-rtmidi pillow
@@ -28,7 +31,7 @@ jobs:
       - run: python verify_preview_websocket.py
       - name: Build Windows or Linux executable
         if: runner.os != 'macOS'
-        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder enterprise_console.py
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder --collect-submodules glcontext --hidden-import moderngl enterprise_console.py
       - name: Build macOS executable
         if: runner.os == 'macOS'
         run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --hidden-import serial enterprise_console.py
