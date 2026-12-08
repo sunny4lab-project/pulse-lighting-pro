@@ -6,8 +6,8 @@ The single source of truth for where Pulse Lighting Pro stands. Update this page
 
 | Area | State |
 | --- | --- |
-| Release candidate | **0.1.0 RC1** = `initial-v0.1-prototype` at merge commit `4d129cc` (PR #12, on top of #11 `3d46548`). Not a stable release; not tagged (a tag push would start CI). |
-| Release-candidate packages | GitHub Actions artifacts of the runs on `4d129cc` (see [Release candidate packages](#release-candidate-packages)). Not published. |
+| Release candidate | **0.1.0 RC1** = the tip of `initial-v0.1-prototype` after PRs #11, #12, #13 (effects to physical DMX) and #14 (supervised acceptance session). Not a stable release; not tagged (a tag push would start CI). |
+| Release-candidate packages | GitHub Actions artifacts of the runs on the branch tip (see [Release candidate packages](#release-candidate-packages)). Not published. |
 | Software regression suite | Passing on Python 3.12 (Tk) and 3.13 (no Tk). |
 | Packaged startup and GUI acceptance | Installed apps exercised in CI on Windows, Ubuntu and macOS (arm64 and universal). |
 | Physical DMX output | **Not verified on any real hardware.** Output stays disarmed until supervised testing is authorised. |
@@ -16,13 +16,7 @@ The single source of truth for where Pulse Lighting Pro stands. Update this page
 
 ## Release candidate packages
 
-| Package | Run | Artifact | Expires |
-| --- | --- | --- | --- |
-| Windows x64 installer (+ commissioning edition) | [48159652604](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/48159652604) | `PulseLightingPro-installer-windows-latest` | 2027-03-08 |
-| Ubuntu x64 `.deb` | [48159652604](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/48159652604) | `PulseLightingPro-installer-ubuntu-latest` | 2027-03-08 |
-| macOS universal DMG (arm64 + x86_64) | [48159652697](https://github.com/sunny4lab-project/pulse-lighting-pro/actions/runs/48159652697) | `PulseLightingPro-macOS-universal-DMG` | 2027-03-08 |
-
-Each artifact contains `SHA256SUMS.txt` and the documents in [docs/release](docs/release/). Archive the packages you deploy before the artifacts expire.
+Built by the push runs on the tip of `initial-v0.1-prototype`: **Pulse Lighting build** (Windows x64 installer and commissioning edition, Ubuntu x64 `.deb`, Apple Silicon DMG) and **macOS distribution** (universal DMG, arm64 + x86_64). Each artifact contains `SHA256SUMS.txt` and the documents in [docs/release](docs/release/). Archive the packages you deploy before the artifacts expire (90 days).
 
 ## Output routes
 
@@ -48,6 +42,10 @@ This checklist is authoritative. Tick an item only with evidence.
 - [ ] ENTTEC DMX USB Pro (or Widget Pro compatible) with one documented fixture: detection, identity, driver, connect/disconnect, unplug/replug
 - [ ] Same interface armed: actual DMX transmission, universe and address, dimmer, shutter, pan/tilt, colour, gobo/prism where fitted, cue playback, emergency blackout
 - [ ] Signal loss: fault shown, GO paused; recovery requires explicit re-arm
+- [ ] Device disconnection and recovery on the interface (unplug while armed, replug, explicit re-arm)
+- [ ] Effects on real fixtures: movement, intensity (Pulse) and colour effects, and Pixel Map playback, seen on the fixtures and matching the Visualizer
+- [ ] Strobe on a fixture whose review lists it, staying inside the reviewed strobe limit; an unreviewed fixture's strobe stays at its safe value
+- [ ] Emergency blackout with effects and strobe running
 - [ ] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro
@@ -60,7 +58,7 @@ This checklist is authoritative. Tick an item only with evidence.
 
 - [ ] Real GPU 3D view on a Windows PC with a hardware GPU: works, and CPU/GPU use measured
 - [ ] macOS: confirm on a real Mac that a Finder launch shows no unexpected prompts and that the local-network prompt appears with the app name on first Art-Net/sACN use
-- [ ] Watch the intermittent macOS installed self-test timeout (one CI run of `4d129cc` exceeded 90 s; the self-test now prints stage timings and the CI limit is 240 s)
+- [ ] Watch the intermittent macOS installed self-test timeout (one CI run of `4d129cc` hung for 90 s; the self-test now prints stage timings, dumps every thread's stack after 60 s instead of hanging, and the CI limit is 240 s)
 - [ ] Code signing and notarisation (deferred until credentials are authorised)
 - [ ] Owner approval to merge to `main` and tag a release
 
@@ -80,8 +78,11 @@ This checklist is authoritative. Tick an item only with evidence.
 - [x] Universal macOS DMG: all binaries carry arm64 and x86_64; runs natively and under Rosetta; Finder-style launch without harness prompts; local-network reason in signed and unsigned builds
 - [x] Release documents: install guide, driver matrix, acceptance checklist, rollback, release notes
 - [x] Interactive supervised acceptance session with output interlock (prepared; not yet used on hardware)
+- [x] Effects and Pixel Map in the physical output path: one resolved lighting state for the Visualizer and USB / Art-Net / sACN output, effect values kept in reviewed ranges, blackout overriding effects, strobe only where reviewed (software and loopback evidence only)
 
 ## Recent changes
+
+- Effects and Pixel Map drive physical DMX through `lighting_state.py`, the same state the Visualizer draws. Strobe is transmitted only when a fixture's review lists it.
 
 - Supervised acceptance session (Hardware → Engineering tools): guided checklist for any identified interface or node, detection evidence captured from Hardware Manager, operator Pass/Fail/N/A with observations, supervisor authorisation for armed steps, JSON and Markdown record export. While a session is open and not authorised, Installation Output refuses to arm.
 - Release candidate RC1 integrated (#11, #12): interface protocol families, Mk2 port 1, Open DMX/raw FTDI, Art-Net discovery and sACN receivers, hardware report, universal macOS verification, release documents.
