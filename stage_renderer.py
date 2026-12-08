@@ -103,22 +103,23 @@ def render(canvas,now):
     elapsed=now-app.effect_start
     count=len(fixtures)
     stage_height=app.stage_dims[2]
-    motion=movement_positions(count,elapsed,pattern,app.effect_rate.get(),app.effect_depth.get(),
-                              app.effect_spread.get(),app.effect_phase.get(),start=canvas.stage_page*budget,
-                              total=len(app.patch.fixtures)) if active and pattern!="Static" else ()
+    from lighting_state import resolve_app
+    resolved=resolve_app(app,mixed,elapsed,names=[f.name for f in fixtures]) if physical is None else {}
     look=None if app.director_override.get() or app.auto_mode.get()=="Manual" else app.director_look
     director_group=app.director_group.get()
-    animate_strobe=app.animate_strobe.get() if physical is None else False
+    animate_strobe=app.animate_strobe.get()
     heads=[]
     for i,f in enumerate(fixtures):
         index=canvas.stage_page*budget+i
         levels=app.patch.levels[f.name]
         dim=mixed[f.name]
-        if physical is None and look is not None and director_group in ("All preview groups",f.group):
-            factor=master*app.group_masters.get(f.group,100)/10000
-            levels,dim=preview_overlay(levels,dim,look,app.director.mode,scale=factor)
         if physical is None:
-            levels,dim=app.preview_effect(levels,dim,index,elapsed)
+            # Same resolved state the output encodes (effects, pixel map), then the preview-only
+            # Director look on top when it is not overridden.
+            levels,dim,_=resolved[f.name]
+            if look is not None and director_group in ("All preview groups",f.group):
+                factor=master*app.group_masters.get(f.group,100)/10000
+                levels,dim=preview_overlay(levels,dim,look,app.director.mode,scale=factor)
         else:
             levels=physical.get(f.name, {})
             dim=levels.get("Dimmer", 0)
@@ -128,7 +129,7 @@ def render(canvas,now):
         x,y=fixture_position(app,f,index,len(app.patch.fixtures))
         height,yaw,_=app.mounts.get(f.name,(stage_height*.92,0,"Truss"))
         vx,vy=project(x,y,height,canvas.view,stage_height)
-        moving=motion[i] if motion else None
+        moving=None
         limits=app.stage_calibrations.get(f.name,DEFAULT_CALIBRATION)
         heading,pitch=aim_angles(levels,moving,yaw,limits)
         angle,_,width,brightness,rgb,soft=beam_state(

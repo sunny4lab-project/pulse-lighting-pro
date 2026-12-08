@@ -111,7 +111,7 @@ def open_favorites(app):
 
 def open_pixel_map(app):
     window = tk.Toplevel(app.r)
-    window.title("Pixel Map · simulation only")
+    window.title("Pixel Map")
     canvas = tk.Canvas(window, width=640, height=360, background="#101925", highlightthickness=0)
     canvas.pack(fill="both", expand=True)
     controls = ttk.Frame(window)
@@ -121,9 +121,11 @@ def open_pixel_map(app):
     speed = tk.DoubleVar(value=.5)
     ttk.Scale(controls, from_=-2, to=2, variable=speed).pack(side="left")
     intensity = tk.DoubleVar(value=1)
-    playing = tk.BooleanVar(value=True)
+    # While armed, a newly opened map starts paused so it cannot take over live colours by accident.
+    playing = tk.BooleanVar(value=not getattr(app, "installation_active", False))
     ttk.Checkbutton(controls, text="Animate", variable=playing).pack(side="left")
-    status = tk.StringVar(value="Select a fixture group in Live. Drag cells to arrange the map.")
+    status = tk.StringVar(value="Select a fixture group in Live. Drag cells to arrange the map. While Animate is "
+                                "on, the map drives the selected fixtures' colours in the Visualizer and armed output.")
     ttk.Label(window, textvariable=status).pack(anchor="w")
     source_patch = app.patch
     names = [name for name in app.programmer_targets()
@@ -160,7 +162,7 @@ def open_pixel_map(app):
             return
         width, height = canvas.winfo_width(), canvas.winfo_height()
         radius = max(3, min(16, width/(columns*2.5), height/(rows*2.5)))
-        lit = preview_allowed(app) and app.patch is source_patch and not app.patch.blackout
+        lit = app.patch is source_patch and not app.patch.blackout
         effect_name,energy,gain=effect.get(),app.energy.get(),intensity.get()
         for name, item in cells.items():
             x, y = points[name]
@@ -211,9 +213,25 @@ def open_pixel_map(app):
         app.refresh_table()
         status.set("Frame applied to the programmer. Store it in an executor to recall it in a cue.")
 
+    def layer():
+        """Live colours for the lighting engine (Visualizer and armed output) while animating."""
+        if app.patch is not source_patch or not playing.get():
+            return {}
+        return {name: color(name) for name in (selection or names) if name in source_patch.levels}
+
+    def sync_layer(*_):
+        app.pixel_layer = layer if playing.get() and window.winfo_exists() else None
+
+    playing.trace_add("write", sync_layer)
+    sync_layer()
+    window.bind("<Destroy>", lambda event: setattr(app, "pixel_layer", None)
+                if event.widget is window and getattr(app, "pixel_layer", None) is layer else None, add="+")
+
     def close():
         if timer is not None:
             window.after_cancel(timer)
+        if getattr(app, "pixel_layer", None) is layer:
+            app.pixel_layer = None
         window.destroy()
 
     canvas.bind("<Button-1>", select)
