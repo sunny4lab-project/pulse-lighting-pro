@@ -32,8 +32,6 @@ class EffectsWorkspace:
         self.app = app
         self.signature = None
         style = ttk.Style(page)
-        for name in ("Library.Compact.TButton", "Library.Active.Compact.TButton"):
-            style.configure(name, anchor="w")
         style.configure("FX.TLabel", background="#202d3d", foreground="#8ba5bc", font=("Segoe UI", 9))
         style.configure("FXCrumb.TLabel", background="#202d3d", foreground="#5ee0e6", font=("Segoe UI", 8, "bold"))
         style.configure("FXValue.TLabel", background="#202d3d", foreground="#e6edf8", font=("Segoe UI", 15, "bold"))

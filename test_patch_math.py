@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace as F
 
-from patch_math import universe_usage
+from patch_math import fixture_statuses, fixture_type, universe_usage
 
 
 class UniverseUsageTests(unittest.TestCase):
@@ -22,6 +22,20 @@ class UniverseUsageTests(unittest.TestCase):
 
     def test_empty_universe(self):
         self.assertEqual(universe_usage([], 5), ([], {}, set()))
+
+
+class FixtureTypeTests(unittest.TestCase):
+    def test_types_from_channels(self):
+        self.assertEqual(fixture_type({"Dimmer": 1, "Pan": 2, "Tilt": 3}), "Moving head")
+        self.assertEqual(fixture_type({"Red": 1, "Green": 2, "Blue": 3}), "Colour wash")
+        self.assertEqual(fixture_type({"Dimmer": 1}), "Dimmer")
+        self.assertEqual(fixture_type({"Fog": 1}), "Other")
+
+    def test_statuses(self):
+        fixtures = [F(name="A", universe=1, address=1, footprint=8), F(name="B", universe=1, address=5, footprint=8),
+                    F(name="C", universe=2, address=1, footprint=8), F(name="D", universe=3, address=1, footprint=8)]
+        self.assertEqual(fixture_statuses(fixtures, {2}),
+                         {"A": "Address conflict", "B": "Address conflict", "C": "Output live", "D": "Patched"})
 
 
 if __name__ == "__main__":

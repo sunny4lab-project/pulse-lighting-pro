@@ -5,12 +5,13 @@ routing from the reviewed Installation Output configuration, and the fixture
 assignments of the selected universe. Viewing never changes the patch; edits go
 through the existing import / bulk edit path, which keeps its checks.
 """
+from dataclasses import replace
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from depth_theme import bevel_canvas_box
 from enterprise_theme import workspace_header
-from patch_math import universe_usage
+from patch_math import suggest_moves, universe_usage
 
 FIXTURE_COLORS = ("#2f7d84", "#4d5fb8", "#7b52b8", "#2f8a6a", "#8a6a2f", "#3c6fa0", "#8a3f6a", "#5a7d2f")
 CONFLICT, EMPTY, CANVAS = "#a8283f", "#1a2836", "#0a1520"
@@ -94,6 +95,15 @@ class PatchWorkspace:
             self.routing_rows[label].pack(side="right")
         ttk.Button(routing, text="Edit routing", style="Compact.TButton",
                    command=self.edit_routing).pack(anchor="w", pady=(6, 0))
+        self.fix_box = ttk.LabelFrame(side, text="Suggested fix", padding=8)
+        self.fix_title = ttk.Label(self.fix_box, style="CardTitle.TLabel", wraplength=280, justify="left")
+        self.fix_title.pack(anchor="w")
+        self.fix_detail = ttk.Label(self.fix_box, style="Muted.TLabel", wraplength=280, justify="left")
+        self.fix_detail.pack(anchor="w", pady=(2, 6))
+        self.fix_button = ttk.Button(self.fix_box, text="Apply suggested fix", style="Active.Compact.TButton",
+                                     command=self.apply_fix)
+        self.fix_button.pack(anchor="w")
+        self.moves = []
 
         table_frame = ttk.LabelFrame(page, text="Fixture assignments", padding=6)
         table_frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
@@ -168,6 +178,49 @@ class PatchWorkspace:
         self.routing_rows["Output node"].configure(text=(route.get("host") or "USB device") if route else "—")
         self.routing_rows["Universe"].configure(text=f"U{universe:02}")
         self.fill_table(members, conflicts, live, universe)
+        self.show_fix(fixtures, universe, conflicts)
+
+    def show_fix(self, fixtures, universe, conflicts):
+        if not conflicts:
+            self.moves = []
+            self.fix_box.pack_forget()
+            return
+        if not self.fix_box.winfo_manager():
+            self.fix_box.pack(fill="x", pady=(8, 0))
+        moves = suggest_moves(fixtures, universe)
+        self.moves = moves or []
+        if not moves:
+            self.fix_title.configure(text="No free addresses")
+            self.fix_detail.configure(text=f"Universe {universe:02} has no room to clear the overlap. Move a "
+                                           "fixture to another universe in the patch import.")
+            self.fix_button.state(["disabled"])
+            return
+        names = ", ".join(name for name, _old, _new in moves)
+        lines = [f"{name}: {old:03} → {new:03}" for name, old, new in moves]
+        self.fix_title.configure(text=f"Move {names}" if len(moves) == 1 else f"Move {len(moves)} fixtures")
+        others = len([f for f in fixtures if f.universe == universe]) - len(moves)
+        self.fix_detail.configure(text="\n".join(lines[:6] + ([f"+{len(lines) - 6} more"] if len(lines) > 6 else []))
+                                  + f"\nThe other {others} fixtures keep their addresses.")
+        self.fix_button.state(["!disabled"])
+
+    def apply_fix(self):
+        from patch_exchange import apply_patch
+        app, moves = self.app, list(self.moves)
+        if not moves or not app.command_allowed("patch"):
+            return
+        summary = "\n".join(f"{name}: {old:03} → {new:03}" for name, old, new in moves)
+        if not messagebox.askyesno("Apply suggested fix", f"Change these start addresses?\n\n{summary}\n\n"
+                                   "The show will be in blackout and simulation-only afterwards.", parent=app.r):
+            return
+        try:
+            incoming = {name: replace(app.patch.fixtures[name], address=new) for name, _old, new in moves}
+            apply_patch(app.patch, incoming)
+        except (KeyError, ValueError) as exc:
+            messagebox.showerror("Apply suggested fix", str(exc), parent=app.r)
+            return
+        app.set_black(True)
+        app.refresh_table()
+        self.refresh(force=True)
 
     # ----- drawing ----------------------------------------------------
     def draw_map(self, members, slots, conflicts, colors):

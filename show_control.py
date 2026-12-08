@@ -5,6 +5,7 @@ the cue stack and GO / Previous / Hold / Stop. It drives the same console
 methods as the transport bar, so permissions, fades and blackout behave
 identically. It never arms output; arming stays in Installation Output.
 """
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -53,8 +54,29 @@ class ShowControl:
         ttk.Button(actions, text="Open Timeline", style="Compact.TButton",
                    command=lambda: app.select_workspace("Timeline")).pack(side="right")
 
+        self.banner = tk.Frame(page, background="#3a1820", highlightthickness=1, highlightbackground="#a8283f")
+        self.banner_title = tk.Label(self.banner, background="#3a1820", foreground="#ff8a9a",
+                                     font=("Segoe UI", 12, "bold"), anchor="w",
+                                     text="● Output interrupted · GO paused")
+        self.banner_title.pack(fill="x", padx=12, pady=(8, 0))
+        self.banner_detail = tk.Label(self.banner, background="#3a1820", foreground="#e6c9cf", anchor="w",
+                                      justify="left", font=("Segoe UI", 9))
+        self.banner_detail.pack(fill="x", padx=12)
+        tk.Label(self.banner, background="#3a1820", foreground="#f0c36a", anchor="w", justify="left",
+                 font=("Segoe UI", 9, "bold"),
+                 text="Physical output unknown: confirm the actual stage state with the crew. Do not assume "
+                      "disconnected fixtures are off. Re-arm in Installation Output is required.").pack(
+            fill="x", padx=12, pady=(2, 0))
+        banner_actions = tk.Frame(self.banner, background="#3a1820")
+        banner_actions.pack(fill="x", padx=12, pady=8)
+        ttk.Button(banner_actions, text="Open Installation Output", style="Active.Compact.TButton",
+                   command=self.open_output).pack(side="left")
+        ttk.Button(banner_actions, text="Acknowledge and stay disarmed", style="Compact.TButton",
+                   command=self.acknowledge).pack(side="left", padx=6)
+
         cards = ttk.Frame(page)
         cards.pack(fill="x", padx=8)
+        self.cards_frame = cards
         for column in range(3):
             cards.columnconfigure(column, weight=1, uniform="show cards")
         self.current = self.cue_card(cards, 0, "Current cue", "ON STAGE")
@@ -128,7 +150,72 @@ class ShowControl:
             ttk.Label(line, text=label, style="Muted.TLabel").pack(side="left")
             self.monitor[label] = ttk.Label(line)
             self.monitor[label].pack(side="right")
+
+        preflight = ttk.LabelFrame(side, text="Live preflight", padding=8)
+        preflight.pack(fill="x", pady=(8, 0))
+        self.preflight_state = ttk.Label(preflight, style="Section.TLabel")
+        self.preflight_state.pack(anchor="w")
+        self.preflight_rows = ttk.Frame(preflight)
+        self.preflight_rows.pack(fill="x", pady=4)
+        ttk.Button(preflight, text="Open output arming…", style="Compact.TButton",
+                   command=self.open_output).pack(anchor="w")
+        ttk.Label(preflight, text="Arming has its own confirmation.\nGO stays a separate action.",
+                  style="Muted.TLabel", justify="left").pack(anchor="w", pady=(4, 0))
+        self.preflight_signature = None
+        self.table.bind("<Map>", lambda _e: self.table.after_idle(self.refresh_now), add="+")
         self.tick()
+
+    def refresh_now(self):
+        try:
+            self.refresh()
+            self.safety_at = time.monotonic()
+            self.refresh_safety()
+        except tk.TclError:
+            pass
+
+    def open_output(self):
+        from installation_workspace import open_installation
+        open_installation(self.app)
+
+    def acknowledge(self):
+        if self.app.acknowledge_output_fault():
+            self.refresh_safety()
+
+    def refresh_safety(self):
+        from installation_store import load_remembered
+        from output_preflight import FAIL, PASS, preflight_checks, ready_to_arm
+        app = self.app
+        fault = getattr(app, "installation_fault", None)
+        if fault and not self.banner.winfo_manager():
+            self.banner.pack(fill="x", padx=8, pady=(0, 8), before=self.cards_frame)
+        elif not fault and self.banner.winfo_manager():
+            self.banner.pack_forget()
+        if fault:
+            self.banner_detail.configure(text=f"{fault}\nShow Control has paused cue advances. "
+                                              "Fixture state cannot be confirmed.")
+        try:
+            routes = (load_remembered() or {}).get("routes", {})
+        except Exception:
+            routes = {}
+        cue = cue_label(app, app.active_cue) if app.active_cue else None
+        checks = preflight_checks(list(app.patch.fixtures.values()), routes, cue=cue, fault=fault,
+                                  armed=bool(getattr(app, "installation_active", False)),
+                                  allowed=app.command_allowed("play", notify=False, audit=False))
+        if checks == self.preflight_signature:
+            return
+        self.preflight_signature = checks
+        ready = ready_to_arm(checks)
+        self.preflight_state.configure(text="READY TO ARM" if ready else "NOT READY",
+                                       foreground="#5de1a0" if ready else "#ff8a9a")
+        for child in self.preflight_rows.winfo_children():
+            child.destroy()
+        colors = {PASS: "#5de1a0", FAIL: "#ff8a9a"}
+        for title, detail, state in checks:
+            row = ttk.Frame(self.preflight_rows, padding=(0, 2))
+            row.pack(fill="x")
+            ttk.Label(row, text=title).pack(side="left")
+            ttk.Label(row, text=state, foreground=colors.get(state, "#f0c36a")).pack(side="right")
+            ttk.Label(self.preflight_rows, text=detail, style="Muted.TLabel", wraplength=300).pack(anchor="w")
 
     def cue_card(self, parent, column, title, badge):
         card = ttk.LabelFrame(parent, text=f"{title} · {badge}", padding=10)
@@ -146,10 +233,14 @@ class ShowControl:
             visible = self.table.winfo_viewable()
             if visible:
                 self.refresh()
+                fault = bool(getattr(self.app, "installation_fault", None))
+                if time.monotonic() - getattr(self, "safety_at", 0) > 1.5 or fault != bool(self.banner.winfo_manager()):
+                    self.safety_at = time.monotonic()
+                    self.refresh_safety()
             busy = visible and (self.app.transition is not None or self.app.timeline_status()["running"])
         except tk.TclError:
             return
-        self.table.after(250 if busy else 400 if visible else 800, self.tick)
+        self.table.after(250 if busy else 400, self.tick)
 
     def refresh(self):
         app = self.app
@@ -179,7 +270,9 @@ class ShowControl:
         standby = f"Standby · Cue {upcoming[0]:02} {upcoming[2]}" if upcoming else "Standby · nothing queued"
         if self.standby.cget("text") != standby:
             self.standby.configure(text=standby)
-        self.go.state(["!disabled"] if rows else ["disabled"])
+        paused = self.app.cue_advance_paused() if hasattr(self.app, "cue_advance_paused") else False
+        self.go.state(["!disabled"] if rows and not paused else ["disabled"])
+        self.go.configure(text="❚❚  GO PAUSED" if paused else "▶  GO NEXT CUE")
         signature = tuple(rows)
         if signature != self.stack_signature:
             self.stack_signature = signature

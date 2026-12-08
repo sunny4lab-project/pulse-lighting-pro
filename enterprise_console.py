@@ -705,8 +705,22 @@ class EnterpriseConsole(FullStudio):
             self.transition=self.hold_started=None
             self.flashes.clear()
             self.pattern.set("Static")
+    def cue_advance_paused(self):
+        """GO is paused while an output fault is unresolved (Figma flow 09): re-arm clears it."""
+        return bool(getattr(self,"installation_fault",None))
+    def acknowledge_output_fault(self):
+        """Operator confirms the stage state; output stays disarmed and blacked out."""
+        if not getattr(self,"installation_fault",None):
+            return False
+        if not messagebox.askyesno("Acknowledge output fault",
+                "Confirm the crew has checked the actual stage state. Output stays disarmed and in "
+                "blackout; cues will run in the preview until output is re-armed.",parent=self.r):
+            return False
+        self.set_black(True)
+        self.installation_fault=None
+        return True
     def go_cue(self,key):
-        if not self.command_allowed("play",notify=False):
+        if self.cue_advance_paused() or not self.command_allowed("play",notify=False):
             return
         target=self.cues.get(key)
         if target is None: return

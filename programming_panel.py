@@ -228,7 +228,7 @@ def install_programming(app, tabs):
 
     def advance():
         nonlocal current, next_at
-        if not app.cue_stack or current >= len(app.cue_stack):
+        if not app.cue_stack or current >= len(app.cue_stack) or getattr(app, "cue_advance_paused", bool)():
             return
         b, s, _ = app.cue_stack[current]
         app.go_cue((b, s))
@@ -245,6 +245,10 @@ def install_programming(app, tabs):
     def tick():
         nonlocal next_at, mtc_origin, timeline_running, last_external, lost_external
         if not timeline_running or paused:
+            return
+        if getattr(app, "cue_advance_paused", bool)():
+            # Output fault: stop the sequence instead of catching up with a burst of cues later.
+            timeline_running, next_at = False, None
             return
         now=clock()
         if now is None:

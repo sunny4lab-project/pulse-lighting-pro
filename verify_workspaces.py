@@ -617,6 +617,27 @@ def verify():
         require(len(custom)==2 and len(app.positions)==4 and
                 all(app.patch.fixtures[name].channels=={"Dimmer":1,"Red":2} for name in custom),
                 "Documented custom profile did not preserve its channel chart during bulk addition")
+        from dataclasses import replace as replaced
+        first,second=sorted(app.patch.group("Choir"))
+        base=app.patch.fixtures[first]
+        app.patch.fixtures[second]=replaced(app.patch.fixtures[second],universe=base.universe,address=base.address+1)
+        controls["Patch"].invoke()
+        app.patch_workspace.universe.set(base.universe)
+        app.patch_workspace.refresh(force=True)
+        require(app.patch_workspace.moves and app.patch_workspace.fix_box.winfo_manager(),
+                "Patch conflict did not offer a suggested fix")
+        with patch("patch_workspace.messagebox.askyesno",return_value=True):
+            app.patch_workspace.apply_fix()
+        require(app.patch_workspace.cards["Address conflicts"][0].cget("text")=="0"
+                and app.patch.fixtures[first].address==base.address and app.patch.blackout,
+                "Suggested fix did not clear the overlap while keeping the other fixture in blackout")
+        app.installation_fault="Simulated node loss"
+        with patch.object(app,"command_allowed",side_effect=AssertionError("GO ran during an output fault")):
+            app.go_cue((1,0))
+            app.go_next_cue()
+        with patch("enterprise_console.messagebox.askyesno",return_value=True):
+            require(app.acknowledge_output_fault() and app.installation_fault is None and app.patch.blackout,
+                    "Acknowledging an output fault must keep blackout and clear the pause")
         root.after(200,root.quit)
         root.mainloop()
     finally:

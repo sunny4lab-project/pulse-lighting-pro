@@ -60,6 +60,10 @@ def configure_console_styles(root):
     style.map("Treeview.Heading", background=[("active", "#35536c")])
     style.configure("Active.Compact.TButton", background="#245756", foreground="#c8f5eb")
     style.map("Active.Compact.TButton", background=[("active", "#316764")])
+    for name in ("Library.Compact.TButton", "Library.Active.Compact.TButton"):
+        style.configure(name, anchor="w")
+    style.configure("Footprint.TLabel", background="#163a44", foreground="#5ee0e6",
+                    font=("Segoe UI", 9, "bold"), padding=(8, 5))
     for field in ("TEntry", "TSpinbox", "TCombobox"):
         # The arrow buttons inherit light/dark bevel colours from clam, which drew
         # them as bright empty boxes on the dark theme. Match them to the field.
