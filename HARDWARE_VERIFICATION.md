@@ -24,6 +24,46 @@ All procedures below are pending. Software simulation is recorded in the automat
 | Installation and launch | Windows x64, macOS Apple Silicon and Intel where supported, Ubuntu x64 | Install or mount the distribution, launch, smoke-test preview, close, and remove. Confirm signing and notarization separately from build success. | App starts disarmed and closes cleanly. Platform and signature status are recorded. |
 
 
+## Physical verification record
+
+Entries below come from tests on real equipment. Simulated and loopback results are kept separately in the automated test suite and are not repeated here.
+
+### 2026-12-08 · ENTTEC DMX USB Pro on macOS · identity, connection and RDM discovery
+
+| Item | Recorded |
+| --- | --- |
+| Date | 2026-12-08, evening (America/Chicago) |
+| Operator | Project owner, signed in as the Pulse Administrator |
+| Host | macOS (Mac model and macOS version not recorded) |
+| Application build | `9d061cf` (branch `fix/rdm-physical-read-deadline`, CI run 48212261715, unsigned), merged as `045a7e4`. The earlier identity and connection steps used the RC1 universal DMG built from `c4465b8` |
+| Interface | ENTTEC DMX USB Pro · Widget Pro protocol · USB ID 0403:6001 · USB serial EN489643 · case serial 02309643 · firmware 2.4 |
+| Port | `/dev/cu.usbserial-EN489643` |
+| Physical output | Disarmed throughout. No DMX levels were sent to fixtures |
+
+| Step | Result | Status |
+| --- | --- | --- |
+| USB enumeration | Interface listed with USB ID and USB serial before any connection | **Physically verified** |
+| First identity probe | `[Errno 16] Resource busy`: another program held the port. Cleared once the port was released; Pulse itself was confirmed to close its handles | Environment issue, resolved |
+| Identity | Firmware 2.4 and case serial 02309643 read from the interface; ENTTEC driver selected automatically; RDM reported as supported (firmware 2.4, discovery and GET only) | **Physically verified** |
+| Operator permission | Connect refused until a Pulse operator account was created and signed in, as designed | **Physically verified** |
+| Connect and heartbeat | Connected, read-only heartbeat answered at 17 ms | **Physically verified** |
+| Universe assignment | Interface assigned to universe 8 | **Physically verified** |
+| RDM discovery, RC1 build `c4465b8` | Failed: "No ENTTEC widget reply for label 3". Cause: the reply deadline and the serial read timeout were equal, so replies were discarded unparsed. Fixed in `9d061cf` with a regression test using real serial read timing | Defect found physically, fixed |
+| RDM discovery, build `9d061cf` | **PASSED.** "8 RDM devices found at 20:27:28". Device information was read from each responder | **Physically verified** |
+
+RDM responders captured in the operator's screenshot (4 of the 8 rows were visible; the list holds 4 rows without scrolling):
+
+| UID | Manufacturer | Model | Address | Footprint | Personality | Software |
+| --- | --- | --- | --- | --- | --- | --- |
+| 009B:B43C2796 | Jiawei | LED WASH | 020 | 19 | 1/2 | 13.00.00 |
+| 009B:B69C457B | Jiawei | LED WASH | 058 | 19 | 1/2 | 13.00.00 |
+| 009B:D8BC419F | Jiawei | LED WASH | 001 | 19 | 1/2 | 13.00.00 |
+| 009B:E1547966 | Jiawei | LED WASH | 096 | 19 | 1/2 | 13.00.00 |
+
+The operator reported that all 8 discovered fixtures are Jiawei LED WASH units with 19-channel footprints, personality 1/2 and software 13.00.00. The UIDs and addresses of the other four were not captured. Record them at the next session.
+
+**Not yet verified on this rig:** a comparison of the RDM results with a reference controller; repeated discovery with collisions, timeouts and disconnects; the fixtures' channel mapping; any DMX output, including arming, levels, effects, strobe, blackout, and USB or DMX loss. Those rows of the procedure table above stay pending.
+
 ## External synchronization and audio
 
 | Equipment | Procedure | Expected result | Status |
