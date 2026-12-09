@@ -342,9 +342,14 @@ def open_fixture_report(parent, app, manager, device_key, responder, on_review, 
                                          ("label", "Slot label (E1.20)", 230), ("description", "Description", 230),
                                          ("default", "Default", 70), ("function", "Pulse function", 150)), 10)
     box.pack(fill="both", expand=True)
+    ttk.Label(frame, text="Raw RDM parameter data (hex)", style="Section.TLabel").pack(anchor="w", pady=(6, 0))
+    raw = tk.Text(frame, height=5, wrap="none", background="#0b1118", foreground="#c9d4e3",
+                  font=("Menlo", 9), relief="flat")
+    raw.pack(fill="x")
     buttons = ttk.Frame(frame)
     buttons.pack(fill="x", pady=(8, 0))
     dialog.state = {"report": None}
+    dialog.raw = raw
 
     def review():
         report = dialog.state["report"]
@@ -383,10 +388,19 @@ def open_fixture_report(parent, app, manager, device_key, responder, on_review, 
         for name, result in report["parameters"].items():
             parameters.insert("", "end", values=(name, result),
                               tags=("evidence" if result == "Supported" else "row",))
+        raw.configure(state="normal")
+        raw.delete("1.0", "end")
+        for item in report.get("raw", []):
+            request = f" [{item['request']}]" if item["request"] else ""
+            raw.insert("end", f"{item['parameter']}{request}: {item['result']}"
+                              + (f" · data {item['data']}" if item["data"] else "") + "\n")
+        raw.configure(state="disabled")
+        usable = report.get("named", 0) > 0
         for name in ([] if report["slots"] else report.get("names", [])):
             slots.insert("", "end", tags=("row",), values=(
-                name["channel"], "—", "not reported (no SLOT_INFO)", name["description"] or "(no description)", "—",
-                "choose in the editor"))
+                name["channel"], "—", "not reported (no SLOT_INFO)",
+                name["description"] or f"(no usable name: {name.get('note', 'no reply')})", "—",
+                "choose in the editor" if usable else "—"))
         for slot in report["slots"]:
             slots.insert("", "end", tags=("evidence" if slot["function"] else "row",), values=(
                 slot["channel"], slot["type"], f"{slot['label']} ({slot['label_id']})", slot["description"],
@@ -409,8 +423,14 @@ def open_fixture_report(parent, app, manager, device_key, responder, on_review, 
                 f"The fixture describes all {report['footprint']} channels. Review the profile built from its "
                 "own SLOT_INFO and save it for all identical fixtures."))
             dialog.buttons["Review and save as profile…"].state(["!disabled"])
+        elif report.get("names") and not usable:
+            verdict.configure(foreground=WARN, text=(
+                f"The fixture answers SLOT_DESCRIPTION for {len(report['names'])} channels, but none of the answers "
+                "contains a usable name (the raw data is shown below), and it does not declare channel functions "
+                "(no SLOT_INFO). Its channels cannot be identified over RDM: create the profile from the "
+                "manufacturer's DMX chart."))
         elif report.get("names"):
-            named = sum(1 for name in report["names"] if name["description"])
+            named = report.get("named", 0)
             verdict.configure(foreground=WARN, text=(
                 f"The fixture names {named} of its {report['footprint']} channels (SLOT_DESCRIPTION) but does not "
                 "declare their functions (SLOT_INFO is not supported), so Pulse will not decide them. Use "

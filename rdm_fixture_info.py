@@ -125,6 +125,24 @@ def _text(data):
     return data.rstrip(b"\0").decode("ascii", "replace").strip()
 
 
+def description_text(data):
+    """(text, note) for a description field. Text is "" unless it holds readable characters."""
+    if not data:
+        return "", "empty (0 bytes)"
+    trimmed = data.rstrip(b"\0 ").lstrip(b"\0 ")
+    if not trimmed:
+        return "", f"blank ({len(data)} bytes of NUL/space)"
+    text = trimmed.decode("utf-8", "replace")
+    if "\ufffd" in text or not any(ch.isalnum() for ch in text) or not text.isprintable():
+        return "", f"unreadable ({len(data)} bytes, not text)"
+    return text.strip()[:64], f"{len(trimmed)} characters"
+
+
+def hex_bytes(data, limit=48):
+    shown = " ".join(f"{byte:02X}" for byte in data[:limit])
+    return (shown + (" …" if len(data) > limit else "")) or "(no data)"
+
+
 def inspect_fixture(client, uid, info):
     """What the fixture says about its channels. `info` is its DEVICE_INFO (RdmDiscovery.device_info)."""
     footprint, personality, count = info["footprint"], info["personality"], info["personality_count"]
@@ -133,7 +151,7 @@ def inspect_fixture(client, uid, info):
               "software": info.get("firmware_label", ""), "footprint": footprint, "personality": personality,
               "personality_count": count, "parameters": {}, "supported": None, "model_description": "",
               "product_details": [], "personalities": [], "slots": [], "complete": False, "problems": [],
-              "profile": None, "names": []}
+              "profile": None, "names": [], "named": 0, "raw": []}
     status = report["parameters"]
 
     supported_reply = get(client, uid, SUPPORTED_PARAMETERS)
@@ -151,6 +169,9 @@ def inspect_fixture(client, uid, info):
         reply = get(client, uid, pid, data)
         if name not in status or reply.kind == "ack":
             status[name] = reply.text
+        if len(report["raw"]) < 80:            # raw parameter data, for inspection and the hardware report
+            report["raw"].append({"parameter": name, "request": hex_bytes(data) if data else "",
+                                  "result": reply.text, "data": hex_bytes(reply.data) if reply.kind == "ack" else ""})
         return reply.data if reply.kind == "ack" else None
 
     data = ask(DEVICE_MODEL_DESCRIPTION)
@@ -182,12 +203,12 @@ def inspect_fixture(client, uid, info):
     if data is not None and len(data) % 3 == 0:
         defaults = {offset: value for offset, value in
                     (struct.unpack(">HB", data[index:index + 3]) for index in range(0, len(data), 3))}
-    descriptions = {}
+    descriptions, notes = {}, {}
     if entries:
         for offset, _kind, _label in entries:
             data = ask(SLOT_DESCRIPTION, offset.to_bytes(2, "big"))
             if data is not None and len(data) >= 2 and int.from_bytes(data[:2], "big") == offset:
-                descriptions[offset] = _text(data[2:])
+                descriptions[offset], notes[offset] = description_text(data[2:])
             elif status.get("SLOT_DESCRIPTION", "").startswith("Not supported"):
                 break
 
@@ -197,15 +218,24 @@ def inspect_fixture(client, uid, info):
         if supported is not None and SLOT_DESCRIPTION not in supported:
             status["SLOT_DESCRIPTION"] = "Not supported (not listed in SUPPORTED_PARAMETERS)"
         else:
+            mismatched = 0
             for offset in range(footprint):
                 data = ask(SLOT_DESCRIPTION, offset.to_bytes(2, "big"))
                 if data is not None and len(data) >= 2 and int.from_bytes(data[:2], "big") == offset:
-                    descriptions[offset] = _text(data[2:])
+                    descriptions[offset], notes[offset] = description_text(data[2:])
+                elif data is not None:
+                    mismatched += 1                # answered for a different slot, or too short
                 elif offset == 0 and not status.get("SLOT_DESCRIPTION", "").startswith("Supported"):
                     break                          # not answered for the first channel: stop asking
-            if descriptions:
-                status["SLOT_DESCRIPTION"] = (f"Supported ({len(descriptions)} of {footprint} channels named)")
-        report["names"] = [{"channel": offset + 1, "description": descriptions.get(offset, "")}
+            named = sum(1 for text in descriptions.values() if text)
+            if descriptions or mismatched:
+                # Answered is not the same as named: count only readable descriptions.
+                status["SLOT_DESCRIPTION"] = (
+                    f"Answered for {len(descriptions)} of {footprint} channels; {named} with a usable name"
+                    + (f"; {mismatched} replies for the wrong slot" if mismatched else ""))
+            report["named"] = named
+        report["names"] = [{"channel": offset + 1, "description": descriptions.get(offset, ""),
+                            "note": notes.get(offset, "no reply")}
                            for offset in range(footprint)] if descriptions else []
     by_offset = {offset: (kind, label) for offset, kind, label in entries}
     master = any(kind == 0 and label == 0x0002 for kind, label in by_offset.values())

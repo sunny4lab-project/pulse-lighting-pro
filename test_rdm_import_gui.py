@@ -245,6 +245,14 @@ class FixtureReportTests(RdmImportDialogTests):
         self.assertTrue(all(variable.get() == "" for variable in editor.functions))     # nothing decided for you
         self.assertIn("SLOT_DESCRIPTION", editor.values["reference"].get())
 
+    def test_answers_without_names_keep_the_names_button_disabled(self):
+        from test_rdm_fixture_info import BASE, JIAWEI_SUPPORTED, PRIMARY
+        slots = [(PRIMARY, 0xFFFF, "", 0) for _ in range(19)]
+        _window, report = self.open_report(dict(BASE, supported_parameters=JIAWEI_SUPPORTED, slots=slots,
+                                                nack_unknown=True))
+        self.assertTrue(report.buttons["Create profile from the fixture's channel names…"].instate(["disabled"]))
+        self.assertIn("SLOT_DESCRIPTION [00 00]", report.raw.get("1.0", "end"))
+
     def test_fixture_that_does_not_describe_its_channels_reports_why(self):
         from test_rdm_fixture_info import BASE
         _window, report = self.open_report(dict(BASE, nack_unknown=True))

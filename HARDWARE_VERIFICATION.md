@@ -63,7 +63,9 @@ The operator reports RDM manufacturer ID `009B` and model ID `0001` for these fi
 | DEFAULT_SLOT_VALUE | Not supported (not listed) |
 | SLOT_DESCRIPTION | Listed as supported; not queried by that build because it waited for SLOT_INFO's slot list |
 
-**Physically verified:** the fixtures do not declare channel functions (no SLOT_INFO), so a profile cannot be built automatically. Pan and tilt invert support confirms moving heads. The next build asks SLOT_DESCRIPTION for channels 1–19 directly; whether the fixtures return names is pending that run. Neither bundled library (Open Fixture Library, QLC+) contains this manufacturer, so the rig needs a custom profile written from the manufacturer's 19-channel chart.
+**Physically verified:** the fixtures do not declare channel functions (no SLOT_INFO), so a profile cannot be built automatically. Pan and tilt invert support confirms moving heads. **SLOT_DESCRIPTION, 2026-12-08 23:48 (build `c03ff5e`, same fixture):** the fixture answered SLOT_DESCRIPTION for all 19 channels, but none of the answers contained a usable name. That build mislabelled this as "19 of 19 channels named"; the next build counts answered and named separately and shows the raw reply bytes for inspection. **Physically verified: these fixtures cannot be identified channel by channel over RDM.** The profile must come from the manufacturer's DMX chart.
+
+Library search (2026-12-08): of the bundled Open Fixture Library and QLC+ definitions, only the Clay Paky A.LEDA Wash K5 has both a 19- and a 47-channel mode, and it has four modes (19, 30, 40, 47) where this fixture reports two; it is not this fixture and its layout must not be used. No definition carries RDM manufacturer ID 009B. Neither bundled library (Open Fixture Library, QLC+) contains this manufacturer, so the rig needs a custom profile written from the manufacturer's 19-channel chart.
 
 RDM responders captured in the operator's screenshot (4 of the 8 rows were visible; the list holds 4 rows without scrolling):
 

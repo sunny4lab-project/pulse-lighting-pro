@@ -80,11 +80,28 @@ class NamedOnlyTests(unittest.TestCase):
         self.assertFalse(report["complete"])
         self.assertIsNone(report["profile"])
         self.assertEqual([name["description"] for name in report["names"]], [f"Test name {n}" for n in range(1, 20)])
-        self.assertEqual(report["parameters"]["SLOT_DESCRIPTION"], "Supported (19 of 19 channels named)")
+        self.assertEqual(report["parameters"]["SLOT_DESCRIPTION"],
+                         "Answered for 19 of 19 channels; 19 with a usable name")
+        self.assertEqual(report["named"], 19)
         self.assertEqual(report["parameters"]["SLOT_INFO"], "Not supported (not listed in SUPPORTED_PARAMETERS)")
         self.assertIn("does not declare its channel functions", report["problems"][0])
         self.assertEqual({command for command, _pid in bus.commands}, {0x20})
         self.assertNotIn(SLOT_INFO, {pid for _command, pid in bus.commands})
+
+    def test_answers_without_usable_names_are_not_counted_as_names(self):
+        """Physical 23:48: replies for all 19 channels, no usable descriptions."""
+        for blank in ("", "\0\0\0\0", "    ", "\x01\x02"):
+            with self.subTest(blank=repr(blank)):
+                slots = [(PRIMARY, 0xFFFF, blank, 0) for _ in range(19)]
+                report, _bus = inspect(dict(BASE, supported_parameters=JIAWEI_SUPPORTED, slots=slots,
+                                            nack_unknown=True))
+                self.assertEqual(report["named"], 0)
+                self.assertEqual(report["parameters"]["SLOT_DESCRIPTION"],
+                                 "Answered for 19 of 19 channels; 0 with a usable name")
+                self.assertTrue(all(name["description"] == "" for name in report["names"]))
+                raw = [item for item in report["raw"] if item["parameter"] == "SLOT_DESCRIPTION"]
+                self.assertEqual(len(raw), 19)
+                self.assertTrue(raw[0]["data"].startswith("00 00"))        # slot number 0, then the text bytes
 
     def test_listed_but_refused_slot_description_stops_after_the_first_channel(self):
         fixture = dict(BASE, supported_parameters=[0x0121], nack_unknown=True)    # listed, no slot data
