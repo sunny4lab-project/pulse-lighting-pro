@@ -212,7 +212,20 @@ def open_rdm_import(app, manager=None, device_key=None):
         return [row for row in state["rows"] if row.uid in chosen]
 
     def select_ready():
-        table.selection_set([row.uid for row in state["rows"] if row.ready])
+        ready = [row.uid for row in state["rows"] if row.ready]
+        if ready:
+            table.selection_set(ready)
+            status.configure(text=f"Selected the {len(ready)} ready fixture{'s' if len(ready) != 1 else ''}.",
+                             foreground=GOOD)
+        else:
+            # Nothing is ready yet (usually: no profile): select everything so a profile can be chosen for all.
+            table.selection_set([row.uid for row in state["rows"]])
+            status.configure(text=f"None is ready yet, so all {len(state['rows'])} fixtures are selected. "
+                                  "Choose or create a profile for them first.", foreground=WARN)
+
+    def select_all(_event=None):
+        table.selection_set(table.get_children())
+        return "break"
 
     def target_row():
         rows = selected_rows()
@@ -371,12 +384,18 @@ def open_rdm_import(app, manager=None, device_key=None):
         window.buttons[label].pack(side="left", padx=(0, 4))
     ttk.Button(actions, text="Close", style="Compact.TButton", command=window.destroy).pack(side="right")
     source_box.bind("<<ComboboxSelected>>", choose_source)
+    for sequence in ("<Command-a>", "<Control-a>"):
+        try:
+            table.bind(sequence, select_all)
+        except tk.TclError:
+            pass                                      # <Command-…> exists only on macOS
     universe_var.trace_add("write", lambda *_: refresh())
     reload_profiles()
     load_sources()
     refresh()
     window.rdm_import_state = state        # for automated verification
     window.table = table
+    window.select_all = select_all
     window.group_var, window.universe_var = group_var, universe_var
     return window
 

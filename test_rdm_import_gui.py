@@ -88,6 +88,17 @@ class RdmImportDialogTests(unittest.TestCase):
         self.assertEqual(mapping_problems(self.patch), [])
         self.assertEqual({r["confirmed"]["by"] for r in rdm_records(self.patch).values()}, {"admin"})
 
+    def test_select_all_ready_selects_everything_when_nothing_is_ready(self):
+        from rdm_import_workspace import open_rdm_import
+        window = open_rdm_import(self.app, FakeManager(RIG))
+        self.root.update()
+        window.buttons["Select all ready"].invoke()
+        self.assertEqual(len(window.table.selection()), 8)            # none ready: all selected
+        window.table.selection_set(())
+        self.assertTrue(window.table.bind("<Control-a>"))                # ⌘A on macOS, Ctrl+A elsewhere
+        self.assertEqual(window.select_all(), "break")
+        self.assertEqual(len(window.table.selection()), 8)
+
     def test_no_profile_rows_are_not_importable(self):
         from rdm_import_workspace import open_rdm_import
         window = open_rdm_import(self.app, FakeManager(RIG))
