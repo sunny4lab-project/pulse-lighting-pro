@@ -9,7 +9,9 @@ def widget_packet(label, payload=b""):
     return b"\x7e"+bytes([label])+pack("<H",len(payload))+payload+b"\xe7"
 
 
-DISCOVERY_REPLY_SECONDS=.06
+# 60 ms proved too short on a physical ENTTEC DMX USB Pro on macOS (replies arrived after it);
+# 120 ms is the window that found all eight fixtures of the acceptance rig.
+DISCOVERY_REPLY_SECONDS=.12
 
 
 class EnttecRdm:
@@ -98,6 +100,13 @@ class EnttecRdm:
                 int.from_bytes(packet[9:15],"big")!=self.controller_uid or packet[20] not in (0x10,0x20)):
             raise ValueError("Only controller discovery and GET requests are supported")
         discovery=packet[20:23]==b"\x10\x00\x01"
+        if discovery:
+            # A late reply to the previous branch must not be read as this branch's answer.
+            self.buffer.clear()
+            try:
+                self.port.reset_input_buffer()
+            except (AttributeError,OSError):
+                pass
         self._send(11 if discovery else 7,packet)
         if not discovery and packet[3:9]==b"\xff"*6:
             return None

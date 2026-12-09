@@ -85,6 +85,22 @@ class LineTests(unittest.TestCase):
                 found, client, _reader = scan(RealLineBus(fixtures(), lose_every=lose_every))
                 self.assertEqual(found, sorted(RIG))
 
+    def test_a_pass_that_heard_fixtures_but_found_none_is_repeated(self):
+        """Physical 22:42: whole range answered (collision), both halves silent -> 0 found, 1 pass."""
+        class LostHalves(RealLineBus):
+            def exchange(self, packet):
+                discovery = packet[20] == 0x10 and int.from_bytes(packet[21:23], "big") == 1
+                if discovery:
+                    self.count += 1
+                    if self.count in (2, 3):              # the replies to both halves are lost once
+                        super().exchange(packet)
+                        return None
+                return super().exchange(packet)
+
+        found, client, reader = scan(LostHalves(fixtures()))
+        self.assertEqual(found, sorted(RIG))
+        self.assertGreaterEqual(client.passes, 2)
+
     def test_passes_stop_when_nothing_new_is_found(self):
         found, client, _reader = scan(SimulatedRdmBus(fixtures()))
         self.assertEqual(found, sorted(RIG))

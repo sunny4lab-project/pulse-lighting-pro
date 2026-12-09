@@ -46,7 +46,7 @@ class RdmDiscovery:
             raise ValueError("Invalid RDM acknowledgment")
         return reply[24:-2]
 
-    def discover_uids(self, limit=1024, max_queries=65536, max_passes=3):
+    def discover_uids(self, limit=1024, max_queries=65536, max_passes=4):
         if type(limit) is not int or limit < 1 or type(max_queries) is not int or max_queries < 1:
             raise ValueError("Discovery limits must be positive integers")
         found = set()
@@ -57,12 +57,15 @@ class RdmDiscovery:
         try:
             self._command(BROADCAST, 0x10, UNMUTE)
             # Responders already found stay muted, so each further pass only hears those a
-            # collision or a lost reply hid. Stop when a pass adds nothing (E1.20 practice).
+            # collision or a lost reply hid. Stop after a pass that adds nothing and heard
+            # nothing it could not resolve; a pass that heard responders but found none
+            # (replies lost on the line) is repeated.
             for _ in range(max_passes):
                 self.passes += 1
-                before = len(found)
+                before, collisions = len(found), self.collisions
                 self._discovery_pass(found, limit, max_queries)
-                if len(found) == before:
+                heard_unresolved = self.collisions > collisions and len(found) == before
+                if len(found) == before and not heard_unresolved:
                     break
         finally:
             self._command(BROADCAST, 0x10, UNMUTE)
