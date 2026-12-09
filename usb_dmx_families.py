@@ -219,6 +219,7 @@ class WidgetRdmController:
 
     def __init__(self, port, timeout=.12):
         from enttec_rdm import EnttecRdm
+        drain(port)  # drop any stale heartbeat bytes before the RDM exchange
         reader = object.__new__(EnttecRdm)
         reader._initialize(port, timeout)
         hardware = reader.probe()
