@@ -26,6 +26,7 @@ class RdmDiscovery:
         self.passes = 0
         self.collisions = 0
         self.unresolved = []
+        self.interrupted = ""
 
     def _next(self):
         self.transaction = (self.transaction + 1) % 256
@@ -54,6 +55,7 @@ class RdmDiscovery:
         self.passes = 0
         self.collisions = 0
         self.unresolved = []
+        self.interrupted = ""
         try:
             self._command(BROADCAST, 0x10, UNMUTE)
             # Responders already found stay muted, so each further pass only hears those a
@@ -63,12 +65,20 @@ class RdmDiscovery:
             for _ in range(max_passes):
                 self.passes += 1
                 before, collisions = len(found), self.collisions
-                self._discovery_pass(found, limit, max_queries)
+                try:
+                    self._discovery_pass(found, limit, max_queries)
+                except (OSError, TimeoutError, RuntimeError) as exc:
+                    # Keep every responder already found; report why the scan stopped early.
+                    self.interrupted = str(exc) or type(exc).__name__
+                    break
                 heard_unresolved = self.collisions > collisions and len(found) == before
                 if len(found) == before and not heard_unresolved:
                     break
         finally:
-            self._command(BROADCAST, 0x10, UNMUTE)
+            try:
+                self._command(BROADCAST, 0x10, UNMUTE)
+            except OSError:
+                pass                          # responders unmute themselves on the next scan
         return sorted(found)
 
     def _discovery_pass(self, found, limit, max_queries):
@@ -78,8 +88,10 @@ class RdmDiscovery:
             self.queries += 1
             if self.queries > max_queries:
                 raise RuntimeError("RDM discovery query budget exhausted")
-            # One request per branch: a reply lost on the line is picked up by the next pass.
-            reply = self.exchange(unique_branch(self.source, self._next(), lower, upper))
+            for _ in range(2):                    # as in the physically verified PR #15
+                reply = self.exchange(unique_branch(self.source, self._next(), lower, upper))
+                if reply is not None:
+                    break
             if reply is None:
                 continue
             try:

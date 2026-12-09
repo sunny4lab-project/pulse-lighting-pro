@@ -222,7 +222,16 @@ class WidgetRdmController:
         drain(port)  # drop any stale heartbeat bytes before the RDM exchange
         reader = object.__new__(EnttecRdm)
         reader._initialize(port, timeout)
-        hardware = reader.probe()
+        for attempt in range(3):
+            # Just after the port opens the widget can miss its first query (seen on macOS).
+            try:
+                hardware = reader.probe()
+                break
+            except TimeoutError:
+                if attempt == 2:
+                    raise
+                drain(port)
+                reader.buffer.clear()
         if not hardware["rdm_controller"]:
             raise PermissionError("The interface did not report an RDM controller firmware")
         self.reader = reader
@@ -239,6 +248,8 @@ class WidgetRdmController:
                         f"collisions, {stats['silent']} silent")
         if client.unresolved:
             self.summary += f" · {len(client.unresolved)} UID(s) answered unreadably"
+        if client.interrupted:
+            self.summary += f" · stopped early ({client.interrupted}); fixtures found so far are kept"
         self.stats = dict(stats, passes=client.passes, unresolved=[f"{u:012X}" for u in client.unresolved])
         for uid in uids:
             try:

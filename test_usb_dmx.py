@@ -358,6 +358,37 @@ class ManagerTests(unittest.TestCase):
         self.assertIn(key, self.manager.connections)
         self.assertIsNot(held, None)
 
+    def test_a_scan_that_misses_fixtures_keeps_the_earlier_ones(self):
+        widget = self.rdm_rig()
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.rdm_discover(key)
+        self.assertEqual(len(self.manager.devices[key].rdm_responders), 8)
+        for uid in list(widget.bus.fixtures)[:2]:
+            widget.bus.fixtures.pop(uid)                       # two fixtures silent on this scan
+        self.manager.rdm_discover(key)
+        responders = self.manager.devices[key].rdm_responders
+        self.assertEqual(len(responders), 8)
+        self.assertEqual(sum(r["seen"] is False for r in responders), 2)
+        self.assertIn("2 more from an earlier scan kept", self.manager.devices[key].rdm_scan)
+
+    def test_first_query_missed_after_opening_is_retried(self):
+        widget = self.rdm_rig()
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        real_write, missed = widget.write, [1]
+
+        def write(message):
+            if message[1] == 3 and missed[0]:
+                missed[0] -= 1
+                return len(message)                            # the first identity query goes unanswered
+            return real_write(message)
+        widget.write = write
+        self.manager.rdm_discover(key)
+        self.assertEqual(len(self.manager.devices[key].rdm_responders), 8)
+
     def test_automatic_discovery_runs_once_per_interface_and_again_after_replug(self):
         self.rdm_rig()
         submitted = []

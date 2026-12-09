@@ -464,12 +464,21 @@ class HardwareManager:
             if controller is None:
                 self._update(key, rdm_scan=f"RDM discovery is not available: {device.rdm_detail or device.rdm}")
                 return
-            responders = tuple(controller.discover())
+            seen = tuple(dict(responder, seen=True) for responder in controller.discover())
             stamp = time.strftime("%H:%M:%S")
             summary = getattr(controller, "summary", "")
-            self._update(key, rdm_responders=responders,
-                         rdm_scan=f"{len(responders)} RDM device{'s' if len(responders) != 1 else ''} found at {stamp}"
-                                  + (f" ({summary})" if summary else ""),
+            # A scan that misses fixtures found earlier on this line does not discard them:
+            # they stay listed, marked as not seen in the latest scan.
+            with self.lock:
+                current = self.devices.get(key, device)
+            uids = {responder["uid"] for responder in seen}
+            kept = tuple(dict(responder, seen=False) for responder in current.rdm_responders
+                         if responder.get("uid") not in uids and responder.get("address"))
+            note = (f"{len(seen)} RDM device{'s' if len(seen) != 1 else ''} found at {stamp}"
+                    + (f" ({summary})" if summary else ""))
+            if kept:
+                note += f" · {len(kept)} more from an earlier scan kept (not seen this time)"
+            self._update(key, rdm_responders=seen + kept, rdm_scan=note,
                          rdm_stats=getattr(controller, "stats", {}))
         except (OSError, ValueError, RuntimeError, TimeoutError, PermissionError, ImportError) as exc:
             self._update(key, rdm_scan=f"RDM discovery failed: {exc}")

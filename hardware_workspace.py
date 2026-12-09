@@ -489,7 +489,9 @@ def build_hardware_manager(page, app, *, manager=None):
         rdm_table.delete(*rdm_table.get_children())
         for index, responder in enumerate(device.rdm_responders):
             rdm_table.insert("", "end", iid=f"r{index}", text=responder["uid"],
-                             values=(responder["manufacturer"], responder["model"],
+                             values=(responder["manufacturer"],
+                                     responder["model"] + (" · not seen in last scan" if responder.get("seen") is False
+                                                           else ""),
                                      f"{responder['address']:03}" if responder["address"] else "—",
                                      responder["footprint"] or "—", responder["personality"], responder["software"]))
         rdm_status.configure(text=device.rdm_scan or (

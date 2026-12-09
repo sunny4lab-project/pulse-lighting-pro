@@ -29,8 +29,11 @@ class PhaseTwoTests(unittest.TestCase):
         self.assertEqual(result["model"], "Head")
         self.assertEqual(result["firmware_label"], "1.2")
         self.assertEqual(result["supported_parameters"], [0x00E0, 0x0200])
-        with self.assertRaisesRegex(RuntimeError, "query budget"):
-            client.discover_uids(max_queries=1)
+        # The query budget still stops discovery; responders found so far are kept and the
+        # reason is reported instead of discarding the scan.
+        partial = client.discover_uids(max_queries=1)
+        self.assertTrue(set(partial) <= set(devices))
+        self.assertIn("query budget", client.interrupted)
         self.assertFalse(bus.muted)
 
     def test_rdm_device_info_retries_silence_with_new_transaction(self):

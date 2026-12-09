@@ -116,23 +116,19 @@ class EnttecRdm:
         deadline=monotonic()+(min(self.timeout,DISCOVERY_REPLY_SECONDS) if discovery else self.timeout)
         while (reply:=self._receive(deadline)) is not None:
             label,payload=reply
-            if label==12:
-                # The widget's own "no RDM response" report: the request went unanswered.
-                break
             if label!=5 or len(payload)<1:
-                continue
+                continue                        # as in the physically verified PR #15: wait for label 5
             status,data=payload[0],payload[1:]
             if discovery:
                 if data.startswith(b"\xcc") and len(data)>=26:
                     continue                    # a late reply to an earlier request
-                if status:
-                    # E1.20: anything heard during a discovery branch means at least one
-                    # responder answered. A corrupted reply is a collision; split the branch.
-                    stats["widget_errors"]+=1
-                    stats["collisions"]+=1
-                    return data or b"\x00"
                 if not data:
                     continue
+                if status:
+                    # E1.20: a corrupted discovery reply still means responders answered: a collision.
+                    stats["widget_errors"]+=1
+                    stats["collisions"]+=1
+                    return data
                 stats["answered"]+=1
                 return data                      # undecodable data is a collision for the caller
             if status:
