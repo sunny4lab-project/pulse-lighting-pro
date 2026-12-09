@@ -60,7 +60,16 @@ RDM responders captured in the operator's screenshot (4 of the 8 rows were visib
 | 009B:D8BC419F | Jiawei | LED WASH | 001 | 19 | 1/2 | 13.00.00 |
 | 009B:E1547966 | Jiawei | LED WASH | 096 | 19 | 1/2 | 13.00.00 |
 
-The operator reported that all 8 discovered fixtures are Jiawei LED WASH units with 19-channel footprints, personality 1/2 and software 13.00.00. The UIDs and addresses of the other four were not captured. Record them at the next session.
+The other four, captured at 21:25 in the *Import RDM fixtures* screen (build `456bf9c` of PR #16), all Jiawei LED WASH, 19 channels, personality 1/2:
+
+| UID | Address |
+| --- | --- |
+| 009B:6DBA5CCB | 039 |
+| 009B:1EADFCD4 | 077 |
+| 009B:2AA32BA9 | 115 |
+| 009B:0AFE8196 | 134 |
+
+The complete rig: eight fixtures on universe 8 at 001, 020, 039, 058, 077, 096, 115 and 134, spaced exactly 19 apart with no overlaps. The import screen listed all eight with 0 address conflicts and *Needs a verified profile* for each, as designed.
 
 **Repeat session, 2026-12-08 21:11–21:18 (build `ab439f0`, PR #16):** with the interface **connected** (heartbeat 3 ms), two discoveries reported "0 RDM devices found" with no error. After **Disconnect**, discovery found all 8 again; the visible rows (001, 020, 058, 096) matched the first scan exactly. Cause not yet identified; workaround: disconnect before discovering. The *Import into patch…* button stayed disabled after start-up (software defect, fixed in PR #16).
 
