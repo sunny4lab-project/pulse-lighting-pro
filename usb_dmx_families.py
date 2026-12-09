@@ -237,6 +237,13 @@ class WidgetRdmController:
         self.reader = reader
         self.controller_uid = reader.controller_uid
 
+    def inspect(self, uid):
+        """Read-only: what the fixture reports about its channels (rdm_fixture_info)."""
+        from rdm_discovery import RdmDiscovery
+        from rdm_fixture_info import inspect_fixture
+        client = RdmDiscovery(self.controller_uid, self.reader.exchange)
+        return inspect_fixture(client, uid, client.device_info(uid))
+
     def discover(self, limit=128):
         from rdm_discovery import RdmDiscovery
         client = RdmDiscovery(self.controller_uid, self.reader.exchange)

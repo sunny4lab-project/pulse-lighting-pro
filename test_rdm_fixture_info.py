@@ -1,0 +1,127 @@
+"""Fixtures describing their own channels over RDM (read-only GETs).
+
+Simulated responders are modelled on the physical rig (RDM manufacturer 009B, model 0001,
+software 13.00.00, personality 1 of 2, 19 channels). Which parameters the real fixtures
+support is unknown until the in-app check runs on them; these tests cover both outcomes.
+"""
+import unittest
+
+from enttec_rdm import EnttecRdm, SimulatedWidget
+from rdm_discovery import RdmDiscovery, SimulatedRdmBus
+from rdm_fixture_info import (DEFAULT_SLOT_VALUE, DEVICE_MODEL_DESCRIPTION, DMX_PERSONALITY_DESCRIPTION,
+                              PRODUCT_DETAIL_ID_LIST, SLOT_DESCRIPTION, SLOT_INFO, inspect_fixture)
+
+UID = 0x009BD8BC419F
+BASE = {"model_id": 0x0001, "footprint": 19, "address": 1, "personality": 1, "personality_count": 2,
+        "manufacturer": "Jiawei", "model": "LED WASH", "firmware_label": "13.00.00",
+        "personality_names": {1: "19CH", 2: "Extended"}}
+PRIMARY = 0
+# A 19-slot moving wash described with E1.20 slot types and label IDs (test data, not the Jiawei chart).
+SLOTS = [(PRIMARY, 0x0101, "Pan", 128), (1, 0, "Pan fine", 0), (PRIMARY, 0x0102, "Tilt", 128),
+         (1, 2, "Tilt fine", 0), (3, 0, "Pan/tilt speed", 0), (PRIMARY, 0x0002, "Master dimmer", 0),
+         (PRIMARY, 0x0404, "Strobe", 0), (PRIMARY, 0x0205, "Red", 0), (PRIMARY, 0x0206, "Green", 0),
+         (PRIMARY, 0x0207, "Blue", 0), (PRIMARY, 0x0212, "White", 0), (PRIMARY, 0x0405, "Zoom", 0),
+         (PRIMARY, 0x0504, "Colour macros", 0), (PRIMARY, 0x0504, "Auto programs", 0),
+         (3, 13, "Program speed", 0), (PRIMARY, 0x0502, "Sound control", 0), (PRIMARY, 0xFFFF, "", 0),
+         (PRIMARY, 0x0502, "Reset", 0), (PRIMARY, 0x0001, "Ring intensity", 0)]
+
+
+def inspect(fixture, uid=UID):
+    bus = SimulatedRdmBus({uid: fixture})
+    client = RdmDiscovery(0x454E12345678, bus.exchange)
+    return inspect_fixture(client, uid, client.device_info(uid)), bus
+
+
+class NotDescribedTests(unittest.TestCase):
+    """A fixture that does not report its slots: no profile, and exactly why."""
+
+    def test_parameters_not_listed_are_reported_and_not_queried(self):
+        fixture = dict(BASE, supported_parameters=[0x0060, DMX_PERSONALITY_DESCRIPTION], nack_unknown=True)
+        report, bus = inspect(fixture)
+        self.assertFalse(report["complete"])
+        self.assertIsNone(report["profile"])
+        status = report["parameters"]
+        self.assertEqual(status["SUPPORTED_PARAMETERS"], "Supported")
+        for name in ("DEVICE_MODEL_DESCRIPTION", "PRODUCT_DETAIL_ID_LIST", "SLOT_INFO", "DEFAULT_SLOT_VALUE"):
+            self.assertEqual(status[name], "Not supported (not listed in SUPPORTED_PARAMETERS)", name)
+        self.assertEqual(status["DMX_PERSONALITY_DESCRIPTION"], "Supported")
+        self.assertEqual([p["description"] for p in report["personalities"]], ["19CH", "Extended"])
+        self.assertIn("SLOT_INFO: Not supported", report["problems"][0])
+        self.assertEqual(status["SLOT_DESCRIPTION"], "Not supported (not listed in SUPPORTED_PARAMETERS)")
+        queried = {pid for _command, pid in bus.commands}
+        self.assertFalse(queried & {SLOT_INFO, SLOT_DESCRIPTION, DEFAULT_SLOT_VALUE, PRODUCT_DETAIL_ID_LIST})
+
+    def test_fixture_without_supported_parameters_gets_each_nack_reported(self):
+        fixture = dict(BASE, nack_unknown=True)                 # SUPPORTED_PARAMETERS not answered
+        report, _bus = inspect(fixture)
+        status = report["parameters"]
+        self.assertEqual(status["SUPPORTED_PARAMETERS"], "Not supported: unknown parameter (NR_UNKNOWN_PID)")
+        self.assertEqual(status["SLOT_INFO"], "Not supported: unknown parameter (NR_UNKNOWN_PID)")
+        self.assertEqual(status["SLOT_DESCRIPTION"], "Not queried: needs the slot list from SLOT_INFO")
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["slots"], [])
+
+    def test_only_get_requests_are_sent(self):
+        fixture = dict(BASE, supported_parameters=[SLOT_INFO, SLOT_DESCRIPTION, DEFAULT_SLOT_VALUE], slots=SLOTS)
+        _report, bus = inspect(fixture)
+        self.assertEqual({command for command, _pid in bus.commands}, {0x20})
+
+
+class DescribedTests(unittest.TestCase):
+    """A fixture that reports SLOT_INFO for every channel: a profile from its own data."""
+
+    def setUp(self):
+        self.fixture = dict(BASE, slots=SLOTS, product_details=[0x0004, 0x0101],
+                            supported_parameters=[DEVICE_MODEL_DESCRIPTION, PRODUCT_DETAIL_ID_LIST,
+                                                  DMX_PERSONALITY_DESCRIPTION, SLOT_INFO, SLOT_DESCRIPTION,
+                                                  DEFAULT_SLOT_VALUE])
+
+    def test_profile_from_slot_info(self):
+        report, _bus = inspect(self.fixture)
+        self.assertTrue(report["complete"], report["problems"])
+        channels = {offset: name for name, offset in report["profile"]["channels"].items()}
+        self.assertEqual(channels, {1: "Pan", 2: "PanFine", 3: "Tilt", 4: "TiltFine", 5: "MovementSpeed",
+                                    6: "Dimmer", 7: "Strobe", 8: "Red", 9: "Green", 10: "Blue", 11: "White",
+                                    12: "Zoom", 13: "Colour macros", 14: "Auto programs", 15: "Program speed",
+                                    16: "Sound control", 17: "Undefined", 18: "Reset", 19: "Ring intensity"})
+        self.assertEqual(report["profile"]["footprint"], 19)
+        self.assertIn("RDM (SLOT_INFO, SLOT_DESCRIPTION)", report["profile"]["documentation"])
+        self.assertIn("13.00.00", report["profile"]["documentation"])
+        self.assertEqual(report["slots"][0]["default"], 128)
+        self.assertEqual(report["product_details"], ["0x0004 LED", "0x0101 Colour wheel"])
+
+    def test_multi_part_replies_are_assembled(self):
+        report, _bus = inspect(dict(self.fixture, overflow=20))  # SLOT_INFO arrives in 20-byte parts
+        self.assertTrue(report["complete"])
+        self.assertEqual(len(report["slots"]), 19)
+
+    def test_slot_count_must_match_the_active_personality(self):
+        report, _bus = inspect(dict(self.fixture, slots=SLOTS[:18]))
+        self.assertFalse(report["complete"])
+        self.assertIn("describes 18 slots", report["problems"][0])
+
+    def test_no_intensity_slot_means_no_profile(self):
+        slots = [slot if slot[1] not in (0x0001, 0x0002) else (PRIMARY, 0x0504, slot[2], 0) for slot in SLOTS]
+        report, _bus = inspect(dict(self.fixture, slots=slots))
+        self.assertFalse(report["complete"])
+        self.assertIn("no intensity", report["problems"][0])
+
+    def test_through_the_enttec_widget_framing(self):
+        from usb_dmx_families import WidgetRdmController
+        widget = SimulatedWidget(SimulatedRdmBus({UID: self.fixture}), firmware=(2, 4))
+        controller = object.__new__(WidgetRdmController)
+        reader = EnttecRdm(widget, simulated=True)
+        reader.probe()
+        controller.reader, controller.controller_uid = reader, reader.controller_uid
+        report = controller.inspect(UID)
+        self.assertTrue(report["complete"])
+        nacking = SimulatedWidget(SimulatedRdmBus({UID: dict(BASE, nack_unknown=True)}), firmware=(2, 4))
+        reader = EnttecRdm(nacking, simulated=True)
+        reader.probe()
+        controller.reader, controller.controller_uid = reader, reader.controller_uid
+        report = controller.inspect(UID)
+        self.assertEqual(report["parameters"]["SLOT_INFO"], "Not supported: unknown parameter (NR_UNKNOWN_PID)")
+
+
+if __name__ == "__main__":
+    unittest.main()

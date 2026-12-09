@@ -203,6 +203,8 @@ class SimulatedRdmBus:
         self.fixtures = dict(fixtures)
         self.muted = set()
         self.collisions = 0
+        self.commands = []                 # (command class, pid) of every unicast request, for tests
+        self._overflow = {}
 
     def exchange(self, packet):
         destination = int.from_bytes(packet[3:9], "big")
@@ -227,6 +229,8 @@ class SimulatedRdmBus:
         if destination not in self.fixtures:
             return None
         circuit_fixture = self.fixtures[destination]
+        self.commands.append((command, pid))
+        response_type = 0
         if command == 0x10 and pid == MUTE:
             self.muted.add(destination)
             data = b"\0\0"
@@ -267,13 +271,42 @@ class SimulatedRdmBus:
             label_key = {MODEL_DESCRIPTION: "model", MANUFACTURER_LABEL: "manufacturer",
                          SOFTWARE_VERSION_LABEL: "firmware_label"}[pid]
             data = circuit_fixture.get(label_key, "").encode()[:32]
-        elif command == 0x20 and pid == SUPPORTED_PARAMETERS:
+        elif command == 0x20 and pid == SUPPORTED_PARAMETERS and not (
+                circuit_fixture.get("supported_parameters") is None and circuit_fixture.get("nack_unknown")):
             capabilities = circuit_fixture.get("supported_parameters")
             if capabilities is None:
                 return None
             data = b"".join(pid.to_bytes(2, "big") for pid in capabilities)
+        elif command == 0x20 and pid in (0x0070, 0x0120, 0x0121, 0x0122) and pid in circuit_fixture.get(
+                "supported_parameters", ()):
+            slots = circuit_fixture.get("slots", [])          # (type, label id, description, default)
+            if pid == 0x0070:
+                data = b"".join(code.to_bytes(2, "big") for code in circuit_fixture.get("product_details", []))
+            elif pid == 0x0120:
+                data = b"".join(struct.pack(">HBH", offset, kind, label)
+                                for offset, (kind, label, _text, _value) in enumerate(slots))
+            elif pid == 0x0122:
+                data = b"".join(struct.pack(">HB", offset, value) for offset, (_k, _l, _t, value) in enumerate(slots))
+            else:
+                offset = int.from_bytes(packet[24:26], "big")
+                if offset >= len(slots):
+                    data, response_type = (0x0006).to_bytes(2, "big"), 2
+                else:
+                    data = offset.to_bytes(2, "big") + slots[offset][2].encode()[:32]
+            chunk = circuit_fixture.get("overflow")
+            if chunk and len(data) > chunk and response_type == 0:
+                sent = self._overflow.get((destination, pid), 0)
+                if sent + chunk < len(data):
+                    self._overflow[(destination, pid)] = sent + chunk
+                    data, response_type = data[sent:sent + chunk], 3
+                else:
+                    self._overflow.pop((destination, pid), None)
+                    data = data[sent:]
+        elif command == 0x20 and circuit_fixture.get("nack_unknown"):
+            data, response_type = (0x0000).to_bytes(2, "big"), 2       # NACK: unknown PID
         else:
             return None
         response = (bytes((0xcc, 1, 24 + len(data))) + packet[9:15] + packet[3:9]
-                    + bytes((packet[15], 0, 0, 0, 0, command + 1)) + packet[21:23] + bytes((len(data),)) + data)
+                    + bytes((packet[15], response_type, 0, 0, 0, command + 1)) + packet[21:23]
+                    + bytes((len(data),)) + data)
         return response + (sum(response) & 65535).to_bytes(2, "big")

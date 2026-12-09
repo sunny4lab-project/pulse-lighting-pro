@@ -47,6 +47,7 @@ This checklist is authoritative. Tick an item only with evidence.
 - [ ] Strobe on a fixture whose review lists it, staying inside the reviewed strobe limit; an unreviewed fixture's strobe stays at its safe value
 - [ ] Emergency blackout with effects and strobe running
 - [x] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture: passed on 2026-12-08 with 8 Jiawei LED WASH fixtures after the read-timing fix (#15). A comparison against a reference controller and repeated discovery with collisions and disconnects are still open
+- [ ] Run *Read channels from fixture (RDM)* on one of the eight rig fixtures and record which parameters they support
 - [ ] Eight-fixture RDM acceptance rig (checklist section R): profile from the manufacturer's 19-channel chart, import, mapping confirmed on the fixtures, then individual and group control, effects, scenes and blackout on real output. Rehearsed in software by `verify_rdm_rig.py`; blocked on the fixture's channel chart
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro
@@ -83,6 +84,7 @@ This checklist is authoritative. Tick an item only with evidence.
 
 ## Recent changes
 
+- RDM fixture channel report: read-only GETs of SUPPORTED_PARAMETERS, DEVICE_MODEL_DESCRIPTION, PRODUCT_DETAIL_ID_LIST, DMX_PERSONALITY_DESCRIPTION, SLOT_INFO, SLOT_DESCRIPTION and DEFAULT_SLOT_VALUE; a profile is offered only when the fixture describes every channel, otherwise the unsupported parameters are listed.
 - Fixture profiles for RDM import: about 5,000 offline profiles (Open Fixture Library, MIT; QLC+, Apache 2.0) with ranked matching on RDM manufacturer, model, personality, names and channel count; import of Open Fixture Library, GDTF and QLC+ files; Create custom profile and Edit profile in the import window; a chosen profile applies to all identical fixtures. Channel functions only where a definition declares them.
 - Installation Output review: one review can be applied to every fixture with an identical channel layout (8 identical fixtures: 15 answers instead of about 120); manufacturer, model and chart are prefilled from RDM imports.
 - RDM fixture import (Hardware → Import into patch…, Patch → Import RDM fixtures, Fixtures → Import discovered RDM fixtures): bulk selection, automatic profile matching on RDM manufacturer, model, personality and footprint, conflict detection against the patch and between discovered fixtures, universe taken from the interface's assignment. A profile chosen once can be saved for that RDM model. Imported fixtures stay out of physical control until an engineer confirms their channel mapping (Patch → Review RDM channel mapping); the confirmation is stored in the show and lapses if the fixture's universe, address or channels change. Software and simulated-rig evidence only.

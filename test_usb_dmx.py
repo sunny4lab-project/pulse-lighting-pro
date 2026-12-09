@@ -389,6 +389,27 @@ class ManagerTests(unittest.TestCase):
         self.manager.rdm_discover(key)
         self.assertEqual(len(self.manager.devices[key].rdm_responders), 8)
 
+    def test_reading_fixture_channels_uses_a_fresh_port_and_reconnects(self):
+        from test_rdm_fixture_info import BASE, SLOTS
+        widget = self.rdm_rig()
+        described = 0x009B00000003
+        widget.bus.fixtures[described] = dict(BASE, address=58, slots=SLOTS,
+                                              supported_parameters=[0x0120, 0x0121, 0x0122])
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.connect(key)
+        self.manager.rdm_inspect(key, described)
+        report = self.manager.devices[key].rdm_details["009B:00000003"]
+        self.assertEqual(report["state"], "done")
+        self.assertTrue(report["complete"])
+        self.assertEqual(self.manager.devices[key].status, CONNECTED)
+        self.manager.rdm_inspect(key, 0x009B00000001)            # a fixture that reports no slots
+        report = self.manager.devices[key].rdm_details["009B:00000001"]
+        self.assertFalse(report["complete"])
+        self.assertIn("SLOT_INFO", report["problems"][0])
+        self.assertIn("rdm_details", self.manager.report()["usb_interfaces"][0])
+
     def test_automatic_discovery_runs_once_per_interface_and_again_after_replug(self):
         self.rdm_rig()
         submitted = []

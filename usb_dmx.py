@@ -54,6 +54,7 @@ class Device:
     rdm_scan: str = ""
     rdm_stats: dict = field(default_factory=dict)
     rdm_auto_done: bool = False      # automatic discovery already ran since the interface appeared
+    rdm_details: dict = field(default_factory=dict)   # uid -> what the fixture reports about its channels
     identified: bool = False
     probe_note: str = ""
     auto_probe: bool = False
@@ -235,6 +236,9 @@ class HardwareManager:
 
     def request(self, action, key):
         self._submit(getattr(self, action), key)
+
+    def request_inspect(self, key, uid):
+        self._submit(self.rdm_inspect, key, uid)
 
     def tick(self):
         """Called by the UI timer: rescans and heartbeats when due. Cheap when idle."""
@@ -488,6 +492,58 @@ class HardwareManager:
             if reconnect:
                 self.connect(key)
 
+    def rdm_inspect(self, key, uid):
+        """Read-only GETs asking one discovered fixture to describe its channels.
+
+        Runs on a freshly opened port like discovery; a connected interface is reconnected.
+        """
+        with self.lock:
+            device = self.devices.get(key)
+            handle = self.connections.get(key)
+        family = family_named(device.family) if device else None
+        label = f"{uid >> 32:04X}:{uid & 0xFFFFFFFF:08X}"
+        if device is None or family is None or not device.present or device.port in self.output_ports:
+            return
+
+        def record(entry):
+            with self.lock:
+                current = self.devices.get(key)
+                if current is not None:
+                    self.devices[key] = replace(current, rdm_details=dict(current.rdm_details, **{label: entry}))
+                    self.version += 1
+
+        record({"state": "reading"})
+        reconnect = handle is not None
+        if reconnect:
+            with self.lock:
+                self.connections.pop(key, None)
+            _close(handle)
+            self._update(key, status=NOT_CONNECTED, status_detail="Paused to read fixture details", latency_ms=None)
+        handle = None
+        try:
+            for attempt in range(CONNECT_ATTEMPTS):
+                try:
+                    handle = self.opener(device.port)
+                    break
+                except (OSError, ValueError, ImportError):
+                    if attempt == CONNECT_ATTEMPTS - 1:
+                        raise
+                    self.sleep(CONNECT_RETRY_SECONDS)
+            controller = family.rdm_controller(handle, device)
+            if controller is None or not hasattr(controller, "inspect"):
+                raise PermissionError(f"RDM is not available: {device.rdm_detail or device.rdm}")
+            report = controller.inspect(uid)
+            report["state"] = "done"
+            report["read_at"] = time.strftime("%H:%M:%S")
+            record(report)
+        except (OSError, ValueError, RuntimeError, TimeoutError, PermissionError, ImportError) as exc:
+            record({"state": "failed", "error": str(exc) or type(exc).__name__})
+        finally:
+            if handle is not None:
+                _close(handle)
+            if reconnect:
+                self.connect(key)
+
     def release_for_output(self, ports=None):
         """Close every held port (or the given ones) so an output session can own it."""
         with self.lock:
@@ -671,7 +727,7 @@ class HardwareManager:
                 "usb_serial": d.usb_serial, "manufacturer": d.manufacturer, "model": d.model, "family": d.family,
                 "case_serial": d.case_serial, "firmware": d.firmware, "identified": d.identified,
                 "drivers": list(d.drivers), "driver": d.driver, "driver_selected_automatically": d.driver_auto,
-                "rdm": d.rdm, "rdm_detail": d.rdm_detail, "rdm_scan": d.rdm_scan, "rdm_stats": dict(d.rdm_stats), "rdm_responders": list(d.rdm_responders),
+                "rdm": d.rdm, "rdm_detail": d.rdm_detail, "rdm_scan": d.rdm_scan, "rdm_stats": dict(d.rdm_stats), "rdm_details": dict(d.rdm_details), "rdm_responders": list(d.rdm_responders),
                 "communication": d.status, "communication_detail": d.status_detail, "identity_note": d.probe_note,
             } for d in devices],
             "network_nodes": [{"protocol": n.protocol, "host": n.host, "name": n.name, "long_name": n.long_name,

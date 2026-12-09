@@ -51,7 +51,7 @@ Entries below come from tests on real equipment. Simulated and loopback results 
 | RDM discovery, RC1 build `c4465b8` | Failed: "No ENTTEC widget reply for label 3". Cause: the reply deadline and the serial read timeout were equal, so replies were discarded unparsed. Fixed in `9d061cf` with a regression test using real serial read timing | Defect found physically, fixed |
 | RDM discovery, build `9d061cf` | **PASSED.** "8 RDM devices found at 20:27:28". Device information was read from each responder | **Physically verified** |
 
-The operator reports RDM manufacturer ID `009B` and model ID `0001` for these fixtures. Neither bundled library (Open Fixture Library, QLC+) contains this manufacturer, so the rig needs a custom profile written from the manufacturer's 19-channel chart.
+The operator reports RDM manufacturer ID `009B` and model ID `0001` for these fixtures. Whether they report their channel layout over RDM (SLOT_INFO and related parameters) is not yet known: run *Read channels from fixture (RDM)…* on one fixture and record the parameter table here. Neither bundled library (Open Fixture Library, QLC+) contains this manufacturer, so the rig needs a custom profile written from the manufacturer's 19-channel chart.
 
 RDM responders captured in the operator's screenshot (4 of the 8 rows were visible; the list holds 4 rows without scrolling):
 

@@ -17,10 +17,21 @@ from profile_library import profile_for_rdm, save_profile
 
 
 class FakeManager:
-    def __init__(self, responders, universe=8):
+    def __init__(self, responders, universe=8, fixtures=None):
         self.device = SimpleNamespace(key="case:02309643", title="ENTTEC DMX USB Pro",
-                                      port="/dev/cu.usbserial-EN489643", rdm_responders=tuple(responders))
+                                      port="/dev/cu.usbserial-EN489643", rdm_responders=tuple(responders),
+                                      rdm_details={})
         self.assignments = {universe: SimpleNamespace(key=self.device.key)}
+        self.fixtures = fixtures or {}
+
+    def request_inspect(self, key, uid):
+        """Answer from simulated responders, as the worker thread would."""
+        from rdm_discovery import RdmDiscovery, SimulatedRdmBus
+        from rdm_fixture_info import inspect_fixture
+        bus = SimulatedRdmBus({uid: self.fixtures[uid]})
+        client = RdmDiscovery(0x454E12345678, bus.exchange)
+        report = dict(inspect_fixture(client, uid, client.device_info(uid)), state="done")
+        self.device.rdm_details = dict(self.device.rdm_details, **{f"{uid >> 32:04X}:{uid & 0xFFFFFFFF:08X}": report})
 
     def snapshot(self):
         return 1, [self.device], self.assignments, None
@@ -182,6 +193,50 @@ class ProfileWorkflowTests(RdmImportDialogTests):
             chooser.buttons["Use for all identical fixtures"].invoke()
         self.root.update()
         self.assertTrue(all(row.ready for row in window.rdm_import_state["rows"]))
+
+
+@unittest.skipIf(tk is None, "Tk not available")
+class FixtureReportTests(RdmImportDialogTests):
+    def responders(self):
+        from test_rdm_import import responder
+        return [responder(address, uid=f"009B:0000000{index}", model_id=1) for index, address in
+                enumerate((1, 20, 39))]
+
+    def open_report(self, fixture):
+        from rdm_import_workspace import open_rdm_import
+        responders = self.responders()
+        fixtures = {r["uid_value"]: dict(fixture, address=r["address"]) for r in responders}
+        window = open_rdm_import(self.app, FakeManager(responders, fixtures=fixtures))
+        self.root.update()
+        window.table.selection_set(window.table.get_children()[0])
+        window.buttons["Read channels from fixture (RDM)…"].invoke()
+        self.root.update()
+        report = _newest_dialog(self.root, "show")
+        self.root.after(50)
+        for _ in range(5):
+            self.root.update()
+        return window, report
+
+    def test_fixture_that_describes_its_channels_becomes_a_profile_for_all(self):
+        from test_rdm_fixture_info import BASE, SLOTS
+        window, report = self.open_report(dict(BASE, slots=SLOTS, supported_parameters=[0x0120, 0x0121, 0x0122]))
+        self.assertFalse(report.buttons["Review and save as profile…"].instate(["disabled"]))
+        report.buttons["Review and save as profile…"].invoke()
+        editor = _newest_dialog(self.root, "save_button")
+        self.assertEqual([variable.get() for variable in editor.functions][:6],
+                         ["Pan", "PanFine", "Tilt", "TiltFine", "MovementSpeed", "Dimmer"])
+        self.assertIn("Read from the fixture by RDM", editor.values["reference"].get())
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            editor.save_button.invoke()
+        self.root.update()
+        self.assertTrue(all(row.ready for row in window.rdm_import_state["rows"]))
+
+    def test_fixture_that_does_not_describe_its_channels_reports_why(self):
+        from test_rdm_fixture_info import BASE
+        _window, report = self.open_report(dict(BASE, nack_unknown=True))
+        self.assertTrue(report.buttons["Review and save as profile…"].instate(["disabled"]))
+        self.assertEqual(report.state["report"]["parameters"]["SLOT_INFO"],
+                         "Not supported: unknown parameter (NR_UNKNOWN_PID)")
 
 
 @unittest.skipIf(tk is None, "Tk not available")

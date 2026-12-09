@@ -301,3 +301,112 @@ def _display_name(name):
         if name.startswith(f"{plain} (ch "):
             return plain
     return name
+
+
+# ----- what the fixture reports over RDM -------------------------------------------------
+def open_fixture_report(parent, app, manager, device_key, responder, on_review, on_manual):
+    """Show the read-only RDM channel report for one fixture; offer it as a profile when complete."""
+    uid = responder.get("uid", "")
+    dialog = tk.Toplevel(parent)
+    dialog.title("Channels reported by the fixture")
+    dialog.geometry("1100x700")
+    dialog.minsize(860, 560)
+    dialog.transient(parent)
+    frame = ttk.Frame(dialog, padding=12)
+    frame.pack(fill="both", expand=True)
+    ttk.Label(frame, font=("Arial", 15, "bold"),
+              text=f"{responder.get('manufacturer', '')} {responder.get('model', '')} · {uid}".strip()).pack(anchor="w")
+    ttk.Label(frame, style="Muted.TLabel", text=evidence_text(responder)
+              + " · read-only RDM GET requests; nothing on the fixture changes and no DMX levels are sent").pack(
+        anchor="w")
+    verdict = ttk.Label(frame, font=("Arial", 12, "bold"), wraplength=1060, justify="left")
+    verdict.pack(anchor="w", pady=(8, 2))
+    facts = ttk.Label(frame, style="Muted.TLabel", wraplength=1060, justify="left")
+    facts.pack(anchor="w")
+    top = ttk.Frame(frame)
+    top.pack(fill="x", pady=(6, 0))
+    box, parameters = _scrolled_tree(top, (("name", "RDM parameter", 260), ("result", "Result", 560)), 7)
+    box.pack(fill="x")
+    ttk.Label(frame, text="Channels the fixture reports (SLOT_INFO)", style="Section.TLabel").pack(anchor="w",
+                                                                                                    pady=(8, 0))
+    box, slots = _scrolled_tree(frame, (("channel", "Ch", 40), ("type", "Slot type", 110),
+                                         ("label", "Slot label (E1.20)", 230), ("description", "Description", 230),
+                                         ("default", "Default", 70), ("function", "Pulse function", 150)), 10)
+    box.pack(fill="both", expand=True)
+    buttons = ttk.Frame(frame)
+    buttons.pack(fill="x", pady=(8, 0))
+    dialog.state = {"report": None}
+
+    def review():
+        report = dialog.state["report"]
+        if report and report.get("complete"):
+            dialog.destroy()
+            on_review(report["profile"])
+
+    def manual():
+        dialog.destroy()
+        on_manual()
+
+    dialog.buttons = {}
+    for label, command, style in (("Review and save as profile…", review, "Active.Compact.TButton"),
+                                  ("Create custom profile from the manual…", manual, "Compact.TButton")):
+        dialog.buttons[label] = ttk.Button(buttons, text=label, style=style, command=command)
+        dialog.buttons[label].pack(side="left", padx=(0, 4))
+    ttk.Button(buttons, text="Close", style="Compact.TButton", command=dialog.destroy).pack(side="right")
+    dialog.buttons["Review and save as profile…"].state(["disabled"])
+
+    def show(report):
+        dialog.state["report"] = report
+        parameters.delete(*parameters.get_children())
+        slots.delete(*slots.get_children())
+        if report.get("state") == "failed":
+            verdict.configure(text=f"Could not read the fixture: {report.get('error')}", foreground=WARN)
+            return
+        for name, result in report["parameters"].items():
+            parameters.insert("", "end", values=(name, result),
+                              tags=("evidence" if result == "Supported" else "row",))
+        for slot in report["slots"]:
+            slots.insert("", "end", tags=("evidence" if slot["function"] else "row",), values=(
+                slot["channel"], slot["type"], f"{slot['label']} ({slot['label_id']})", slot["description"],
+                "—" if slot["default"] is None else slot["default"], slot["function"] or "— (kept at safe value)"))
+        details = []
+        if report.get("model_description"):
+            details.append(f"Model description: {report['model_description']}")
+        if report.get("personalities"):
+            details.append("Personalities: " + "; ".join(
+                f"{p['index']}: {p['description'] or 'no description'} ({p['slots']} ch)"
+                + (" — active" if p["active"] else "") for p in report["personalities"]))
+        if report.get("product_details"):
+            details.append("Product details: " + ", ".join(report["product_details"]))
+        if report.get("supported") is not None:
+            details.append(f"SUPPORTED_PARAMETERS lists {len(report['supported'])} optional parameters: "
+                           + ", ".join(report["supported"][:24]) + (" …" if len(report["supported"]) > 24 else ""))
+        facts.configure(text="\n".join(details))
+        if report.get("complete"):
+            verdict.configure(foreground=GOOD, text=(
+                f"The fixture describes all {report['footprint']} channels. Review the profile built from its "
+                "own SLOT_INFO and save it for all identical fixtures."))
+            dialog.buttons["Review and save as profile…"].state(["!disabled"])
+        else:
+            verdict.configure(foreground=WARN, text=(
+                "The fixture does not report enough to build a profile. " + " ".join(report.get("problems", []))
+                + " Create the profile from the manufacturer's DMX chart instead."))
+            if report.get("supported") is not None:
+                unsupported = [name for name, result in report["parameters"].items() if result != "Supported"]
+                facts.configure(text=facts.cget("text") + "\nNot available from this fixture: " + ", ".join(unsupported))
+
+    def poll():
+        if not dialog.winfo_exists():
+            return
+        _version, devices, _assignments, _error = manager.snapshot()
+        device = next((d for d in devices if d.key == device_key), None)
+        report = (device.rdm_details.get(uid) if device is not None else None) or {"state": "reading"}
+        if report.get("state") == "reading":
+            verdict.configure(text="Reading the fixture over RDM…", foreground=MUTED)
+            dialog.after(300, poll)
+            return
+        show(report)
+
+    poll()
+    dialog.show = show
+    return dialog

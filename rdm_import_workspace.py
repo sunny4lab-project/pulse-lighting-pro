@@ -67,7 +67,7 @@ def _after_patch_change(app, names):
 def open_rdm_import(app, manager=None, device_key=None):
     """Bulk-import discovered RDM fixtures with profile matching and conflict checks."""
     from fixture_catalog import load_catalog, suggestion, verified_profiles
-    from profile_dialogs import channel_lines, open_profile_chooser, open_profile_editor
+    from profile_dialogs import channel_lines, open_fixture_report, open_profile_chooser, open_profile_editor
     from profile_library import profile_for_rdm, save_profile
 
     manager = manager or getattr(app, "hardware", None)
@@ -275,6 +275,26 @@ def open_rdm_import(app, manager=None, device_key=None):
         if row is not None:
             return open_editor(row, None)
 
+    def read_from_fixture():
+        """Ask the fixture to describe its channels (read-only RDM GETs) and review the result."""
+        row = target_row()
+        entry = state["sources"].get(source_var.get())
+        if row is None or entry is None:
+            return None
+        uid_value = row.responder.get("uid_value")
+        if type(uid_value) is not int:
+            status.configure(text="Discover again so Pulse has this fixture's RDM UID.", foreground=WARN)
+            return None
+        if _physical_output_busy(app):
+            status.configure(text="Disarm physical output before querying fixtures.", foreground=BAD)
+            return None
+        if not app.command_allowed("hardware"):
+            return None
+        device = entry[0]
+        manager.request_inspect(device.key, uid_value)
+        return open_fixture_report(window, app, manager, device.key, row.responder,
+                                   lambda profile: open_editor(row, profile), lambda: open_editor(row, None))
+
     def edit_profile():
         row = target_row()
         if row is None:
@@ -333,6 +353,7 @@ def open_rdm_import(app, manager=None, device_key=None):
     window.buttons = {}
     for label, command, style in (("Select all ready", select_ready, "Compact.TButton"),
                                   ("Choose profile…", choose_profile, "Compact.TButton"),
+                                  ("Read channels from fixture (RDM)…", read_from_fixture, "Compact.TButton"),
                                   ("Create custom profile…", create_profile, "Compact.TButton"),
                                   ("Edit profile…", edit_profile, "Compact.TButton"),
                                   ("Refresh", lambda: (reload_profiles(), load_sources(), refresh()),
