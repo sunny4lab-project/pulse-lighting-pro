@@ -31,7 +31,9 @@ class EnttecRdm:
             raise OSError("Incomplete ENTTEC widget write")
 
     def _receive(self,deadline):
-        while monotonic()<deadline:
+        # Parse what is already buffered before checking the deadline: a physical
+        # serial read can return the reply exactly when the deadline passes.
+        while True:
             start=self.buffer.find(0x7e)
             if start<0:
                 self.buffer.clear()
@@ -50,11 +52,18 @@ class EnttecRdm:
                     label,payload=self.buffer[1],bytes(self.buffer[4:end])
                     del self.buffer[:end+1]
                     return label,payload
-            chunk=self.port.read(128)
+            if monotonic()>=deadline:
+                return None
+            # Read only what is waiting (at least one byte), so a reply shorter than
+            # the request size returns as soon as it arrives instead of at the timeout.
+            try:
+                waiting=int(getattr(self.port,"in_waiting",0) or 0)
+            except (OSError,TypeError,ValueError):
+                waiting=0
+            chunk=self.port.read(max(1,min(waiting,128)))
             if not chunk:
-                break  # the serial read timeout is the remaining response budget
+                return None  # nothing arrived within the serial read timeout
             self.buffer.extend(chunk)
-        return None
 
     def _query(self,label,payload=b""):
         self._send(label,payload)
