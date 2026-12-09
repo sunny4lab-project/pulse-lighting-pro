@@ -23,7 +23,7 @@ Built by the push runs on the tip of `initial-v0.1-prototype`: **Pulse Lighting 
 | Route | Software evidence | Physical evidence |
 | --- | --- | --- |
 | ENTTEC DMX USB Pro and Widget Pro compatibles (firmware 1.x/2.x) | Protocol tests, emulated widget, identity checks | Pending |
-| ENTTEC DMX USB Pro, firmware 2.4: RDM discovery + GET | Simulated widget and RDM bus | Pending |
+| ENTTEC DMX USB Pro, firmware 2.4: RDM discovery + GET | Simulated widget and RDM bus; serial-timing regression test | **Passed 2026-12-08**: 8 Jiawei LED WASH responders discovered on macOS ([record](HARDWARE_VERIFICATION.md#physical-verification-record)) |
 | ENTTEC DMX USB Pro Mk2, port 1 | Emulated widget | Pending |
 | DMXking ultraDMX Micro | Emulated identity and frame tests | Pending |
 | Open DMX USB / raw FTDI (host-timed) | Frame-sequence unit tests | Pending |
@@ -39,14 +39,15 @@ This checklist is authoritative. Tick an item only with evidence.
 
 **Physical acceptance** (supervised; output disarmed until the supervisor authorises armed steps in the session; procedure in [docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md](docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md)):
 
-- [ ] ENTTEC DMX USB Pro (or Widget Pro compatible) with one documented fixture: detection, identity, driver, connect/disconnect, unplug/replug
+- [ ] ENTTEC DMX USB Pro (or Widget Pro compatible) with one documented fixture: detection, identity, driver, connect/disconnect, unplug/replug. *Detection, identity (firmware 2.4, case serial 02309643), automatic driver, connect with 17 ms heartbeat and universe assignment passed on macOS on 2026-12-08; disconnect and unplug/replug not yet recorded.*
 - [ ] Same interface armed: actual DMX transmission, universe and address, dimmer, shutter, pan/tilt, colour, gobo/prism where fitted, cue playback, emergency blackout
 - [ ] Signal loss: fault shown, GO paused; recovery requires explicit re-arm
 - [ ] Device disconnection and recovery on the interface (unplug while armed, replug, explicit re-arm)
 - [ ] Effects on real fixtures: movement, intensity (Pulse) and colour effects, and Pixel Map playback, seen on the fixtures and matching the Visualizer
 - [ ] Strobe on a fixture whose review lists it, staying inside the reviewed strobe limit; an unreviewed fixture's strobe stays at its safe value
 - [ ] Emergency blackout with effects and strobe running
-- [ ] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture
+- [x] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture: passed on 2026-12-08 with 8 Jiawei LED WASH fixtures after the read-timing fix (#15). A comparison against a reference controller and repeated discovery with collisions and disconnects are still open
+- [ ] RDM import of the physical rig: profile written from the Jiawei LED WASH manual, 8 fixtures imported, channel mapping confirmed on the fixtures
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro
 - [ ] Open DMX USB or a raw FTDI DMX adapter (break and timing on an analyzer)
@@ -81,6 +82,9 @@ This checklist is authoritative. Tick an item only with evidence.
 - [x] Effects and Pixel Map in the physical output path: one resolved lighting state for the Visualizer and USB / Art-Net / sACN output, effect values kept in reviewed ranges, blackout overriding effects, strobe only where reviewed (software and loopback evidence only)
 
 ## Recent changes
+
+- RDM fixture import (Hardware → Import into patch…, Patch → Import RDM fixtures, Fixtures → Import discovered RDM fixtures): bulk selection, automatic profile matching on RDM manufacturer, model, personality and footprint, conflict detection against the patch and between discovered fixtures, universe taken from the interface's assignment. A profile chosen once can be saved for that RDM model. Imported fixtures stay out of physical control until an engineer confirms their channel mapping (Patch → Review RDM channel mapping); the confirmation is stored in the show and lapses if the fixture's universe, address or channels change. Software and simulated-rig evidence only.
+- Fixed physical RDM discovery on Widget Pro interfaces (#15): the reply deadline equalled the serial read timeout, so real replies were discarded. Found and verified on a real ENTTEC DMX USB Pro.
 
 - Effects and Pixel Map drive physical DMX through `lighting_state.py`, the same state the Visualizer draws. Strobe is transmitted only when a fixture's review lists it.
 

@@ -46,6 +46,10 @@ class PatchWorkspace:
                                    "Assign fixture addresses and inspect channel usage across DMX universes.")
         ttk.Button(actions, text="Export fixture patch", style="Compact.TButton",
                    command=export_patch).pack(side="right", padx=(4, 0))
+        ttk.Button(actions, text="Review RDM channel mapping", style="Compact.TButton",
+                   command=self.review_rdm_mapping).pack(side="right", padx=(4, 0))
+        ttk.Button(actions, text="Import RDM fixtures", style="Compact.TButton",
+                   command=self.import_rdm).pack(side="right", padx=(4, 0))
         ttk.Button(actions, text="Import / bulk edit fixture patch", style="Active.Compact.TButton",
                    command=import_patch).pack(side="right")
 
@@ -147,6 +151,14 @@ class PatchWorkspace:
         except tk.TclError:
             return
         self.map.after(1000, self.tick)
+
+    def import_rdm(self):
+        from rdm_import_workspace import open_rdm_import
+        open_rdm_import(self.app)
+
+    def review_rdm_mapping(self):
+        from rdm_import_workspace import open_mapping_review
+        open_mapping_review(self.app)
 
     def refresh(self, force=False):
         app = self.app

@@ -129,6 +129,12 @@ def open_installation(app):
         if session or not installation or not authorized() or not app.patch.blackout:
             status.set("Start in blackout with an authorized engineer and no other output session.")
             return
+        from rdm_import import mapping_problems
+        unconfirmed=mapping_problems(app.patch)
+        if unconfirmed:
+            status.set("Output stays disarmed: confirm the channel mapping of imported RDM fixtures in "
+                       "Patch → Review RDM channel mapping. "+"; ".join(unconfirmed[:3]))
+            return
         if not messagebox.askyesno("Arm reviewed installation",
                 "Confirm these are the reviewed routes and the installation is clear to test.",parent=window):
             return

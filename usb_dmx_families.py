@@ -240,7 +240,11 @@ class WidgetRdmController:
                                    "model": info.get("model") or f"Model {info['model_id']:04X}",
                                    "address": info["address"], "footprint": info["footprint"],
                                    "personality": f"{info['personality']}/{info['personality_count']}",
-                                   "software": info.get("firmware_label", "")})
+                                   "software": info.get("firmware_label", ""),
+                                   # Raw RDM identity for profile matching and patch import.
+                                   "uid_value": uid, "manufacturer_id": info["manufacturer_id"],
+                                   "model_id": info["model_id"], "personality_index": info["personality"],
+                                   "personality_count": info["personality_count"]})
             except (TimeoutError, ValueError) as exc:
                 responders.append({"uid": f"{uid >> 32:04X}:{uid & 0xFFFFFFFF:08X}", "manufacturer": "",
                                    "model": f"No device info ({exc})", "address": None, "footprint": None,

@@ -69,6 +69,10 @@ class RdmSerialTimingTests(unittest.TestCase):
         responders = WidgetRdmController(self._port(fixtures)).discover()
         self.assertEqual([r["uid"] for r in responders], ["1234:00000001", "1234:00000002"])
         self.assertEqual([r["address"] for r in responders], [1, 17])
+        # Raw identity used by the patch import; the display fields are unchanged.
+        self.assertEqual((responders[0]["manufacturer_id"], responders[0]["model_id"],
+                          responders[0]["personality_index"], responders[0]["personality_count"]), (0x1234, 1, 1, 2))
+        self.assertEqual(responders[0]["personality"], "1/2")
 
     def test_silent_line_reports_no_devices_within_budget(self):
         started = time.monotonic()

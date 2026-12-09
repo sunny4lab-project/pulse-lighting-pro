@@ -32,6 +32,11 @@ def configure_installation(parent, patch, hardware=None):
 
     if not patch.fixtures or patch.simulation_only:
         raise ValueError("Patch at least one documented physical fixture before configuring output.")
+    from rdm_import import mapping_problems
+    unconfirmed = mapping_problems(patch)
+    if unconfirmed:
+        raise ValueError("Confirm the channel mapping of imported RDM fixtures first (Patch → "
+                         "Review RDM channel mapping):\n" + "\n".join(unconfirmed[:8]))
     entries = []
     for fixture in patch.fixtures.values():
         name = fixture.name

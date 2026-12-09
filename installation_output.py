@@ -19,6 +19,11 @@ class Installation:
     def __init__(self, patch, config):
         if patch.simulation_only:
             raise ValueError("Virtual shows cannot drive the installation")
+        from rdm_import import mapping_problems
+        unconfirmed=mapping_problems(patch)
+        if unconfirmed:
+            raise ValueError("Confirm the channel mapping of imported RDM fixtures before physical control:\n"
+                             +"\n".join(unconfirmed[:8])+("\n…" if len(unconfirmed)>8 else ""))
         self.patch=patch
         self.config=config
         self.entries={}

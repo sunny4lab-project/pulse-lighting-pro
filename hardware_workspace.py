@@ -102,6 +102,9 @@ def build_hardware_manager(page, app, *, manager=None):
                               ("software", "Software", 110)):
         rdm_table.heading(key, text=label)
         rdm_table.column(key, width=width, anchor="w")
+    rdm_scroll = ttk.Scrollbar(rdm_box, orient="vertical", command=rdm_table.yview)
+    rdm_table.configure(yscrollcommand=rdm_scroll.set)
+    rdm_scroll.pack(side="right", fill="y", pady=(4, 0))
     rdm_table.pack(fill="x", pady=(4, 0))
 
     title = ttk.Label(inspector, style="HwDevice.TLabel", wraplength=290, justify="left")
@@ -287,6 +290,11 @@ def build_hardware_manager(page, app, *, manager=None):
             return
         manager.request(action, device.key)
 
+    def import_rdm():
+        from rdm_import_workspace import open_rdm_import
+        device = selected_device()
+        open_rdm_import(app, manager, device.key if device else None)
+
     def assign():
         device = selected_device()
         if device is None or not allowed():
@@ -325,7 +333,8 @@ def build_hardware_manager(page, app, *, manager=None):
                                    (connect_row, "Connect", lambda: act("connect")),
                                    (connect_row, "Disconnect", lambda: act("disconnect")),
                                    (connect_row, "Probe identity", lambda: act("probe_now")),
-                                   (rdm_bar, "Discover RDM devices", lambda: act("rdm_discover"))):
+                                   (rdm_bar, "Discover RDM devices", lambda: act("rdm_discover")),
+                                   (rdm_bar, "Import into patch…", import_rdm)):
         button = ttk.Button(parent, text=label, style="Compact.TButton", command=command)
         button.pack(side="left", padx=(0, 4))
         buttons[label] = button

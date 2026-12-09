@@ -19,6 +19,7 @@ class Patch:
         self.favorite_cues = set()
         self.dynamic_cues = {}
         self.show_favorites = {}
+        self.rdm_fixtures = {}       # name -> RDM import record and channel mapping confirmation
 
     def add(self, fixture):
         f = fixture
