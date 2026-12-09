@@ -50,7 +50,8 @@ This checklist is authoritative. Tick an item only with evidence.
 - [x] *Read channels from fixture (RDM)* on a rig fixture: no SLOT_INFO (functions not declared), SLOT_DESCRIPTION listed (recorded in HARDWARE_VERIFICATION.md)
 - [x] Rig fixtures' channel names over RDM: SLOT_DESCRIPTION answered for all 19 channels without usable names (physically verified)
 - [x] Source for the rig's channel layout: the operator's Lightkey project patches the eight fixtures (same addresses) with a 19-channel layout; imported with the new Lightkey importer
-- [ ] Confirm that 19-channel layout on the physical fixtures (Review RDM channel mapping) before any physical output
+- [x] Eight rig fixtures imported and patched (universe 1, no conflicts); channel mappings confirmed by the operator (2026-12-09)
+- [ ] Supervised output test of the rig (checklist section R)
 - [ ] Eight-fixture RDM acceptance rig (checklist section R): profile from the manufacturer's 19-channel chart, import, mapping confirmed on the fixtures, then individual and group control, effects, scenes and blackout on real output. Rehearsed in software by `verify_rdm_rig.py`; blocked on the fixture's channel chart
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro
