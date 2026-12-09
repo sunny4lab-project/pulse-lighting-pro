@@ -75,10 +75,8 @@ class RdmDiscovery:
             self.queries += 1
             if self.queries > max_queries:
                 raise RuntimeError("RDM discovery query budget exhausted")
-            for _ in range(2):
-                reply = self.exchange(unique_branch(self.source, self._next(), lower, upper))
-                if reply is not None:
-                    break
+            # One request per branch: a reply lost on the line is picked up by the next pass.
+            reply = self.exchange(unique_branch(self.source, self._next(), lower, upper))
             if reply is None:
                 continue
             try:

@@ -53,6 +53,7 @@ class Device:
     rdm_responders: tuple = ()
     rdm_scan: str = ""
     rdm_stats: dict = field(default_factory=dict)
+    rdm_auto_done: bool = False      # automatic discovery already ran since the interface appeared
     identified: bool = False
     probe_note: str = ""
     auto_probe: bool = False
@@ -175,6 +176,7 @@ class HardwareManager:
     def __init__(self, *, lister=list_serial_ports, opener=open_serial, store=None, clock=time.monotonic):
         self.lister, self.opener, self.store, self.clock = lister, opener, store, clock
         self.sleep = time.sleep          # short settling pauses on the worker thread (tests replace it)
+        self.auto_rdm = True             # discover RDM fixtures once when an interface appears
         self.lock = threading.RLock()
         self.devices = {}               # key -> Device
         self.connections = {}           # key -> open serial handle
@@ -244,6 +246,22 @@ class HardwareManager:
             elif self.connections and now >= self._next_heartbeat:
                 self._next_heartbeat = now + HEARTBEAT_SECONDS
                 self._submit(self.heartbeat)
+            elif self.auto_rdm:
+                key = self._auto_rdm_candidate()
+                if key is not None:
+                    with self.lock:
+                        if key in self.devices:
+                            self.devices[key] = replace(self.devices[key], rdm_auto_done=True)
+                    self._submit(self.rdm_discover, key)
+
+    def _auto_rdm_candidate(self):
+        """An identified RDM-capable interface not yet discovered automatically, and not in output use."""
+        with self.lock:
+            for key, device in self.devices.items():
+                if (device.present and device.identified and device.rdm == "Supported" and not device.rdm_auto_done
+                        and device.port not in self.output_ports and not device.rdm_scan.endswith("…")):
+                    return key
+        return None
 
     # -- discovery
     def scan(self):
@@ -263,6 +281,7 @@ class HardwareManager:
                 device = replace(known, port=fresh.port, present=True, description=fresh.description)
                 if device.status == UNPLUGGED:
                     device.status, device.status_detail = NOT_CONNECTED, "Plugged in again"
+                    device.rdm_auto_done = False         # a replugged line may have changed
             else:
                 device = fresh
             if device.auto_probe and not device.identified and device.port not in self.output_ports \
@@ -412,8 +431,8 @@ class HardwareManager:
     def rdm_discover(self, key):
         """RDM discovery on the interface's line, where its family supports it.
 
-        Discovery and GET requests only (no SET, no DMX levels). Uses the open
-        connection, or opens the port for the scan and closes it again.
+        Discovery and GET requests only (no SET, no DMX levels). Always on a freshly
+        opened port; a connected interface is reconnected afterwards.
         """
         with self.lock:
             device = self.devices.get(key)
@@ -421,11 +440,26 @@ class HardwareManager:
         family = family_named(device.family) if device else None
         if device is None or family is None or not device.present or device.port in self.output_ports:
             return
-        self._update(key, rdm_scan="Discovering…")
-        owned = handle is None
+        self._update(key, rdm_scan="Discovering…", rdm_auto_done=True)
+        # Discover on a freshly opened port, the path proven on a physical ENTTEC DMX USB Pro.
+        # A connected interface is released for the scan and reconnected afterwards.
+        reconnect = handle is not None
+        if reconnect:
+            with self.lock:
+                self.connections.pop(key, None)
+            _close(handle)
+            self._update(key, status=NOT_CONNECTED, status_detail="Paused for RDM discovery", latency_ms=None)
+        handle = None
+        owned = True
         try:
-            if owned:
-                handle = self.opener(device.port)
+            for attempt in range(CONNECT_ATTEMPTS):
+                try:
+                    handle = self.opener(device.port)
+                    break
+                except (OSError, ValueError, ImportError):
+                    if attempt == CONNECT_ATTEMPTS - 1:
+                        raise
+                    self.sleep(CONNECT_RETRY_SECONDS)
             controller = family.rdm_controller(handle, device)
             if controller is None:
                 self._update(key, rdm_scan=f"RDM discovery is not available: {device.rdm_detail or device.rdm}")
@@ -440,13 +474,10 @@ class HardwareManager:
         except (OSError, ValueError, RuntimeError, TimeoutError, PermissionError, ImportError) as exc:
             self._update(key, rdm_scan=f"RDM discovery failed: {exc}")
         finally:
-            if owned and handle is not None:
+            if handle is not None:
                 _close(handle)
-            elif handle is not None:
-                try:
-                    family.heartbeat(handle)  # leave the shared connection in a known state
-                except OSError:
-                    pass
+            if reconnect:
+                self.connect(key)
 
     def release_for_output(self, ports=None):
         """Close every held port (or the given ones) so an output session can own it."""

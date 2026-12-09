@@ -9,6 +9,9 @@ def widget_packet(label, payload=b""):
     return b"\x7e"+bytes([label])+pack("<H",len(payload))+payload+b"\xe7"
 
 
+DISCOVERY_REPLY_SECONDS=.06
+
+
 class EnttecRdm:
     """A bounded, read-only RDM exchange. The app exposes no physical serial factory."""
 
@@ -100,7 +103,8 @@ class EnttecRdm:
             return None
         stats=self.stats
         stats["branch_requests" if discovery else "get_requests"]+=1
-        deadline=monotonic()+self.timeout
+        # Responders answer a discovery branch within about 3 ms (E1.20); allow for USB latency.
+        deadline=monotonic()+(min(self.timeout,DISCOVERY_REPLY_SECONDS) if discovery else self.timeout)
         while (reply:=self._receive(deadline)) is not None:
             label,payload=reply
             if label==12:

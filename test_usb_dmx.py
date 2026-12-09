@@ -328,6 +328,70 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual([r["address"] for r in found], [1, 17])
         self.assertIn("2 RDM devices found", self.manager.devices[key].rdm_scan)
 
+    def rdm_rig(self):
+        from enttec_rdm import SimulatedWidget
+        from rdm_discovery import SimulatedRdmBus
+        responder = {"model_id": 1, "footprint": 19, "manufacturer": "Maker", "model": "Wash", "firmware_label": "1",
+                     "personality": 1, "personality_count": 2, "supported_parameters": [0x0060]}
+        bus = SimulatedRdmBus({0x009B00000000 + n: dict(responder, address=1 + 19 * n) for n in range(8)})
+        widget = SimulatedWidget(bus, firmware=(2, 4), serial=bytes.fromhex("43963002"))
+        widget.closed = False
+        widget.close = lambda: setattr(widget, "closed", True)
+        widget.reset_input_buffer = lambda: widget.received.clear()
+        self.widgets["COM3"] = widget
+        self.manager.sleep = lambda seconds: None
+        return widget
+
+    def test_connected_discovery_uses_a_fresh_port_and_reconnects(self):
+        """Regression: discovery on the long-open connection found 0 on a real ENTTEC; a fresh port found 8."""
+        self.rdm_rig()
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.connect(key)
+        held = self.manager.connections[key]
+        opened = len(self.opened)
+        self.manager.rdm_discover(key)
+        self.assertEqual(len(self.manager.devices[key].rdm_responders), 8)
+        self.assertGreater(len(self.opened), opened)            # a fresh port for the scan, then the reconnect
+        self.assertEqual(self.manager.devices[key].status, CONNECTED)
+        self.assertIn(key, self.manager.connections)
+        self.assertIsNot(held, None)
+
+    def test_automatic_discovery_runs_once_per_interface_and_again_after_replug(self):
+        self.rdm_rig()
+        submitted = []
+        self.manager._submit = lambda job, *args: submitted.append((job.__name__, args))
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.last_scan = self.manager.clock()            # no rescan due
+        self.manager.tick()
+        self.assertEqual(submitted, [("rdm_discover", (key,))])
+        self.manager.tick()
+        self.assertEqual(len(submitted), 1)                       # only once
+        self.ports = []
+        self.manager._submit = lambda job, *args: job(*args)
+        self.manager.scan()                                       # unplugged
+        self.ports = [port_info("COM3")]
+        self.manager.scan()                                       # plugged in again
+        self.manager._submit = lambda job, *args: submitted.append((job.__name__, args))
+        self.manager.last_scan = self.manager.clock()
+        self.manager.tick()
+        self.assertEqual(submitted[-1], ("rdm_discover", (key,)))
+
+    def test_automatic_discovery_off_or_port_in_output(self):
+        self.rdm_rig()
+        submitted = []
+        self.manager.scan()
+        self.manager._submit = lambda job, *args: submitted.append(job.__name__)
+        self.manager.last_scan = self.manager.clock()
+        self.manager.auto_rdm = False
+        self.manager.tick()
+        self.manager.auto_rdm = True
+        self.manager.output_ports = {"COM3"}
+        self.manager.tick()
+        self.assertEqual(submitted, [])
+
     def test_rdm_discovery_refused_where_unsupported(self):
         self.widgets["COM3"].firmware = (1, 44)
         self.manager.scan()

@@ -93,6 +93,8 @@ def build_hardware_manager(page, app, *, manager=None):
     rdm_bar.pack(fill="x")
     rdm_status = ttk.Label(rdm_bar, style="Muted.TLabel")
     rdm_status.pack(side="left")
+    auto_rdm = tk.BooleanVar(value=True)
+    ttk.Checkbutton(rdm_bar, text="Discover automatically", variable=auto_rdm).pack(side="right")
     rdm_table = ttk.Treeview(rdm_box, columns=("manufacturer", "model", "address", "footprint", "personality",
                                                "software"), show="tree headings", height=4, style="Hw.Treeview")
     rdm_table.heading("#0", text="UID")
@@ -538,6 +540,10 @@ def build_hardware_manager(page, app, *, manager=None):
             visible = table.winfo_viewable()
         except tk.TclError:
             return
+        # Automatic RDM discovery runs once per interface, never alongside physical output.
+        manager.auto_rdm = auto_rdm.get() and not (
+            getattr(app, "installation_active", False) or getattr(app, "armed", False)
+            or getattr(app, "bench_connected", False) or getattr(app, "commissioning_active", False))
         if visible or manager.connections or getattr(app, "installation_active", False):
             manager.tick()
         if visible:
