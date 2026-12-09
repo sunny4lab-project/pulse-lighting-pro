@@ -101,6 +101,8 @@ The complete rig: eight fixtures on universe 8 at 001, 020, 039, 058, 077, 096, 
 
 **Repeat session, 2026-12-08 21:11–21:18 (build `ab439f0`, PR #16):** with the interface **connected** (heartbeat 3 ms), two discoveries reported "0 RDM devices found" with no error. After **Disconnect**, discovery found all 8 again; the visible rows (001, 020, 058, 096) matched the first scan exactly. Cause not yet identified; workaround: disconnect before discovering. The *Import into patch…* button stayed disabled after start-up (software defect, fixed in PR #16).
 
+**Colour channel test, 2026-12-09 01:43 (fixture 001.001, armed, Dimmer about 25%, one colour channel at 255 at a time, the others at 0, via Exact DMX values):** the confirmed profile (taken from a user-made Lightkey profile) is **wrong for the colour channels**. Observed: profile Red (channel 8) → no visible change; profile Green (channel 9) → red; profile Blue (channel 10) → green; profile White (channel 11) → blue; all four at 0 → fixture dark. Physically established for this firmware in the 19CH personality: **channel 9 = red, 10 = green, 11 = blue**. Channel 8's function and the white channel (if any) are not established; they are not assumed. The channels outside 7–11 (including pan and tilt) are not physically verified yet either, since the Lightkey profile has now been shown to be unreliable for this firmware.
+
 **Not yet verified on this rig:** a comparison of the RDM results with a reference controller; repeated discovery with collisions, timeouts and disconnects; the fixtures' channel mapping; any DMX output, including arming, levels, effects, strobe, blackout, and USB or DMX loss. Those rows of the procedure table above stay pending.
 
 ## External synchronization and audio
