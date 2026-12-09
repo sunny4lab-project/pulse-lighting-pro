@@ -345,7 +345,8 @@ def gdtf_profiles(raw, *, source="GDTF", license_name="As supplied"):
 # ----- any file ---------------------------------------------------------------------------
 def read_profile_file(path):
     """Profiles from a Pulse profile (.json), an Open Fixture Library fixture (.json),
-    a GDTF file (.gdtf) or a QLC+ definition (.qxf)."""
+    a GDTF file (.gdtf), a QLC+ definition (.qxf), or a Lightkey project or profile
+    (.lightkeyproj, .lightkeyfxt)."""
     from pathlib import Path
     from fixture_intelligence import parse_profile
     path = Path(path)
@@ -354,6 +355,8 @@ def read_profile_file(path):
     raw = path.read_bytes()
     suffix = path.suffix.casefold()
     origin = f"Imported {path.name[:80]}"
+    if suffix in (".lightkeyproj", ".lightkeyfxt") or raw[:8] == b"bplist00" or b"NSKeyedArchiver" in raw[:4096]:
+        return lightkey_profiles(raw, source=origin)
     if suffix == ".gdtf" or raw[:2] == b"PK":
         return gdtf_profiles(raw, source=origin)
     if suffix == ".qxf" or raw.lstrip()[:1] == b"<":
@@ -371,3 +374,149 @@ def read_profile_file(path):
         "kind": "moving" if MOVING_ATTRIBUTES & set(profile["channels"]) else "static",
         "rdm_manufacturer_id": rdm.get("manufacturer_id"), "rdm_model_id": rdm.get("model_id"),
         "rdm_personality": rdm.get("personality")}}], []
+
+
+# ----- Lightkey (.lightkeyproj project, .lightkeyfxt profile) ---------------------------------
+# Lightkey stores profiles as NSKeyedArchiver property lists. A channel gets a Pulse function
+# only from the capability class Lightkey declares for it; custom and command capabilities keep
+# their names. Cool white maps to White (Pulse has one white channel); other colour components
+# keep their own names unless Pulse has the same colour.
+LIGHTKEY_CAPABILITIES = {
+    "LXPanCapability": "Pan", "LXPanFineCapability": "PanFine", "LXTiltCapability": "Tilt",
+    "LXTiltFineCapability": "TiltFine", "LXPanTiltSpeedCapability": "MovementSpeed", "LXZoomCapability": "Zoom",
+    "LXFocusCapability": "Focus", "LXIntensityCapability": "Dimmer", "LXIntensityFineCapability": "DimmerFine",
+    "LXShutterStrobeCapability": "Shutter", "LXPrismCapability": "Prism", "LXColorWheelCapability": "ColorWheel",
+    "LXGoboWheelCapability": "Gobo",
+}
+LIGHTKEY_COLOURS = {"red": "Red", "green": "Green", "blue": "Blue", "white": "White", "coolwhite": "White",
+                    "amber": "Amber", "uv": "UV", "cyan": "Cyan", "magenta": "Magenta", "yellow": "Yellow",
+                    "lime": "Lime"}
+
+
+def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
+    import plistlib
+    import uuid
+    try:
+        archive = plistlib.loads(raw)
+    except (plistlib.InvalidFileException, ValueError, OverflowError) as exc:
+        raise ProfileFormatError(f"Not a readable Lightkey file: {exc}") from exc
+    if not isinstance(archive, dict) or not isinstance(archive.get("$objects"), list):
+        raise ProfileFormatError("Expected a Lightkey project or fixture profile (keyed archive)")
+
+    def references(value):
+        """XML keyed archives write object references as {"CF$UID": n}."""
+        if isinstance(value, dict):
+            if set(value) == {"CF$UID"} and type(value["CF$UID"]) is int:
+                return plistlib.UID(value["CF$UID"])
+            return {key: references(entry) for key, entry in value.items()}
+        if isinstance(value, list):
+            return [references(entry) for entry in value]
+        return value
+
+    objects = references(archive["$objects"])
+
+    def item(value):
+        if isinstance(value, plistlib.UID):
+            if not 0 <= value.data < len(objects):
+                raise ProfileFormatError("Damaged Lightkey archive")
+            return objects[value.data]
+        return value
+
+    def kind(value):
+        value = item(value)
+        if isinstance(value, dict) and isinstance(value.get("$class"), plistlib.UID):
+            return item(value["$class"]).get("$classname")
+        return None
+
+    def array(value):
+        value = item(value)
+        return [item(entry) for entry in value.get("NS.objects", [])] if isinstance(value, dict) else []
+
+    def text(value):
+        value = item(value)
+        if isinstance(value, dict):
+            value = value.get("NS.string")
+        return value if isinstance(value, str) and value != "$null" else ""
+
+    def identity(value):
+        value = item(value)
+        data = value.get("NS.uuidbytes") if isinstance(value, dict) else None
+        return str(uuid.UUID(bytes=bytes(data))) if isinstance(data, (bytes, bytearray)) and len(data) == 16 else None
+
+    def params(capability):
+        result = []
+        for setting in array(capability.get("settings")):
+            values = item(setting.get("params")) if isinstance(setting, dict) else None
+            if isinstance(values, dict) and "NS.keys" in values:
+                result.append({text(key): item(entry) for key, entry in zip(values["NS.keys"], values["NS.objects"])})
+        return result
+
+    universes = {}
+    for entry in objects:
+        if kind(entry) == "LXDMXUniverse":
+            universes[identity(entry.get("UUID"))] = item(entry.get("index"))
+    patched = {}
+    for entry in objects:
+        if kind(entry) == "LXDMXFixture":
+            key = (identity(entry.get("fixtureProfileUUID")), item(entry.get("personalityIndex")))
+            address = item(entry.get("address"))
+            if type(address) is int:
+                patched.setdefault(key, []).append((universes.get(identity(entry.get("universeUUID"))), address + 1,
+                                                    text(entry.get("shortName"))))
+
+    profiles, skipped = [], []
+    for entry in objects:
+        if kind(entry) != "LXFixtureProfile":
+            continue
+        manufacturer, model = text(entry.get("manufacturer")), text(entry.get("name"))
+        profile_id = identity(entry.get("UUID"))
+        for index, personality in enumerate(array(entry.get("personalities"))):
+            footprint = item(personality.get("footprint"))
+            label = text(personality.get("customName")) or f"{footprint}-channel"
+            if type(footprint) is not int or not 1 <= footprint <= 512:
+                skipped.append((label, "invalid footprint"))
+                continue
+            per_channel = {}
+            for capability in array(personality.get("capabilities")):
+                channel = item(capability.get("channel"))
+                if type(channel) is not int or not 0 <= channel < footprint:
+                    continue
+                class_name = kind(capability) or ""
+                function = LIGHTKEY_CAPABILITIES.get(class_name)
+                settings = params(capability)
+                name = text(capability.get("customName"))
+                if class_name == "LXColorComponentCapability":
+                    components = {str(values.get("componentName", "")) for values in settings}
+                    component = components.pop() if len(components) == 1 else ""
+                    function = LIGHTKEY_COLOURS.get(component.casefold())
+                    name = name or component or "Colour"
+                elif class_name == "LXCommandCapability":
+                    names = [str(values.get("name")) for values in settings if values.get("name")]
+                    name = name or (" / ".join(names) if names else "Command")
+                if not name:
+                    name = class_name.removeprefix("LX").removesuffix("Capability") or f"Channel {channel + 1}"
+                per_channel.setdefault(channel, []).append((function, name))
+            slots = []
+            for channel in range(footprint):
+                found = per_channel.get(channel, [])
+                functions = {function for function, _name in found}
+                # Several capabilities on one channel (DMX ranges): a function only when they all agree.
+                function = functions.pop() if len(functions) == 1 else None
+                name = " / ".join(dict.fromkeys(name for _function, name in found)) or f"Channel {channel + 1}"
+                slots.append((function, name))
+            built, problem = build_profile(manufacturer, model, label, slots, source=source,
+                                           license_name=license_name, documentation=f"{source}: {manufacturer} {model}")
+            if built is None:
+                skipped.append((f"{model} · {label}", problem))
+                continue
+            uses = patched.get((profile_id, index), [])
+            built["meta"]["patched"] = [{"universe": universe, "address": address, "name": short}
+                                        for universe, address, short in uses]
+            if uses:
+                where = ", ".join(f"{short or '?'} {universe}.{address:03d}" for universe, address, short in uses[:10])
+                built["profile"]["documentation"] = (f"{source}: {manufacturer} {model}, {label}; patched in the "
+                                                     f"Lightkey project as {where}")[:256]
+            profiles.append(built)
+    if not profiles and not skipped:
+        raise ProfileFormatError("The Lightkey file contains no fixture profiles")
+    return profiles, skipped

@@ -34,6 +34,7 @@ class Entry:
     rdm_personality: int = None
     path: str = ""
     categories: tuple = field(default=(), compare=False)
+    patched: tuple = field(default=(), compare=False)    # (universe, address) where an imported project used it
 
     @property
     def title(self):
@@ -53,7 +54,9 @@ def entry_from_item(item, origin):
     profile = validate_profile(item["profile"])
     return Entry(profile, origin, meta.get("mode", ""), meta.get("source", ""), meta.get("license", ""),
                  meta.get("kind") or _kind(profile), meta.get("rdm_manufacturer_id"), meta.get("rdm_model_id"),
-                 meta.get("rdm_personality"), categories=tuple(meta.get("categories", ())))
+                 meta.get("rdm_personality"), categories=tuple(meta.get("categories", ())),
+                 patched=tuple((use.get("universe"), use.get("address")) for use in meta.get("patched", ())
+                               if isinstance(use, dict)))
 
 
 def bundled_entries(path=LIBRARY_FILE):
@@ -116,6 +119,11 @@ class Match:
     def summary(self):
         return " + ".join(self.reasons) if self.reasons else "same channel count"
 
+    @property
+    def evidence(self):
+        """Specific enough to show and preselect: RDM identity, a patch in an imported show, or both names."""
+        return self.score >= 40 or {"manufacturer name", "model name"} <= set(self.reasons)
+
 
 def _similar(a, b):
     a, b = (a or "").casefold().strip(), (b or "").casefold().strip()
@@ -163,6 +171,10 @@ def rank(entries, responder, *, limit=50):
             score += 4
         if entry.origin == "yours":
             score += 5
+        if entry.patched and responder.get("address") in {address for _universe, address in entry.patched}:
+            # The operator's own show patched this mode at this fixture's discovered address.
+            score += 60
+            reasons.append("patched at this address in your imported show")
         matches.append(Match(score, tuple(reasons), entry))
     matches.sort(key=lambda match: (-match.score, match.entry.origin != "yours", match.entry.title.casefold(),
                                     match.entry.mode.casefold()))

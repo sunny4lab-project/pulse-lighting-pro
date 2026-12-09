@@ -86,9 +86,9 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
     left.pack(side="left", fill="both", expand=True)
     box, tree = _scrolled_tree(left, (("match", "Match", 150), ("maker", "Manufacturer", 120),
                                       ("model", "Model", 180), ("mode", "Mode", 140), ("channels", "Ch", 36),
-                                      ("kind", "Type", 64), ("source", "Source", 140)), 14)
+                                      ("kind", "Type", 64), ("source", "Source", 140)), 11)
     box.pack(fill="both", expand=True)
-    chart_box, chart = _scrolled_tree(chart_frame, (("offset", "Ch", 40), ("function", "Function", 220)), 14)
+    chart_box, chart = _scrolled_tree(chart_frame, (("offset", "Ch", 40), ("function", "Function", 220)), 11)
     chart_box.pack(fill="both", expand=True)
     note = ttk.Label(chart_frame, style="Muted.TLabel", wraplength=280, justify="left")
     note.pack(anchor="w", pady=(6, 0))
@@ -104,8 +104,9 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
         text = query.get().strip()
         size = footprint if same_size.get() else None
         if not text and size is not None:
-            listed = [(match.entry, match.summary if match.score >= 40 or match.entry.origin in ("yours", "file")
-                       else "") for match in rank(pool, responder, limit=400)]
+            # Only real evidence (RDM identity, names, a patch in an imported show) is shown and highlighted.
+            listed = [(match.entry, match.summary if match.evidence else "")
+                      for match in rank(pool, responder, limit=400)]
         else:
             listed = [(entry, "") for entry in search(pool, text, footprint=size)]
         for index, (entry, why) in enumerate(listed):
@@ -166,9 +167,10 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
             on_create(entry.profile if entry.footprint == footprint else None)
 
     def import_file():
-        path = filedialog.askopenfilename(parent=dialog, title="Import a fixture definition", filetypes=[
-            ("Fixture definitions", "*.json *.gdtf *.qxf"), ("Open Fixture Library or Pulse", "*.json"),
-            ("GDTF", "*.gdtf"), ("QLC+", "*.qxf")])
+        path = filedialog.askopenfilename(parent=dialog, title="Import a fixture definition or show", filetypes=[
+            ("Fixture definitions and shows", "*.json *.gdtf *.qxf *.lightkeyproj *.lightkeyfxt"),
+            ("Open Fixture Library or Pulse", "*.json"), ("GDTF", "*.gdtf"), ("QLC+", "*.qxf"),
+            ("Lightkey project or profile", "*.lightkeyproj *.lightkeyfxt")])
         if not path:
             return
         try:
@@ -205,7 +207,7 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
     dialog.buttons = {}
     for label, command, style in (("Use for all identical fixtures", use, "Active.Compact.TButton"),
                                   ("Edit a copy…", edit_copy, "Compact.TButton"),
-                                  ("Import file (OFL · GDTF · QLC+)…", import_file, "Compact.TButton"),
+                                  ("Import file (OFL · GDTF · QLC+ · Lightkey)…", import_file, "Compact.TButton"),
                                   ("Create custom profile…", create, "Compact.TButton")):
         dialog.buttons[label] = ttk.Button(buttons, text=label, style=style, command=command)
         dialog.buttons[label].pack(side="left", padx=(0, 4))

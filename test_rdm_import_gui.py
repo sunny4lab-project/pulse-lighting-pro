@@ -175,6 +175,26 @@ class ProfileWorkflowTests(RdmImportDialogTests):
         self.root.update()
         self.assertTrue(all(row.ready for row in window.rdm_import_state["rows"]))
 
+    def test_lightkey_show_patched_at_the_discovered_addresses_ranks_first(self):
+        from test_lightkey_import import rig_archive
+        path = __import__("pathlib").Path(self.folder.name) / "show.lightkeyproj"
+        path.write_bytes(rig_archive().dump())
+        window = self.open([dict(r, model_id=1) for r in RIG])
+        window.table.selection_set(window.table.get_children()[0])
+        window.buttons["Choose profile…"].invoke()
+        chooser = _newest_dialog(self.root, "tree")
+        with mock.patch("profile_dialogs.filedialog.askopenfilename", return_value=str(path)):
+            chooser.buttons["Import file (OFL · GDTF · QLC+ · Lightkey)…"].invoke()
+        top = chooser.tree.get_children()[0]
+        self.assertIn("patched at this address", chooser.tree.set(top, "match"))
+        self.assertEqual(chooser.tree.set(top, "model"), "Wash 19")
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            chooser.buttons["Use for all identical fixtures"].invoke()
+        self.root.update()
+        rows = window.rdm_import_state["rows"]
+        self.assertTrue(all(row.ready for row in rows))
+        self.assertEqual(rows[0].profile["channels"]["Dimmer"], 7)
+
     def test_chooser_imports_a_qlc_plus_file(self):
         from test_fixture_profiles import QXF
         path = __import__("pathlib").Path(self.folder.name) / "par.qxf"
@@ -186,7 +206,7 @@ class ProfileWorkflowTests(RdmImportDialogTests):
         window.buttons["Choose profile…"].invoke()
         chooser = _newest_dialog(self.root, "tree")
         with mock.patch("profile_dialogs.filedialog.askopenfilename", return_value=str(path)):
-            chooser.buttons["Import file (OFL · GDTF · QLC+)…"].invoke()
+            chooser.buttons["Import file (OFL · GDTF · QLC+ · Lightkey)…"].invoke()
         top = chooser.tree.get_children()[0]
         self.assertEqual(chooser.tree.set(top, "source"), "Imported file")
         with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
