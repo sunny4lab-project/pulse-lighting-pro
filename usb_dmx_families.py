@@ -232,7 +232,15 @@ class WidgetRdmController:
         from rdm_discovery import RdmDiscovery
         client = RdmDiscovery(self.controller_uid, self.reader.exchange)
         responders = []
-        for uid in client.discover_uids(limit=limit, max_queries=4096):
+        uids = client.discover_uids(limit=limit, max_queries=4096)
+        stats = self.reader.stats
+        self.summary = (f"{client.passes} pass{'es' if client.passes != 1 else ''} · "
+                        f"{stats['branch_requests']} branch queries, {stats['collisions'] + client.collisions} "
+                        f"collisions, {stats['silent']} silent")
+        if client.unresolved:
+            self.summary += f" · {len(client.unresolved)} UID(s) answered unreadably"
+        self.stats = dict(stats, passes=client.passes, unresolved=[f"{u:012X}" for u in client.unresolved])
+        for uid in uids:
             try:
                 info = client.device_info(uid)
                 responders.append({"uid": f"{uid >> 32:04X}:{uid & 0xFFFFFFFF:08X}",

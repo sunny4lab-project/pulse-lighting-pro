@@ -24,6 +24,9 @@ class EnttecRdm:
         self.timeout=timeout
         self.buffer=bytearray()
         self.controller_uid=None
+        # What the line did during the last discovery, for the operator and the hardware report.
+        self.stats={"branch_requests":0,"answered":0,"collisions":0,"silent":0,"widget_errors":0,
+                    "get_requests":0,"get_failed":0}
 
     def _send(self,label,payload=b""):
         message=widget_packet(label,payload)
@@ -95,18 +98,40 @@ class EnttecRdm:
         self._send(11 if discovery else 7,packet)
         if not discovery and packet[3:9]==b"\xff"*6:
             return None
+        stats=self.stats
+        stats["branch_requests" if discovery else "get_requests"]+=1
         deadline=monotonic()+self.timeout
         while (reply:=self._receive(deadline)) is not None:
             label,payload=reply
-            if label!=5 or len(payload)<2:
+            if label==12:
+                # The widget's own "no RDM response" report: the request went unanswered.
+                break
+            if label!=5 or len(payload)<1:
                 continue
             status,data=payload[0],payload[1:]
+            if discovery:
+                if data.startswith(b"\xcc") and len(data)>=26:
+                    continue                    # a late reply to an earlier request
+                if status:
+                    # E1.20: anything heard during a discovery branch means at least one
+                    # responder answered. A corrupted reply is a collision; split the branch.
+                    stats["widget_errors"]+=1
+                    stats["collisions"]+=1
+                    return data or b"\x00"
+                if not data:
+                    continue
+                stats["answered"]+=1
+                return data                      # undecodable data is a collision for the caller
             if status:
-                raise OSError("ENTTEC reported receive corruption or overrun")
-            if discovery and data.startswith(b"\xfe"):
+                stats["widget_errors"]+=1
+                stats["get_failed"]+=1
+                return None                     # a corrupted GET reply is retried by the caller
+            if data.startswith(b"\xcc") and len(data)>=26 and data[15]==packet[15]:
                 return data
-            if not discovery and data.startswith(b"\xcc") and len(data)>=26 and data[15]==packet[15]:
-                return data
+        if discovery:
+            stats["silent"]+=1
+        else:
+            stats["get_failed"]+=1
         return None
 
 

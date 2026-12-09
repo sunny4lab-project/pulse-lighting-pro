@@ -50,6 +50,7 @@ class Device:
     rdm_detail: str = ""
     rdm_responders: tuple = ()
     rdm_scan: str = ""
+    rdm_stats: dict = field(default_factory=dict)
     identified: bool = False
     probe_note: str = ""
     auto_probe: bool = False
@@ -417,8 +418,11 @@ class HardwareManager:
                 return
             responders = tuple(controller.discover())
             stamp = time.strftime("%H:%M:%S")
+            summary = getattr(controller, "summary", "")
             self._update(key, rdm_responders=responders,
-                         rdm_scan=f"{len(responders)} RDM device{'s' if len(responders) != 1 else ''} found at {stamp}")
+                         rdm_scan=f"{len(responders)} RDM device{'s' if len(responders) != 1 else ''} found at {stamp}"
+                                  + (f" ({summary})" if summary else ""),
+                         rdm_stats=getattr(controller, "stats", {}))
         except (OSError, ValueError, RuntimeError, TimeoutError, PermissionError, ImportError) as exc:
             self._update(key, rdm_scan=f"RDM discovery failed: {exc}")
         finally:
@@ -613,7 +617,7 @@ class HardwareManager:
                 "usb_serial": d.usb_serial, "manufacturer": d.manufacturer, "model": d.model, "family": d.family,
                 "case_serial": d.case_serial, "firmware": d.firmware, "identified": d.identified,
                 "drivers": list(d.drivers), "driver": d.driver, "driver_selected_automatically": d.driver_auto,
-                "rdm": d.rdm, "rdm_detail": d.rdm_detail, "rdm_scan": d.rdm_scan, "rdm_responders": list(d.rdm_responders),
+                "rdm": d.rdm, "rdm_detail": d.rdm_detail, "rdm_scan": d.rdm_scan, "rdm_stats": dict(d.rdm_stats), "rdm_responders": list(d.rdm_responders),
                 "communication": d.status, "communication_detail": d.status_detail, "identity_note": d.probe_note,
             } for d in devices],
             "network_nodes": [{"protocol": n.protocol, "host": n.host, "name": n.name, "long_name": n.long_name,

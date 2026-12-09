@@ -23,6 +23,9 @@ class RdmDiscovery:
         self.source = source_uid
         self.exchange = exchange
         self.transaction = -1
+        self.passes = 0
+        self.collisions = 0
+        self.unresolved = []
 
     def _next(self):
         self.transaction = (self.transaction + 1) % 256
@@ -43,49 +46,65 @@ class RdmDiscovery:
             raise ValueError("Invalid RDM acknowledgment")
         return reply[24:-2]
 
-    def discover_uids(self, limit=1024, max_queries=65536):
+    def discover_uids(self, limit=1024, max_queries=65536, max_passes=3):
         if type(limit) is not int or limit < 1 or type(max_queries) is not int or max_queries < 1:
             raise ValueError("Discovery limits must be positive integers")
         found = set()
-        queries = 0
-        pending = [(0, BROADCAST - 1)]
+        self.queries = 0
+        self.passes = 0
+        self.collisions = 0
+        self.unresolved = []
         try:
             self._command(BROADCAST, 0x10, UNMUTE)
-            while pending:
-                lower, upper = pending.pop()
-                queries += 1
-                if queries > max_queries:
-                    raise RuntimeError("RDM discovery query budget exhausted")
-                for _ in range(2):
-                    reply = self.exchange(unique_branch(self.source,self._next(),lower,upper))
-                    if reply is not None:
-                        break
-                if reply is None:
-                    continue
-                try:
-                    uid = decode_discovery(reply)
-                    if not lower <= uid <= upper or uid in found or uid == self.source:
-                        raise ValueError("Unexpected discovery UID")
-                    for _ in range(3):
-                        ack = self._command(uid, 0x10, MUTE)
-                        if ack is not None and len(ack) in (2, 8):
-                            break
-                    else:
-                        raise ValueError("Responder failed to acknowledge mute")
-                except ValueError:
-                    if lower == upper:
-                        raise RuntimeError(f"RDM could not resolve UID {lower:012X}") from None
-                    middle = (lower + upper) // 2
-                    pending.extend(((middle + 1, upper), (lower, middle)))
-                    continue
-                found.add(uid)
-                if len(found) > limit:
-                    raise RuntimeError("RDM discovery responder limit exceeded")
-                # A valid response can hide a second responder. Recheck after muting.
-                pending.append((lower, upper))
+            # Responders already found stay muted, so each further pass only hears those a
+            # collision or a lost reply hid. Stop when a pass adds nothing (E1.20 practice).
+            for _ in range(max_passes):
+                self.passes += 1
+                before = len(found)
+                self._discovery_pass(found, limit, max_queries)
+                if len(found) == before:
+                    break
         finally:
             self._command(BROADCAST, 0x10, UNMUTE)
         return sorted(found)
+
+    def _discovery_pass(self, found, limit, max_queries):
+        pending = [(0, BROADCAST - 1)]
+        while pending:
+            lower, upper = pending.pop()
+            self.queries += 1
+            if self.queries > max_queries:
+                raise RuntimeError("RDM discovery query budget exhausted")
+            for _ in range(2):
+                reply = self.exchange(unique_branch(self.source, self._next(), lower, upper))
+                if reply is not None:
+                    break
+            if reply is None:
+                continue
+            try:
+                uid = decode_discovery(reply)
+                if not lower <= uid <= upper or uid in found or uid == self.source:
+                    raise ValueError("Unexpected discovery UID")
+                for _ in range(3):
+                    ack = self._command(uid, 0x10, MUTE)
+                    if ack is not None and len(ack) in (2, 8):
+                        break
+                else:
+                    raise ValueError("Responder failed to acknowledge mute")
+            except ValueError:
+                self.collisions += 1
+                if lower == upper:
+                    # A single UID that keeps answering unreadably: note it, keep searching.
+                    self.unresolved.append(lower)
+                    continue
+                middle = (lower + upper) // 2
+                pending.extend(((middle + 1, upper), (lower, middle)))
+                continue
+            found.add(uid)
+            if len(found) > limit:
+                raise RuntimeError("RDM discovery responder limit exceeded")
+            # A valid response can hide a second responder. Recheck after muting.
+            pending.append((lower, upper))
 
     def device_info(self, uid):
         for _ in range(3):

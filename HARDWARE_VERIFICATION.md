@@ -69,6 +69,8 @@ The other four, captured at 21:25 in the *Import RDM fixtures* screen (build `45
 | 009B:2AA32BA9 | 115 |
 | 009B:0AFE8196 | 134 |
 
+At 21:31 a further scan listed only 6 of the 8 (077 and 134 missing), and the import screen reported that the interface had no universe assigned. Across the session, scans of the same unchanged rig found 8, 0, 0, 8, 8 and 6 fixtures. Analysis of the discovery code found that a collided discovery reply that did not begin with the RDM preamble, or that the widget flagged as corrupted, was treated as silence (or ended the scan), skipping every fixture in that branch. PR #16 now treats any reply as a collision, as E1.20 requires, and repeats discovery until a pass finds nothing new. **Pending physical retest.**
+
 The complete rig: eight fixtures on universe 8 at 001, 020, 039, 058, 077, 096, 115 and 134, spaced exactly 19 apart with no overlaps. The import screen listed all eight with 0 address conflicts and *Needs a verified profile* for each, as designed.
 
 **Repeat session, 2026-12-08 21:11–21:18 (build `ab439f0`, PR #16):** with the interface **connected** (heartbeat 3 ms), two discoveries reported "0 RDM devices found" with no error. After **Disconnect**, discovery found all 8 again; the visible rows (001, 020, 058, 096) matched the first scan exactly. Cause not yet identified; workaround: disconnect before discovering. The *Import into patch…* button stayed disabled after start-up (software defect, fixed in PR #16).
