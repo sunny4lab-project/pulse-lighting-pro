@@ -21,6 +21,8 @@ from usb_dmx_families import AUTO, InterfaceFamily, family_named, matching_famil
 
 PROBE_TIMEOUT = .12
 HEARTBEAT_SECONDS = 2.0
+CONNECT_ATTEMPTS = 3            # open the port / ask for identity up to three times before reporting
+CONNECT_RETRY_SECONDS = .3
 SCAN_SECONDS = 3.0
 MAX_UNIVERSE = 256
 
@@ -172,6 +174,7 @@ class HardwareManager:
 
     def __init__(self, *, lister=list_serial_ports, opener=open_serial, store=None, clock=time.monotonic):
         self.lister, self.opener, self.store, self.clock = lister, opener, store, clock
+        self.sleep = time.sleep          # short settling pauses on the worker thread (tests replace it)
         self.lock = threading.RLock()
         self.devices = {}               # key -> Device
         self.connections = {}           # key -> open serial handle
@@ -329,11 +332,17 @@ class HardwareManager:
         if device.port in self.output_ports:
             self._update(key, status=IN_OUTPUT, status_detail="Installation Output owns this port")
             return
-        try:
-            handle = self.opener(device.port)
-        except (OSError, ValueError, ImportError) as exc:
-            self._update(key, status=BUSY, status_detail=f"Port could not be opened: {exc}")
-            return
+        handle = None
+        for attempt in range(CONNECT_ATTEMPTS):
+            try:
+                handle = self.opener(device.port)
+                break
+            except (OSError, ValueError, ImportError) as exc:
+                # The port can be held for a moment (an automatic scan, another program releasing it).
+                if attempt == CONNECT_ATTEMPTS - 1:
+                    self._update(key, status=BUSY, status_detail=f"Port could not be opened: {exc}")
+                    return
+                self.sleep(CONNECT_RETRY_SECONDS)
         started = self.clock()
         family = family_named(device.family)
         if family is not None and not family.queryable:
@@ -343,12 +352,17 @@ class HardwareManager:
                 self.connections[key] = handle
                 self.version += 1
             return
-        try:
-            identity = family.probe(handle) if family is not None else None
-        except OSError as exc:
-            identity, problem = None, str(exc)
-        else:
-            problem = "The interface did not answer its identity queries"
+        identity, problem = None, "The interface did not answer its identity queries"
+        for attempt in range(CONNECT_ATTEMPTS if family is not None else 0):
+            # Interfaces often miss the first query just after the port opens; ask again briefly.
+            try:
+                identity = family.probe(handle)
+            except OSError as exc:
+                identity, problem = None, str(exc)
+                break
+            if identity is not None:
+                break
+            self.sleep(CONNECT_RETRY_SECONDS / 3)
         if identity is None:
             _close(handle)
             self._update(key, status=NO_RESPONSE, status_detail=problem)

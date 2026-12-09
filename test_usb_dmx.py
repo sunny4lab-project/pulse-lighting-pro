@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import usb_dmx
-from usb_dmx import (CONNECTED, FAULT, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED, AssignmentStore,
+from usb_dmx import (BUSY, CONNECTED, FAULT, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED, AssignmentStore,
                      HardwareManager, describe_port, identify)
 from usb_dmx_families import FAMILIES, InterfaceFamily, WidgetProFamily
 
@@ -239,6 +239,52 @@ class ManagerTests(unittest.TestCase):
         self.manager.release_for_output({"COM3"})
         self.assertTrue(self.widgets["COM3"].closed)
         self.assertEqual(self.manager.devices[key].status, NOT_CONNECTED)
+
+    def test_connect_rides_out_a_briefly_busy_port_and_a_missed_first_answer(self):
+        """Regression: Connect needed several clicks on a real ENTTEC DMX USB Pro (macOS)."""
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.sleep = lambda seconds: None
+        widget, attempts = self.widgets["COM3"], []
+        original = self.manager.opener
+
+        def flaky_open(name):
+            attempts.append(name)
+            if len(attempts) == 1:
+                raise OSError("[Errno 16] Resource busy")
+            return original(name)
+
+        silent_queries = [2]                              # the first two identity queries go unanswered
+        real_write = widget.write
+
+        def write(data):
+            if data[1] == 3 and silent_queries[0]:
+                silent_queries[0] -= 1
+                return len(data)
+            return real_write(data)
+
+        self.manager.opener, widget.write = flaky_open, write
+        self.manager.connect(key)
+        self.assertEqual(self.manager.devices[key].status, CONNECTED)
+        self.assertEqual(len(attempts), 2)
+
+    def test_connect_still_reports_a_silent_or_held_port(self):
+        self.manager.scan()
+        key = self.device("COM3").key
+        pauses = []
+        self.manager.sleep = pauses.append
+        self.widgets["COM3"].silent = True
+        self.manager.connect(key)
+        self.assertEqual(self.manager.devices[key].status, NO_RESPONSE)
+        self.assertTrue(self.widgets["COM3"].closed)
+        self.widgets["COM3"].silent = False
+
+        def held(name):
+            raise OSError("[Errno 16] Resource busy")
+        self.manager.opener = held
+        self.manager.connect(key)
+        self.assertEqual(self.manager.devices[key].status, BUSY)
+        self.assertLess(sum(pauses), 2)                   # the operator waits about a second at most
 
     def test_connect_rejects_a_different_interface_on_the_port(self):
         self.manager.scan()
