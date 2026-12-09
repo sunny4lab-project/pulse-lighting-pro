@@ -140,6 +140,7 @@ jobs:
           sudo apt-get install -y ./installers/PulseLightingPro-Ubuntu-x64.deb xvfb xauth
           timeout 25s xvfb-run -a pulse-lighting-pro --smoke-test
           timeout 35s xvfb-run -a python verify_workspaces.py
+          timeout 60s xvfb-run -a python verify_rdm_rig.py
           timeout 35s xvfb-run -a python verify_priority_controls.py
           timeout 35s xvfb-run -a python verify_show_restart.py
           timeout 35s xvfb-run -a python verify_saturday_preview.py

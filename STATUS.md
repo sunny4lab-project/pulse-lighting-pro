@@ -47,7 +47,7 @@ This checklist is authoritative. Tick an item only with evidence.
 - [ ] Strobe on a fixture whose review lists it, staying inside the reviewed strobe limit; an unreviewed fixture's strobe stays at its safe value
 - [ ] Emergency blackout with effects and strobe running
 - [x] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture: passed on 2026-12-08 with 8 Jiawei LED WASH fixtures after the read-timing fix (#15). A comparison against a reference controller and repeated discovery with collisions and disconnects are still open
-- [ ] RDM import of the physical rig: profile written from the Jiawei LED WASH manual, 8 fixtures imported, channel mapping confirmed on the fixtures
+- [ ] Eight-fixture RDM acceptance rig (checklist section R): profile from the manufacturer's 19-channel chart, import, mapping confirmed on the fixtures, then individual and group control, effects, scenes and blackout on real output. Rehearsed in software by `verify_rdm_rig.py`; blocked on the fixture's channel chart
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro
 - [ ] Open DMX USB or a raw FTDI DMX adapter (break and timing on an analyzer)
@@ -83,6 +83,7 @@ This checklist is authoritative. Tick an item only with evidence.
 
 ## Recent changes
 
+- Installation Output review: one review can be applied to every fixture with an identical channel layout (8 identical fixtures: 15 answers instead of about 120); manufacturer, model and chart are prefilled from RDM imports.
 - RDM fixture import (Hardware → Import into patch…, Patch → Import RDM fixtures, Fixtures → Import discovered RDM fixtures): bulk selection, automatic profile matching on RDM manufacturer, model, personality and footprint, conflict detection against the patch and between discovered fixtures, universe taken from the interface's assignment. A profile chosen once can be saved for that RDM model. Imported fixtures stay out of physical control until an engineer confirms their channel mapping (Patch → Review RDM channel mapping); the confirmation is stored in the show and lapses if the fixture's universe, address or channels change. Software and simulated-rig evidence only.
 - Fixed physical RDM discovery on Widget Pro interfaces (#15): the reply deadline equalled the serial read timeout, so real replies were discarded. Found and verified on a real ENTTEC DMX USB Pro.
 

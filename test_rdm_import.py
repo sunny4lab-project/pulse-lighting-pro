@@ -224,6 +224,63 @@ class MappingGateTests(unittest.TestCase):
         self.assertEqual(mapping_problems(patch), [])
 
 
+class SharedReviewTests(unittest.TestCase):
+    """Installation Output review: one review can cover fixtures with an identical layout."""
+
+    def setUp(self):
+        try:
+            import installation_configuration  # noqa: F401
+        except ImportError:
+            self.skipTest("Tk not available")
+        self.patch = EnterprisePatch()
+        rows = review(self.patch, RIG, 8, [bound()])
+        names = apply_import(self.patch, plan_import(self.patch, rows, [r.uid for r in rows], 8, "Wash"))
+        confirm_mapping(self.patch, names, "admin", "now")
+        self.patch.add(Fixture("House par", 8, 200, 4, {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}))
+
+    def run_review(self, share):
+        from unittest import mock
+        from installation_configuration import configure_installation
+        asked = []
+
+        def answer(title, prompt, initialvalue="", parent=None):
+            asked.append((title, initialvalue))
+            if title in ("Fixture manufacturer", "Fixture model", "Reviewed channel chart"):
+                return initialvalue or "Documented"
+            if title == "Fixture safe frame":
+                return ",".join("0" * 1 for _ in range(19 if "LED WASH" in prompt else 4))
+            if title == "Physical attributes":
+                return "Dimmer,Red"
+            return "0,255"
+
+        routes = SimpleRoutes({"8": {"protocol": "Art-Net", "host": "127.0.0.1"}})
+        with mock.patch("installation_configuration.simpledialog.askstring", side_effect=answer), \
+                mock.patch("installation_configuration.messagebox.askyesno", return_value=share):
+            config = configure_installation(None, self.patch, routes)
+        return config, asked
+
+    def test_one_review_covers_identical_fixtures(self):
+        config, asked = self.run_review(True)
+        self.assertEqual(len(config["fixtures"]), 9)
+        self.assertEqual(sum(title == "Fixture safe frame" for title, _ in asked), 2)   # one wash, one par
+        Installation(self.patch, config)                       # accepted as a complete review
+        first = [e for e in config["fixtures"] if e["entry"]["name"] == "LED WASH 1"][0]
+        self.assertEqual(first["entry"]["profile"]["manufacturer"], "Jiawei")         # prefilled from RDM
+        self.assertIn(("Fixture model", "LED WASH"), asked)
+
+    def test_declining_reviews_each_fixture(self):
+        config, asked = self.run_review(False)
+        self.assertEqual(sum(title == "Fixture safe frame" for title, _ in asked), 9)
+
+
+class SimpleRoutes:
+    def __init__(self, routes):
+        self._routes = routes
+
+    def routes(self):
+        return dict(self._routes), {}
+
+
 class ShowFileTests(unittest.TestCase):
     def test_records_and_confirmation_survive_save_and_load(self):
         patch = EnterprisePatch()

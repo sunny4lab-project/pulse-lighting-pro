@@ -350,6 +350,7 @@ def open_rdm_import(app, manager=None, device_key=None):
     refresh()
     window.rdm_import_state = state        # for automated verification
     window.table = table
+    window.group_var, window.universe_var = group_var, universe_var
     return window
 
 
