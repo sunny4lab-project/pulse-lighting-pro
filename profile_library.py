@@ -13,6 +13,7 @@ from pathlib import Path
 from fixture_intelligence import parse_profile, validate_profile
 
 MAX_PROFILE_BYTES = 256 * 1024
+REPEATABLE = ("No function", "Reserved", "Not used")
 
 
 def bundled_directory():
@@ -74,6 +75,19 @@ def save_profile(profile, directory=None):
         stem += f" RDM {rdm['manufacturer_id']:04X}-{rdm['model_id']:04X}-P{rdm['personality']}"
     stem = re.sub(r"[^\w .-]+", "", stem).strip()[:120] or "Fixture profile"
     target = directory / f"{stem}.json"
+    if "rdm" in profile:
+        # The operator's latest choice for an RDM model replaces earlier ones (kept, not deleted).
+        for other in sorted(directory.glob("*.json")):
+            if other == target:
+                continue
+            try:
+                existing = _read(other)
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+            if existing.get("rdm") == profile["rdm"]:
+                retired = directory / "superseded"
+                retired.mkdir(exist_ok=True)
+                os.replace(other, retired / f"{other.stem}-{int(os.path.getmtime(other))}.json")
     fd, temporary = tempfile.mkstemp(dir=directory, prefix=".profile-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
@@ -84,3 +98,39 @@ def save_profile(profile, directory=None):
         if os.path.exists(temporary):
             os.unlink(temporary)
     return target
+
+
+def collect_profile(manufacturer, model, mode, reference, functions):
+    """Build a profile from the editor fields; every channel must be named from the manual."""
+    from fixture_intelligence import validate_profile
+    problems = []
+    if not manufacturer.strip() or not model.strip():
+        problems.append("Enter the manufacturer and model.")
+    if not reference.strip():
+        problems.append("Enter the manual or chart you took the channels from (for example 'User manual v2, "
+                        "19CH mode table').")
+    missing = [str(offset) for offset, name in enumerate(functions, start=1) if not name.strip()]
+    if missing:
+        problems.append("Give every channel its function from the manual (use 'No function' for unused "
+                        "channels). Missing: channel " + ", ".join(missing[:12]) + ("…" if len(missing) > 12 else ""))
+    channels, seen = {}, {}
+    for offset, name in enumerate(functions, start=1):
+        name = " ".join(name.split())
+        if not name:
+            continue
+        if name in REPEATABLE:
+            name = f"{name} (ch {offset})"
+        if name.casefold() in seen:
+            problems.append(f"Channel {offset} repeats '{name}' (also channel {seen[name.casefold()]}). Use a "
+                            "distinct name, e.g. 'Dimmer 2'.")
+            continue
+        seen[name.casefold()] = offset
+        channels[name] = offset
+    if channels and "Dimmer" not in channels and not missing:
+        problems.append("Pulse needs one channel named Dimmer (the fixture's master intensity) to keep the "
+                        "fixture dark during blackout.")
+    if problems:
+        raise ValueError("\n".join(problems))
+    documentation = f"{reference.strip()} · {mode.strip()}" if mode.strip() else reference.strip()
+    return validate_profile({"manufacturer": manufacturer.strip(), "model": model.strip(),
+                             "footprint": len(functions), "channels": channels, "documentation": documentation[:256]})

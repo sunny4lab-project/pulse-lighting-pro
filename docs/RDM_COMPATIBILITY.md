@@ -14,11 +14,20 @@ RDM discovery on a real interface runs in the **Hardware Manager** (Discover RDM
 
 1. Open **Import into patch…** in the Hardware Manager, **Import RDM fixtures** on the Patch page, or **Import discovered RDM fixtures** on the Fixtures page. The interface's assigned universe is filled in; change it if the fixtures are patched elsewhere.
 2. Each fixture shows its profile match and status. A profile matches automatically only when its RDM manufacturer ID, model ID, personality and footprint all equal the fixture's. RDM does not report what each channel does, so a fixture without a match shows **Needs a verified profile**.
-3. For those fixtures, select them and use **Choose profile for selection…**. Pick a profile with the same channel count, or load one written from the manufacturer's chart for that personality. Leave **Use it automatically…** ticked to save it in your profile library for this RDM model, so the next import matches it on its own.
+3. For those fixtures, select one and use:
+   - **Choose profile…** — searches about 5,000 profiles available offline (your own profiles, the bundled Open Fixture Library and QLC+ libraries, and files you import). Best matches come first: RDM manufacturer ID, RDM model ID, personality, manufacturer and model names, always with the same channel count. Library matches are shown as *Suggested* in the import list and are never applied without your choice. **Import file (OFL · GDTF · QLC+)…** reads Open Fixture Library `.json`, GDTF `.gdtf` and QLC+ `.qxf` files, and Pulse profiles.
+   - **Create custom profile…** — when no library profile is your fixture (for example a manufacturer that is not in either library), enter each channel from the manufacturer's DMX chart for that mode. Every channel starts empty; nothing is filled in for you. A manual or chart reference is required.
+   - **Edit profile…** — opens a copy of the current or suggested profile in the same editor.
+
+   Whatever you choose or create is bound to that RDM manufacturer, model and personality, saved to your profile library, and applied to every identical fixture, now and in later imports. A newer choice for the same RDM model replaces the older one (kept in a *superseded* folder).
+
+   A channel gets a Pulse function (Dimmer, Pan, Red, Strobe…) only when the definition declares it. Other channels keep their own names and are never driven by Pulse; Installation Output holds them at their reviewed safe values. Pulse needs one Dimmer channel per fixture, so library modes without one (and pixel-matrix modes) are not offered.
 4. Overlaps with fixtures already in the patch, overlaps between discovered fixtures, unassigned addresses and fixtures that gave no device information are blocked. Use **Select all ready**, then **Import selected into patch**. Fixtures are added at their discovered addresses in one step, with blackout on.
 5. Before any physical control, open **Review RDM channel mapping** on the Patch page. For each fixture, check the channel chart against the manual and the fixture's display (mode, personality, address), then **Confirm mapping for selected…** while signed in as an Administrator or Lighting Engineer. Installation Output refuses to configure or arm while any imported fixture is unconfirmed, and a confirmation lapses if that fixture's universe, address or channels change.
 
 The import never sends RDM or DMX itself and never changes fixture settings.
+
+The bundled library is converted from Open Fixture Library (MIT) and QLC+ (Apache 2.0); sources, upstream commits and license texts are in `reference_artwork/fixture_library/`. Library profiles are published by those projects' contributors, not verified by Pulse: confirm each fixture's mapping before physical output (step 5).
 
 ## Supervised hardware acceptance
 

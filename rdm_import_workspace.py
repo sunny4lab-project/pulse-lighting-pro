@@ -66,8 +66,9 @@ def _after_patch_change(app, names):
 # ----- import ------------------------------------------------------------------
 def open_rdm_import(app, manager=None, device_key=None):
     """Bulk-import discovered RDM fixtures with profile matching and conflict checks."""
-    from profile_library import load_profiles, profile_for_rdm, save_profile
-    from fixture_intelligence import parse_profile
+    from fixture_catalog import load_catalog, suggestion, verified_profiles
+    from profile_dialogs import channel_lines, open_profile_chooser, open_profile_editor
+    from profile_library import profile_for_rdm, save_profile
 
     manager = manager or getattr(app, "hardware", None)
     if manager is None:
@@ -118,10 +119,12 @@ def open_rdm_import(app, manager=None, device_key=None):
     status = ttk.Label(body, style="Muted.TLabel", wraplength=1100, justify="left")
     status.pack(anchor="w", pady=(6, 0))
 
-    state = {"sources": {}, "rows": [], "assigned": {}, "profiles": [], "problems": []}
+    state = {"sources": {}, "rows": [], "assigned": {}, "profiles": [], "problems": [], "catalog": []}
 
     def reload_profiles():
-        state["profiles"], state["problems"] = load_profiles()
+        # Only your profiles are applied automatically; library profiles are suggestions.
+        state["catalog"], state["problems"] = load_catalog()
+        state["profiles"] = verified_profiles(state["catalog"])
 
     def load_sources():
         _version, devices, assignments, _error = manager.snapshot()
@@ -174,18 +177,32 @@ def open_rdm_import(app, manager=None, device_key=None):
             summary.configure(text=str(exc))
             return
         state["rows"] = rows
+        suggested = 0
         for row in rows:
             responder = row.responder
-            profile = (f"{row.profile['manufacturer']} {row.profile['model']} · {row.match}" if row.profile
-                       else f"{len(row.candidates)} matching" if row.candidates else "—")
+            row_status = row.status
+            if row.profile:
+                profile = f"{row.profile['manufacturer']} {row.profile['model']} · {row.match}"
+            elif row.candidates:
+                profile = f"{len(row.candidates)} matching"
+            else:
+                match = suggestion(state["catalog"], responder) if row.status == "Needs a verified profile" else None
+                profile = f"Suggested: {match.entry.title} · {match.entry.mode}" if match else "—"
+                if match:
+                    suggested += 1
+                    row_status = f"Suggestion ({match.summary}) · Choose profile…"
+                elif row.status == "Needs a verified profile":
+                    row_status = "No library match · Create custom profile…"
             table.insert("", "end", iid=row.uid, text=row.uid, tags=("ready" if row.ready else "blocked",),
                          values=(f"{responder.get('manufacturer', '')} {responder.get('model', '')}".strip(),
                                  f"{row.address:03d}" if type(row.address) is int else "—",
-                                 row.footprint or "—", responder.get("personality", ""), profile, row.status))
+                                 row.footprint or "—", responder.get("personality", ""), profile, row_status))
         ready = sum(row.ready for row in rows)
         profile_needed = sum("profile" in row.status for row in rows)
         conflicts = sum(row.status.startswith("Overlaps") for row in rows)
-        text = f"{len(rows)} discovered · {ready} ready · {profile_needed} need a profile · {conflicts} address conflicts"
+        text = (f"{len(rows)} discovered · {ready} ready · {profile_needed} need a profile"
+                + (f" ({suggested} with a library suggestion)" if suggested else "")
+                + f" · {conflicts} address conflicts · {len(state['catalog'])} profiles available offline")
         if state["problems"]:
             text += f" · {len(state['problems'])} unreadable profile files"
         summary.configure(text=text)
@@ -197,101 +214,80 @@ def open_rdm_import(app, manager=None, device_key=None):
     def select_ready():
         table.selection_set([row.uid for row in state["rows"] if row.ready])
 
-    def choose_profile():
+    def target_row():
         rows = selected_rows()
         if not rows:
-            status.configure(text="Select the fixtures that need a profile first.", foreground=WARN)
-            return
+            status.configure(text="Select the fixtures first.", foreground=WARN)
+            return None
         keys = {row.rdm_key() for row in rows}
-        footprints = {row.footprint for row in rows}
-        if None in keys or len(keys) != 1 or len(footprints) != 1:
-            status.configure(text="Choose a profile for fixtures of one RDM model and personality at a time.",
+        if None in keys or len(keys) != 1 or len({row.footprint for row in rows}) != 1:
+            status.configure(text="Select fixtures of one RDM model and personality (the same kind of fixture).",
                              foreground=WARN)
-            return
-        _choose_profile_dialog(rows[0])
+            return None
+        return rows[0]
 
-    def _choose_profile_dialog(row):
-        dialog = tk.Toplevel(window)
-        dialog.title("Choose a verified profile")
-        dialog.transient(window)
-        frame = ttk.Frame(dialog, padding=12)
-        frame.pack(fill="both", expand=True)
-        responder = row.responder
-        manufacturer_id, model_id, personality = row.rdm_key()
-        ttk.Label(frame, font=("Arial", 13, "bold"),
-                  text=f"{responder.get('manufacturer', '')} {responder.get('model', '')}").pack(anchor="w")
-        ttk.Label(frame, style="Muted.TLabel", wraplength=560, justify="left",
-                  text=f"RDM manufacturer {manufacturer_id:04X} · model {model_id:04X} · personality "
-                       f"{responder.get('personality', personality)} · {row.footprint} channels. Choose the profile "
-                       "written from this fixture's manual for this personality.").pack(anchor="w", pady=(0, 6))
-        same = [p for p in state["profiles"] if p["footprint"] == row.footprint and not p.get("preview_only")]
-        listing = tk.Listbox(frame, height=8, width=70, exportselection=False)
-        for profile in same:
-            listing.insert("end", f"{profile['manufacturer']} {profile['model']} ({profile['footprint']} ch)")
-        listing.pack(fill="both", expand=True)
-        if not same:
-            ttk.Label(frame, style="Muted.TLabel",
-                      text=f"No {row.footprint}-channel profile in the library yet. Load the profile file.").pack(anchor="w")
-        remember = tk.BooleanVar(value=True)
-        ttk.Checkbutton(frame, variable=remember,
-                        text="Use it automatically for every fixture reporting this RDM model and personality"
-                        ).pack(anchor="w", pady=(6, 0))
-        chosen = {"profile": None}
+    def apply_entry(row, entry, parent):
+        """Bind a profile to the row's RDM identity, save it as yours, and use it for all identical fixtures."""
+        try:
+            bound = profile_for_rdm(entry.profile, row.responder)
+        except ValueError as exc:
+            messagebox.showerror("Fixture profile", str(exc), parent=parent)
+            return False
+        identical = [other for other in state["rows"] if other.rdm_key() == row.rdm_key()]
+        origin = ("your profile library" if entry.origin == "yours" else
+                  f"{entry.source}" + (f" ({entry.license})" if entry.license else ""))
+        if not messagebox.askyesno(
+                "Use this profile",
+                f"{bound['manufacturer']} {bound['model']} · {bound['footprint']} channels\n\n"
+                f"{channel_lines(bound)}\n\nSource: {origin}.\n\n"
+                f"Use it for the {len(identical)} fixture{'s' if len(identical) != 1 else ''} reporting this RDM "
+                "model and personality, and save it to your profile library so identical fixtures match it "
+                "automatically? Check the channels against the fixture's manual; you will confirm the mapping on "
+                "the fixtures before any physical output.", parent=parent):
+            return False
+        if not app.command_allowed("patch"):
+            return False
+        try:
+            save_profile(bound)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Save profile", f"Could not save to the profile library: {exc}", parent=parent)
+            return False
+        reload_profiles()
+        state["assigned"][row.rdm_key()] = bound
+        refresh()
+        status.configure(text=f"{bound['manufacturer']} {bound['model']} applied to {len(identical)} identical "
+                              "fixture(s) and saved to your profile library.", foreground=GOOD)
+        return True
 
-        def load_file():
-            path = filedialog.askopenfilename(parent=dialog, filetypes=[("Pulse fixture profile", "*.json")])
-            if not path:
-                return
-            try:
-                if Path(path).stat().st_size > 256 * 1024:
-                    raise ValueError("Fixture profile exceeds 256 KiB")
-                chosen["profile"] = parse_profile(Path(path).read_text(encoding="utf-8"))
-                use()
-            except (OSError, ValueError, TypeError, KeyError) as exc:
-                messagebox.showerror("Fixture profile", str(exc), parent=dialog)
+    def open_editor(row, initial):
+        return open_profile_editor(window, app, row.responder, lambda entry, dialog: apply_entry(row, entry, dialog),
+                                   initial)
 
-        def use():
-            profile = chosen["profile"]
-            if profile is None:
-                picked = listing.curselection()
-                if not picked:
-                    return
-                profile = same[picked[0]]
-            try:
-                bound = profile_for_rdm(profile, responder)
-            except ValueError as exc:
-                messagebox.showerror("Fixture profile", str(exc), parent=dialog)
-                chosen["profile"] = None
-                return
-            channels = "\n".join(f"  {offset:>3}  {name}" for name, offset in
-                                 sorted(bound["channels"].items(), key=lambda item: item[1]))
-            if not messagebox.askyesno(
-                    "Use this profile",
-                    f"{bound['manufacturer']} {bound['model']} · {bound['footprint']} channels\n\n{channels}\n\n"
-                    "Use this profile for the selected fixtures? You will still confirm the mapping on the "
-                    "fixtures before any physical control.", parent=dialog):
-                chosen["profile"] = None
-                return
-            if remember.get():
-                if not app.command_allowed("patch"):
-                    return
-                try:
-                    save_profile(bound)
-                except (OSError, ValueError) as exc:
-                    messagebox.showerror("Save profile", f"Could not save to the profile library: {exc}",
-                                         parent=dialog)
-                    return
-                reload_profiles()
-            state["assigned"][row.rdm_key()] = bound
-            dialog.destroy()
-            refresh()
+    def choose_profile():
+        row = target_row()
+        if row is not None:
+            return open_profile_chooser(window, app, row.responder, state["catalog"],
+                                        lambda entry, dialog: apply_entry(row, entry, dialog),
+                                        lambda initial: open_editor(row, initial))
 
-        buttons = ttk.Frame(frame)
-        buttons.pack(fill="x", pady=(8, 0))
-        ttk.Button(buttons, text="Use selected profile", style="Active.Compact.TButton",
-                   command=use).pack(side="left", padx=(0, 4))
-        ttk.Button(buttons, text="Load profile file…", style="Compact.TButton", command=load_file).pack(side="left")
-        ttk.Button(buttons, text="Cancel", style="Compact.TButton", command=dialog.destroy).pack(side="right")
+    def create_profile():
+        row = target_row()
+        if row is not None:
+            return open_editor(row, None)
+
+    def edit_profile():
+        row = target_row()
+        if row is None:
+            return None
+        current = row.profile
+        if current is None:
+            match = suggestion(state["catalog"], row.responder)
+            current = match.entry.profile if match else None
+        if current is None:
+            status.configure(text="This fixture has no profile yet. Use Create custom profile… or choose one "
+                                  "from the library.", foreground=WARN)
+            return None
+        return open_editor(row, current)
 
     def import_selected():
         rows = selected_rows()
@@ -336,7 +332,9 @@ def open_rdm_import(app, manager=None, device_key=None):
 
     window.buttons = {}
     for label, command, style in (("Select all ready", select_ready, "Compact.TButton"),
-                                  ("Choose profile for selection…", choose_profile, "Compact.TButton"),
+                                  ("Choose profile…", choose_profile, "Compact.TButton"),
+                                  ("Create custom profile…", create_profile, "Compact.TButton"),
+                                  ("Edit profile…", edit_profile, "Compact.TButton"),
                                   ("Refresh", lambda: (reload_profiles(), load_sources(), refresh()),
                                    "Compact.TButton"),
                                   ("Import selected into patch", import_selected, "Active.Compact.TButton")):

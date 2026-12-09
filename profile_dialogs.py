@@ -1,0 +1,303 @@
+"""Choose, import, create and edit fixture profiles for discovered RDM fixtures.
+
+Used by the RDM import window. A chosen profile is bound to the fixture's RDM
+manufacturer, model and personality and saved to the operator's profile library,
+so it is applied automatically to every identical fixture from then on.
+"""
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from fixture_catalog import Entry, entry_from_item, rank, search
+
+GOOD, WARN, MUTED = "#3ddc97", "#f5b84b", "#8b9bb4"
+FUNCTION_CHOICES = ("Dimmer", "DimmerFine", "Pan", "PanFine", "Tilt", "TiltFine", "MovementSpeed", "Red", "Green",
+                    "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow", "Lime", "ColorWheel",
+                    "Color macro", "Strobe", "Shutter", "Zoom", "Focus", "Gobo", "GoboRotation", "Prism",
+                    "Auto program", "Program speed", "Sound control", "Reset", "Control", "No function")
+from profile_library import REPEATABLE, collect_profile  # noqa: E402  (re-exported for the editor)
+
+
+def evidence_text(responder):
+    ids = [f"RDM manufacturer {responder['manufacturer_id']:04X}" if type(responder.get("manufacturer_id")) is int
+           else None,
+           f"model {responder['model_id']:04X}" if type(responder.get("model_id")) is int else None,
+           f"personality {responder.get('personality', '')}" if responder.get("personality") else None,
+           f"{responder.get('footprint')} channels"]
+    return " · ".join(part for part in ids if part)
+
+
+def channel_lines(profile):
+    return "\n".join(f"  {offset:>3}  {name}" for name, offset in
+                     sorted(profile["channels"].items(), key=lambda item: item[1]))
+
+
+def _scrolled_tree(parent, columns, height):
+    box = ttk.Frame(parent)
+    tree = ttk.Treeview(box, columns=[key for key, _label, _width in columns], show="headings", height=height,
+                        style="Hw.Treeview", selectmode="browse")
+    scroll = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
+    tree.configure(yscrollcommand=scroll.set)
+    for key, label, width in columns:
+        tree.heading(key, text=label)
+        tree.column(key, width=width, anchor="w", stretch=key in ("model", "mode", "function"))
+    tree.tag_configure("row", foreground="#e6edf8")
+    tree.tag_configure("evidence", foreground=GOOD)
+    tree.pack(side="left", fill="both", expand=True)
+    scroll.pack(side="right", fill="y")
+    return box, tree
+
+
+# ----- chooser -------------------------------------------------------------------------
+def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
+    """Search the offline library, your profiles and imported files; hand the chosen entry to on_use."""
+    from fixture_formats import ProfileFormatError, read_profile_file
+
+    footprint = responder.get("footprint")
+    dialog = tk.Toplevel(parent)
+    dialog.title("Choose a fixture profile")
+    dialog.geometry("1180x660")
+    dialog.minsize(900, 520)
+    dialog.transient(parent)
+    frame = ttk.Frame(dialog, padding=12)
+    frame.pack(fill="both", expand=True)
+    ttk.Label(frame, font=("Arial", 15, "bold"),
+              text=f"{responder.get('manufacturer', '')} {responder.get('model', '')}".strip()).pack(anchor="w")
+    ttk.Label(frame, style="Muted.TLabel", text=evidence_text(responder)).pack(anchor="w")
+    ttk.Label(frame, style="Muted.TLabel", wraplength=1100, justify="left",
+              text="Best matches come first: RDM manufacturer and model, personality, names, and always the same "
+                   "channel count. Library profiles come from Open Fixture Library and QLC+ as their authors "
+                   "published them; check the chosen one against your fixture's manual.").pack(anchor="w",
+                                                                                             pady=(2, 8))
+    bar = ttk.Frame(frame)
+    bar.pack(fill="x")
+    ttk.Label(bar, text="Search", style="Muted.TLabel").pack(side="left")
+    query = tk.StringVar()
+    ttk.Entry(bar, textvariable=query, width=40).pack(side="left", padx=(4, 10))
+    same_size = tk.BooleanVar(value=True)
+    ttk.Checkbutton(bar, variable=same_size, text=f"Only {footprint}-channel modes").pack(side="left")
+    count = ttk.Label(frame, style="Muted.TLabel", wraplength=1100, justify="left")
+    count.pack(anchor="w", pady=(4, 0))
+
+    body = ttk.Frame(frame)
+    body.pack(fill="both", expand=True, pady=(6, 0))
+    chart_frame = ttk.LabelFrame(body, text="Channels", padding=6, width=320)
+    chart_frame.pack(side="right", fill="y", padx=(8, 0))
+    left = ttk.Frame(body)
+    left.pack(side="left", fill="both", expand=True)
+    box, tree = _scrolled_tree(left, (("match", "Match", 150), ("maker", "Manufacturer", 120),
+                                      ("model", "Model", 180), ("mode", "Mode", 140), ("channels", "Ch", 36),
+                                      ("kind", "Type", 64), ("source", "Source", 140)), 14)
+    box.pack(fill="both", expand=True)
+    chart_box, chart = _scrolled_tree(chart_frame, (("offset", "Ch", 40), ("function", "Function", 220)), 14)
+    chart_box.pack(fill="both", expand=True)
+    note = ttk.Label(chart_frame, style="Muted.TLabel", wraplength=280, justify="left")
+    note.pack(anchor="w", pady=(6, 0))
+    status = ttk.Label(frame, style="Muted.TLabel", wraplength=1100, justify="left")
+    status.pack(anchor="w", pady=(6, 0))
+
+    state = {"entries": list(entries), "shown": {}, "files": []}
+
+    def populate(*_):
+        tree.delete(*tree.get_children())
+        state["shown"] = {}
+        pool = state["files"] + state["entries"]
+        text = query.get().strip()
+        size = footprint if same_size.get() else None
+        if not text and size is not None:
+            listed = [(match.entry, match.summary if match.score >= 40 or match.entry.origin in ("yours", "file")
+                       else "") for match in rank(pool, responder, limit=400)]
+        else:
+            listed = [(entry, "") for entry in search(pool, text, footprint=size)]
+        for index, (entry, why) in enumerate(listed):
+            iid = f"e{index}"
+            state["shown"][iid] = entry
+            origin = {"yours": "Your profiles", "file": "Imported file", "example": "Pulse examples"}.get(
+                entry.origin, entry.source)
+            tree.insert("", "end", iid=iid, tags=("evidence" if why else "row",), values=(why or ("—" if entry.footprint == footprint else
+                                                             f"{entry.footprint} channels"),
+                                                    entry.profile["manufacturer"], entry.profile["model"],
+                                                    entry.mode, entry.footprint, entry.kind, origin))
+        evidence = any(why for _entry, why in listed)
+        if not listed:
+            count.configure(text=("No profile in the library or your files has this channel count. Import the "
+                                  "manufacturer's file or create a custom profile from the manual."
+                                  if size and not text else "Nothing matches the search."), foreground=WARN)
+        elif not evidence and not text and size is not None:
+            count.configure(text=f"No profile matches this fixture's manufacturer or RDM identity. These {len(listed)} "
+                                 f"are other {footprint}-channel fixtures: use one only if it is this fixture's "
+                                 "documented layout, otherwise create a custom profile.", foreground=WARN)
+        else:
+            count.configure(text=f"{len(listed)} shown", foreground=MUTED)
+        children = tree.get_children()
+        if children and (evidence or text):
+            tree.selection_set(children[0])           # never preselect an unrelated fixture
+        show()
+
+    def selected():
+        chosen = tree.selection()
+        return state["shown"].get(chosen[0]) if chosen else None
+
+    def show(_event=None):
+        chart.delete(*chart.get_children())
+        entry = selected()
+        if entry is None:
+            note.configure(text="")
+            return
+        for name, offset in sorted(entry.profile["channels"].items(), key=lambda item: item[1]):
+            chart.insert("", "end", values=(offset, name), tags=("row",))
+        license_text = f" · {entry.license}" if entry.license else ""
+        note.configure(text=f"{entry.source or entry.origin}{license_text}\n{entry.profile.get('documentation', '')}")
+
+    def use():
+        entry = selected()
+        if entry is None:
+            return
+        if entry.footprint != footprint:
+            status.configure(text=f"This mode has {entry.footprint} channels; the fixture reports {footprint}.",
+                             foreground=WARN)
+            return
+        if on_use(entry, dialog):
+            dialog.destroy()
+
+    def edit_copy():
+        entry = selected()
+        if entry is not None:
+            dialog.destroy()
+            on_create(entry.profile if entry.footprint == footprint else None)
+
+    def import_file():
+        path = filedialog.askopenfilename(parent=dialog, title="Import a fixture definition", filetypes=[
+            ("Fixture definitions", "*.json *.gdtf *.qxf"), ("Open Fixture Library or Pulse", "*.json"),
+            ("GDTF", "*.gdtf"), ("QLC+", "*.qxf")])
+        if not path:
+            return
+        try:
+            items, skipped = read_profile_file(path)
+        except (OSError, ValueError, ProfileFormatError) as exc:
+            messagebox.showerror("Import fixture definition", str(exc), parent=dialog)
+            return
+        imported = []
+        for item in items:
+            try:
+                entry = entry_from_item(item, "file")
+            except ValueError:
+                continue
+            imported.append(entry)
+        state["files"] = imported + state["files"]
+        fitting = [entry for entry in imported if entry.footprint == footprint]
+        query.set("")
+        same_size.set(True)
+        populate()
+        modes = ", ".join(f"{entry.mode} ({entry.footprint} ch)" for entry in imported[:8]) or "none"
+        status.configure(foreground=GOOD if fitting else WARN, text=(
+            f"Imported {len(imported)} mode{'s' if len(imported) != 1 else ''}: {modes}."
+            + (f" {len(skipped)} mode(s) could not be used: " + "; ".join(f"{name} ({why})" for name, why in
+                                                                        skipped[:4]) if skipped else "")
+            + ("" if fitting else f" None has {footprint} channels; set the fixture to the matching mode or "
+                                  "choose another file.")))
+
+    def create():
+        dialog.destroy()
+        on_create(None)
+
+    buttons = ttk.Frame(frame)
+    buttons.pack(fill="x", pady=(8, 0))
+    dialog.buttons = {}
+    for label, command, style in (("Use for all identical fixtures", use, "Active.Compact.TButton"),
+                                  ("Edit a copy…", edit_copy, "Compact.TButton"),
+                                  ("Import file (OFL · GDTF · QLC+)…", import_file, "Compact.TButton"),
+                                  ("Create custom profile…", create, "Compact.TButton")):
+        dialog.buttons[label] = ttk.Button(buttons, text=label, style=style, command=command)
+        dialog.buttons[label].pack(side="left", padx=(0, 4))
+    ttk.Button(buttons, text="Cancel", style="Compact.TButton", command=dialog.destroy).pack(side="right")
+    tree.bind("<<TreeviewSelect>>", show)
+    tree.bind("<Double-1>", lambda _event: use())
+    query.trace_add("write", populate)
+    same_size.trace_add("write", populate)
+    populate()
+    dialog.tree, dialog.state, dialog.query, dialog.same_size = tree, state, query, same_size
+    return dialog
+
+
+# ----- editor -------------------------------------------------------------------------------
+def open_profile_editor(parent, app, responder, on_save, initial=None):
+    """Create a profile from the manual, or edit a copy of an existing one."""
+    footprint = responder.get("footprint")
+    dialog = tk.Toplevel(parent)
+    dialog.title("Edit fixture profile" if initial else "Create custom profile")
+    dialog.geometry("760x700")
+    dialog.minsize(640, 520)
+    dialog.transient(parent)
+    frame = ttk.Frame(dialog, padding=12)
+    frame.pack(fill="both", expand=True)
+    ttk.Label(frame, font=("Arial", 15, "bold"),
+              text="Edit fixture profile" if initial else "Create custom profile").pack(anchor="w")
+    ttk.Label(frame, style="Muted.TLabel", text=evidence_text(responder)).pack(anchor="w")
+    ttk.Label(frame, style="Muted.TLabel", wraplength=720, justify="left",
+              text="Enter each channel exactly as the manufacturer's DMX chart lists it for this mode. Choose a "
+                   "standard function or type the manual's name. Pulse controls only the standard functions; "
+                   "every other channel stays at its reviewed safe value.").pack(anchor="w", pady=(2, 8))
+    fields = ttk.Frame(frame)
+    fields.pack(fill="x")
+    values = {}
+    documentation = (initial or {}).get("documentation", "")
+    for row, (key, label, default) in enumerate((
+            ("manufacturer", "Manufacturer", (initial or {}).get("manufacturer") or responder.get("manufacturer", "")),
+            ("model", "Model", (initial or {}).get("model") or responder.get("model", "")),
+            ("mode", "Mode / personality", f"Personality {responder.get('personality', '')} "
+                                           f"({footprint} channels)".replace("Personality  ", "")),
+            ("reference", "Manual or chart reference", documentation if initial else ""))):
+        ttk.Label(fields, text=label, style="Muted.TLabel").grid(row=row, column=0, sticky="w", pady=2)
+        values[key] = tk.StringVar(value=default)
+        ttk.Entry(fields, textvariable=values[key], width=60).grid(row=row, column=1, sticky="ew", padx=(8, 0))
+    fields.columnconfigure(1, weight=1)
+
+    grid_frame = ttk.LabelFrame(frame, text=f"{footprint} DMX channels", padding=6)
+    grid_frame.pack(fill="both", expand=True, pady=(8, 0))
+    canvas = tk.Canvas(grid_frame, highlightthickness=0, background="#0b1118")
+    scroll = ttk.Scrollbar(grid_frame, orient="vertical", command=canvas.yview)
+    inner = ttk.Frame(canvas)
+    inner.bind("<Configure>", lambda _event: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.create_window((0, 0), window=inner, anchor="nw")
+    canvas.configure(yscrollcommand=scroll.set)
+    canvas.pack(side="left", fill="both", expand=True)
+    scroll.pack(side="right", fill="y")
+    by_offset = {offset: name for name, offset in ((initial or {}).get("channels") or {}).items()}
+    functions = []
+    for offset in range(1, footprint + 1):
+        ttk.Label(inner, text=f"Channel {offset}", width=11).grid(row=offset, column=0, sticky="w", pady=1)
+        variable = tk.StringVar(value=_display_name(by_offset.get(offset, "")))
+        ttk.Combobox(inner, textvariable=variable, values=FUNCTION_CHOICES, width=34).grid(
+            row=offset, column=1, sticky="w", padx=(6, 0), pady=1)
+        functions.append(variable)
+    status = ttk.Label(frame, foreground=WARN, wraplength=720, justify="left")
+    status.pack(anchor="w", pady=(6, 0))
+
+    def save():
+        try:
+            profile = collect_profile(values["manufacturer"].get(), values["model"].get(), values["mode"].get(),
+                                      values["reference"].get(), [variable.get() for variable in functions])
+        except ValueError as exc:
+            status.configure(text=str(exc))
+            return
+        entry = Entry(profile, "yours", values["mode"].get().strip(), "Your profile", "",
+                      "moving" if {"Pan", "Tilt"} & set(profile["channels"]) else "static")
+        if on_save(entry, dialog):
+            dialog.destroy()
+
+    buttons = ttk.Frame(frame)
+    buttons.pack(fill="x", pady=(8, 0))
+    dialog.save_button = ttk.Button(buttons, text="Save and use for all identical fixtures",
+                                    style="Active.Compact.TButton", command=save)
+    dialog.save_button.pack(side="left")
+    ttk.Button(buttons, text="Cancel", style="Compact.TButton", command=dialog.destroy).pack(side="right")
+    dialog.values, dialog.functions, dialog.status = values, functions, status
+    return dialog
+
+
+def _display_name(name):
+    """Show numbered placeholders ('No function (ch 7)') as the plain choice."""
+    for plain in REPEATABLE:
+        if name.startswith(f"{plain} (ch "):
+            return plain
+    return name

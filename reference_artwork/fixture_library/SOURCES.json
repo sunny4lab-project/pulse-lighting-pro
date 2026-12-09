@@ -1,0 +1,18 @@
+{
+  "open_fixture_library": {
+    "repository": "https://github.com/OpenLightingProject/open-fixture-library",
+    "commit": "68c0d30dc01adf4897a7a7bfbffbb5547d5af974",
+    "license": "MIT"
+  },
+  "qlcplus": {
+    "repository": "https://github.com/mcallegari/qlcplus",
+    "commit": "fc4caf5d4a8709f27471bc43b62208fa04da63e3",
+    "license": "Apache-2.0"
+  },
+  "fixtures": {
+    "Open Fixture Library": 514,
+    "QLC+": 1497
+  },
+  "profiles": 5163,
+  "modes_not_representable": 2977
+}

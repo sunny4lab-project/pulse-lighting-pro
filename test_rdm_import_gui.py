@@ -97,6 +97,93 @@ class RdmImportDialogTests(unittest.TestCase):
         self.assertEqual(len(mapping_problems(self.patch)), 8)
 
 
+def _newest_dialog(root, attribute):
+    dialogs = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    for widget in list(dialogs):
+        dialogs.extend(w for w in widget.winfo_children() if isinstance(w, tk.Toplevel))
+    found = [w for w in dialogs if hasattr(w, attribute)]
+    return found[-1]
+
+
+@unittest.skipIf(tk is None, "Tk not available")
+class ProfileWorkflowTests(RdmImportDialogTests):
+    """Create, choose (library suggestion), import a file and edit, from the import window."""
+
+    def open(self, responders):
+        from rdm_import_workspace import open_rdm_import
+        window = open_rdm_import(self.app, FakeManager(responders))
+        self.root.update()
+        return window
+
+    def test_create_custom_profile_applies_to_all_identical_fixtures(self):
+        window = self.open(RIG)
+        self.assertTrue(all("Create custom profile" in window.table.set(iid, "status")
+                            for iid in window.table.get_children()))
+        window.table.selection_set(window.table.get_children()[0])
+        window.buttons["Create custom profile…"].invoke()
+        editor = _newest_dialog(self.root, "save_button")
+        self.assertEqual(len(editor.functions), 19)
+        self.assertTrue(all(variable.get() == "" for variable in editor.functions))     # nothing guessed
+        editor.save_button.invoke()
+        self.assertIn("Missing: channel 1", editor.status.cget("text"))
+        layout = sorted(WASH["channels"].items(), key=lambda item: item[1])
+        for variable, (name, _offset) in zip(editor.functions, layout):
+            variable.set(name)
+        editor.values["reference"].set("LED WASH user manual, 19CH table")
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            editor.save_button.invoke()
+        self.root.update()
+        rows = window.rdm_import_state["rows"]
+        self.assertTrue(all(row.ready for row in rows), [row.status for row in rows])
+        saved = list(__import__("pathlib").Path(self.folder.name).glob("*.json"))
+        self.assertEqual(len(saved), 1)
+        window.destroy()
+        again = self.open(RIG)                       # identical fixtures now match automatically
+        self.assertTrue(all(row.ready and row.match == "RDM identity" for row in again.rdm_import_state["rows"]))
+
+        again.table.selection_set(again.table.get_children()[0])
+        again.buttons["Edit profile…"].invoke()
+        editor = _newest_dialog(self.root, "save_button")
+        self.assertEqual(editor.functions[0].get(), "Dimmer")
+        self.assertIn("19CH table", editor.values["reference"].get())
+
+    def test_library_suggestion_is_one_click_for_all_identical(self):
+        glp = [dict(RIG[index], uid=f"676C:0000000{index}", manufacturer="GLP", model="impression Spot One",
+                    footprint=24, address=1 + 24 * index, manufacturer_id=26476, model_id=0, personality_index=1)
+               for index in range(3)]
+        window = self.open(glp)
+        first = window.table.get_children()[0]
+        self.assertIn("Suggested: GLP impression Spot One", window.table.set(first, "profile"))
+        window.table.selection_set(first)
+        window.buttons["Choose profile…"].invoke()
+        chooser = _newest_dialog(self.root, "tree")
+        top = chooser.tree.get_children()[0]
+        self.assertIn("RDM manufacturer", chooser.tree.set(top, "match"))
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            chooser.buttons["Use for all identical fixtures"].invoke()
+        self.root.update()
+        self.assertTrue(all(row.ready for row in window.rdm_import_state["rows"]))
+
+    def test_chooser_imports_a_qlc_plus_file(self):
+        from test_fixture_profiles import QXF
+        path = __import__("pathlib").Path(self.folder.name) / "par.qxf"
+        path.write_text(QXF, encoding="utf-8")
+        pars = [dict(RIG[index], uid=f"0123:0000000{index}", manufacturer="QCo", model="Par 7", footprint=7,
+                     address=1 + 7 * index, manufacturer_id=0x0123, model_id=5) for index in range(2)]
+        window = self.open(pars)
+        window.table.selection_set(window.table.get_children()[0])
+        window.buttons["Choose profile…"].invoke()
+        chooser = _newest_dialog(self.root, "tree")
+        with mock.patch("profile_dialogs.filedialog.askopenfilename", return_value=str(path)):
+            chooser.buttons["Import file (OFL · GDTF · QLC+)…"].invoke()
+        top = chooser.tree.get_children()[0]
+        self.assertEqual(chooser.tree.set(top, "source"), "Imported file")
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            chooser.buttons["Use for all identical fixtures"].invoke()
+        self.root.update()
+        self.assertTrue(all(row.ready for row in window.rdm_import_state["rows"]))
+
+
 @unittest.skipIf(tk is None, "Tk not available")
 class HardwareImportButtonTests(unittest.TestCase):
     """Regression: the Hardware page left Import into patch… disabled after start-up."""
