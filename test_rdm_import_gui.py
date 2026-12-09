@@ -97,5 +97,55 @@ class RdmImportDialogTests(unittest.TestCase):
         self.assertEqual(len(mapping_problems(self.patch)), 8)
 
 
+@unittest.skipIf(tk is None, "Tk not available")
+class HardwareImportButtonTests(unittest.TestCase):
+    """Regression: the Hardware page left Import into patch… disabled after start-up."""
+
+    def test_import_button_follows_rdm_results(self):
+        import tempfile, time
+        from pathlib import Path
+        from hardware_workspace import build_hardware_manager
+        from usb_dmx import AssignmentStore, CONNECTED, Device, HardwareManager
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f"No display: {exc}")
+        self.addCleanup(root.destroy)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        manager = HardwareManager(lister=lambda: [], store=AssignmentStore(Path(folder.name) / "usb.json"))
+        app = SimpleNamespace(r=root, patch=EnterprisePatch(), installation_active=False, armed=False,
+                              bench_connected=False, command_allowed=lambda *a, **k: True,
+                              operator_accounts=lambda: None, set_black=lambda *a, **k: None)
+        page = ttk.Frame(root)
+        page.pack(fill="both", expand=True)
+        build_hardware_manager(page, app, manager=manager)
+        root.update()
+        button = next(w for w in _walk(page) if isinstance(w, ttk.Button) and w.cget("text") == "Import into patch…")
+
+        def show(device):
+            with manager.lock:
+                manager.devices = {device.key: device}
+                manager.version += 1
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                root.update()
+                time.sleep(.05)
+
+        base = dict(port="/dev/test", manufacturer="ENTTEC", model="DMX USB Pro", family="Widget Pro protocol",
+                    case_serial="02309643", firmware="2.4", drivers=("ENTTEC",), driver="ENTTEC",
+                    rdm="Supported", identified=True, status=CONNECTED)
+        show(Device(**base, rdm_scan="0 RDM devices found"))
+        self.assertTrue(button.instate(["disabled"]))
+        show(Device(**base, rdm_responders=tuple(RIG), rdm_scan="8 RDM devices found"))
+        self.assertFalse(button.instate(["disabled"]), "Import into patch… must be usable after discovery")
+
+
+def _walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _walk(child)
+
+
 if __name__ == "__main__":
     unittest.main()

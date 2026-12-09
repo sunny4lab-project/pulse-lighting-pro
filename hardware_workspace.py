@@ -504,7 +504,8 @@ def build_hardware_manager(page, app, *, manager=None):
                                ("Disconnect", device.status == CONNECTED),
                                ("Probe identity", device.present and not device.identified and not device.auto_probe),
                                ("Discover RDM devices", device.present and device.rdm == "Supported"
-                                and device.status != IN_OUTPUT and not device.rdm_scan.endswith("…"))):
+                                and device.status != IN_OUTPUT and not device.rdm_scan.endswith("…")),
+                               ("Import into patch…", bool(device.rdm_responders))):
             buttons[label].state(["!disabled"] if enabled else ["disabled"])
         if not device.present:
             hint.configure(text="Unplugged. Plug it back in: the assignment follows the case serial to any port.")

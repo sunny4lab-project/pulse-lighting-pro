@@ -62,6 +62,8 @@ RDM responders captured in the operator's screenshot (4 of the 8 rows were visib
 
 The operator reported that all 8 discovered fixtures are Jiawei LED WASH units with 19-channel footprints, personality 1/2 and software 13.00.00. The UIDs and addresses of the other four were not captured. Record them at the next session.
 
+**Repeat session, 2026-12-08 21:11–21:18 (build `ab439f0`, PR #16):** with the interface **connected** (heartbeat 3 ms), two discoveries reported "0 RDM devices found" with no error. After **Disconnect**, discovery found all 8 again; the visible rows (001, 020, 058, 096) matched the first scan exactly. Cause not yet identified; workaround: disconnect before discovering. The *Import into patch…* button stayed disabled after start-up (software defect, fixed in PR #16).
+
 **Not yet verified on this rig:** a comparison of the RDM results with a reference controller; repeated discovery with collisions, timeouts and disconnects; the fixtures' channel mapping; any DMX output, including arming, levels, effects, strobe, blackout, and USB or DMX loss. Those rows of the procedure table above stay pending.
 
 ## External synchronization and audio
