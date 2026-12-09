@@ -133,7 +133,7 @@ def inspect_fixture(client, uid, info):
               "software": info.get("firmware_label", ""), "footprint": footprint, "personality": personality,
               "personality_count": count, "parameters": {}, "supported": None, "model_description": "",
               "product_details": [], "personalities": [], "slots": [], "complete": False, "problems": [],
-              "profile": None}
+              "profile": None, "names": []}
     status = report["parameters"]
 
     supported_reply = get(client, uid, SUPPORTED_PARAMETERS)
@@ -191,11 +191,22 @@ def inspect_fixture(client, uid, info):
             elif status.get("SLOT_DESCRIPTION", "").startswith("Not supported"):
                 break
 
-    if not entries and "SLOT_DESCRIPTION" not in status:
-        # SLOT_DESCRIPTION is asked per slot, so it needs SLOT_INFO's slot list first.
-        status["SLOT_DESCRIPTION"] = ("Not supported (not listed in SUPPORTED_PARAMETERS)"
-                                      if supported is not None and SLOT_DESCRIPTION not in supported
-                                      else "Not queried: needs the slot list from SLOT_INFO")
+    if not entries:
+        # Without SLOT_INFO the slots are still known: the active personality's footprint.
+        # A fixture that lists SLOT_DESCRIPTION can then name each channel (text only).
+        if supported is not None and SLOT_DESCRIPTION not in supported:
+            status["SLOT_DESCRIPTION"] = "Not supported (not listed in SUPPORTED_PARAMETERS)"
+        else:
+            for offset in range(footprint):
+                data = ask(SLOT_DESCRIPTION, offset.to_bytes(2, "big"))
+                if data is not None and len(data) >= 2 and int.from_bytes(data[:2], "big") == offset:
+                    descriptions[offset] = _text(data[2:])
+                elif offset == 0 and not status.get("SLOT_DESCRIPTION", "").startswith("Supported"):
+                    break                          # not answered for the first channel: stop asking
+            if descriptions:
+                status["SLOT_DESCRIPTION"] = (f"Supported ({len(descriptions)} of {footprint} channels named)")
+        report["names"] = [{"channel": offset + 1, "description": descriptions.get(offset, "")}
+                           for offset in range(footprint)] if descriptions else []
     by_offset = {offset: (kind, label) for offset, kind, label in entries}
     master = any(kind == 0 and label == 0x0002 for kind, label in by_offset.values())
 
@@ -228,7 +239,7 @@ def inspect_fixture(client, uid, info):
 
     if not entries:
         missing = [name for name in ("SLOT_INFO", "SLOT_DESCRIPTION") if not status.get(name, "").startswith("Supported")]
-        report["problems"].append("The fixture does not report its channel layout: "
+        report["problems"].append("The fixture does not declare its channel functions: "
                                   + "; ".join(f"{name}: {status.get(name)}" for name in missing) + ".")
     elif sorted(by_offset) != list(range(footprint)):
         report["problems"].append(f"SLOT_INFO describes {len(by_offset)} slots, but the active personality has "

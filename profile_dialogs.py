@@ -220,8 +220,12 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
 
 
 # ----- editor -------------------------------------------------------------------------------
-def open_profile_editor(parent, app, responder, on_save, initial=None):
-    """Create a profile from the manual, or edit a copy of an existing one."""
+def open_profile_editor(parent, app, responder, on_save, initial=None, hints=None, reference=""):
+    """Create a profile from the manual, or edit a copy of an existing one.
+
+    hints: the fixture's own channel names (RDM SLOT_DESCRIPTION), shown beside each channel.
+    They never fill in a function; the operator chooses.
+    """
     footprint = responder.get("footprint")
     dialog = tk.Toplevel(parent)
     dialog.title("Edit fixture profile" if initial else "Create custom profile")
@@ -246,7 +250,7 @@ def open_profile_editor(parent, app, responder, on_save, initial=None):
             ("model", "Model", (initial or {}).get("model") or responder.get("model", "")),
             ("mode", "Mode / personality", f"Personality {responder.get('personality', '')} "
                                            f"({footprint} channels)".replace("Personality  ", "")),
-            ("reference", "Manual or chart reference", documentation if initial else ""))):
+            ("reference", "Manual or chart reference", documentation if initial else reference))):
         ttk.Label(fields, text=label, style="Muted.TLabel").grid(row=row, column=0, sticky="w", pady=2)
         values[key] = tk.StringVar(value=default)
         ttk.Entry(fields, textvariable=values[key], width=60).grid(row=row, column=1, sticky="ew", padx=(8, 0))
@@ -269,6 +273,10 @@ def open_profile_editor(parent, app, responder, on_save, initial=None):
         variable = tk.StringVar(value=_display_name(by_offset.get(offset, "")))
         ttk.Combobox(inner, textvariable=variable, values=FUNCTION_CHOICES, width=34).grid(
             row=offset, column=1, sticky="w", padx=(6, 0), pady=1)
+        if hints is not None:
+            text = hints[offset - 1] if offset - 1 < len(hints) else ""
+            ttk.Label(inner, text=f"Fixture: {text}" if text else "Fixture: (no name)",
+                      style="Muted.TLabel").grid(row=offset, column=2, sticky="w", padx=(10, 0))
         functions.append(variable)
     status = ttk.Label(frame, foreground=WARN, wraplength=720, justify="left")
     status.pack(anchor="w", pady=(6, 0))
@@ -292,6 +300,7 @@ def open_profile_editor(parent, app, responder, on_save, initial=None):
     dialog.save_button.pack(side="left")
     ttk.Button(buttons, text="Cancel", style="Compact.TButton", command=dialog.destroy).pack(side="right")
     dialog.values, dialog.functions, dialog.status = values, functions, status
+    dialog.hints = list(hints or [])
     return dialog
 
 
@@ -304,7 +313,7 @@ def _display_name(name):
 
 
 # ----- what the fixture reports over RDM -------------------------------------------------
-def open_fixture_report(parent, app, manager, device_key, responder, on_review, on_manual):
+def open_fixture_report(parent, app, manager, device_key, responder, on_review, on_manual, on_names=None):
     """Show the read-only RDM channel report for one fixture; offer it as a profile when complete."""
     uid = responder.get("uid", "")
     dialog = tk.Toplevel(parent)
@@ -347,13 +356,22 @@ def open_fixture_report(parent, app, manager, device_key, responder, on_review, 
         dialog.destroy()
         on_manual()
 
+    def from_names():
+        report = dialog.state["report"]
+        if report and report.get("names") and on_names is not None:
+            dialog.destroy()
+            on_names(report)
+
     dialog.buttons = {}
     for label, command, style in (("Review and save as profile…", review, "Active.Compact.TButton"),
+                                  ("Create profile from the fixture's channel names…", from_names,
+                                   "Active.Compact.TButton"),
                                   ("Create custom profile from the manual…", manual, "Compact.TButton")):
         dialog.buttons[label] = ttk.Button(buttons, text=label, style=style, command=command)
         dialog.buttons[label].pack(side="left", padx=(0, 4))
     ttk.Button(buttons, text="Close", style="Compact.TButton", command=dialog.destroy).pack(side="right")
     dialog.buttons["Review and save as profile…"].state(["disabled"])
+    dialog.buttons["Create profile from the fixture's channel names…"].state(["disabled"])
 
     def show(report):
         dialog.state["report"] = report
@@ -365,6 +383,10 @@ def open_fixture_report(parent, app, manager, device_key, responder, on_review, 
         for name, result in report["parameters"].items():
             parameters.insert("", "end", values=(name, result),
                               tags=("evidence" if result == "Supported" else "row",))
+        for name in ([] if report["slots"] else report.get("names", [])):
+            slots.insert("", "end", tags=("row",), values=(
+                name["channel"], "—", "not reported (no SLOT_INFO)", name["description"] or "(no description)", "—",
+                "choose in the editor"))
         for slot in report["slots"]:
             slots.insert("", "end", tags=("evidence" if slot["function"] else "row",), values=(
                 slot["channel"], slot["type"], f"{slot['label']} ({slot['label_id']})", slot["description"],
@@ -387,6 +409,14 @@ def open_fixture_report(parent, app, manager, device_key, responder, on_review, 
                 f"The fixture describes all {report['footprint']} channels. Review the profile built from its "
                 "own SLOT_INFO and save it for all identical fixtures."))
             dialog.buttons["Review and save as profile…"].state(["!disabled"])
+        elif report.get("names"):
+            named = sum(1 for name in report["names"] if name["description"])
+            verdict.configure(foreground=WARN, text=(
+                f"The fixture names {named} of its {report['footprint']} channels (SLOT_DESCRIPTION) but does not "
+                "declare their functions (SLOT_INFO is not supported), so Pulse will not decide them. Use "
+                "'Create profile from the fixture's channel names' and choose a function for each channel, "
+                "with the fixture's own name shown beside it."))
+            dialog.buttons["Create profile from the fixture's channel names…"].state(["!disabled"])
         else:
             verdict.configure(foreground=WARN, text=(
                 "The fixture does not report enough to build a profile. " + " ".join(report.get("problems", []))

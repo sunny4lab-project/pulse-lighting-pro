@@ -57,7 +57,7 @@ class NotDescribedTests(unittest.TestCase):
         status = report["parameters"]
         self.assertEqual(status["SUPPORTED_PARAMETERS"], "Not supported: unknown parameter (NR_UNKNOWN_PID)")
         self.assertEqual(status["SLOT_INFO"], "Not supported: unknown parameter (NR_UNKNOWN_PID)")
-        self.assertEqual(status["SLOT_DESCRIPTION"], "Not queried: needs the slot list from SLOT_INFO")
+        self.assertEqual(status["SLOT_DESCRIPTION"], "Not supported: unknown parameter (NR_UNKNOWN_PID)")
         self.assertFalse(report["complete"])
         self.assertEqual(report["slots"], [])
 
@@ -65,6 +65,34 @@ class NotDescribedTests(unittest.TestCase):
         fixture = dict(BASE, supported_parameters=[SLOT_INFO, SLOT_DESCRIPTION, DEFAULT_SLOT_VALUE], slots=SLOTS)
         _report, bus = inspect(fixture)
         self.assertEqual({command for command, _pid in bus.commands}, {0x20})
+
+
+# SUPPORTED_PARAMETERS exactly as the physical Jiawei LED WASH (009B:0AFE8196) reported it on 2026-12-08.
+JIAWEI_SUPPORTED = [0x0080, 0x0081, 0x0082, 0x00E0, 0x00E1, 0x0121, 0x0400, 0x0600, 0x0601]
+
+
+class NamedOnlyTests(unittest.TestCase):
+    """SLOT_DESCRIPTION without SLOT_INFO: channel names, but no declared functions."""
+
+    def test_names_are_read_for_every_channel_but_no_profile_is_built(self):
+        slots = [(PRIMARY, 0xFFFF, f"Test name {n}", 0) for n in range(1, 20)]   # placeholder text
+        report, bus = inspect(dict(BASE, supported_parameters=JIAWEI_SUPPORTED, slots=slots, nack_unknown=True))
+        self.assertFalse(report["complete"])
+        self.assertIsNone(report["profile"])
+        self.assertEqual([name["description"] for name in report["names"]], [f"Test name {n}" for n in range(1, 20)])
+        self.assertEqual(report["parameters"]["SLOT_DESCRIPTION"], "Supported (19 of 19 channels named)")
+        self.assertEqual(report["parameters"]["SLOT_INFO"], "Not supported (not listed in SUPPORTED_PARAMETERS)")
+        self.assertIn("does not declare its channel functions", report["problems"][0])
+        self.assertEqual({command for command, _pid in bus.commands}, {0x20})
+        self.assertNotIn(SLOT_INFO, {pid for _command, pid in bus.commands})
+
+    def test_listed_but_refused_slot_description_stops_after_the_first_channel(self):
+        fixture = dict(BASE, supported_parameters=[0x0121], nack_unknown=True)    # listed, no slot data
+        fixture["slots"] = []
+        report, bus = inspect(fixture)
+        self.assertEqual(report["names"], [])
+        asked = [pid for _command, pid in bus.commands if pid == SLOT_DESCRIPTION]
+        self.assertLessEqual(len(asked), 3)                 # first channel (with retries), then stop
 
 
 class DescribedTests(unittest.TestCase):

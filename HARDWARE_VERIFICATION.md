@@ -51,7 +51,19 @@ Entries below come from tests on real equipment. Simulated and loopback results 
 | RDM discovery, RC1 build `c4465b8` | Failed: "No ENTTEC widget reply for label 3". Cause: the reply deadline and the serial read timeout were equal, so replies were discarded unparsed. Fixed in `9d061cf` with a regression test using real serial read timing | Defect found physically, fixed |
 | RDM discovery, build `9d061cf` | **PASSED.** "8 RDM devices found at 20:27:28". Device information was read from each responder | **Physically verified** |
 
-The operator reports RDM manufacturer ID `009B` and model ID `0001` for these fixtures. Whether they report their channel layout over RDM (SLOT_INFO and related parameters) is not yet known: run *Read channels from fixture (RDM)…* on one fixture and record the parameter table here. Neither bundled library (Open Fixture Library, QLC+) contains this manufacturer, so the rig needs a custom profile written from the manufacturer's 19-channel chart.
+The operator reports RDM manufacturer ID `009B` and model ID `0001` for these fixtures. **RDM channel report, 2026-12-08 23:35 (build `0057109`, fixture 009B:0AFE8196, software 13.00.00):** *Read channels from fixture (RDM)* on the physical fixture returned:
+
+| Parameter | Result |
+| --- | --- |
+| SUPPORTED_PARAMETERS | Supported: 0x0080, 0x0081, 0x0082, 0x00E0, 0x00E1, 0x0121, 0x0400, 0x0600, 0x0601 (model description, manufacturer label, device label, personality, personality description, SLOT_DESCRIPTION, lamp hours, pan invert, tilt invert) |
+| DEVICE_MODEL_DESCRIPTION | Supported: "LED WASH" |
+| DMX_PERSONALITY_DESCRIPTION | Supported: 1 = "19CH" (19 channels, active), 2 = "47CH" (47 channels) |
+| PRODUCT_DETAIL_ID_LIST | Not supported (not listed) |
+| SLOT_INFO | Not supported (not listed) |
+| DEFAULT_SLOT_VALUE | Not supported (not listed) |
+| SLOT_DESCRIPTION | Listed as supported; not queried by that build because it waited for SLOT_INFO's slot list |
+
+**Physically verified:** the fixtures do not declare channel functions (no SLOT_INFO), so a profile cannot be built automatically. Pan and tilt invert support confirms moving heads. The next build asks SLOT_DESCRIPTION for channels 1–19 directly; whether the fixtures return names is pending that run. Neither bundled library (Open Fixture Library, QLC+) contains this manufacturer, so the rig needs a custom profile written from the manufacturer's 19-channel chart.
 
 RDM responders captured in the operator's screenshot (4 of the 8 rows were visible; the list holds 4 rows without scrolling):
 

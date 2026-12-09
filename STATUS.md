@@ -47,7 +47,8 @@ This checklist is authoritative. Tick an item only with evidence.
 - [ ] Strobe on a fixture whose review lists it, staying inside the reviewed strobe limit; an unreviewed fixture's strobe stays at its safe value
 - [ ] Emergency blackout with effects and strobe running
 - [x] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture: passed on 2026-12-08 with 8 Jiawei LED WASH fixtures after the read-timing fix (#15). A comparison against a reference controller and repeated discovery with collisions and disconnects are still open
-- [ ] Run *Read channels from fixture (RDM)* on one of the eight rig fixtures and record which parameters they support
+- [x] *Read channels from fixture (RDM)* on a rig fixture: no SLOT_INFO (functions not declared), SLOT_DESCRIPTION listed (recorded in HARDWARE_VERIFICATION.md)
+- [ ] Read the rig fixtures' channel names (SLOT_DESCRIPTION for channels 1–19) and create the profile from them
 - [ ] Eight-fixture RDM acceptance rig (checklist section R): profile from the manufacturer's 19-channel chart, import, mapping confirmed on the fixtures, then individual and group control, effects, scenes and blackout on real output. Rehearsed in software by `verify_rdm_rig.py`; blocked on the fixture's channel chart
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro

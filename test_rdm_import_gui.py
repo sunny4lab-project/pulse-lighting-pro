@@ -231,6 +231,20 @@ class FixtureReportTests(RdmImportDialogTests):
         self.root.update()
         self.assertTrue(all(row.ready for row in window.rdm_import_state["rows"]))
 
+    def test_fixture_that_only_names_its_channels_leaves_functions_to_the_operator(self):
+        from test_rdm_fixture_info import BASE, JIAWEI_SUPPORTED, PRIMARY
+        slots = [(PRIMARY, 0xFFFF, f"Test name {n}", 0) for n in range(1, 20)]
+        window, report = self.open_report(dict(BASE, supported_parameters=JIAWEI_SUPPORTED, slots=slots,
+                                               nack_unknown=True))
+        self.assertTrue(report.buttons["Review and save as profile…"].instate(["disabled"]))
+        button = report.buttons["Create profile from the fixture's channel names…"]
+        self.assertFalse(button.instate(["disabled"]))
+        button.invoke()
+        editor = _newest_dialog(self.root, "save_button")
+        self.assertEqual(editor.hints[:2], ["Test name 1", "Test name 2"])
+        self.assertTrue(all(variable.get() == "" for variable in editor.functions))     # nothing decided for you
+        self.assertIn("SLOT_DESCRIPTION", editor.values["reference"].get())
+
     def test_fixture_that_does_not_describe_its_channels_reports_why(self):
         from test_rdm_fixture_info import BASE
         _window, report = self.open_report(dict(BASE, nack_unknown=True))

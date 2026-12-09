@@ -292,8 +292,16 @@ def open_rdm_import(app, manager=None, device_key=None):
             return None
         device = entry[0]
         manager.request_inspect(device.key, uid_value)
+        def from_names(report):
+            hints = [name["description"] for name in report["names"]]
+            reference = (f"Channel names read from the fixture by RDM (SLOT_DESCRIPTION), UID {report['uid']}, "
+                         f"software {report.get('software') or 'unknown'}; functions chosen by the operator")[:240]
+            return open_profile_editor(window, app, row.responder,
+                                       lambda entry, dialog: apply_entry(row, entry, dialog), None, hints, reference)
+
         return open_fixture_report(window, app, manager, device.key, row.responder,
-                                   lambda profile: open_editor(row, profile), lambda: open_editor(row, None))
+                                   lambda profile: open_editor(row, profile), lambda: open_editor(row, None),
+                                   from_names)
 
     def edit_profile():
         row = target_row()
