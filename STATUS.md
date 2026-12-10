@@ -23,7 +23,7 @@ Built by the push runs on the tip of `initial-v0.1-prototype`: **Pulse Lighting 
 | Route | Software evidence | Physical evidence |
 | --- | --- | --- |
 | ENTTEC DMX USB Pro and Widget Pro compatibles (firmware 1.x/2.x) | Protocol tests, emulated widget, identity checks | Pending |
-| ENTTEC DMX USB Pro, firmware 2.4: RDM discovery + GET | Simulated widget and RDM bus | Pending |
+| ENTTEC DMX USB Pro, firmware 2.4: RDM discovery + GET | Simulated widget and RDM bus; serial-timing regression test | **Passed 2026-12-08**: 8 Jiawei LED WASH responders discovered on macOS ([record](HARDWARE_VERIFICATION.md#physical-verification-record)) |
 | ENTTEC DMX USB Pro Mk2, port 1 | Emulated widget | Pending |
 | DMXking ultraDMX Micro | Emulated identity and frame tests | Pending |
 | Open DMX USB / raw FTDI (host-timed) | Frame-sequence unit tests | Pending |
@@ -39,14 +39,20 @@ This checklist is authoritative. Tick an item only with evidence.
 
 **Physical acceptance** (supervised; output disarmed until the supervisor authorises armed steps in the session; procedure in [docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md](docs/release/HARDWARE_ACCEPTANCE_CHECKLIST.md)):
 
-- [ ] ENTTEC DMX USB Pro (or Widget Pro compatible) with one documented fixture: detection, identity, driver, connect/disconnect, unplug/replug
+- [ ] ENTTEC DMX USB Pro (or Widget Pro compatible) with one documented fixture: detection, identity, driver, connect/disconnect, unplug/replug. *Detection, identity (firmware 2.4, case serial 02309643), automatic driver, connect with 17 ms heartbeat and universe assignment passed on macOS on 2026-12-08; disconnect and unplug/replug not yet recorded.*
 - [ ] Same interface armed: actual DMX transmission, universe and address, dimmer, shutter, pan/tilt, colour, gobo/prism where fitted, cue playback, emergency blackout
 - [ ] Signal loss: fault shown, GO paused; recovery requires explicit re-arm
 - [ ] Device disconnection and recovery on the interface (unplug while armed, replug, explicit re-arm)
 - [ ] Effects on real fixtures: movement, intensity (Pulse) and colour effects, and Pixel Map playback, seen on the fixtures and matching the Visualizer
 - [ ] Strobe on a fixture whose review lists it, staying inside the reviewed strobe limit; an unreviewed fixture's strobe stays at its safe value
 - [ ] Emergency blackout with effects and strobe running
-- [ ] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture
+- [x] Live RDM discovery on ENTTEC firmware 2.4 with an RDM-capable fixture: passed on 2026-12-08 with 8 Jiawei LED WASH fixtures after the read-timing fix (#15). A comparison against a reference controller and repeated discovery with collisions and disconnects are still open
+- [x] *Read channels from fixture (RDM)* on a rig fixture: no SLOT_INFO (functions not declared), SLOT_DESCRIPTION listed (recorded in HARDWARE_VERIFICATION.md)
+- [x] Rig fixtures' channel names over RDM: SLOT_DESCRIPTION answered for all 19 channels without usable names (physically verified)
+- [x] Source for the rig's channel layout: the operator's Lightkey project patches the eight fixtures (same addresses) with a 19-channel layout; imported with the new Lightkey importer
+- [x] Eight rig fixtures imported and patched (universe 1, no conflicts); channel mappings confirmed by the operator (2026-12-09)
+- [ ] Supervised output test of the rig (checklist section R). *Armed at safe frames, dimmer and light output seen on fixture 1 (2026-12-09). Colour test: the Lightkey chart's colour channels are one channel off on the fixture (channels 9/10/11 light red/green/blue; channel 8 and white not established). Correct with Patch → Review RDM channel mapping → Correct channel mapping…, then confirm again. Movement, groups, effects, scenes, blackout and USB loss still to test.*
+- [ ] Eight-fixture RDM acceptance rig (checklist section R): profile from the manufacturer's 19-channel chart, import, mapping confirmed on the fixtures, then individual and group control, effects, scenes and blackout on real output. Rehearsed in software by `verify_rdm_rig.py`; blocked on the fixture's channel chart
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro
 - [ ] Open DMX USB or a raw FTDI DMX adapter (break and timing on an analyzer)
@@ -81,6 +87,17 @@ This checklist is authoritative. Tick an item only with evidence.
 - [x] Effects and Pixel Map in the physical output path: one resolved lighting state for the Visualizer and USB / Art-Net / sACN output, effect values kept in reviewed ranges, blackout overriding effects, strobe only where reviewed (software and loopback evidence only)
 
 ## Recent changes
+
+- Profiles keep the DMX value ranges their source documents (Lightkey, QLC+, Open Fixture Library); the channel-mapping review lists every channel with its slot, whether Pulse controls it or holds it at its safe value (effects, macros, reset), and its documented values. *Correct channel mapping…* in the review applies a corrected chart to every fixture with the same RDM model and personality, keeps universes and addresses, engages blackout, resets the confirmations and saves the chart for future imports; refused while output is armed.
+- Hardware Manager: a universe assignment stays with its interface while the interface is listed by USB serial (port held by another program at start-up, before identification). Previously the import window could report "no universe assigned".
+- `verify_rdm_rig.py --profile FILE` rehearses the rig with an operator's own chart (simulated hardware).
+
+- Lightkey import: projects (.lightkeyproj) and profiles (.lightkeyfxt), binary or XML; channel functions only from Lightkey's declared capability classes; a mode patched in the imported show at a discovered fixture's address ranks first.
+- RDM fixture channel report: read-only GETs of SUPPORTED_PARAMETERS, DEVICE_MODEL_DESCRIPTION, PRODUCT_DETAIL_ID_LIST, DMX_PERSONALITY_DESCRIPTION, SLOT_INFO, SLOT_DESCRIPTION and DEFAULT_SLOT_VALUE; a profile is offered only when the fixture describes every channel, otherwise the unsupported parameters are listed.
+- Fixture profiles for RDM import: about 5,000 offline profiles (Open Fixture Library, MIT; QLC+, Apache 2.0) with ranked matching on RDM manufacturer, model, personality, names and channel count; import of Open Fixture Library, GDTF and QLC+ files; Create custom profile and Edit profile in the import window; a chosen profile applies to all identical fixtures. Channel functions only where a definition declares them.
+- Installation Output review: one review can be applied to every fixture with an identical channel layout (8 identical fixtures: 15 answers instead of about 120); manufacturer, model and chart are prefilled from RDM imports.
+- RDM fixture import (Hardware → Import into patch…, Patch → Import RDM fixtures, Fixtures → Import discovered RDM fixtures): bulk selection, automatic profile matching on RDM manufacturer, model, personality and footprint, conflict detection against the patch and between discovered fixtures, universe taken from the interface's assignment. A profile chosen once can be saved for that RDM model. Imported fixtures stay out of physical control until an engineer confirms their channel mapping (Patch → Review RDM channel mapping); the confirmation is stored in the show and lapses if the fixture's universe, address or channels change. Software and simulated-rig evidence only.
+- Fixed physical RDM discovery on Widget Pro interfaces (#15): the reply deadline equalled the serial read timeout, so real replies were discarded. Found and verified on a real ENTTEC DMX USB Pro.
 
 - Effects and Pixel Map drive physical DMX through `lighting_state.py`, the same state the Visualizer draws. Strobe is transmitted only when a fixture's review lists it.
 

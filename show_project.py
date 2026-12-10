@@ -24,6 +24,10 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     if patch.show_favorites:
         from preview_math import validate_favorites
         data["show_favorites"]=validate_favorites(patch.show_favorites)
+    from rdm_import import encode_records
+    rdm=encode_records(patch)
+    if rdm:
+        data["rdm_fixtures"]=rdm
     data["positions"]=validate_positions(positions or {},patch)
     stage_dimensions = dimensions(*stage_dimensions)
     data["stage"] = {"dimensions": stage_dimensions,
@@ -123,6 +127,9 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
             raise ValueError("Favorite must refer to a stored cue")
         patch.favorite_cues.add(tuple(item))
     patch.blackout=True
+    if "rdm_fixtures" in data:
+        from rdm_import import decode_records
+        patch.rdm_fixtures=decode_records(data["rdm_fixtures"],patch)
     positions=validate_positions(data.get("positions",{}),patch)
     stage = data.get("stage", {})
     dims = dimensions(*stage.get("dimensions", DEFAULT_DIMENSIONS))

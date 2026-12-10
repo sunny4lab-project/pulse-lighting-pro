@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import usb_dmx
-from usb_dmx import (CONNECTED, FAULT, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED, AssignmentStore,
+from usb_dmx import (BUSY, CONNECTED, FAULT, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED, AssignmentStore,
                      HardwareManager, describe_port, identify)
 from usb_dmx_families import FAMILIES, InterfaceFamily, WidgetProFamily
 
@@ -200,6 +200,40 @@ class ManagerTests(unittest.TestCase):
         reloaded = self.make()
         self.assertEqual(reloaded.assignments[1].key, key)
 
+    def test_assignment_follows_the_interface_while_its_port_is_held_by_another_program(self):
+        """Physical report 2026-12-08: the universe assignment disappeared from the RDM import window.
+        At start-up an interface whose port another program holds is listed by USB serial until
+        it can be identified; its saved universe now stays with it."""
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.assign(key, 8)
+        self.assertEqual(self.store.load()[8], {"key": key, "driver": "ENTTEC", "usb": "A1"})
+        held = {"COM3"}
+        widgets = self.widgets
+
+        def opener(name):
+            if name in held:
+                raise OSError("[Errno 16] Resource busy")
+            return widgets[name]
+        restarted = HardwareManager(lister=lambda: list(self.ports), opener=opener, store=self.store)
+        restarted.scan()
+        busy = next(d for d in restarted.devices.values() if d.port == "COM3")
+        self.assertFalse(busy.identified)
+        self.assertEqual(busy.key, "usb:A1")
+        self.assertEqual(restarted.universe_of(busy.key), 8)          # previously: no universe assigned
+        self.assertEqual(restarted.routes()[1], {8: "Assigned interface is not identified with a supported driver"})
+        held.clear()
+        restarted.scan()                                              # identified once the port is free
+        self.assertEqual(restarted.universe_of(key), 8)
+        self.assertEqual(restarted.routes()[0]["8"]["case_serial"], "01234567")
+
+    def test_assignments_saved_without_usb_serial_still_load(self):
+        self.store.path.write_text('{"assignments": {"3": {"key": "case:01234567", "driver": "ENTTEC"}}}')
+        manager = self.make()
+        manager.scan()
+        self.assertEqual(manager.universe_of("case:01234567"), 3)
+        self.assertEqual(self.store.load()[3]["usb"], "A1")              # learned from the identified interface
+
     def test_assignment_rules(self):
         self.manager.scan()
         self.manager.probe_now(self.device("COM4").key)
@@ -239,6 +273,52 @@ class ManagerTests(unittest.TestCase):
         self.manager.release_for_output({"COM3"})
         self.assertTrue(self.widgets["COM3"].closed)
         self.assertEqual(self.manager.devices[key].status, NOT_CONNECTED)
+
+    def test_connect_rides_out_a_briefly_busy_port_and_a_missed_first_answer(self):
+        """Regression: Connect needed several clicks on a real ENTTEC DMX USB Pro (macOS)."""
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.sleep = lambda seconds: None
+        widget, attempts = self.widgets["COM3"], []
+        original = self.manager.opener
+
+        def flaky_open(name):
+            attempts.append(name)
+            if len(attempts) == 1:
+                raise OSError("[Errno 16] Resource busy")
+            return original(name)
+
+        silent_queries = [2]                              # the first two identity queries go unanswered
+        real_write = widget.write
+
+        def write(data):
+            if data[1] == 3 and silent_queries[0]:
+                silent_queries[0] -= 1
+                return len(data)
+            return real_write(data)
+
+        self.manager.opener, widget.write = flaky_open, write
+        self.manager.connect(key)
+        self.assertEqual(self.manager.devices[key].status, CONNECTED)
+        self.assertEqual(len(attempts), 2)
+
+    def test_connect_still_reports_a_silent_or_held_port(self):
+        self.manager.scan()
+        key = self.device("COM3").key
+        pauses = []
+        self.manager.sleep = pauses.append
+        self.widgets["COM3"].silent = True
+        self.manager.connect(key)
+        self.assertEqual(self.manager.devices[key].status, NO_RESPONSE)
+        self.assertTrue(self.widgets["COM3"].closed)
+        self.widgets["COM3"].silent = False
+
+        def held(name):
+            raise OSError("[Errno 16] Resource busy")
+        self.manager.opener = held
+        self.manager.connect(key)
+        self.assertEqual(self.manager.devices[key].status, BUSY)
+        self.assertLess(sum(pauses), 2)                   # the operator waits about a second at most
 
     def test_connect_rejects_a_different_interface_on_the_port(self):
         self.manager.scan()
@@ -281,6 +361,122 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual([r["uid"] for r in found], ["1234:00000001", "1234:00000002"])
         self.assertEqual([r["address"] for r in found], [1, 17])
         self.assertIn("2 RDM devices found", self.manager.devices[key].rdm_scan)
+
+    def rdm_rig(self):
+        from enttec_rdm import SimulatedWidget
+        from rdm_discovery import SimulatedRdmBus
+        responder = {"model_id": 1, "footprint": 19, "manufacturer": "Maker", "model": "Wash", "firmware_label": "1",
+                     "personality": 1, "personality_count": 2, "supported_parameters": [0x0060]}
+        bus = SimulatedRdmBus({0x009B00000000 + n: dict(responder, address=1 + 19 * n) for n in range(8)})
+        widget = SimulatedWidget(bus, firmware=(2, 4), serial=bytes.fromhex("43963002"))
+        widget.closed = False
+        widget.close = lambda: setattr(widget, "closed", True)
+        widget.reset_input_buffer = lambda: widget.received.clear()
+        self.widgets["COM3"] = widget
+        self.manager.sleep = lambda seconds: None
+        return widget
+
+    def test_connected_discovery_uses_a_fresh_port_and_reconnects(self):
+        """Regression: discovery on the long-open connection found 0 on a real ENTTEC; a fresh port found 8."""
+        self.rdm_rig()
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.connect(key)
+        held = self.manager.connections[key]
+        opened = len(self.opened)
+        self.manager.rdm_discover(key)
+        self.assertEqual(len(self.manager.devices[key].rdm_responders), 8)
+        self.assertGreater(len(self.opened), opened)            # a fresh port for the scan, then the reconnect
+        self.assertEqual(self.manager.devices[key].status, CONNECTED)
+        self.assertIn(key, self.manager.connections)
+        self.assertIsNot(held, None)
+
+    def test_a_scan_that_misses_fixtures_keeps_the_earlier_ones(self):
+        widget = self.rdm_rig()
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.rdm_discover(key)
+        self.assertEqual(len(self.manager.devices[key].rdm_responders), 8)
+        for uid in list(widget.bus.fixtures)[:2]:
+            widget.bus.fixtures.pop(uid)                       # two fixtures silent on this scan
+        self.manager.rdm_discover(key)
+        responders = self.manager.devices[key].rdm_responders
+        self.assertEqual(len(responders), 8)
+        self.assertEqual(sum(r["seen"] is False for r in responders), 2)
+        self.assertIn("2 more from an earlier scan kept", self.manager.devices[key].rdm_scan)
+
+    def test_first_query_missed_after_opening_is_retried(self):
+        widget = self.rdm_rig()
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        real_write, missed = widget.write, [1]
+
+        def write(message):
+            if message[1] == 3 and missed[0]:
+                missed[0] -= 1
+                return len(message)                            # the first identity query goes unanswered
+            return real_write(message)
+        widget.write = write
+        self.manager.rdm_discover(key)
+        self.assertEqual(len(self.manager.devices[key].rdm_responders), 8)
+
+    def test_reading_fixture_channels_uses_a_fresh_port_and_reconnects(self):
+        from test_rdm_fixture_info import BASE, SLOTS
+        widget = self.rdm_rig()
+        described = 0x009B00000003
+        widget.bus.fixtures[described] = dict(BASE, address=58, slots=SLOTS,
+                                              supported_parameters=[0x0120, 0x0121, 0x0122])
+        self.manager.auto_rdm = False
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.connect(key)
+        self.manager.rdm_inspect(key, described)
+        report = self.manager.devices[key].rdm_details["009B:00000003"]
+        self.assertEqual(report["state"], "done")
+        self.assertTrue(report["complete"])
+        self.assertEqual(self.manager.devices[key].status, CONNECTED)
+        self.manager.rdm_inspect(key, 0x009B00000001)            # a fixture that reports no slots
+        report = self.manager.devices[key].rdm_details["009B:00000001"]
+        self.assertFalse(report["complete"])
+        self.assertIn("SLOT_INFO", report["problems"][0])
+        self.assertIn("rdm_details", self.manager.report()["usb_interfaces"][0])
+
+    def test_automatic_discovery_runs_once_per_interface_and_again_after_replug(self):
+        self.rdm_rig()
+        submitted = []
+        self.manager._submit = lambda job, *args: submitted.append((job.__name__, args))
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.last_scan = self.manager.clock()            # no rescan due
+        self.manager.tick()
+        self.assertEqual(submitted, [("rdm_discover", (key,))])
+        self.manager.tick()
+        self.assertEqual(len(submitted), 1)                       # only once
+        self.ports = []
+        self.manager._submit = lambda job, *args: job(*args)
+        self.manager.scan()                                       # unplugged
+        self.ports = [port_info("COM3")]
+        self.manager.scan()                                       # plugged in again
+        self.manager._submit = lambda job, *args: submitted.append((job.__name__, args))
+        self.manager.last_scan = self.manager.clock()
+        self.manager.tick()
+        self.assertEqual(submitted[-1], ("rdm_discover", (key,)))
+
+    def test_automatic_discovery_off_or_port_in_output(self):
+        self.rdm_rig()
+        submitted = []
+        self.manager.scan()
+        self.manager._submit = lambda job, *args: submitted.append(job.__name__)
+        self.manager.last_scan = self.manager.clock()
+        self.manager.auto_rdm = False
+        self.manager.tick()
+        self.manager.auto_rdm = True
+        self.manager.output_ports = {"COM3"}
+        self.manager.tick()
+        self.assertEqual(submitted, [])
 
     def test_rdm_discovery_refused_where_unsupported(self):
         self.widgets["COM3"].firmware = (1, 44)

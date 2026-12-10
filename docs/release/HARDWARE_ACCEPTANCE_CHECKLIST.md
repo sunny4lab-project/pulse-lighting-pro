@@ -1,6 +1,6 @@
 # Supervised hardware acceptance checklist — 0.1.0 RC1
 
-**Status: not yet performed.** No physical DMX interface or fixture has been tested. Every result below must be filled in by the supervising engineer from what actually happens on the bench. Do not mark a step passed from emulated, simulated or CI results.
+**Status: in progress.** Detection, identity, connection, universe assignment and RDM discovery passed on 2026-12-08 with an ENTTEC DMX USB Pro and the eight-fixture RDM rig (see `HARDWARE_VERIFICATION.md`). No DMX output has been sent to a fixture yet. Every result below must be filled in by the supervising engineer from what actually happens on the bench. Do not mark a step passed from emulated, simulated or CI results.
 
 Run it in the app: **Hardware → Engineering tools → Supervised acceptance session…**. The session works with any interface or network node Hardware Manager has identified, captures detection evidence for each step, records your Pass / Fail / N/A with observations, and exports a JSON and Markdown record (with the hardware report). It never arms or sends output itself.
 
@@ -59,6 +59,27 @@ Supervisor authorisation (name, time): ______________________
 | C9 | Signal loss: unplug the interface (or the node's network cable). | Output fault shown, GO paused, Show Control banner "physical output unknown"; fixture behaves per its own DMX-loss setting. | | |
 | C10 | Recovery: reconnect. | Output stays disarmed; re-arm required in Installation Output. Re-arm from blackout and resume. | | |
 | C11 | Disarm. | Output stops; Hardware returns the port. | | |
+
+## R. RDM multi-fixture rig — individual and group control
+
+The acceptance rig is the **eight RDM fixtures discovered on 2026-12-08**: 19-channel footprint, personality 1 of 2, universe 8 on the ENTTEC DMX USB Pro, addresses 1, 20, 39, 58, 77, 96, 115 and 134. The steps apply to any RDM rig; nothing in Pulse is specific to this fixture model. Run section C on one fixture first, then this section with all of them.
+
+| # | Step | Expected | Result | Observed |
+|---|---|---|---|---|
+| R1 | Write the fixture profile from the **manufacturer's 19-channel chart** for the active personality. Use the standard attribute names (Dimmer, Pan, PanFine, Tilt, TiltFine, MovementSpeed, Strobe, Shutter, Red, Green, Blue, White, Zoom…); give every other channel its own name. | Profile validates; footprint 19. | | |
+| R2 | Hardware → Discover RDM devices, then **Import into patch…**. Choose the profile for one fixture and keep *Use it automatically…* ticked. | All fixtures show *Ready* with *RDM identity*; no conflicts; universe taken from the interface. | | |
+| R3 | Group *Wash* (or similar) → **Import selected into patch**. | All fixtures patched at their discovered addresses in one group; blackout on. | | |
+| R4 | Patch → **Review RDM channel mapping**. On each fixture's display check mode/personality and address; check the chart against the manual. Confirm. | Installation Output refused before confirmation; all confirmed afterwards. | | |
+| R5 | Installation Output → Configure. Review the first fixture (safe frame from the manual, ranges), then apply the same review to the identical fixtures. | One review covers all identical fixtures; routes from Hardware Manager. | | |
+| R6 | Home pan/tilt inside the reviewed ranges, then arm from blackout (supervisor authorised). | Armed; all fixtures dark. | | |
+| R7 | **Individual:** select one fixture; raise its dimmer and change its colour. | Only that fixture responds. | | |
+| R8 | **Group:** select the group; dimmer, colour (RGBW), zoom, pan/tilt. | All fixtures respond together; positions match the Visualizer. | | |
+| R9 | **Effects:** movement (circle), colour (rainbow) and intensity (pulse), with spread. | Effects run on the fixtures and match the Visualizer; tilt stays inside its review. | | |
+| R10 | **Scenes:** store two looks, GO between them with a fade. | Looks recalled on all fixtures with the fade. | | |
+| R11 | **BLACKOUT** with effects running. | Immediate blackout of every fixture. | | |
+| R12 | Unplug the interface while armed, then replug. | Fault shown, GO paused, no automatic re-arm (as C9–C10). | | |
+
+The same sequence is rehearsed in software by `verify_rdm_rig.py` with simulated hardware and a test channel layout. That rehearsal is not physical evidence.
 
 ## D. Sign-off
 

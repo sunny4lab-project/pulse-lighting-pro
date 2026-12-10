@@ -67,6 +67,33 @@ def validate_profile(profile):
             if type(rdm[key]) is not int or not low<=rdm[key]<=high:
                 raise ValueError(f"Invalid RDM {key}")
         result["rdm"]=dict(rdm)
+    if "ranges" in profile:
+        result["ranges"]=validate_ranges(profile["ranges"],footprint)
+    return result
+
+
+def validate_ranges(ranges,footprint):
+    """Documented DMX value ranges per channel: {"<channel>": [[low, high, label], ...]}.
+
+    They describe what the fixture's chart says each value does (for the mapping review).
+    Pulse never derives a channel function or an output value from them."""
+    if not isinstance(ranges,dict) or len(ranges)>footprint:
+        raise ValueError("Documented ranges must be an object keyed by channel")
+    result={}
+    for key,entries in ranges.items():
+        if (not isinstance(key,str) or not key.isascii() or not key.isdecimal() or len(key)>3
+                or not 1<=int(key)<=footprint):
+            raise ValueError("Documented ranges must use channel numbers within the footprint")
+        if not isinstance(entries,list) or not 1<=len(entries)<=64:
+            raise ValueError("Each documented channel needs 1–64 ranges")
+        kept=[]
+        for entry in entries:
+            if (not isinstance(entry,list) or len(entry)!=3 or any(type(n) is not int for n in entry[:2])
+                    or not 0<=entry[0]<=entry[1]<=255 or not isinstance(entry[2],str)
+                    or not entry[2].strip() or len(entry[2])>64 or not entry[2].isprintable()):
+                raise ValueError("Each documented range is [low, high, label] with 0 ≤ low ≤ high ≤ 255")
+            kept.append([entry[0],entry[1],entry[2].strip()])
+        result[str(int(key))]=kept
     return result
 
 

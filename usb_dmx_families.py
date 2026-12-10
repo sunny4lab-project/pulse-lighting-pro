@@ -222,17 +222,43 @@ class WidgetRdmController:
         drain(port)  # drop any stale heartbeat bytes before the RDM exchange
         reader = object.__new__(EnttecRdm)
         reader._initialize(port, timeout)
-        hardware = reader.probe()
+        for attempt in range(3):
+            # Just after the port opens the widget can miss its first query (seen on macOS).
+            try:
+                hardware = reader.probe()
+                break
+            except TimeoutError:
+                if attempt == 2:
+                    raise
+                drain(port)
+                reader.buffer.clear()
         if not hardware["rdm_controller"]:
             raise PermissionError("The interface did not report an RDM controller firmware")
         self.reader = reader
         self.controller_uid = reader.controller_uid
 
+    def inspect(self, uid):
+        """Read-only: what the fixture reports about its channels (rdm_fixture_info)."""
+        from rdm_discovery import RdmDiscovery
+        from rdm_fixture_info import inspect_fixture
+        client = RdmDiscovery(self.controller_uid, self.reader.exchange)
+        return inspect_fixture(client, uid, client.device_info(uid))
+
     def discover(self, limit=128):
         from rdm_discovery import RdmDiscovery
         client = RdmDiscovery(self.controller_uid, self.reader.exchange)
         responders = []
-        for uid in client.discover_uids(limit=limit, max_queries=4096):
+        uids = client.discover_uids(limit=limit, max_queries=4096)
+        stats = self.reader.stats
+        self.summary = (f"{client.passes} pass{'es' if client.passes != 1 else ''} · "
+                        f"{stats['branch_requests']} branch queries, {stats['collisions'] + client.collisions} "
+                        f"collisions, {stats['silent']} silent")
+        if client.unresolved:
+            self.summary += f" · {len(client.unresolved)} UID(s) answered unreadably"
+        if client.interrupted:
+            self.summary += f" · stopped early ({client.interrupted}); fixtures found so far are kept"
+        self.stats = dict(stats, passes=client.passes, unresolved=[f"{u:012X}" for u in client.unresolved])
+        for uid in uids:
             try:
                 info = client.device_info(uid)
                 responders.append({"uid": f"{uid >> 32:04X}:{uid & 0xFFFFFFFF:08X}",
@@ -240,7 +266,11 @@ class WidgetRdmController:
                                    "model": info.get("model") or f"Model {info['model_id']:04X}",
                                    "address": info["address"], "footprint": info["footprint"],
                                    "personality": f"{info['personality']}/{info['personality_count']}",
-                                   "software": info.get("firmware_label", "")})
+                                   "software": info.get("firmware_label", ""),
+                                   # Raw RDM identity for profile matching and patch import.
+                                   "uid_value": uid, "manufacturer_id": info["manufacturer_id"],
+                                   "model_id": info["model_id"], "personality_index": info["personality"],
+                                   "personality_count": info["personality_count"]})
             except (TimeoutError, ValueError) as exc:
                 responders.append({"uid": f"{uid >> 32:04X}:{uid & 0xFFFFFFFF:08X}", "manufacturer": "",
                                    "model": f"No device info ({exc})", "address": None, "footprint": None,

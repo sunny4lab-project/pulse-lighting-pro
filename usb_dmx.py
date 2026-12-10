@@ -21,6 +21,8 @@ from usb_dmx_families import AUTO, InterfaceFamily, family_named, matching_famil
 
 PROBE_TIMEOUT = .12
 HEARTBEAT_SECONDS = 2.0
+CONNECT_ATTEMPTS = 3            # open the port / ask for identity up to three times before reporting
+CONNECT_RETRY_SECONDS = .3
 SCAN_SECONDS = 3.0
 MAX_UNIVERSE = 256
 
@@ -50,6 +52,9 @@ class Device:
     rdm_detail: str = ""
     rdm_responders: tuple = ()
     rdm_scan: str = ""
+    rdm_stats: dict = field(default_factory=dict)
+    rdm_auto_done: bool = False      # automatic discovery already ran since the interface appeared
+    rdm_details: dict = field(default_factory=dict)   # uid -> what the fixture reports about its channels
     identified: bool = False
     probe_note: str = ""
     auto_probe: bool = False
@@ -164,6 +169,7 @@ class Assignment:
     universe: int
     key: str
     driver: str
+    usb: str = ""          # the interface's USB serial when assigned: follows it before identification
 
 
 class HardwareManager:
@@ -171,6 +177,8 @@ class HardwareManager:
 
     def __init__(self, *, lister=list_serial_ports, opener=open_serial, store=None, clock=time.monotonic):
         self.lister, self.opener, self.store, self.clock = lister, opener, store, clock
+        self.sleep = time.sleep          # short settling pauses on the worker thread (tests replace it)
+        self.auto_rdm = True             # discover RDM fixtures once when an interface appears
         self.lock = threading.RLock()
         self.devices = {}               # key -> Device
         self.connections = {}           # key -> open serial handle
@@ -188,7 +196,8 @@ class HardwareManager:
         if store is not None:
             from network_nodes import NetworkNode
             for universe, record in store.load().items():
-                self.assignments[universe] = Assignment(universe, record["key"], record.get("driver", ""))
+                self.assignments[universe] = Assignment(universe, record["key"], record.get("driver", ""),
+                                                        record.get("usb", ""))
                 if record["key"].startswith("net:"):
                     _net, protocol, host = record["key"].split(":", 2)
                     self.network_nodes[record["key"]] = NetworkNode(protocol, host, source="Saved assignment")
@@ -230,6 +239,9 @@ class HardwareManager:
     def request(self, action, key):
         self._submit(getattr(self, action), key)
 
+    def request_inspect(self, key, uid):
+        self._submit(self.rdm_inspect, key, uid)
+
     def tick(self):
         """Called by the UI timer: rescans and heartbeats when due. Cheap when idle."""
         now = self.clock()
@@ -240,6 +252,22 @@ class HardwareManager:
             elif self.connections and now >= self._next_heartbeat:
                 self._next_heartbeat = now + HEARTBEAT_SECONDS
                 self._submit(self.heartbeat)
+            elif self.auto_rdm:
+                key = self._auto_rdm_candidate()
+                if key is not None:
+                    with self.lock:
+                        if key in self.devices:
+                            self.devices[key] = replace(self.devices[key], rdm_auto_done=True)
+                    self._submit(self.rdm_discover, key)
+
+    def _auto_rdm_candidate(self):
+        """An identified RDM-capable interface not yet discovered automatically, and not in output use."""
+        with self.lock:
+            for key, device in self.devices.items():
+                if (device.present and device.identified and device.rdm == "Supported" and not device.rdm_auto_done
+                        and device.port not in self.output_ports and not device.rdm_scan.endswith("…")):
+                    return key
+        return None
 
     # -- discovery
     def scan(self):
@@ -259,11 +287,16 @@ class HardwareManager:
                 device = replace(known, port=fresh.port, present=True, description=fresh.description)
                 if device.status == UNPLUGGED:
                     device.status, device.status_detail = NOT_CONNECTED, "Plugged in again"
+                    device.rdm_auto_done = False         # a replugged line may have changed
             else:
                 device = fresh
             if device.auto_probe and not device.identified and device.port not in self.output_ports \
                     and device.key not in self.connections:
+                before = device.key
                 device = self._identify(device)
+                if device.key != before:
+                    with self.lock:
+                        self._rekey_assignments(before, device.key)
             found[device.key] = device
         with self.lock:
             for key, device in self.devices.items():
@@ -274,6 +307,7 @@ class HardwareManager:
                         _close(handle)
                     found[key] = gone
             self.devices = found
+            self._settle_assignments()
             self.scan_error = error
             self.version += 1
 
@@ -309,6 +343,7 @@ class HardwareManager:
             self.devices.pop(key, None)
             self.devices[result.key] = result
             self._rekey_assignments(key, result.key)
+            self._settle_assignments()
             self.version += 1
 
     def _rekey_assignments(self, old, new):
@@ -319,6 +354,40 @@ class HardwareManager:
                 assignment.key = new
         self._save()
 
+    @staticmethod
+    def _aliases(device):
+        """Every key this interface has been known by: its case serial once identified, its USB
+        serial before that, and its port when it reports no serial at all."""
+        aliases = {device.key, f"port:{device.port}"}
+        if device.usb_serial:
+            aliases.add(f"usb:{device.usb_serial}")
+        return aliases
+
+    def _settle_assignments(self):
+        """Keep each universe on its interface when the interface's key changes.
+
+        An interface is listed by USB serial (or port) until its identity is read, then by its
+        case serial. Without this, a universe assigned before identification, or saved under
+        the case serial while the interface is still being identified, appeared unassigned.
+        Called with the lock held."""
+        changed = False
+        for assignment in self.assignments.values():
+            if assignment.key.startswith("net:"):
+                continue
+            if assignment.key in self.devices:
+                serial = self.devices[assignment.key].usb_serial
+                if serial and not assignment.usb:          # assignments saved by earlier versions
+                    assignment.usb, changed = serial, True
+                continue
+            owner = next((device for device in self.devices.values()
+                          if assignment.key in self._aliases(device)
+                          or (assignment.usb and device.usb_serial == assignment.usb)), None)
+            if owner is not None:
+                assignment.key = owner.key
+                changed = True
+        if changed:
+            self._save()
+
     # -- connection
     def connect(self, key):
         with self.lock:
@@ -328,11 +397,17 @@ class HardwareManager:
         if device.port in self.output_ports:
             self._update(key, status=IN_OUTPUT, status_detail="Installation Output owns this port")
             return
-        try:
-            handle = self.opener(device.port)
-        except (OSError, ValueError, ImportError) as exc:
-            self._update(key, status=BUSY, status_detail=f"Port could not be opened: {exc}")
-            return
+        handle = None
+        for attempt in range(CONNECT_ATTEMPTS):
+            try:
+                handle = self.opener(device.port)
+                break
+            except (OSError, ValueError, ImportError) as exc:
+                # The port can be held for a moment (an automatic scan, another program releasing it).
+                if attempt == CONNECT_ATTEMPTS - 1:
+                    self._update(key, status=BUSY, status_detail=f"Port could not be opened: {exc}")
+                    return
+                self.sleep(CONNECT_RETRY_SECONDS)
         started = self.clock()
         family = family_named(device.family)
         if family is not None and not family.queryable:
@@ -342,12 +417,17 @@ class HardwareManager:
                 self.connections[key] = handle
                 self.version += 1
             return
-        try:
-            identity = family.probe(handle) if family is not None else None
-        except OSError as exc:
-            identity, problem = None, str(exc)
-        else:
-            problem = "The interface did not answer its identity queries"
+        identity, problem = None, "The interface did not answer its identity queries"
+        for attempt in range(CONNECT_ATTEMPTS if family is not None else 0):
+            # Interfaces often miss the first query just after the port opens; ask again briefly.
+            try:
+                identity = family.probe(handle)
+            except OSError as exc:
+                identity, problem = None, str(exc)
+                break
+            if identity is not None:
+                break
+            self.sleep(CONNECT_RETRY_SECONDS / 3)
         if identity is None:
             _close(handle)
             self._update(key, status=NO_RESPONSE, status_detail=problem)
@@ -364,6 +444,7 @@ class HardwareManager:
             self.devices[refreshed.key] = refreshed
             self.connections[refreshed.key] = handle
             self._rekey_assignments(key, refreshed.key)
+            self._settle_assignments()
             self.version += 1
 
     def disconnect(self, key):
@@ -397,8 +478,8 @@ class HardwareManager:
     def rdm_discover(self, key):
         """RDM discovery on the interface's line, where its family supports it.
 
-        Discovery and GET requests only (no SET, no DMX levels). Uses the open
-        connection, or opens the port for the scan and closes it again.
+        Discovery and GET requests only (no SET, no DMX levels). Always on a freshly
+        opened port; a connected interface is reconnected afterwards.
         """
         with self.lock:
             device = self.devices.get(key)
@@ -406,29 +487,105 @@ class HardwareManager:
         family = family_named(device.family) if device else None
         if device is None or family is None or not device.present or device.port in self.output_ports:
             return
-        self._update(key, rdm_scan="Discovering…")
-        owned = handle is None
+        self._update(key, rdm_scan="Discovering…", rdm_auto_done=True)
+        # Discover on a freshly opened port, the path proven on a physical ENTTEC DMX USB Pro.
+        # A connected interface is released for the scan and reconnected afterwards.
+        reconnect = handle is not None
+        if reconnect:
+            with self.lock:
+                self.connections.pop(key, None)
+            _close(handle)
+            self._update(key, status=NOT_CONNECTED, status_detail="Paused for RDM discovery", latency_ms=None)
+        handle = None
+        owned = True
         try:
-            if owned:
-                handle = self.opener(device.port)
+            for attempt in range(CONNECT_ATTEMPTS):
+                try:
+                    handle = self.opener(device.port)
+                    break
+                except (OSError, ValueError, ImportError):
+                    if attempt == CONNECT_ATTEMPTS - 1:
+                        raise
+                    self.sleep(CONNECT_RETRY_SECONDS)
             controller = family.rdm_controller(handle, device)
             if controller is None:
                 self._update(key, rdm_scan=f"RDM discovery is not available: {device.rdm_detail or device.rdm}")
                 return
-            responders = tuple(controller.discover())
+            seen = tuple(dict(responder, seen=True) for responder in controller.discover())
             stamp = time.strftime("%H:%M:%S")
-            self._update(key, rdm_responders=responders,
-                         rdm_scan=f"{len(responders)} RDM device{'s' if len(responders) != 1 else ''} found at {stamp}")
+            summary = getattr(controller, "summary", "")
+            # A scan that misses fixtures found earlier on this line does not discard them:
+            # they stay listed, marked as not seen in the latest scan.
+            with self.lock:
+                current = self.devices.get(key, device)
+            uids = {responder["uid"] for responder in seen}
+            kept = tuple(dict(responder, seen=False) for responder in current.rdm_responders
+                         if responder.get("uid") not in uids and responder.get("address"))
+            note = (f"{len(seen)} RDM device{'s' if len(seen) != 1 else ''} found at {stamp}"
+                    + (f" ({summary})" if summary else ""))
+            if kept:
+                note += f" · {len(kept)} more from an earlier scan kept (not seen this time)"
+            self._update(key, rdm_responders=seen + kept, rdm_scan=note,
+                         rdm_stats=getattr(controller, "stats", {}))
         except (OSError, ValueError, RuntimeError, TimeoutError, PermissionError, ImportError) as exc:
             self._update(key, rdm_scan=f"RDM discovery failed: {exc}")
         finally:
-            if owned and handle is not None:
+            if handle is not None:
                 _close(handle)
-            elif handle is not None:
+            if reconnect:
+                self.connect(key)
+
+    def rdm_inspect(self, key, uid):
+        """Read-only GETs asking one discovered fixture to describe its channels.
+
+        Runs on a freshly opened port like discovery; a connected interface is reconnected.
+        """
+        with self.lock:
+            device = self.devices.get(key)
+            handle = self.connections.get(key)
+        family = family_named(device.family) if device else None
+        label = f"{uid >> 32:04X}:{uid & 0xFFFFFFFF:08X}"
+        if device is None or family is None or not device.present or device.port in self.output_ports:
+            return
+
+        def record(entry):
+            with self.lock:
+                current = self.devices.get(key)
+                if current is not None:
+                    self.devices[key] = replace(current, rdm_details=dict(current.rdm_details, **{label: entry}))
+                    self.version += 1
+
+        record({"state": "reading"})
+        reconnect = handle is not None
+        if reconnect:
+            with self.lock:
+                self.connections.pop(key, None)
+            _close(handle)
+            self._update(key, status=NOT_CONNECTED, status_detail="Paused to read fixture details", latency_ms=None)
+        handle = None
+        try:
+            for attempt in range(CONNECT_ATTEMPTS):
                 try:
-                    family.heartbeat(handle)  # leave the shared connection in a known state
-                except OSError:
-                    pass
+                    handle = self.opener(device.port)
+                    break
+                except (OSError, ValueError, ImportError):
+                    if attempt == CONNECT_ATTEMPTS - 1:
+                        raise
+                    self.sleep(CONNECT_RETRY_SECONDS)
+            controller = family.rdm_controller(handle, device)
+            if controller is None or not hasattr(controller, "inspect"):
+                raise PermissionError(f"RDM is not available: {device.rdm_detail or device.rdm}")
+            report = controller.inspect(uid)
+            report["state"] = "done"
+            report["read_at"] = time.strftime("%H:%M:%S")
+            record(report)
+        except (OSError, ValueError, RuntimeError, TimeoutError, PermissionError, ImportError) as exc:
+            record({"state": "failed", "error": str(exc) or type(exc).__name__})
+        finally:
+            if handle is not None:
+                _close(handle)
+            if reconnect:
+                self.connect(key)
 
     def release_for_output(self, ports=None):
         """Close every held port (or the given ones) so an output session can own it."""
@@ -486,7 +643,7 @@ class HardwareManager:
                                  f"{holder.title if holder else 'another interface'}")
             for number in [u for u, a in self.assignments.items() if a.key == key]:
                 del self.assignments[number]
-            self.assignments[universe] = Assignment(universe, key, driver)
+            self.assignments[universe] = Assignment(universe, key, driver, device.usb_serial or "")
             self.devices[key] = replace(device, driver=driver)
             self.version += 1
             self._save()
@@ -560,7 +717,8 @@ class HardwareManager:
     def _save(self):
         if self.store is not None:
             try:
-                self.store.save({u: {"key": a.key, "driver": a.driver} for u, a in self.assignments.items()})
+                self.store.save({u: {"key": a.key, "driver": a.driver, **({"usb": a.usb} if a.usb else {})}
+                                 for u, a in self.assignments.items()})
             except (OSError, ValueError) as exc:
                 self.scan_error = f"Assignments not saved: {exc}"
 
@@ -613,7 +771,7 @@ class HardwareManager:
                 "usb_serial": d.usb_serial, "manufacturer": d.manufacturer, "model": d.model, "family": d.family,
                 "case_serial": d.case_serial, "firmware": d.firmware, "identified": d.identified,
                 "drivers": list(d.drivers), "driver": d.driver, "driver_selected_automatically": d.driver_auto,
-                "rdm": d.rdm, "rdm_detail": d.rdm_detail, "rdm_scan": d.rdm_scan, "rdm_responders": list(d.rdm_responders),
+                "rdm": d.rdm, "rdm_detail": d.rdm_detail, "rdm_scan": d.rdm_scan, "rdm_stats": dict(d.rdm_stats), "rdm_details": dict(d.rdm_details), "rdm_responders": list(d.rdm_responders),
                 "communication": d.status, "communication_detail": d.status_detail, "identity_note": d.probe_note,
             } for d in devices],
             "network_nodes": [{"protocol": n.protocol, "host": n.host, "name": n.name, "long_name": n.long_name,
@@ -667,6 +825,8 @@ class AssignmentStore:
             if (str(universe).isdigit() and 1 <= int(universe) <= MAX_UNIVERSE and isinstance(record, dict)
                     and isinstance(record.get("key"), str)):
                 result[int(universe)] = {"key": record["key"], "driver": str(record.get("driver", ""))}
+                if isinstance(record.get("usb"), str) and record["usb"].isprintable() and len(record["usb"]) <= 64:
+                    result[int(universe)]["usb"] = record["usb"]
         return result
 
     def save(self, assignments):

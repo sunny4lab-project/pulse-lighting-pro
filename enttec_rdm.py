@@ -9,6 +9,11 @@ def widget_packet(label, payload=b""):
     return b"\x7e"+bytes([label])+pack("<H",len(payload))+payload+b"\xe7"
 
 
+# 60 ms proved too short on a physical ENTTEC DMX USB Pro on macOS (replies arrived after it);
+# 120 ms is the window that found all eight fixtures of the acceptance rig.
+DISCOVERY_REPLY_SECONDS=.12
+
+
 class EnttecRdm:
     """A bounded, read-only RDM exchange. The app exposes no physical serial factory."""
 
@@ -24,6 +29,9 @@ class EnttecRdm:
         self.timeout=timeout
         self.buffer=bytearray()
         self.controller_uid=None
+        # What the line did during the last discovery, for the operator and the hardware report.
+        self.stats={"branch_requests":0,"answered":0,"collisions":0,"silent":0,"widget_errors":0,
+                    "get_requests":0,"get_failed":0}
 
     def _send(self,label,payload=b""):
         message=widget_packet(label,payload)
@@ -92,21 +100,47 @@ class EnttecRdm:
                 int.from_bytes(packet[9:15],"big")!=self.controller_uid or packet[20] not in (0x10,0x20)):
             raise ValueError("Only controller discovery and GET requests are supported")
         discovery=packet[20:23]==b"\x10\x00\x01"
+        if discovery:
+            # A late reply to the previous branch must not be read as this branch's answer.
+            self.buffer.clear()
+            try:
+                self.port.reset_input_buffer()
+            except (AttributeError,OSError):
+                pass
         self._send(11 if discovery else 7,packet)
         if not discovery and packet[3:9]==b"\xff"*6:
             return None
-        deadline=monotonic()+self.timeout
+        stats=self.stats
+        stats["branch_requests" if discovery else "get_requests"]+=1
+        # Responders answer a discovery branch within about 3 ms (E1.20); allow for USB latency.
+        deadline=monotonic()+(min(self.timeout,DISCOVERY_REPLY_SECONDS) if discovery else self.timeout)
         while (reply:=self._receive(deadline)) is not None:
             label,payload=reply
-            if label!=5 or len(payload)<2:
-                continue
+            if label!=5 or len(payload)<1:
+                continue                        # as in the physically verified PR #15: wait for label 5
             status,data=payload[0],payload[1:]
+            if discovery:
+                if data.startswith(b"\xcc") and len(data)>=26:
+                    continue                    # a late reply to an earlier request
+                if not data:
+                    continue
+                if status:
+                    # E1.20: a corrupted discovery reply still means responders answered: a collision.
+                    stats["widget_errors"]+=1
+                    stats["collisions"]+=1
+                    return data
+                stats["answered"]+=1
+                return data                      # undecodable data is a collision for the caller
             if status:
-                raise OSError("ENTTEC reported receive corruption or overrun")
-            if discovery and data.startswith(b"\xfe"):
+                stats["widget_errors"]+=1
+                stats["get_failed"]+=1
+                return None                     # a corrupted GET reply is retried by the caller
+            if data.startswith(b"\xcc") and len(data)>=26 and data[15]==packet[15]:
                 return data
-            if not discovery and data.startswith(b"\xcc") and len(data)>=26 and data[15]==packet[15]:
-                return data
+        if discovery:
+            stats["silent"]+=1
+        else:
+            stats["get_failed"]+=1
         return None
 
 

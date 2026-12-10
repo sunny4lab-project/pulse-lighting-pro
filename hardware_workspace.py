@@ -93,6 +93,8 @@ def build_hardware_manager(page, app, *, manager=None):
     rdm_bar.pack(fill="x")
     rdm_status = ttk.Label(rdm_bar, style="Muted.TLabel")
     rdm_status.pack(side="left")
+    auto_rdm = tk.BooleanVar(value=True)
+    ttk.Checkbutton(rdm_bar, text="Discover automatically", variable=auto_rdm).pack(side="right")
     rdm_table = ttk.Treeview(rdm_box, columns=("manufacturer", "model", "address", "footprint", "personality",
                                                "software"), show="tree headings", height=4, style="Hw.Treeview")
     rdm_table.heading("#0", text="UID")
@@ -102,6 +104,9 @@ def build_hardware_manager(page, app, *, manager=None):
                               ("software", "Software", 110)):
         rdm_table.heading(key, text=label)
         rdm_table.column(key, width=width, anchor="w")
+    rdm_scroll = ttk.Scrollbar(rdm_box, orient="vertical", command=rdm_table.yview)
+    rdm_table.configure(yscrollcommand=rdm_scroll.set)
+    rdm_scroll.pack(side="right", fill="y", pady=(4, 0))
     rdm_table.pack(fill="x", pady=(4, 0))
 
     title = ttk.Label(inspector, style="HwDevice.TLabel", wraplength=290, justify="left")
@@ -287,6 +292,11 @@ def build_hardware_manager(page, app, *, manager=None):
             return
         manager.request(action, device.key)
 
+    def import_rdm():
+        from rdm_import_workspace import open_rdm_import
+        device = selected_device()
+        open_rdm_import(app, manager, device.key if device else None)
+
     def assign():
         device = selected_device()
         if device is None or not allowed():
@@ -325,7 +335,8 @@ def build_hardware_manager(page, app, *, manager=None):
                                    (connect_row, "Connect", lambda: act("connect")),
                                    (connect_row, "Disconnect", lambda: act("disconnect")),
                                    (connect_row, "Probe identity", lambda: act("probe_now")),
-                                   (rdm_bar, "Discover RDM devices", lambda: act("rdm_discover"))):
+                                   (rdm_bar, "Discover RDM devices", lambda: act("rdm_discover")),
+                                   (rdm_bar, "Import into patch…", import_rdm)):
         button = ttk.Button(parent, text=label, style="Compact.TButton", command=command)
         button.pack(side="left", padx=(0, 4))
         buttons[label] = button
@@ -478,7 +489,9 @@ def build_hardware_manager(page, app, *, manager=None):
         rdm_table.delete(*rdm_table.get_children())
         for index, responder in enumerate(device.rdm_responders):
             rdm_table.insert("", "end", iid=f"r{index}", text=responder["uid"],
-                             values=(responder["manufacturer"], responder["model"],
+                             values=(responder["manufacturer"],
+                                     responder["model"] + (" · not seen in last scan" if responder.get("seen") is False
+                                                           else ""),
                                      f"{responder['address']:03}" if responder["address"] else "—",
                                      responder["footprint"] or "—", responder["personality"], responder["software"]))
         rdm_status.configure(text=device.rdm_scan or (
@@ -495,7 +508,8 @@ def build_hardware_manager(page, app, *, manager=None):
                                ("Disconnect", device.status == CONNECTED),
                                ("Probe identity", device.present and not device.identified and not device.auto_probe),
                                ("Discover RDM devices", device.present and device.rdm == "Supported"
-                                and device.status != IN_OUTPUT and not device.rdm_scan.endswith("…"))):
+                                and device.status != IN_OUTPUT and not device.rdm_scan.endswith("…")),
+                               ("Import into patch…", bool(device.rdm_responders))):
             buttons[label].state(["!disabled"] if enabled else ["disabled"])
         if not device.present:
             hint.configure(text="Unplugged. Plug it back in: the assignment follows the case serial to any port.")
@@ -528,6 +542,10 @@ def build_hardware_manager(page, app, *, manager=None):
             visible = table.winfo_viewable()
         except tk.TclError:
             return
+        # Automatic RDM discovery runs once per interface, never alongside physical output.
+        manager.auto_rdm = auto_rdm.get() and not (
+            getattr(app, "installation_active", False) or getattr(app, "armed", False)
+            or getattr(app, "bench_connected", False) or getattr(app, "commissioning_active", False))
         if visible or manager.connections or getattr(app, "installation_active", False):
             manager.tick()
         if visible:

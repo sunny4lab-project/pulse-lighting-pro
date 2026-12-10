@@ -375,8 +375,16 @@ def install_chrome(app, tabs, programmer, collapse):
     fixture_page = scroll_workspace(tabs, "Fixtures")
     app.refresh_fixture_console = build_fixture_console(
         fixture_page, app, lambda: select("Patch", by_caption["Patch Manager"]))
-    ttk.Button(fixture_page, text="Fixture profiles and identification",
-               command=lambda: app.select_workspace("Fixture Intelligence", "Fixtures")).grid(row=3, sticky="w")
+    fixture_actions = ttk.Frame(fixture_page)
+    fixture_actions.grid(row=3, sticky="w")
+    ttk.Button(fixture_actions, text="Fixture profiles and identification",
+               command=lambda: app.select_workspace("Fixture Intelligence", "Fixtures")).pack(side="left")
+
+    def import_rdm_fixtures():
+        from rdm_import_workspace import open_rdm_import
+        open_rdm_import(app)
+    ttk.Button(fixture_actions, text="Import discovered RDM fixtures",
+               command=import_rdm_fixtures).pack(side="left", padx=(4, 0))
 
     from enterprise_dashboard import build_dashboard
     dashboard = scroll_workspace(tabs, "Dashboard")

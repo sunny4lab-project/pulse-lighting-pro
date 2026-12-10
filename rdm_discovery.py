@@ -23,6 +23,10 @@ class RdmDiscovery:
         self.source = source_uid
         self.exchange = exchange
         self.transaction = -1
+        self.passes = 0
+        self.collisions = 0
+        self.unresolved = []
+        self.interrupted = ""
 
     def _next(self):
         self.transaction = (self.transaction + 1) % 256
@@ -43,49 +47,77 @@ class RdmDiscovery:
             raise ValueError("Invalid RDM acknowledgment")
         return reply[24:-2]
 
-    def discover_uids(self, limit=1024, max_queries=65536):
+    def discover_uids(self, limit=1024, max_queries=65536, max_passes=4):
         if type(limit) is not int or limit < 1 or type(max_queries) is not int or max_queries < 1:
             raise ValueError("Discovery limits must be positive integers")
         found = set()
-        queries = 0
-        pending = [(0, BROADCAST - 1)]
+        self.queries = 0
+        self.passes = 0
+        self.collisions = 0
+        self.unresolved = []
+        self.interrupted = ""
         try:
             self._command(BROADCAST, 0x10, UNMUTE)
-            while pending:
-                lower, upper = pending.pop()
-                queries += 1
-                if queries > max_queries:
-                    raise RuntimeError("RDM discovery query budget exhausted")
-                for _ in range(2):
-                    reply = self.exchange(unique_branch(self.source,self._next(),lower,upper))
-                    if reply is not None:
-                        break
-                if reply is None:
-                    continue
+            # Responders already found stay muted, so each further pass only hears those a
+            # collision or a lost reply hid. Stop after a pass that adds nothing and heard
+            # nothing it could not resolve; a pass that heard responders but found none
+            # (replies lost on the line) is repeated.
+            for _ in range(max_passes):
+                self.passes += 1
+                before, collisions = len(found), self.collisions
                 try:
-                    uid = decode_discovery(reply)
-                    if not lower <= uid <= upper or uid in found or uid == self.source:
-                        raise ValueError("Unexpected discovery UID")
-                    for _ in range(3):
-                        ack = self._command(uid, 0x10, MUTE)
-                        if ack is not None and len(ack) in (2, 8):
-                            break
-                    else:
-                        raise ValueError("Responder failed to acknowledge mute")
-                except ValueError:
-                    if lower == upper:
-                        raise RuntimeError(f"RDM could not resolve UID {lower:012X}") from None
-                    middle = (lower + upper) // 2
-                    pending.extend(((middle + 1, upper), (lower, middle)))
-                    continue
-                found.add(uid)
-                if len(found) > limit:
-                    raise RuntimeError("RDM discovery responder limit exceeded")
-                # A valid response can hide a second responder. Recheck after muting.
-                pending.append((lower, upper))
+                    self._discovery_pass(found, limit, max_queries)
+                except (OSError, TimeoutError, RuntimeError) as exc:
+                    # Keep every responder already found; report why the scan stopped early.
+                    self.interrupted = str(exc) or type(exc).__name__
+                    break
+                heard_unresolved = self.collisions > collisions and len(found) == before
+                if len(found) == before and not heard_unresolved:
+                    break
         finally:
-            self._command(BROADCAST, 0x10, UNMUTE)
+            try:
+                self._command(BROADCAST, 0x10, UNMUTE)
+            except OSError:
+                pass                          # responders unmute themselves on the next scan
         return sorted(found)
+
+    def _discovery_pass(self, found, limit, max_queries):
+        pending = [(0, BROADCAST - 1)]
+        while pending:
+            lower, upper = pending.pop()
+            self.queries += 1
+            if self.queries > max_queries:
+                raise RuntimeError("RDM discovery query budget exhausted")
+            for _ in range(2):                    # as in the physically verified PR #15
+                reply = self.exchange(unique_branch(self.source, self._next(), lower, upper))
+                if reply is not None:
+                    break
+            if reply is None:
+                continue
+            try:
+                uid = decode_discovery(reply)
+                if not lower <= uid <= upper or uid in found or uid == self.source:
+                    raise ValueError("Unexpected discovery UID")
+                for _ in range(3):
+                    ack = self._command(uid, 0x10, MUTE)
+                    if ack is not None and len(ack) in (2, 8):
+                        break
+                else:
+                    raise ValueError("Responder failed to acknowledge mute")
+            except ValueError:
+                self.collisions += 1
+                if lower == upper:
+                    # A single UID that keeps answering unreadably: note it, keep searching.
+                    self.unresolved.append(lower)
+                    continue
+                middle = (lower + upper) // 2
+                pending.extend(((middle + 1, upper), (lower, middle)))
+                continue
+            found.add(uid)
+            if len(found) > limit:
+                raise RuntimeError("RDM discovery responder limit exceeded")
+            # A valid response can hide a second responder. Recheck after muting.
+            pending.append((lower, upper))
 
     def device_info(self, uid):
         for _ in range(3):
@@ -171,6 +203,8 @@ class SimulatedRdmBus:
         self.fixtures = dict(fixtures)
         self.muted = set()
         self.collisions = 0
+        self.commands = []                 # (command class, pid) of every unicast request, for tests
+        self._overflow = {}
 
     def exchange(self, packet):
         destination = int.from_bytes(packet[3:9], "big")
@@ -195,6 +229,8 @@ class SimulatedRdmBus:
         if destination not in self.fixtures:
             return None
         circuit_fixture = self.fixtures[destination]
+        self.commands.append((command, pid))
+        response_type = 0
         if command == 0x10 and pid == MUTE:
             self.muted.add(destination)
             data = b"\0\0"
@@ -235,13 +271,42 @@ class SimulatedRdmBus:
             label_key = {MODEL_DESCRIPTION: "model", MANUFACTURER_LABEL: "manufacturer",
                          SOFTWARE_VERSION_LABEL: "firmware_label"}[pid]
             data = circuit_fixture.get(label_key, "").encode()[:32]
-        elif command == 0x20 and pid == SUPPORTED_PARAMETERS:
+        elif command == 0x20 and pid == SUPPORTED_PARAMETERS and not (
+                circuit_fixture.get("supported_parameters") is None and circuit_fixture.get("nack_unknown")):
             capabilities = circuit_fixture.get("supported_parameters")
             if capabilities is None:
                 return None
             data = b"".join(pid.to_bytes(2, "big") for pid in capabilities)
+        elif command == 0x20 and pid in (0x0070, 0x0120, 0x0121, 0x0122) and pid in circuit_fixture.get(
+                "supported_parameters", ()):
+            slots = circuit_fixture.get("slots", [])          # (type, label id, description, default)
+            if pid == 0x0070:
+                data = b"".join(code.to_bytes(2, "big") for code in circuit_fixture.get("product_details", []))
+            elif pid == 0x0120:
+                data = b"".join(struct.pack(">HBH", offset, kind, label)
+                                for offset, (kind, label, _text, _value) in enumerate(slots))
+            elif pid == 0x0122:
+                data = b"".join(struct.pack(">HB", offset, value) for offset, (_k, _l, _t, value) in enumerate(slots))
+            else:
+                offset = int.from_bytes(packet[24:26], "big")
+                if offset >= len(slots):
+                    data, response_type = (0x0006).to_bytes(2, "big"), 2
+                else:
+                    data = offset.to_bytes(2, "big") + slots[offset][2].encode()[:32]
+            chunk = circuit_fixture.get("overflow")
+            if chunk and len(data) > chunk and response_type == 0:
+                sent = self._overflow.get((destination, pid), 0)
+                if sent + chunk < len(data):
+                    self._overflow[(destination, pid)] = sent + chunk
+                    data, response_type = data[sent:sent + chunk], 3
+                else:
+                    self._overflow.pop((destination, pid), None)
+                    data = data[sent:]
+        elif command == 0x20 and circuit_fixture.get("nack_unknown"):
+            data, response_type = (0x0000).to_bytes(2, "big"), 2       # NACK: unknown PID
         else:
             return None
         response = (bytes((0xcc, 1, 24 + len(data))) + packet[9:15] + packet[3:9]
-                    + bytes((packet[15], 0, 0, 0, 0, command + 1)) + packet[21:23] + bytes((len(data),)) + data)
+                    + bytes((packet[15], response_type, 0, 0, 0, command + 1)) + packet[21:23]
+                    + bytes((len(data),)) + data)
         return response + (sum(response) & 65535).to_bytes(2, "big")

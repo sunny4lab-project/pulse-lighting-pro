@@ -1,5 +1,5 @@
 """Enter reviewed physical routes and safety envelopes inside the console."""
-from tkinter import simpledialog
+from tkinter import messagebox, simpledialog
 
 from installation_output import TRANSMITTABLE_ATTRIBUTES
 
@@ -32,12 +32,41 @@ def configure_installation(parent, patch, hardware=None):
 
     if not patch.fixtures or patch.simulation_only:
         raise ValueError("Patch at least one documented physical fixture before configuring output.")
+    from rdm_import import mapping_problems
+    unconfirmed = mapping_problems(patch)
+    if unconfirmed:
+        raise ValueError("Confirm the channel mapping of imported RDM fixtures first (Patch → "
+                         "Review RDM channel mapping):\n" + "\n".join(unconfirmed[:8]))
+    from rdm_import import rdm_records
+    records = rdm_records(patch)
+
+    def layout(fixture):
+        """Fixtures sharing a layout (and, for RDM imports, a profile) can share one review."""
+        profile = records.get(fixture.name, {}).get("profile", {})
+        return (fixture.footprint, tuple(sorted(fixture.channels.items())),
+                profile.get("manufacturer"), profile.get("model"))
+
     entries = []
+    shared = {}            # layout -> the review answers, once the operator applied them to the others
     for fixture in patch.fixtures.values():
         name = fixture.name
-        manufacturer = ask("Fixture manufacturer", f"{name}\nEnter the manufacturer from the fixture documentation.")
-        chart = ask("Reviewed channel chart", f"{name}\nEnter the manual and personality reference.")
-        model = ask("Fixture model", f"{name}\nEnter the documented fixture model.")
+        if layout(fixture) in shared:
+            answers = shared[layout(fixture)]
+            entries.append({
+                "entry": {"name": name, "universe": fixture.universe, "address": fixture.address,
+                          "group": fixture.group, "profile": dict(answers["profile"]),
+                          "safe_slots": list(answers["safe_slots"]),
+                          "movement_limits": {k: list(v) for k, v in answers["movement"].items()},
+                          "channel_limits": {k: list(v) for k, v in answers["guarded"].items()}},
+                "chart": answers["chart"], "ranges": {k: list(v) for k, v in answers["ranges"].items()},
+            })
+            continue
+        known = records.get(name, {}).get("profile", {})
+        manufacturer = ask("Fixture manufacturer", f"{name}\nEnter the manufacturer from the fixture documentation.",
+                           known.get("manufacturer", ""))
+        chart = ask("Reviewed channel chart", f"{name}\nEnter the manual and personality reference.",
+                    known.get("documentation", ""))
+        model = ask("Fixture model", f"{name}\nEnter the documented fixture model.", known.get("model", ""))
         safe_slots = [int(part) for part in ask(
             "Fixture safe frame", f"{name}\nEnter all {fixture.footprint} documented safe slot values in order, separated by commas."
         ).split(",")]
@@ -56,13 +85,25 @@ def configure_installation(parent, patch, hardware=None):
         known = movement | guarded
         ranges = {attribute: known[attribute] if attribute in known else bounds(attribute)
                   for attribute in attributes}
+        profile = {"model": model, "manufacturer": manufacturer, "footprint": fixture.footprint,
+                   "channels": dict(fixture.channels)}
         entries.append({
             "entry": {"name": name, "universe": fixture.universe, "address": fixture.address,
-                      "group": fixture.group, "profile": {"model": model, "manufacturer": manufacturer,
-                      "footprint": fixture.footprint, "channels": dict(fixture.channels)},
+                      "group": fixture.group, "profile": profile,
                       "safe_slots": safe_slots, "movement_limits": movement, "channel_limits": guarded},
             "chart": chart, "ranges": ranges,
         })
+        others = [other.name for other in patch.fixtures.values()
+                  if other.name != name and layout(other) == layout(fixture)
+                  and not any(entry["entry"]["name"] == other.name for entry in entries)]
+        if others and messagebox.askyesno(
+                "Same review for identical fixtures",
+                f"Apply this review (chart, safe frame, transmitted attributes and ranges) to the "
+                f"{len(others)} other fixture{'s' if len(others) != 1 else ''} with exactly the same channel "
+                f"layout?\n\n" + ", ".join(others[:12]) + (" …" if len(others) > 12 else "") +
+                "\n\nChoose No to review each one separately.", parent=parent):
+            shared[layout(fixture)] = {"profile": profile, "safe_slots": safe_slots, "movement": movement,
+                                       "guarded": guarded, "chart": chart, "ranges": ranges}
     usb_routes, problems = hardware.routes() if hardware is not None else ({}, {})
     routes = {}
     for universe in sorted({fixture.universe for fixture in patch.fixtures.values()}):
