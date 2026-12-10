@@ -81,6 +81,27 @@ The acceptance rig is the **eight RDM fixtures discovered on 2026-12-08**: 19-ch
 
 The same sequence is rehearsed in software by `verify_rdm_rig.py` with simulated hardware and a test channel layout. That rehearsal is not physical evidence.
 
+### R — remaining steps for the next rig session (state on 2026-12-09)
+
+Done on the rig: discovery, import of all eight (universe 1, addresses 1–134), mappings confirmed, Installation Output reviewed, armed at safe frames, dimmer and light on fixture 1. The colour test showed the Lightkey chart's colours one channel off; correct it first (step 0). Record each result in `HARDWARE_VERIFICATION.md`.
+
+Before starting: sign in as Administrator or Lighting Engineer (sign-ins lapse after 15 minutes without activity; an armed session then disarms at safe frames and says so). Keep a hand near **BLACKOUT**.
+
+| # | Do | Look for |
+|---|---|---|
+| 0 | Output disarmed. Patch → **Review RDM channel mapping** → select fixture 1 → **Correct channel mapping…**: ch 8 *No function*, ch 9 *Red*, ch 10 *Green*, ch 11 *Blue*; save, apply to all 8. Confirm all 8 again. Installation Output → Configure again (leave White out). | All 8 corrected at unchanged addresses; review lists 8 confirmed. |
+| 1 | Arm, enable levels. Programmer: fixture **001.001** only, Dimmer 25 %. Exact DMX values: Red 255 alone, then Green alone, then Blue alone (others 0). | Red, green, blue in that order. Stop if not. |
+| 2 | Same fixture: Position pad, small drag right, then small drag up. | Pan turns, then tilt; smooth; stays inside the reviewed tilt range. Note which way "right" and "up" move the head. |
+| 3 | Zoom dial up and down; Movement speed dial. | Beam widens/narrows; movement slows/speeds. |
+| 4 | Select group **RDM** (all 8). Dimmer 25 %, one colour, small pan/tilt move. | All 8 respond together and match the Visualizer. |
+| 5 | Effects: circle (movement), rainbow (colour), pulse (intensity), each with spread. | Runs on all 8, matches the Visualizer, tilt never leaves its range. |
+| 6 | Store two looks as cues; GO between them with a fade. | Both looks recalled on all 8 with the fade. |
+| 7 | With an effect running, press **BLACKOUT**. | All 8 dark at once. |
+| 8 | Armed, unplug the ENTTEC USB; replug. | Fault shown, GO paused; output stays disarmed until you arm again. |
+| 9 | Disarm. | Output stops; Hardware returns the port. |
+
+Not established and not driven: channel 8's function, a white channel, the fixture's own effect, background and reset channels (held at their safe values).
+
 ## D. Sign-off
 
 | Item | |

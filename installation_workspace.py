@@ -27,6 +27,28 @@ def open_installation(app):
                 and not getattr(app,"commissioning_active",False)
                 and not app.external_preview_active())
 
+    def arm_blockers(arming=True):
+        """Each reason arming is refused (or an armed session stops), with what the operator does about it."""
+        reasons=[]
+        if arming and session:
+            reasons.append("Installation Output is already armed.")
+        if arming and not installation:
+            reasons.append("Configure the installation first (Configure installation…).")
+        if not app.command_allowed("hardware",notify=False,audit=False):
+            reasons.append("Sign in as an Administrator or Lighting Engineer (sign-ins expire after 15 minutes "
+                           "without activity).")
+        if app.armed:
+            reasons.append("Another physical output session is armed: disarm it first.")
+        if app.bench_connected:
+            reasons.append("Disconnect the bench output first.")
+        if getattr(app,"commissioning_active",False):
+            reasons.append("Close the commissioning session first.")
+        if app.external_preview_active():
+            reasons.append("Stop the external preview output first.")
+        if arming and not app.patch.blackout:
+            reasons.append("Press BLACKOUT first: arming starts in blackout.")
+        return reasons
+
     def stop(reason="Disarmed"):
         nonlocal session
         if session is not None:
@@ -127,7 +149,8 @@ def open_installation(app):
                        "authorises the armed steps in that session.")
             return
         if session or not installation or not authorized() or not app.patch.blackout:
-            status.set("Start in blackout with an authorized engineer and no other output session.")
+            status.set("Output stays disarmed. "+" ".join(arm_blockers()
+                       or ["Start in blackout with an authorized engineer and no other output session."]))
             return
         from rdm_import import mapping_problems
         unconfirmed=mapping_problems(app.patch)
@@ -170,7 +193,8 @@ def open_installation(app):
         if session is not None:
             try:
                 if not authorized() or session.fault:
-                    raise RuntimeError(session.fault or "Operator authorization ended")
+                    raise RuntimeError(session.fault or "Disarmed at safe frames: "+" ".join(arm_blockers(False)
+                                       or ["operator authorization ended."])+" Then arm again.")
                 session.submit(installation.snapshot(app))
                 status.set(f"{'SAFE / BLACKOUT' if session._blackout_latched else 'PHYSICAL LEVELS'} · "
                            f"{session.frames_sent} host transmission cycles")
