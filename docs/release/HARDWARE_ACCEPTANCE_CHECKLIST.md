@@ -96,8 +96,8 @@ Before starting: sign in as Administrator or Lighting Engineer (sign-ins lapse a
 | 4 | Select group **RDM** (all 8). Dimmer 25 %, one colour, small pan/tilt move. | All 8 respond together and match the Visualizer. |
 | 5 | Effects: circle (movement), rainbow (colour), pulse (intensity), each with spread. | Runs on all 8, matches the Visualizer, tilt never leaves its range. |
 | 6 | Store two looks as cues; GO between them with a fade. | Both looks recalled on all 8 with the fade. |
-| 7 | With an effect running, press **BLACKOUT**. | All 8 dark at once. |
-| 8 | Armed, unplug the ENTTEC USB; replug. | Fault shown, GO paused; output stays disarmed until you arm again. |
+| 7 | With an effect running, press **BLACKOUT**. | All 8 dark at once; Installation Output disarms (BLACKOUT always disarms it). |
+| 8 | Arm again from blackout. Armed, unplug the ENTTEC USB; replug. | Fault shown, GO paused; output stays disarmed until you arm again. |
 | 9 | Disarm. | Output stops; Hardware returns the port. |
 
 Not established and not driven: channel 8's function, a white channel, the fixture's own effect, background and reset channels (held at their safe values).

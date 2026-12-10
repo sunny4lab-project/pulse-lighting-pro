@@ -118,8 +118,7 @@ class Installation:
                     hint={"Pan":"centre it with the Position pad","Tilt":"centre it with the Position pad"}.get(
                         attribute,"set it inside that range in the Programmer")
                     raise ValueError(f"{name}: {attribute} is outside the reviewed range: it is {level}, "
-                                     f"the review allows {low}–{high}. Output stays disarmed; {hint}, "
-                                     "then arm again.")
+                                     f"the review allows {low}–{high}. To fix: {hint}, then arm again.")
                 result[name][attribute]=level
         return result
 

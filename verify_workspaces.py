@@ -663,6 +663,12 @@ def verify():
         message=next(w for w in all_widgets(window) if isinstance(w,ttk.Label)).cget("text")
         require("Configure the installation first" in message and "Start in blackout" not in message,
                 f"An arm refusal must name what to do: {message}")
+        signed_in=app.command_allowed
+        app.command_allowed=lambda *a,**k: False             # the sign-in lapsed (15 minutes)
+        reasons=window.arm_blockers(False)
+        app.command_allowed=signed_in
+        require(len(reasons)==1 and "Sign in" in reasons[0] and "15 minutes" in reasons[0],
+                f"A lapsed sign-in must be named: {reasons}")
         window.destroy()
         from advanced_preview import open_pixel_map
         from lighting_state import resolve_app
