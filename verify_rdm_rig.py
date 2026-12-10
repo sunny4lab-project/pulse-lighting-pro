@@ -37,6 +37,22 @@ TEST_LAYOUT = {"manufacturer": "Rig test", "model": "Moving wash 19", "footprint
                             "Color macro": 13, "Auto program": 14, "Program speed": 15, "Sound": 16,
                             "Reset": 17, "Aux 18": 18, "Aux 19": 19}}
 TRANSMITTED = ("Dimmer", "Pan", "Tilt", "Red", "Green", "Blue", "White", "Zoom", "Strobe", "MovementSpeed")
+PROFILE = TEST_LAYOUT
+
+
+def operator_profile(path):
+    """The 19-channel profile from an operator's file (Lightkey, OFL, GDTF, QLC+ or Pulse JSON),
+    preferring one the file patches at the rig's addresses. Used for a local rehearsal only."""
+    from fixture_formats import read_profile_file
+    items, _skipped = read_profile_file(path)
+    fitting = [item for item in items if item["profile"]["footprint"] == 19]
+    require(fitting, f"{path} has no 19-channel profile")
+    fitting.sort(key=lambda item: [use["address"] for use in item["meta"].get("patched", [])] != list(ADDRESSES))
+    return fitting[0]["profile"]
+
+
+def transmitted():
+    return tuple(name for name in TRANSMITTED if name in PROFILE["channels"])
 
 
 def require(condition, message):
@@ -75,10 +91,11 @@ def review_answers(calls):
             return initialvalue or "Rig test"
         if title == "Fixture safe frame":
             safe = [0] * 19
-            safe[0] = safe[2] = 128                 # pan and tilt centred, everything else at zero
+            for axis in ("Pan", "Tilt"):            # pan and tilt centred, everything else at zero
+                safe[PROFILE["channels"][axis] - 1] = 128
             return ",".join(map(str, safe))
         if title == "Physical attributes":
-            return ",".join(TRANSMITTED)
+            return ",".join(transmitted())
         if title == "Reviewed channel range":
             attribute = prompt.split("·")[1].split("\n")[0].strip()
             return {"Pan": "0,65535", "Tilt": "4096,61439", "Strobe": "0,200"}.get(attribute, "0,255")
@@ -103,7 +120,7 @@ def verify():
     root.update()
 
     # 1. RDM import with automatic profile matching and group creation ----------------
-    save_profile(profile_for_rdm(TEST_LAYOUT, manager.device.rdm_responders[0]), user_directory())
+    save_profile(profile_for_rdm(PROFILE, manager.device.rdm_responders[0]), user_directory())
     from rdm_import_workspace import open_mapping_review, open_rdm_import
     window = open_rdm_import(app, manager)
     root.update()
@@ -175,7 +192,8 @@ def verify():
     app.programmer_selected.set(False)
     app.group_selection = None
     app.target.set("Wash")
-    app.program_attributes({"Dimmer": 180, "Red": 255, "Green": 40, "White": 10, "Zoom": 90})
+    app.program_attributes({"Dimmer": 180, "Red": 255, "Green": 40, "Zoom": 90,
+                            **({"White": 10} if "White" in PROFILE["channels"] else {})})
     app.program_attributes({"Pan": 40000, "Tilt": 30000})
     snap = plan.snapshot(app)
     frames = plan.plan.encode(snap)
@@ -183,7 +201,9 @@ def verify():
                 and slot(frames, n, app, "Zoom") == 90 for n in names), "Group intensity/colour missed a fixture")
     pans = {snap[n]["Pan"] for n in names}
     require(pans == {40000}, "Group movement should move all eight together")
-    require(all(slot(frames, n, app, "Reset") == 0 and slot(frames, n, app, "Auto program") == 0 for n in names),
+    service = [channel for channel in PROFILE["channels"]
+               if channel not in transmitted() and channel not in ("PanFine", "TiltFine", "DimmerFine")]
+    require(service and all(slot(frames, n, app, channel) == 0 for n in names for channel in service),
             "Service channels must stay at their safe values")
     print("Group: intensity, colour, zoom and pan/tilt reached all eight; service channels held at safe values")
 
@@ -255,6 +275,11 @@ def verify():
 
 
 if __name__ == "__main__":
+    # Optional: --profile FILE rehearses with the operator's own chart (e.g. a Lightkey project).
+    if "--profile" in sys.argv:
+        PROFILE = operator_profile(sys.argv[sys.argv.index("--profile") + 1])
+        print(f"Using {PROFILE['manufacturer']} {PROFILE['model']} from the operator's file")
     verify()
-    print("RDM acceptance rig rehearsal passed (simulated hardware, test channel layout)")
+    print("RDM acceptance rig rehearsal passed (simulated hardware, "
+          + ("operator's channel chart)" if PROFILE is not TEST_LAYOUT else "test channel layout)"))
     sys.exit(0)

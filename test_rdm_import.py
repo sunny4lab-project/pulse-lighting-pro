@@ -281,6 +281,47 @@ class SimpleRoutes:
         return dict(self._routes), {}
 
 
+class RemapTests(unittest.TestCase):
+    def setUp(self):
+        from rdm_import import apply_import, plan_import, review
+        self.patch = EnterprisePatch()
+        profile = dict(profile_for_rdm(WASH, RIG[0]), ranges={"19": [[0, 9, "No function"], [10, 255, "Reset"]]})
+        rows = review(self.patch, RIG, 8, [profile])
+        apply_import(self.patch, plan_import(self.patch, rows, [r.uid for r in rows], 8, "Wash"))
+
+    def test_correction_keeps_addresses_and_resets_confirmation(self):
+        from rdm_import import confirm_mapping, identical_fixtures, remap_fixtures
+        names = list(self.patch.fixtures)
+        self.assertEqual(rdm_records(self.patch)[names[0]]["ranges"]["19"][1], [10, 255, "Reset"])
+        confirm_mapping(self.patch, names, "sunny", "now")
+        before = {n: (f.universe, f.address, f.group) for n, f in self.patch.fixtures.items()}
+        self.assertEqual(identical_fixtures(self.patch, names[0]), names)
+        corrected = dict(WASH, channels={**{k: v for k, v in WASH["channels"].items()}})
+        swap = {v: k for k, v in corrected["channels"].items()}
+        corrected["channels"][swap[8]], corrected["channels"][swap[9]] = 9, 8
+        self.patch.blackout = False
+        remap_fixtures(self.patch, names, corrected)
+        self.assertEqual({n: (f.universe, f.address, f.group) for n, f in self.patch.fixtures.items()}, before)
+        self.assertTrue(all(f.channels == corrected["channels"] for f in self.patch.fixtures.values()))
+        self.assertTrue(self.patch.blackout)
+        self.assertEqual(len(mapping_problems(self.patch)), 8)
+        self.assertNotIn("ranges", rdm_records(self.patch)[names[0]])
+
+    def test_correction_must_keep_the_footprint(self):
+        from rdm_import import remap_fixtures
+        with self.assertRaises(ValueError):
+            remap_fixtures(self.patch, list(self.patch.fixtures), dict(WASH, footprint=20))
+
+    def test_ranges_survive_the_show_file(self):
+        from rdm_import import decode_records, encode_records
+        decoded = decode_records(json.loads(json.dumps(encode_records(self.patch))), self.patch)
+        self.assertEqual(next(iter(decoded.values()))["ranges"]["19"], [[0, 9, "No function"], [10, 255, "Reset"]])
+        bad = encode_records(self.patch)
+        bad[0]["ranges"] = {"19": [[10, 5, "Reset"]]}
+        with self.assertRaises(ValueError):
+            decode_records(bad, self.patch)
+
+
 class ShowFileTests(unittest.TestCase):
     def test_records_and_confirmation_survive_save_and_load(self):
         patch = EnterprisePatch()

@@ -41,8 +41,16 @@ class Archive:
     def uuid(self, value):
         return self.obj("NSUUID", **{"NS.uuidbytes": value.bytes})
 
-    def capability(self, class_name, channel, custom=None, **params):
-        settings = self.array([self.obj("LXSetting", params=self.dictionary(params))])
+    def dmx_range(self, low, high):
+        """Lightkey's C array of two bytes; 255 is written as -1."""
+        return self.obj("_NSKeyedCoderOldStyleArray", **{"NS.count": 2, "NS.size": 1, "NS.type": 67,
+                                                          "$0": low, "$1": high})
+
+    def capability(self, class_name, channel, custom=None, ranges=((0, -1, None),), **params):
+        settings = self.array([self.obj("LXSetting", params=self.dictionary(dict(params, **({"name": label}
+                                                                                         if label else {}))),
+                                        **{"$0": self.dmx_range(low, high)})
+                               for low, high, label in ranges])
         return self.obj(class_name, channel=channel, settings=settings,
                         customName=self.add(custom) if custom else plistlib.UID(0))
 
@@ -78,11 +86,14 @@ def rig_archive():
               ("LXCustomCapability", {"continuous": True}, "Background R"),
               ("LXCustomCapability", {"continuous": True}, "Background G"),
               ("LXCustomCapability", {"continuous": True}, "Background B"),
-              ("LXCommandCapability", {"name": "Reset"})]
+              ("LXCommandCapability", {}, None, ((0, -12, "Reset Zoom"), (-11, -1, "Reset")))]
     caps = []
     for channel, spec in enumerate(layout):
-        name, params, *custom = spec
-        caps.append(a.capability(name, channel, custom[0] if custom else None, **params))
+        name, params, *extra = spec
+        custom = extra[0] if extra else None
+        if custom == "Static Effect":
+            extra = [custom, ((0, 127, None),)]
+        caps.append(a.capability(name, channel, custom, *extra[1:2], **params))
     # Two capabilities on channel 0 of a second mode that disagree: no function.
     mixed = [a.capability("LXIntensityCapability", 0), a.capability("LXCustomCapability", 0, "Macro"),
              a.capability("LXIntensityCapability", 1)]
@@ -110,7 +121,13 @@ class LightkeyTests(unittest.TestCase):
         self.assertEqual(channels, {1: "Pan", 2: "PanFine", 3: "Tilt", 4: "TiltFine", 5: "MovementSpeed", 6: "Zoom",
                                     7: "Dimmer", 8: "Red", 9: "Green", 10: "Blue", 11: "White", 12: "Linear CTO",
                                     13: "Static Effect", 14: "Dynamic Effect", 15: "Effect Speed",
-                                    16: "Background R", 17: "Background G", 18: "Background B", 19: "Reset"})
+                                    16: "Background R", 17: "Background G", 18: "Background B",
+                                    19: "Reset Zoom / Reset"})
+        ranges = rig["profile"]["ranges"]
+        self.assertEqual(ranges["7"], [[0, 255, "Intensity"]])
+        self.assertEqual(ranges["13"], [[0, 127, "Static Effect"]])
+        self.assertEqual(ranges["19"], [[0, 244, "Reset Zoom"], [245, 255, "Reset"]])
+        self.assertEqual(len(ranges), 19)
         self.assertEqual([use["address"] for use in rig["meta"]["patched"]], [1, 20, 39, 58, 77, 96, 115, 134])
         self.assertEqual({use["universe"] for use in rig["meta"]["patched"]}, {2})
         self.assertIn("MH25 2.001", rig["profile"]["documentation"])

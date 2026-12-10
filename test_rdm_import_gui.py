@@ -206,6 +206,87 @@ class ProfileWorkflowTests(RdmImportDialogTests):
         self.assertTrue(all(row.ready for row in rows))
         self.assertEqual(rows[0].profile["channels"]["Dimmer"], 7)
 
+    def test_lightkey_import_review_and_correction_for_all_eight(self):
+        """Lightkey show -> all eight imported at their RDM addresses -> review shows documented ranges
+        and protected channels -> a physically found correction applies to all eight."""
+        from test_lightkey_import import rig_archive
+        from rdm_import_workspace import open_mapping_review
+        path = __import__("pathlib").Path(self.folder.name) / "show.lightkeyproj"
+        path.write_bytes(rig_archive().dump())
+        rig = [dict(r, model_id=1) for r in RIG]
+        window = self.open(rig)
+        window.table.selection_set(window.table.get_children()[0])
+        window.buttons["Choose profile…"].invoke()
+        chooser = _newest_dialog(self.root, "tree")
+        with mock.patch("profile_dialogs.filedialog.askopenfilename", return_value=str(path)):
+            chooser.buttons["Import file (OFL · GDTF · QLC+ · Lightkey)…"].invoke()
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            chooser.buttons["Use for all identical fixtures"].invoke()
+        self.root.update()
+        window.buttons["Select all ready"].invoke()
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", side_effect=[True, False]):
+            window.buttons["Import selected into patch"].invoke()
+        addresses = sorted(f.address for f in self.patch.fixtures.values())
+        self.assertEqual(addresses, [r["address"] for r in rig])
+        window.destroy()
+
+        review = open_mapping_review(self.app)
+        self.root.update()
+        first = review.table.get_children()[0]
+        review.table.selection_set(first)
+        self.root.update()
+        rows = {review.chart.item(i, "text"): review.chart.item(i, "values") for i in review.chart.get_children()}
+        self.assertEqual(len(rows), 19)
+        self.assertEqual(str(rows["Pan"][2]), "Controlled")
+        self.assertEqual(str(rows["Static Effect"][2]), "Held at safe value")
+        self.assertEqual(str(rows["Static Effect"][3]), "0–127 Static Effect")
+        self.assertIn("245–255 Reset", str(rows["Reset Zoom / Reset"][3]))
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            review.buttons["Confirm mapping for selected…"].invoke()
+        self.assertEqual(len(mapping_problems(self.patch)), 7)
+
+        # Physical finding: channels 9-11 are red, green, blue; channel 8 and white are not established.
+        review.buttons["Correct channel mapping…"].invoke()
+        editor = _newest_dialog(self.root, "save_button")
+        for channel, function in ((8, "No function"), (9, "Red"), (10, "Green"), (11, "Blue")):
+            editor.functions[channel - 1].set(function)
+        editor.values["reference"].set("Lightkey profile, colours corrected by physical test")
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            editor.save_button.invoke()
+        self.root.update()
+        fixtures = self.patch.fixtures.values()
+        self.assertEqual(sorted(f.address for f in fixtures), [r["address"] for r in rig])
+        self.assertTrue(all(f.channels["Red"] == 9 and f.channels["Green"] == 10 and f.channels["Blue"] == 11
+                            and "White" not in f.channels and f.channels["No function (ch 8)"] == 8
+                            and f.channels["Dimmer"] == 7 for f in fixtures))
+        self.assertEqual(len(mapping_problems(self.patch)), 8)            # every mapping must be confirmed again
+        records = rdm_records(self.patch)
+        ranges = next(iter(records.values()))["ranges"]
+        self.assertEqual(ranges["13"], [[0, 127, "Static Effect"]])         # unchanged channels keep their ranges
+        self.assertNotIn("9", ranges)                                        # reassigned channels do not
+        review.table.selection_set(review.table.get_children())
+        with mock.patch("rdm_import_workspace.messagebox.askyesno", return_value=True):
+            review.buttons["Confirm mapping for selected…"].invoke()
+        self.assertEqual(mapping_problems(self.patch), [])
+        review.destroy()
+
+        again = self.open(rig)                       # the correction is used for future imports
+        self.assertTrue(all(row.match == "RDM identity" and row.profile["channels"]["Red"] == 9
+                            for row in again.rdm_import_state["rows"]))
+
+    def test_correction_refused_while_output_is_armed(self):
+        from rdm_import_workspace import open_mapping_review
+        from rdm_import import apply_import, plan_import, review
+        rows = review(self.patch, RIG, 8, [profile_for_rdm(WASH, RIG[0])])
+        apply_import(self.patch, plan_import(self.patch, rows, [r.uid for r in rows], 8, "Wash"))
+        self.app.armed = True
+        window = open_mapping_review(self.app)
+        self.root.update()
+        window.table.selection_set(window.table.get_children()[0])
+        with mock.patch("rdm_import_workspace.messagebox.showerror") as error:
+            window.buttons["Correct channel mapping…"].invoke()
+        self.assertIn("Disarm", error.call_args[0][1])
+
     def test_chooser_imports_a_qlc_plus_file(self):
         from test_fixture_profiles import QXF
         path = __import__("pathlib").Path(self.folder.name) / "par.qxf"

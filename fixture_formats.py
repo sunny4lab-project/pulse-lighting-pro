@@ -37,9 +37,26 @@ def _clean(text, fallback):
     return text or fallback
 
 
+def _ranges(ranges, footprint):
+    """{offset: [(low, high, label), ...]} as documented -> the profile's 'ranges' field."""
+    result = {}
+    for offset, entries in sorted((ranges or {}).items()):
+        if type(offset) is not int or not 1 <= offset <= footprint:
+            continue
+        kept = []
+        for low, high, label in entries:
+            if type(low) is int and type(high) is int and 0 <= low <= high <= 255:
+                kept.append([low, high, _clean(label, "Documented range")])
+        if kept:
+            result[str(offset)] = sorted(kept, key=lambda item: (item[0], item[1]))[:64]
+    return result
+
+
 def build_profile(manufacturer, model, mode, slots, *, documentation, source, license_name,
-                  rdm_manufacturer_id=None, rdm_model_id=None, rdm_personality=None):
+                  rdm_manufacturer_id=None, rdm_model_id=None, rdm_personality=None, ranges=None):
     """slots: one (declared_function or None, definition_name) per DMX offset, in order.
+    ranges: optional {offset: [(low, high, label), ...]}, the DMX value ranges the definition
+    documents for each channel. They are kept for the mapping review; nothing is inferred from them.
 
     Returns (profile, problem). A declared function is used once; a second channel declaring
     the same function keeps its own name, so no function is ever duplicated or guessed.
@@ -71,6 +88,9 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
     profile = {"manufacturer": _clean(manufacturer, "Unknown"), "model": _clean(model, "Fixture")[:120],
                "footprint": len(slots), "channels": channels,
                "documentation": _clean(f"{source}: {manufacturer} {model}, mode {mode}", source)[:256]}
+    documented = _ranges(ranges, len(slots))
+    if documented:
+        profile["ranges"] = documented
     meta = {"mode": _clean(mode, f"{len(slots)}-channel"), "source": source, "license": license_name,
             "kind": "moving" if MOVING_ATTRIBUTES & set(channels) else "static",
             "rdm_manufacturer_id": rdm_manufacturer_id, "rdm_model_id": rdm_model_id,
@@ -144,6 +164,22 @@ def _ofl_function(channel):
     return None
 
 
+def _ofl_ranges(channel):
+    """The DMX ranges an OFL channel documents (8-bit 'dmxRange' of each capability)."""
+    if not isinstance(channel, dict):
+        return []
+    capabilities = channel.get("capabilities") or ([channel["capability"]] if "capability" in channel else [])
+    result = []
+    for capability in capabilities:
+        if not isinstance(capability, dict):
+            continue
+        bounds = capability.get("dmxRange") or ([0, 255] if len(capabilities) == 1 else None)
+        if isinstance(bounds, list) and len(bounds) == 2:
+            label = capability.get("comment") or capability.get("type") or ""
+            result.append((bounds[0], bounds[1], str(label)))
+    return result
+
+
 def ofl_profiles(data, manufacturer_key="", manufacturers=None, *, source="Open Fixture Library",
                  license_name="MIT"):
     if not isinstance(data, dict) or not isinstance(data.get("modes"), list):
@@ -177,6 +213,7 @@ def ofl_profiles(data, manufacturer_key="", manufacturers=None, *, source="Open 
         built, problem = build_profile(
             manufacturer, data.get("name", "Fixture"), name, slots, source=source, license_name=license_name,
             documentation=f"{source}: {manufacturer} {data.get('name')}",
+            ranges={offset: _ofl_ranges(available.get(key)) for offset, key in enumerate(keys, start=1) if key},
             rdm_manufacturer_id=maker.get("rdmId"), rdm_model_id=rdm.get("modelId"),
             rdm_personality=mode.get("rdmPersonalityIndex"))
         if built:
@@ -228,9 +265,12 @@ def qxf_profiles(text, *, source="QLC+ fixture definition", license_name="As sup
         raise ProfileFormatError("Expected a QLC+ fixture definition (.qxf)")
     manufacturer = (_child(root, "Manufacturer").text if _child(root, "Manufacturer") is not None else "") or ""
     model = (_child(root, "Model").text if _child(root, "Model") is not None else "") or ""
-    channels = {}
+    channels, documented = {}, {}
     for channel in _children(root, "Channel"):
         channels[channel.get("Name", "")] = _qlc_function(channel)
+        documented[channel.get("Name", "")] = [
+            (_integer(capability.get("Min")), _integer(capability.get("Max")), (capability.text or "").strip())
+            for capability in _children(channel, "Capability")]
     profiles, skipped = [], []
     for mode in _children(root, "Mode"):
         name = mode.get("Name", "Mode")
@@ -244,7 +284,9 @@ def qxf_profiles(text, *, source="QLC+ fixture definition", license_name="As sup
             continue
         slots = [(channels.get(label), label) for _number, label in sorted(numbered)]
         built, problem = build_profile(manufacturer, model, name, slots, source=source, license_name=license_name,
-                                       documentation=f"{source}: {manufacturer} {model}")
+                                       documentation=f"{source}: {manufacturer} {model}",
+                                       ranges={offset: documented.get(label, [])
+                                               for offset, (_function, label) in enumerate(slots, start=1)})
         if built:
             kind = _child(root, "Type")
             built["meta"]["categories"] = [kind.text] if kind is not None and kind.text else []
@@ -449,7 +491,20 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
             values = item(setting.get("params")) if isinstance(setting, dict) else None
             if isinstance(values, dict) and "NS.keys" in values:
                 result.append({text(key): item(entry) for key, entry in zip(values["NS.keys"], values["NS.objects"])})
+            else:
+                result.append({})
         return result
+
+    def dmx_range(setting):
+        """A setting's DMX range: a two-element C array; Lightkey writes 255 as -1 (signed byte)."""
+        bounds = item(setting.get("$0")) if isinstance(setting, dict) else None
+        if not isinstance(bounds, dict):
+            return None
+        low, high = item(bounds.get("$0")), item(bounds.get("$1"))
+        if type(low) is not int or type(high) is not int or not -128 <= low <= 255 or not -128 <= high <= 255:
+            return None
+        low, high = low & 255, high & 255
+        return (low, high) if low <= high else None
 
     universes = {}
     for entry in objects:
@@ -476,7 +531,7 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
             if type(footprint) is not int or not 1 <= footprint <= 512:
                 skipped.append((label, "invalid footprint"))
                 continue
-            per_channel = {}
+            per_channel, documented = {}, {}
             for capability in array(personality.get("capabilities")):
                 channel = item(capability.get("channel"))
                 if type(channel) is not int or not 0 <= channel < footprint:
@@ -496,6 +551,12 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                 if not name:
                     name = class_name.removeprefix("LX").removesuffix("Capability") or f"Channel {channel + 1}"
                 per_channel.setdefault(channel, []).append((function, name))
+                for setting, values in zip(array(capability.get("settings")), settings):
+                    bounds = dmx_range(setting)
+                    if bounds:
+                        meaning = (str(values.get("name") or "") if class_name == "LXCommandCapability"
+                                   else "") or name
+                        documented.setdefault(channel + 1, []).append((*bounds, meaning))
             slots = []
             for channel in range(footprint):
                 found = per_channel.get(channel, [])
@@ -505,7 +566,8 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                 name = " / ".join(dict.fromkeys(name for _function, name in found)) or f"Channel {channel + 1}"
                 slots.append((function, name))
             built, problem = build_profile(manufacturer, model, label, slots, source=source,
-                                           license_name=license_name, documentation=f"{source}: {manufacturer} {model}")
+                                           license_name=license_name, documentation=f"{source}: {manufacturer} {model}",
+                                           ranges=documented)
             if built is None:
                 skipped.append((f"{model} · {label}", problem))
                 continue

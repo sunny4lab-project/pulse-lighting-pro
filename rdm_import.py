@@ -182,6 +182,9 @@ def plan_import(patch, rows, selected, universe, group):
                          "profile": {key: row.profile[key] for key in ("manufacturer", "model", "documentation")
                                      if key in row.profile},
                          "confirmed": None}
+        if row.profile.get("ranges"):
+            records[name]["ranges"] = {key: [list(entry) for entry in entries]
+                                       for key, entries in row.profile["ranges"].items()}
     plan_patch(patch, incoming)
     return incoming, records
 
@@ -250,6 +253,47 @@ def revoke_mapping(patch, names):
             records[name]["confirmed"] = None
 
 
+def identical_fixtures(patch, name):
+    """Imported fixtures reporting the same RDM model and personality, with the same footprint."""
+    records = rdm_records(patch)
+    record = records[name]
+    key = (record["manufacturer_id"], record["model_id"], record["personality"])
+    footprint = patch.fixtures[name].footprint
+    return sorted((other for other, item in records.items()
+                   if (item["manufacturer_id"], item["model_id"], item["personality"]) == key
+                   and patch.fixtures[other].footprint == footprint),
+                  key=lambda other: (patch.fixtures[other].universe, patch.fixtures[other].address))
+
+
+def remap_fixtures(patch, names, profile):
+    """Give patched RDM fixtures a corrected channel layout. Universe, address, footprint and group
+    stay as patched; levels return to zero, blackout is engaged and each mapping must be confirmed again."""
+    from dataclasses import replace
+    profile = validate_profile(profile)
+    if profile.get("preview_only"):
+        raise ValueError("Preview-only profiles cannot control physical fixtures")
+    records = rdm_records(patch)
+    names = list(dict.fromkeys(names))
+    if not names or any(name not in records for name in names):
+        raise ValueError("Select imported RDM fixtures")
+    wrong = [name for name in names if patch.fixtures[name].footprint != profile["footprint"]]
+    if wrong:
+        raise ValueError(f"The corrected chart has {profile['footprint']} channels; {wrong[0]} is patched with "
+                         f"{patch.fixtures[wrong[0]].footprint}. Change the fixture's personality instead.")
+    for name in names:
+        fixture = patch.fixtures[name]
+        patch.fixtures[name] = replace(fixture, channels=dict(profile["channels"]))
+        patch.levels[name] = {channel: 0 for channel in profile["channels"]}
+        record = records[name]
+        record["profile"] = {key: profile[key] for key in ("manufacturer", "model", "documentation") if key in profile}
+        record.pop("ranges", None)
+        if profile.get("ranges"):
+            record["ranges"] = {key: [list(entry) for entry in entries] for key, entries in profile["ranges"].items()}
+        record["confirmed"] = None
+    patch.blackout = True
+    return names
+
+
 def mapping_problems(patch):
     """Imported fixtures whose channel mapping is not confirmed for the current patch."""
     problems = []
@@ -292,4 +336,7 @@ def decode_records(data, patch):
         records[item["name"]] = {"uid": uid, "manufacturer_id": identity[0], "model_id": identity[1],
                                  "personality": identity[2], "profile": dict(profile),
                                  "confirmed": dict(confirmed) if confirmed else None}
+        if "ranges" in item:
+            from fixture_intelligence import validate_ranges
+            records[item["name"]]["ranges"] = validate_ranges(item["ranges"], patch.fixtures[item["name"]].footprint)
     return records

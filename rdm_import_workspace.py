@@ -9,8 +9,8 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from rdm_import import (READY, apply_import, confirm_mapping, mapping_state, plan_import, rdm_records,
-                        responder_key, review, revoke_mapping)
+from rdm_import import (READY, apply_import, confirm_mapping, identical_fixtures, mapping_state, plan_import,
+                        rdm_records, remap_fixtures, responder_key, review, revoke_mapping)
 
 GOOD, WARN, BAD, MUTED = "#3ddc97", "#f5b84b", "#ff6b6b", "#8b9bb4"
 STATE_TEXT = {"confirmed": "Confirmed", "unconfirmed": "Not confirmed", "changed": "Patch changed · confirm again"}
@@ -401,20 +401,43 @@ def open_rdm_import(app, manager=None, device_key=None):
 
 
 # ----- channel mapping confirmation --------------------------------------------
+def channel_output(function):
+    """How Pulse treats a channel: driven by the programmer, or held at its reviewed safe value."""
+    from commissioning import MANUAL_ATTRIBUTES
+    if function in MANUAL_ATTRIBUTES:
+        return "Controlled", "channel"
+    if function == "Strobe":
+        return "Only if reviewed", "channel"
+    if function in ("PanFine", "TiltFine", "DimmerFine"):
+        return "Controlled (fine)", "channel"
+    return "Held at safe value", "held"
+
+
+def range_text(entries):
+    if not entries:
+        return ""
+    if len(entries) == 1 and entries[0][:2] == [0, 255]:
+        return "0–255"
+    return " · ".join(f"{low}–{high} {label}" for low, high, label in entries[:6]) + (" …" if len(entries) > 6 else "")
+
+
 def open_mapping_review(app, focus=()):
     """Show each imported fixture's channel chart and record the operator's confirmation."""
-    window = _window(app, "RDM channel mapping", "1100x620")
+    window = _window(app, "RDM channel mapping", "1300x800")
     body = ttk.Frame(window, padding=12)
     body.pack(fill="both", expand=True)
     ttk.Label(body, text="SETUP / PATCH", style="Section.TLabel").pack(anchor="w")
     ttk.Label(body, text="Confirm RDM channel mapping", font=("Arial", 18, "bold")).pack(anchor="w")
     ttk.Label(body, style="Muted.TLabel", wraplength=1040, justify="left",
               text="Check each fixture's channel chart against its manual and its display (mode, personality and "
-                   "address). Installation Output refuses to arm while any imported fixture is unconfirmed, or "
-                   "when its address, universe or channels change after confirmation.").pack(anchor="w", pady=(0, 8))
+                   "address). If a channel does something else on the fixture, use Correct channel mapping: the "
+                   "correction applies to every identical fixture and keeps their addresses. Installation Output "
+                   "refuses to arm while any imported fixture is unconfirmed, or when its address, universe or "
+                   "channels change after confirmation. Channels held at their safe value (effects, macros, reset) "
+                   "are never driven.").pack(anchor="w", pady=(0, 8))
     panes = ttk.Frame(body)
     panes.pack(fill="both", expand=True)
-    right = ttk.LabelFrame(panes, text="Channel chart", padding=8, width=340)
+    right = ttk.LabelFrame(panes, text="Channel chart", padding=8, width=560)
     right.pack(side="right", fill="y", padx=(8, 0))     # packed first so the chart keeps its width
     left = ttk.Frame(panes)
     left.pack(side="left", fill="both", expand=True)
@@ -423,7 +446,7 @@ def open_mapping_review(app, focus=()):
                ("mapping", "Mapping", 180))
     table.configure(columns=[key for key, _l, _w in columns])
     table.heading("#0", text="Fixture")
-    table.column("#0", width=130)
+    table.column("#0", width=190)
     for key, label, width in columns:
         table.heading(key, text=label)
         table.column(key, width=width, anchor="w")
@@ -431,20 +454,25 @@ def open_mapping_review(app, focus=()):
         table.tag_configure(key, foreground=color)
     chart_box = ttk.Frame(right)
     chart_box.pack(fill="both", expand=True)
-    chart = ttk.Treeview(chart_box, columns=("offset", "slot"), show="tree headings", height=10,
-                         style="Hw.Treeview")
+    chart = ttk.Treeview(chart_box, columns=("offset", "slot", "output", "values"), show="tree headings",
+                         height=19, style="Hw.Treeview")
     chart.heading("#0", text="Function")
-    chart.column("#0", width=140, stretch=False)
-    chart.heading("offset", text="Channel")
-    chart.column("offset", width=70, anchor="e", stretch=False)
-    chart.heading("slot", text="DMX slot")
-    chart.column("slot", width=80, anchor="e", stretch=False)
+    chart.column("#0", width=130, stretch=False)
+    chart.heading("offset", text="Ch")
+    chart.column("offset", width=34, anchor="e", stretch=False)
+    chart.heading("slot", text="Slot")
+    chart.column("slot", width=44, anchor="e", stretch=False)
+    chart.heading("output", text="Pulse output")
+    chart.column("output", width=135, stretch=False)
+    chart.heading("values", text="Documented values")
+    chart.column("values", width=180)
     chart.tag_configure("channel", foreground="#e6edf8")
+    chart.tag_configure("held", foreground=MUTED)
     chart_scroll = ttk.Scrollbar(chart_box, orient="vertical", command=chart.yview)
     chart.configure(yscrollcommand=chart_scroll.set)
     chart.pack(side="left", fill="both", expand=True)
     chart_scroll.pack(side="right", fill="y")
-    chart_note = ttk.Label(right, style="Muted.TLabel", wraplength=310, justify="left")
+    chart_note = ttk.Label(right, style="Muted.TLabel", wraplength=540, justify="left")
     chart_note.pack(anchor="w", pady=(6, 0))
     summary = ttk.Label(body, style="Muted.TLabel")
     summary.pack(anchor="w", pady=(6, 0))
@@ -482,9 +510,12 @@ def open_mapping_review(app, focus=()):
             chart_note.configure(text="Select a fixture to see its channels.")
             return
         fixture = app.patch.fixtures[names[0]]
-        for function, offset in sorted(fixture.channels.items(), key=lambda item: item[1]):
-            chart.insert("", "end", text=function, values=(offset, fixture.address + offset - 1), tags=("channel",))
         record = rdm_records(app.patch)[names[0]]
+        for function, offset in sorted(fixture.channels.items(), key=lambda item: item[1]):
+            output, tag = channel_output(function)
+            chart.insert("", "end", text=function, tags=(tag,),
+                         values=(offset, fixture.address + offset - 1, output,
+                                 range_text((record.get("ranges") or {}).get(str(offset)))))
         reference = record.get("profile", {}).get("documentation", "")
         chart_note.configure(text=f"{names[0]} · {fixture.footprint} channels from slot {fixture.address}, "
                                   f"RDM personality {record['personality']}."
@@ -518,8 +549,67 @@ def open_mapping_review(app, focus=()):
             revoke_mapping(app.patch, names)
             refresh()
 
+    def correct():
+        """Correct the channel chart of the selected fixture and every identical fixture."""
+        from profile_dialogs import open_profile_editor
+        names = list(table.selection())
+        if not names:
+            summary.configure(text="Select the fixture whose channels you checked.")
+            return None
+        if _physical_output_busy(app):
+            messagebox.showerror("Correct channel mapping", "Disarm physical output before changing a channel "
+                                 "mapping.", parent=window)
+            return None
+        name = names[0]
+        fixture, record = app.patch.fixtures[name], rdm_records(app.patch)[name]
+        initial = dict(record.get("profile", {}), channels=dict(fixture.channels), footprint=fixture.footprint)
+        if record.get("ranges"):
+            initial["ranges"] = record["ranges"]
+        responder = {"manufacturer_id": record["manufacturer_id"], "model_id": record["model_id"],
+                     "personality": record["personality"], "personality_index": record["personality"],
+                     "footprint": fixture.footprint,
+                     "manufacturer": initial.get("manufacturer", ""), "model": initial.get("model", "")}
+
+        def save(entry, dialog):
+            targets = identical_fixtures(app.patch, name)
+            changed = [(channel, offset) for channel, offset in sorted(entry.profile["channels"].items(),
+                                                                       key=lambda item: item[1])
+                       if fixture.channels.get(channel) != offset]
+            lines = "\n".join(f"  ch {offset:>3}  {channel}" for channel, offset in changed[:12]) or "  (no change)"
+            if not messagebox.askyesno(
+                    "Correct channel mapping",
+                    f"Apply this channel chart to {len(targets)} fixture{'s' if len(targets) != 1 else ''} reporting "
+                    f"the same RDM model and personality?\n\nChanged channels:\n{lines}\n\nUniverses and "
+                    "addresses stay as patched. Levels return to zero, blackout is engaged, and each mapping and "
+                    "the Installation Output review must be confirmed again. The chart is saved to your profile "
+                    "library for future imports of this model.", parent=dialog):
+                return False
+            if not app.command_allowed("patch"):
+                return False
+            try:
+                from profile_library import profile_for_rdm, save_profile
+                bound = profile_for_rdm(entry.profile, responder)
+                remap_fixtures(app.patch, targets, bound)
+            except ValueError as exc:
+                messagebox.showerror("Correct channel mapping", str(exc), parent=dialog)
+                return False
+            try:
+                save_profile(bound)
+            except (OSError, ValueError) as exc:
+                messagebox.showwarning("Correct channel mapping", f"Applied to the patch, but not saved to the "
+                                       f"profile library: {exc}", parent=dialog)
+            _after_patch_change(app, [])
+            table.selection_set([target for target in targets if table.exists(target)])
+            refresh()
+            summary.configure(text=f"Channel chart corrected on {len(targets)} fixture(s). Confirm the mapping "
+                                   "again, then review Installation Output.")
+            return True
+
+        return open_profile_editor(window, app, responder, save, initial)
+
     window.buttons = {}
     for label, command, style in (("Confirm mapping for selected…", confirm, "Active.Compact.TButton"),
+                                  ("Correct channel mapping…", correct, "Compact.TButton"),
                                   ("Mark selected not confirmed", revoke, "Compact.TButton")):
         window.buttons[label] = ttk.Button(actions, text=label, style=style, command=command)
         window.buttons[label].pack(side="left", padx=(0, 4))

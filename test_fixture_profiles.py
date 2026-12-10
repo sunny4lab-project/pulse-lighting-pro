@@ -43,7 +43,9 @@ QXF = """<?xml version="1.0" encoding="UTF-8"?>
  <Channel Name="G"><Group Byte="0">Intensity</Group><Colour>Green</Colour></Channel>
  <Channel Name="B" Preset="IntensityBlue"/>
  <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
- <Channel Name="Programs"><Group Byte="0">Effect</Group></Channel>
+ <Channel Name="Programs"><Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability><Capability Min="10" Max="255">Auto program</Capability>
+ </Channel>
  <Channel Name="Speed"><Group Byte="0">Speed</Group></Channel>
  <Mode Name="7 Channel">
   <Channel Number="0">Master</Channel><Channel Number="1">R</Channel><Channel Number="2">G</Channel>
@@ -105,6 +107,7 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(by_offset(profiles[0]["profile"]), {1: "Dimmer", 2: "Red", 3: "Green", 4: "Blue",
                                                              5: "Strobe", 6: "Programs", 7: "Speed"})
         self.assertEqual(profiles[0]["meta"]["kind"], "static")
+        self.assertEqual(profiles[0]["profile"]["ranges"], {"6": [[0, 9, "No function"], [10, 255, "Auto program"]]})
 
     def test_gdtf(self):
         profiles, skipped = gdtf_profiles(gdtf_bytes())

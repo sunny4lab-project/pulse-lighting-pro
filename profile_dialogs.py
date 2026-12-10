@@ -290,6 +290,14 @@ def open_profile_editor(parent, app, responder, on_save, initial=None, hints=Non
         except ValueError as exc:
             status.configure(text=str(exc))
             return
+        # Documented ranges stay only on channels whose function the operator left unchanged:
+        # they describe the source chart, not a function the operator assigned elsewhere.
+        kept = {str(offset): entries for offset, entries in ((initial or {}).get("ranges") or {}).items()
+                if by_offset.get(int(offset)) and
+                next((name for name, at in profile["channels"].items() if at == int(offset)), None)
+                == by_offset[int(offset)]}
+        if kept:
+            profile = dict(profile, ranges=kept)
         entry = Entry(profile, "yours", values["mode"].get().strip(), "Your profile", "",
                       "moving" if {"Pan", "Tilt"} & set(profile["channels"]) else "static")
         if on_save(entry, dialog):

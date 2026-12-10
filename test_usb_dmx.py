@@ -200,6 +200,40 @@ class ManagerTests(unittest.TestCase):
         reloaded = self.make()
         self.assertEqual(reloaded.assignments[1].key, key)
 
+    def test_assignment_follows_the_interface_while_its_port_is_held_by_another_program(self):
+        """Physical report 2026-12-08: the universe assignment disappeared from the RDM import window.
+        At start-up an interface whose port another program holds is listed by USB serial until
+        it can be identified; its saved universe now stays with it."""
+        self.manager.scan()
+        key = self.device("COM3").key
+        self.manager.assign(key, 8)
+        self.assertEqual(self.store.load()[8], {"key": key, "driver": "ENTTEC", "usb": "A1"})
+        held = {"COM3"}
+        widgets = self.widgets
+
+        def opener(name):
+            if name in held:
+                raise OSError("[Errno 16] Resource busy")
+            return widgets[name]
+        restarted = HardwareManager(lister=lambda: list(self.ports), opener=opener, store=self.store)
+        restarted.scan()
+        busy = next(d for d in restarted.devices.values() if d.port == "COM3")
+        self.assertFalse(busy.identified)
+        self.assertEqual(busy.key, "usb:A1")
+        self.assertEqual(restarted.universe_of(busy.key), 8)          # previously: no universe assigned
+        self.assertEqual(restarted.routes()[1], {8: "Assigned interface is not identified with a supported driver"})
+        held.clear()
+        restarted.scan()                                              # identified once the port is free
+        self.assertEqual(restarted.universe_of(key), 8)
+        self.assertEqual(restarted.routes()[0]["8"]["case_serial"], "01234567")
+
+    def test_assignments_saved_without_usb_serial_still_load(self):
+        self.store.path.write_text('{"assignments": {"3": {"key": "case:01234567", "driver": "ENTTEC"}}}')
+        manager = self.make()
+        manager.scan()
+        self.assertEqual(manager.universe_of("case:01234567"), 3)
+        self.assertEqual(self.store.load()[3]["usb"], "A1")              # learned from the identified interface
+
     def test_assignment_rules(self):
         self.manager.scan()
         self.manager.probe_now(self.device("COM4").key)

@@ -169,6 +169,7 @@ class Assignment:
     universe: int
     key: str
     driver: str
+    usb: str = ""          # the interface's USB serial when assigned: follows it before identification
 
 
 class HardwareManager:
@@ -195,7 +196,8 @@ class HardwareManager:
         if store is not None:
             from network_nodes import NetworkNode
             for universe, record in store.load().items():
-                self.assignments[universe] = Assignment(universe, record["key"], record.get("driver", ""))
+                self.assignments[universe] = Assignment(universe, record["key"], record.get("driver", ""),
+                                                        record.get("usb", ""))
                 if record["key"].startswith("net:"):
                     _net, protocol, host = record["key"].split(":", 2)
                     self.network_nodes[record["key"]] = NetworkNode(protocol, host, source="Saved assignment")
@@ -290,7 +292,11 @@ class HardwareManager:
                 device = fresh
             if device.auto_probe and not device.identified and device.port not in self.output_ports \
                     and device.key not in self.connections:
+                before = device.key
                 device = self._identify(device)
+                if device.key != before:
+                    with self.lock:
+                        self._rekey_assignments(before, device.key)
             found[device.key] = device
         with self.lock:
             for key, device in self.devices.items():
@@ -301,6 +307,7 @@ class HardwareManager:
                         _close(handle)
                     found[key] = gone
             self.devices = found
+            self._settle_assignments()
             self.scan_error = error
             self.version += 1
 
@@ -336,6 +343,7 @@ class HardwareManager:
             self.devices.pop(key, None)
             self.devices[result.key] = result
             self._rekey_assignments(key, result.key)
+            self._settle_assignments()
             self.version += 1
 
     def _rekey_assignments(self, old, new):
@@ -345,6 +353,40 @@ class HardwareManager:
             if assignment.key == old:
                 assignment.key = new
         self._save()
+
+    @staticmethod
+    def _aliases(device):
+        """Every key this interface has been known by: its case serial once identified, its USB
+        serial before that, and its port when it reports no serial at all."""
+        aliases = {device.key, f"port:{device.port}"}
+        if device.usb_serial:
+            aliases.add(f"usb:{device.usb_serial}")
+        return aliases
+
+    def _settle_assignments(self):
+        """Keep each universe on its interface when the interface's key changes.
+
+        An interface is listed by USB serial (or port) until its identity is read, then by its
+        case serial. Without this, a universe assigned before identification, or saved under
+        the case serial while the interface is still being identified, appeared unassigned.
+        Called with the lock held."""
+        changed = False
+        for assignment in self.assignments.values():
+            if assignment.key.startswith("net:"):
+                continue
+            if assignment.key in self.devices:
+                serial = self.devices[assignment.key].usb_serial
+                if serial and not assignment.usb:          # assignments saved by earlier versions
+                    assignment.usb, changed = serial, True
+                continue
+            owner = next((device for device in self.devices.values()
+                          if assignment.key in self._aliases(device)
+                          or (assignment.usb and device.usb_serial == assignment.usb)), None)
+            if owner is not None:
+                assignment.key = owner.key
+                changed = True
+        if changed:
+            self._save()
 
     # -- connection
     def connect(self, key):
@@ -402,6 +444,7 @@ class HardwareManager:
             self.devices[refreshed.key] = refreshed
             self.connections[refreshed.key] = handle
             self._rekey_assignments(key, refreshed.key)
+            self._settle_assignments()
             self.version += 1
 
     def disconnect(self, key):
@@ -600,7 +643,7 @@ class HardwareManager:
                                  f"{holder.title if holder else 'another interface'}")
             for number in [u for u, a in self.assignments.items() if a.key == key]:
                 del self.assignments[number]
-            self.assignments[universe] = Assignment(universe, key, driver)
+            self.assignments[universe] = Assignment(universe, key, driver, device.usb_serial or "")
             self.devices[key] = replace(device, driver=driver)
             self.version += 1
             self._save()
@@ -674,7 +717,8 @@ class HardwareManager:
     def _save(self):
         if self.store is not None:
             try:
-                self.store.save({u: {"key": a.key, "driver": a.driver} for u, a in self.assignments.items()})
+                self.store.save({u: {"key": a.key, "driver": a.driver, **({"usb": a.usb} if a.usb else {})}
+                                 for u, a in self.assignments.items()})
             except (OSError, ValueError) as exc:
                 self.scan_error = f"Assignments not saved: {exc}"
 
@@ -781,6 +825,8 @@ class AssignmentStore:
             if (str(universe).isdigit() and 1 <= int(universe) <= MAX_UNIVERSE and isinstance(record, dict)
                     and isinstance(record.get("key"), str)):
                 result[int(universe)] = {"key": record["key"], "driver": str(record.get("driver", ""))}
+                if isinstance(record.get("usb"), str) and record["usb"].isprintable() and len(record["usb"]) <= 64:
+                    result[int(universe)]["usb"] = record["usb"]
         return result
 
     def save(self, assignments):

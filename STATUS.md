@@ -51,7 +51,7 @@ This checklist is authoritative. Tick an item only with evidence.
 - [x] Rig fixtures' channel names over RDM: SLOT_DESCRIPTION answered for all 19 channels without usable names (physically verified)
 - [x] Source for the rig's channel layout: the operator's Lightkey project patches the eight fixtures (same addresses) with a 19-channel layout; imported with the new Lightkey importer
 - [x] Eight rig fixtures imported and patched (universe 1, no conflicts); channel mappings confirmed by the operator (2026-12-09)
-- [ ] Supervised output test of the rig (checklist section R)
+- [ ] Supervised output test of the rig (checklist section R). *Armed at safe frames, dimmer and light output seen on fixture 1 (2026-12-09). Colour test: the Lightkey chart's colour channels are one channel off on the fixture (channels 9/10/11 light red/green/blue; channel 8 and white not established). Correct with Patch → Review RDM channel mapping → Correct channel mapping…, then confirm again. Movement, groups, effects, scenes, blackout and USB loss still to test.*
 - [ ] Eight-fixture RDM acceptance rig (checklist section R): profile from the manufacturer's 19-channel chart, import, mapping confirmed on the fixtures, then individual and group control, effects, scenes and blackout on real output. Rehearsed in software by `verify_rdm_rig.py`; blocked on the fixture's channel chart
 - [ ] ENTTEC DMX USB Pro Mk2, port 1
 - [ ] DMXking ultraDMX Micro
@@ -87,6 +87,10 @@ This checklist is authoritative. Tick an item only with evidence.
 - [x] Effects and Pixel Map in the physical output path: one resolved lighting state for the Visualizer and USB / Art-Net / sACN output, effect values kept in reviewed ranges, blackout overriding effects, strobe only where reviewed (software and loopback evidence only)
 
 ## Recent changes
+
+- Profiles keep the DMX value ranges their source documents (Lightkey, QLC+, Open Fixture Library); the channel-mapping review lists every channel with its slot, whether Pulse controls it or holds it at its safe value (effects, macros, reset), and its documented values. *Correct channel mapping…* in the review applies a corrected chart to every fixture with the same RDM model and personality, keeps universes and addresses, engages blackout, resets the confirmations and saves the chart for future imports; refused while output is armed.
+- Hardware Manager: a universe assignment stays with its interface while the interface is listed by USB serial (port held by another program at start-up, before identification). Previously the import window could report "no universe assigned".
+- `verify_rdm_rig.py --profile FILE` rehearses the rig with an operator's own chart (simulated hardware).
 
 - Lightkey import: projects (.lightkeyproj) and profiles (.lightkeyfxt), binary or XML; channel functions only from Lightkey's declared capability classes; a mode patched in the imported show at a discovered fixture's address ranks first.
 - RDM fixture channel report: read-only GETs of SUPPORTED_PARAMETERS, DEVICE_MODEL_DESCRIPTION, PRODUCT_DETAIL_ID_LIST, DMX_PERSONALITY_DESCRIPTION, SLOT_INFO, SLOT_DESCRIPTION and DEFAULT_SLOT_VALUE; a profile is offered only when the fixture describes every channel, otherwise the unsupported parameters are listed.
