@@ -213,7 +213,7 @@ class ConsoleTests(unittest.TestCase):
                 ("Spot 1", 1, 1, SPOT, "Key"), ("Spot 2", 1, 16, SPOT, "Key"), ("Par", 1, 31, PAR, "Front")):
             app.patch.add(Fixture(name, universe, address, len(channels), dict(channels), group))
         app.cues, app.palettes, app.positions, app.mounts = {}, {}, {}, {}
-        app.stage_calibrations, app.stage_optics, app.stage_targets = {}, {}, {}
+        app.stage_calibrations, app.stage_optics, app.stage_targets, app.stage_layers = {}, {}, {}, {}
         app.movement_limits, app.reviewed_ranges = {}, None
         app.history = ProgrammerHistory()
         app.transition = None
@@ -340,6 +340,88 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(len(slots), 3)
         slots[2].invoke()
         self.assertEqual(app.patch.levels["Spot 1"]["Gobo"], 20)
+
+    # -- frame items: IDs, paging, export, stage layer, macros, advanced, test/identify/reset -----
+    def test_inventory_ids_paging_and_export(self):
+        app, ui = self.app, self.ui
+        table = ui["table"]
+        self.assertEqual([table.item(i, "text") for i in table.get_children()][:3], ["MH-001", "MH-002", "WASH-001"])
+        ui["paging"]["size"] = 2
+        ui["turn"](0)
+        self.assertEqual(len(table.get_children()), 2)
+        ui["turn"](1)
+        self.assertEqual(table.get_children(), ("Par",))
+        ui["turn"](-1)
+        with tempfile.TemporaryDirectory() as folder:
+            path = ui["export"](os.path.join(folder, "inventory.csv"))
+            import csv
+            with open(path, encoding="utf-8") as handle:
+                rows = list(csv.reader(handle))
+        self.assertEqual(rows[0][:3], ["Fixture ID", "Name", "Type / model"])
+        self.assertEqual([row[1] for row in rows[1:]], ["Spot 1", "Spot 2", "Par"])     # every page
+        self.assertEqual(rows[1][7], "Main stage")
+
+    def test_stage_layer_is_saved_and_follows_a_rename(self):
+        app, ui = self.app, self.ui
+        ui["fields"]["Layer"].set("Choir loft")
+        ui["fields"]["Name"].set("Key L")
+        with mock.patch("fixture_console.messagebox.showerror") as error:
+            ui["apply"].invoke()
+        error.assert_not_called()
+        self.assertEqual(app.stage_layers, {"Key L": "Choir loft"})
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "layers.json")
+            app.write_project(path)
+            app.stage_layers = {}
+            with mock.patch("enterprise_console.messagebox.askyesno", return_value=True):
+                app.restore_project(path, recovery=False)
+        self.assertEqual(app.stage_layers, {"Key L": "Choir loft"})
+
+    def test_macros_and_held_channels(self):
+        app, controls = self.app, self.ui["controls"]
+        controls.show_tab("Macros")
+        held = [controls.held.item(i, "text") for i in controls.held.get_children()]
+        self.assertEqual(held, ["Frost", "Iris"])            # reviewed-capable attributes are not listed
+        self.select("Par")
+        self.assertEqual(str(controls.macro_buttons["Home position"].cget("state")), "disabled")
+        controls.macro_buttons["Open white"].invoke()
+        self.assertEqual([app.patch.levels["Par"][c] for c in ("Dimmer", "Red", "Green", "Blue")], [255] * 4)
+        controls.show_tab("Control")
+
+    def test_advanced_sets_mounting_and_calibration_for_the_selection(self):
+        app, controls = self.app, self.ui["controls"]
+        app.stage_dims = (12.0, 8.0, 5.0)
+        self.select("Spot 1", "Par")
+        controls.show_tab("Advanced")
+        for key, value in (("height", "4.5"), ("yaw", "90"), ("kind", "Truss"), ("pan_start", "-270"),
+                           ("pan_end", "270"), ("tilt_start", "-135"), ("tilt_end", "135")):
+            controls.advanced[key].set(value)
+        controls.advanced_apply.invoke()
+        self.assertEqual(app.mounts["Spot 1"], (4.5, 90.0, "Truss"))
+        self.assertEqual(app.mounts["Par"], (4.5, 90.0, "Truss"))
+        self.assertEqual(app.stage_calibrations, {"Spot 1": (-270.0, 270.0, -135.0, 135.0)})
+        controls.advanced["height"].set("99")
+        controls.advanced_apply.invoke()
+        self.assertIn("Invalid mounting", controls.advanced_status.cget("text"))
+        controls.show_tab("Control")
+
+    def test_test_identify_restore_levels_and_reset_is_undoable(self):
+        app, ui = self.app, self.ui
+        app.patch.levels["Spot 1"].update(Dimmer=40, Red=10, Pan=100)
+        ui["flash"]([{"Dimmer": 255, "Red": 255}, {"Dimmer": 0}], 1)
+        self.assertEqual(app.patch.levels["Spot 1"]["Red"], 255)
+        for _ in range(50):
+            self.root.update()
+            if ui["flashing"]["job"] is None:
+                break
+            __import__("time").sleep(.01)
+        self.assertEqual((app.patch.levels["Spot 1"]["Dimmer"], app.patch.levels["Spot 1"]["Red"]), (40, 10))
+        self.assertEqual(app.patch.levels["Spot 1"]["Pan"], 100)                    # never moves
+        ui["reset"]()
+        self.assertEqual(app.patch.levels["Spot 1"]["Dimmer"], 0)
+        self.assertEqual((app.patch.levels["Spot 1"]["Pan"], app.patch.levels["Spot 1"]["PanFine"]), (128, 0))
+        app.restore_programmer(app.history.undo(app.programmer_state()))       # the Programmer's Undo
+        self.assertEqual(app.patch.levels["Spot 1"]["Dimmer"], 40)
 
     # -- step 3: presets ---------------------------------------------------------------------------
     def set_up_stage(self):

@@ -5,7 +5,7 @@ A fixture's name is the key of every per-fixture record in a show. The reference
   patch       fixtures, programmer levels, RDM import records, dynamic cue targets
   playback    stored cue levels, palettes (presets: kind -> title -> fixture -> values),
               programmer undo/redo snapshots, the programmer selection
-  stage       positions, mounting, beam calibration, optics, the inspected fixture
+  stage       positions, mounting, beam calibration, optics, stage layer, the inspected fixture
   output      the console's movement limits, the reviewed ranges and the remembered
               Installation Output review (per-fixture entries)
 
@@ -104,7 +104,7 @@ def rename_fixture(app, old, new, *, installation_path=None):
                 for kind, bank in getattr(app, "palettes", {}).items()}
     stage = {attribute: _rekey(getattr(app, attribute), old, new)
              for attribute in ("positions", "mounts", "stage_calibrations", "stage_optics",
-                               "movement_limits", "reviewed_ranges")
+                               "movement_limits", "reviewed_ranges", "stage_layers")
              if isinstance(getattr(app, attribute, None), dict)}
     selection = getattr(app, "group_selection", None)
     if selection is not None:

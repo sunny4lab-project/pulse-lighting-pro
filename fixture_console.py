@@ -12,7 +12,8 @@ every show reference to the fixture in one step (fixture_rename.py).
 from dataclasses import replace
 from pathlib import Path
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
+import csv
 
 from enterprise_theme import ACCENT, PANEL, SUBTLE, TEXT, workspace_header
 from fixture_controls import FixtureControls
@@ -24,6 +25,21 @@ BORDER = "#1d3042"
 MUTED = "#6f8397"
 TILE = "#0f2130"
 TILE_ACTIVE = "#163a44"
+
+
+ID_PREFIX = {"Moving head": "MH", "Colour wash": "WASH", "Dimmer": "DIM", "Other": "FX"}
+MAIN_STAGE = "Main stage"
+
+
+def fixture_ids(fixtures, types):
+    """Display IDs as in the frame (MH-001, WASH-001): numbered per fixture type in patch order
+    (universe, address, name). They are derived, so they follow the patch."""
+    counters, result = {}, {}
+    for fixture in sorted(fixtures.values(), key=lambda f: (f.universe, f.address, f.name)):
+        prefix = ID_PREFIX.get(types[fixture.name], "FX")
+        counters[prefix] = counters.get(prefix, 0) + 1
+        result[fixture.name] = f"{prefix}-{counters[prefix]:03}"
+    return result
 
 
 def card(parent, title, tag=""):
@@ -142,9 +158,9 @@ def build_fixture_console(page, app, open_patch):
     if source.width() > 320:
         source = source.subsample((source.width() + 319) // 320)
     # Keep the head and lens; the frame's preview is slightly wider than tall.
-    art = tk.PhotoImage(master=preview, width=source.width(), height=min(source.height(), 250))
-    top = max(0, (source.height() - 250) // 2)
-    art.tk.call(art, "copy", source, "-from", 0, top, source.width(), top + min(source.height(), 250))
+    art = tk.PhotoImage(master=preview, width=source.width(), height=min(source.height(), 224))
+    top = max(0, (source.height() - 224) // 2)
+    art.tk.call(art, "copy", source, "-from", 0, top, source.width(), top + min(source.height(), 224))
     small = art.subsample(2)                               # compact windows
     artwork = ttk.Label(preview.body, image=art, anchor="center")
     artwork.images = {False: art, True: small}
@@ -173,26 +189,30 @@ def build_fixture_console(page, app, open_patch):
                           disabledbackground=PANEL, disabledforeground=TEXT)
     name_entry.grid(row=0, column=0, columnspan=2, sticky="ew")
     kind_label = ttk.Label(inspector, style="Muted.TLabel")
-    kind_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 10))
+    kind_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 6))
     ttk.Label(inspector, text="Universe", style="Muted.TLabel").grid(row=2, column=0, sticky="w")
     ttk.Label(inspector, text="DMX address", style="Muted.TLabel").grid(row=2, column=1, sticky="w", padx=(8, 0))
     entries = {"Name": name_entry}
     entries["Universe"] = ttk.Spinbox(inspector, from_=1, to=256, textvariable=fields["Universe"], width=6)
-    entries["Universe"].grid(row=3, column=0, sticky="ew", pady=(2, 10))
+    entries["Universe"].grid(row=3, column=0, sticky="ew", pady=(2, 6))
     entries["Address"] = ttk.Spinbox(inspector, from_=1, to=512, textvariable=fields["Address"], width=6)
-    entries["Address"].grid(row=3, column=1, sticky="ew", padx=(8, 0), pady=(2, 10))
+    entries["Address"].grid(row=3, column=1, sticky="ew", padx=(8, 0), pady=(2, 6))
     ttk.Label(inspector, text="Personality / mode", style="Muted.TLabel").grid(row=4, column=0, columnspan=2,
                                                                                sticky="w")
     mode = ttk.Label(inspector, padding=(8, 5), style="Mode.TLabel")
-    mode.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(2, 10))
+    mode.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(2, 6))
     footprint = ttk.Label(inspector, style="Footprint.TLabel", anchor="center")
-    footprint.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(0, 10))
+    footprint.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(0, 6))
     ttk.Label(inspector, text="Fixture group", style="Muted.TLabel").grid(row=7, column=0, columnspan=2,
                                                                           sticky="w")
     entries["Group"] = ttk.Combobox(inspector, textvariable=fields["Group"])
-    entries["Group"].grid(row=8, column=0, columnspan=2, sticky="ew", pady=(2, 10))
+    entries["Group"].grid(row=8, column=0, columnspan=2, sticky="ew", pady=(2, 6))
+    fields["Layer"] = tk.StringVar(page)
+    ttk.Label(inspector, text="Stage layer", style="Muted.TLabel").grid(row=9, column=0, columnspan=2, sticky="w")
+    entries["Layer"] = ttk.Combobox(inspector, textvariable=fields["Layer"])
+    entries["Layer"].grid(row=10, column=0, columnspan=2, sticky="ew", pady=(2, 6))
     status_line = ttk.Label(inspector, style="Muted.TLabel", wraplength=250, justify="left")
-    status_line.grid(row=9, column=0, columnspan=2, sticky="w")
+    status_line.grid(row=11, column=0, columnspan=2, sticky="w")
     inspected = None
 
     def blocked():
@@ -225,6 +245,9 @@ def build_fixture_console(page, app, open_patch):
                                 address=int(fields["Address"].get()), group=fields["Group"].get().strip())
             if not 1 <= candidate.universe <= 256 or not candidate.group:
                 raise ValueError("Enter a universe from 1 to 256 and a fixture group.")
+            layer = " ".join(fields["Layer"].get().split()) or MAIN_STAGE
+            if len(layer) > 40 or not layer.isprintable():
+                raise ValueError("Stage layer names are 1–40 printable characters.")
             staged = Patch()
             for fixture in app.patch.fixtures.values():
                 staged.add(candidate if fixture is inspected else fixture)
@@ -235,9 +258,16 @@ def build_fixture_console(page, app, open_patch):
             status_line.configure(text=str(exc))
             return
         app.patch.fixtures[new] = replace(candidate, name=new)
+        layers = getattr(app, "stage_layers", {})
+        old_layer = layers.get(new, MAIN_STAGE)
+        if layer == MAIN_STAGE:
+            layers.pop(new, None)                       # the default is not stored
+        else:
+            layers[new] = layer
         changed = [label for label, before, after in (
             ("name", old, new), ("universe", inspected.universe, candidate.universe),
-            ("address", inspected.address, candidate.address), ("group", inspected.group, candidate.group))
+            ("address", inspected.address, candidate.address), ("group", inspected.group, candidate.group),
+            ("stage layer", old_layer, layer))
             if before != after]
         inspected = None
         reload = getattr(app, "installation_reload", None)
@@ -247,10 +277,10 @@ def build_fixture_console(page, app, open_patch):
         status_line.configure(text=f"Updated {', '.join(changed)}." if changed else "No changes.")
 
     apply = ttk.Button(inspector, text="Apply patch changes", command=apply_changes, state="disabled")
-    apply.grid(row=10, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+    apply.grid(row=12, column=0, columnspan=2, sticky="ew", pady=(6, 0))
     ttk.Button(inspector, text="Open Patch Manager", command=open_patch).grid(
-        row=11, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-    for widget in (name_entry, entries["Universe"], entries["Address"], entries["Group"]):
+        row=13, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+    for widget in (name_entry, entries["Universe"], entries["Address"], entries["Group"], entries["Layer"]):
         widget.bind("<Return>", lambda _: apply_changes())
 
     # -- Fixture inventory ---------------------------------------------------------------------
@@ -269,20 +299,32 @@ def build_fixture_console(page, app, open_patch):
         button = ttk.Button(chips, style="Compact.TButton", command=lambda n=name: (kind.set(n), refresh()))
         button.pack(side="left", padx=(0, 6))
         chip_buttons[name] = button
-    columns = ("Type", "Universe", "Address", "Channels", "Group", "Status")
+    export_button = tk.Label(fixtures.head, text="↓ Export", background="#102131", foreground=TEXT,
+                             font=("Segoe UI", 8), padx=8, pady=2, cursor="hand2")
+    export_button.pack(side="right")
+    columns = ("Name", "Type", "Universe", "Address", "Channels", "Group", "Status")
     table = ttk.Treeview(fixtures.body, columns=columns, height=6, selectmode="extended")
-    table.heading("#0", text="Name")
-    table.column("#0", width=150, minwidth=90)
+    table.heading("#0", text="Fixture ID")
+    table.column("#0", width=86, minwidth=70)
     for column in columns:
         table.heading(column, text="Type / model" if column == "Type" else column)
-        table.column(column, width=170 if column == "Type" else 70, minwidth=48,
-                     anchor="w" if column in ("Type", "Group", "Status") else "center")
+        table.column(column, width={"Type": 170, "Name": 140}.get(column, 70), minwidth=48,
+                     anchor="w" if column in ("Name", "Type", "Group", "Status") else "center")
     table.tag_configure("conflict", foreground="#ff8a9a")
     table.tag_configure("live", foreground="#5de1a0")
     scrollbar = ttk.Scrollbar(fixtures.body, orient="vertical", command=table.yview)
     table.configure(yscrollcommand=scrollbar.set)
-    footer = ttk.Label(fixtures.body, style="Muted.TLabel")
-    footer.pack(side="bottom", anchor="w", pady=(4, 0))
+    footer_row = ttk.Frame(fixtures.body)
+    footer_row.pack(side="bottom", fill="x", pady=(4, 0))
+    footer = ttk.Label(footer_row, style="Muted.TLabel")
+    footer.pack(side="left")
+    page_next = ttk.Button(footer_row, text="›", width=2, style="Compact.TButton")
+    page_next.pack(side="right")
+    page_label = ttk.Label(footer_row, style="Muted.TLabel")
+    page_label.pack(side="right", padx=6)
+    page_prev = ttk.Button(footer_row, text="‹", width=2, style="Compact.TButton")
+    page_prev.pack(side="right")
+    paging = {"page": 0, "size": 6, "records": []}
     scrollbar.pack(side="right", fill="y")
     table.pack(fill="both", expand=True)
 
@@ -382,10 +424,65 @@ def build_fixture_console(page, app, open_patch):
         app.programmer_selected.set(False)
         refresh()
 
-    ttk.Button(preview_actions, text="⌂ Home", style="Compact.TButton",
-               command=lambda: controls.program({"Pan": 32768, "Tilt": 32768})).pack(side="left", padx=(0, 6))
-    ttk.Button(preview_actions, text="Clear", style="Compact.TButton",
-               command=clear_selection).pack(side="left")
+    flashing = {"job": None, "restore": {}}
+
+    def finish_flash():
+        """Restore what Test/Identify changed, unless the operator has changed it since."""
+        for (name, attribute), (before, written) in flashing["restore"].items():
+            levels = app.patch.levels.get(name)
+            if levels is not None and levels.get(attribute) == written:
+                levels[attribute] = before
+        flashing["restore"], flashing["job"] = {}, None
+        app.refresh_table()
+
+    def flash(steps, interval):
+        """Briefly drive the selection's intensity and colour (never movement) through the shared
+        patch; output follows only where the operator armed it. Levels are restored afterwards."""
+        if flashing["job"] is not None or not app.programmer_selected.get() or not app.command_allowed("play"):
+            return
+        names = [name for name in app.programmer_targets() if name in app.patch.fixtures]
+
+        def step(index):
+            if index == len(steps):
+                finish_flash()
+                return
+            for name in names:
+                levels = app.patch.levels[name]
+                for attribute, value in steps[index].items():
+                    if attribute in levels:
+                        key = (name, attribute)
+                        before = flashing["restore"].get(key, (levels[attribute], None))[0]
+                        levels[attribute] = value
+                        flashing["restore"][key] = (before, value)
+            app.refresh_table()
+            flashing["job"] = page.after(interval, step, index + 1)
+
+        step(0)
+
+    white = {"Red": 255, "Green": 255, "Blue": 255, "White": 255}
+    test_steps = [{"Dimmer": 255, "Red": 255, "Green": 0, "Blue": 0, "White": 0},
+                  {"Dimmer": 255, "Red": 0, "Green": 255, "Blue": 0, "White": 0},
+                  {"Dimmer": 255, "Red": 0, "Green": 0, "Blue": 255, "White": 0},
+                  {"Dimmer": 255, **white}]
+    identify_steps = [{"Dimmer": 255, **white}, {"Dimmer": 0}] * 3
+
+    def reset_selection():
+        """Programmer defaults for the selection: levels 0, pan/tilt centred (undoable)."""
+        names = app.programmer_targets() if app.programmer_selected.get() else []
+        supported = set().union(*(app.patch.fixtures[n].channels for n in names)) if names else set()
+        values = {attribute: 0 for attribute in supported if attribute not in ("Pan", "Tilt", "PanFine", "TiltFine")}
+        values.update({axis: 32768 for axis in ("Pan", "Tilt") if axis in supported})
+        if values:
+            controls.program(values)
+
+    for text, command in (("▶ Test", lambda: flash(test_steps, 700)), ("Identify", lambda: flash(identify_steps, 300)),
+                          ("⌂ Home", lambda: controls.program({"Pan": 32768, "Tilt": 32768})),
+                          ("Reset", reset_selection)):
+        column = len(preview_actions.grid_slaves())
+        ttk.Button(preview_actions, text=text, style="Active.Compact.TButton" if text == "▶ Test"
+                   else "Compact.TButton", command=command).grid(row=0, column=column, sticky="ew",
+                                                                   padx=(0, 4 if column < 3 else 0))
+        preview_actions.columnconfigure(column, weight=1, uniform="preview")
 
     signature = None
     names = []
@@ -402,6 +499,9 @@ def build_fixture_console(page, app, open_patch):
         available_groups = ("All", *sorted({f.group for f in all_fixtures.values()} - {"All"}))
         if tuple(entries["Group"].cget("values")) != available_groups[1:]:
             entries["Group"].configure(values=available_groups[1:])
+        layer_names = tuple(sorted({MAIN_STAGE, *getattr(app, "stage_layers", {}).values()}))
+        if tuple(entries["Layer"].cget("values")) != layer_names:
+            entries["Layer"].configure(values=layer_names)
         types.clear()
         types.update({name: fixture_type(f.channels) for name, f in all_fixtures.items()})
         session = getattr(app, "installation_session", None)
@@ -432,31 +532,46 @@ def build_fixture_console(page, app, open_patch):
         group_total = len(available_groups) - 1
         library_total.configure(text=f"SHOW LIBRARY · {len(types)} fixtures · {group_total} groups")
         needle = query.get().strip().casefold()
-        records = [(name, model_of(name), f.universe, f"{f.address:03}", f.footprint, f.group,
+        ids = fixture_ids(all_fixtures, types)
+        layers = getattr(app, "stage_layers", {})
+        records = [(ids[name], name, model_of(name), f.universe, f"{f.address:03}", f.footprint, f.group,
                     statuses.get(name, "Patched"))
                    for name, f in all_fixtures.items()
                    if groups.get() in ("All", f.group) and kind.get() in ("All", types[name])
-                   and needle in f"{name} {f.group}".casefold()]
+                   and needle in f"{ids[name]} {name} {f.group} {layers.get(name, MAIN_STAGE)}".casefold()]
+        paging["records"] = records
+        size = max(1, paging["size"])
+        pages = max(1, -(-len(records) // size))
+        paging["page"] = min(paging["page"], pages - 1)
+        first = paging["page"] * size
+        shown = records[first:first + size]
         selected = set(app.programmer_targets()) if app.programmer_selected.get() else set()
-        if records != signature:
-            signature = records
-            names[:] = [record[0] for record in records]
+        if shown != signature:
+            signature = shown
+            names[:] = [record[1] for record in shown]
             table.delete(*table.get_children())
-            for name, *data in records:
+            for fixture_id, name, *data in shown:
                 tag = ("conflict",) if data[-1] == "Address conflict" else ("live",) if data[-1] == "Output live" else ()
-                table.insert("", "end", iid=name, text=name, values=data, tags=tag)
+                table.insert("", "end", iid=name, text=fixture_id, values=(name, *data), tags=tag)
         inventory_count.configure(text=str(len(all_fixtures)))
         visible = selected.intersection(names)
         if visible != set(table.selection()):
             table.selection_set(sorted(visible))
-        footer.configure(text=f"Showing {len(records)} of {len(all_fixtures)} fixtures · {len(selected)} selected")
+        footer.configure(text=(f"Showing {first + 1}–{first + len(shown)} of {len(records)} fixtures"
+                               if shown else f"Showing 0 of {len(records)} fixtures") + f" · {len(selected)} selected")
+        page_label.configure(text=f"Page {paging['page'] + 1} of {pages}")
+        page_prev.configure(state="normal" if paging["page"] > 0 else "disabled")
+        page_next.configure(state="normal" if paging["page"] < pages - 1 else "disabled")
         primary = all_fixtures[next(iter(selected))] if len(selected) == 1 else None
         if primary is not inspected:
             inspected = primary
             state = "normal" if primary is not None else "disabled"
             apply.configure(state=state)
             for key, value in fields.items():
-                value.set(str(getattr(primary, key.lower())) if primary is not None else "")
+                if key == "Layer":
+                    value.set(getattr(app, "stage_layers", {}).get(primary.name, MAIN_STAGE) if primary else "")
+                else:
+                    value.set(str(getattr(primary, key.lower())) if primary is not None else "")
                 entries[key].configure(state=state)
             status_line.configure(text="" if primary is None else
                                   "Edits need the patch permission, BLACKOUT and disarmed output.")
@@ -493,7 +608,7 @@ def build_fixture_console(page, app, open_patch):
             mode.configure(text="—")
             footprint.grid_remove()
         if selected and not preview_actions.winfo_manager():
-            preview_actions.pack(anchor="w", pady=(4, 0))
+            preview_actions.pack(fill="x", pady=(4, 0))
         elif not selected and preview_actions.winfo_manager():
             preview_actions.pack_forget()
         if selected:
@@ -528,19 +643,64 @@ def build_fixture_console(page, app, open_patch):
     for name, tile in tiles.items():
         tile.bind("<Enter>", lambda _, n=name: describe_tile(n))
 
+    modifier = {"held": False}
+
+    def press(event):
+        modifier["held"] = bool(event.state & 0x0005)          # Shift or Control extends the selection
+
     def select_table(_event):
         visible = set(table.selection())
         actual = set(app.programmer_targets()) if app.programmer_selected.get() else set()
         if visible == actual.intersection(names):
             return
-        app.group_selection = visible
-        app.programmer_selected.set(bool(visible))
+        chosen = (actual - set(names)) | visible if modifier["held"] else visible
+        app.group_selection = chosen
+        app.programmer_selected.set(bool(chosen))
         refresh()
 
+    def turn(delta):
+        paging["page"] = max(0, paging["page"] + delta)
+        refresh()
+
+    def fit_rows(event):
+        row = int(ttk.Style().lookup("Treeview", "rowheight") or 24)
+        size = max(3, (event.height - 28) // row)
+        if size != paging["size"]:
+            first = paging["page"] * paging["size"]
+            paging["size"] = size
+            paging["page"] = first // size
+            refresh()
+
+    def export(path=None):
+        """CSV of the filtered inventory (every page)."""
+        path = path or filedialog.asksaveasfilename(parent=page, title="Export fixture inventory",
+                                                    defaultextension=".csv", initialfile="fixture-inventory.csv",
+                                                    filetypes=(("CSV", "*.csv"),))
+        if not path:
+            return None
+        layers = getattr(app, "stage_layers", {})
+        with open(path, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(("Fixture ID", "Name", "Type / model", "Universe", "Address", "Channels", "Group",
+                             "Stage layer", "Status"))
+            for fixture_id, name, model, universe, address, channels, group, status in paging["records"]:
+                writer.writerow((fixture_id, name, model, universe, address, channels, group,
+                                 layers.get(name, MAIN_STAGE), status))
+        preset_status.configure(text=f"Exported {len(paging['records'])} fixtures to {Path(path).name}.")
+        return path
+
+    table.bind("<ButtonPress-1>", press, add="+")
     table.bind("<<TreeviewSelect>>", select_table)
+    table.bind("<Configure>", fit_rows, add="+")
+    table.bind("<Escape>", lambda _: clear_selection())
+    page_prev.configure(command=lambda: turn(-1))
+    page_next.configure(command=lambda: turn(1))
+    export_button.bind("<Button-1>", lambda _: export())
     query.trace_add("write", lambda *_: refresh())
     page.bind("<Map>", lambda _: refresh())
     page.fixture_console = {"controls": controls, "tiles": tiles, "recall": recall, "apply": apply,
                             "fields": fields, "table": table, "status": status_line,
-                            "preset_status": preset_status, "edit_target": edit_target}
+                            "preset_status": preset_status, "edit_target": edit_target, "export": export,
+                            "paging": paging, "turn": turn, "flash": flash, "flashing": flashing,
+                            "reset": reset_selection, "entries": entries}
     return refresh

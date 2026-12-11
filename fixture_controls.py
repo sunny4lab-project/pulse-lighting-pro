@@ -21,7 +21,13 @@ RING = "#30485f"
 DISABLED = "#4b5d6e"
 SWATCHES = (("Cyan", "#55ebf0"), ("White", "#f1f4fb"), ("Blue", "#3d6ef0"),
             ("Purple", "#a45cf0"), ("Red", "#f05561"), ("Amber", "#f0b54f"))
-TABS = ("Control", "Attributes", "DMX Map", "Limits")
+TABS = ("Control", "Attributes", "DMX Map", "Macros", "Limits", "Advanced")
+# Programmer macros (Macros tab): applied to the selection's patched attributes only.
+MACROS = (("Open white", {"Dimmer": 255, "Red": 255, "Green": 255, "Blue": 255, "White": 255}),
+          ("Full", {"Dimmer": 255}),
+          ("Knockout", {"Dimmer": 0}),
+          ("Home position", {"Pan": 32768, "Tilt": 32768}))
+HELD = ("PanFine", "TiltFine", "DimmerFine")
 
 
 def documented_ranges(app, name, attribute):
@@ -136,6 +142,8 @@ class FixtureControls(ttk.Frame):
         self.build_map(self.pages["DMX Map"])
         self.limits = ttk.Label(self.pages["Limits"], justify="left", style="Muted.TLabel")
         self.limits.pack(anchor="w")
+        self.build_macros(self.pages["Macros"])
+        self.build_advanced(self.pages["Advanced"])
         self.tab = None
         self.show_tab("Control")
 
@@ -265,6 +273,142 @@ class FixtureControls(ttk.Frame):
         self.dmx.pack(fill="both", expand=True)
         self.map_note = ttk.Label(page, style="Muted.TLabel")
         self.map_note.pack(anchor="w", pady=(4, 0))
+
+    # -- macros ----------------------------------------------------------------------------------
+    def build_macros(self, page):
+        ttk.Label(page, text="PROGRAMMER MACROS", style="Muted.TLabel").pack(anchor="w")
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(4, 10))
+        self.macro_buttons = {}
+        for index, (label, values) in enumerate(MACROS):
+            button = ttk.Button(row, text=label, style="Compact.TButton",
+                                command=lambda v=values: self.run_macro(v))
+            button.grid(row=0, column=index, sticky="ew", padx=(0, 6))
+            row.columnconfigure(index, weight=1, uniform="macro")
+            self.macro_buttons[label] = button
+        ttk.Label(page, text="FIXTURE CHANNELS PULSE HOLDS AT THEIR SAFE VALUE", style="Muted.TLabel").pack(
+            anchor="w")
+        self.held = ttk.Treeview(page, columns=("slot", "documented"), show="tree headings", height=8)
+        for column, title, width in (("#0", "Channel", 150), ("slot", "Ch", 50), ("documented", "Documented", 320)):
+            self.held.heading(column, text=title)
+            self.held.column(column, width=width, anchor="e" if column == "slot" else "w")
+        self.held.pack(fill="both", expand=True, pady=(4, 4))
+        ttk.Label(page, style="Muted.TLabel", wraplength=520, justify="left",
+                  text="Fixture macros, built-in effects and reset commands are never sent by Pulse. Trigger them "
+                       "from the fixture's own menu, or review them for output in Installation Output.").pack(
+            anchor="w")
+
+    def run_macro(self, values):
+        names = self.names()
+        supported = set().union(*(self.app.patch.fixtures[n].channels for n in names)) if names else set()
+        chosen = {key: value for key, value in values.items() if key in supported}
+        if chosen:
+            self.program(chosen)
+
+    def refresh_macros(self, names):
+        supported = set().union(*(self.app.patch.fixtures[n].channels for n in names)) if names else set()
+        for label, values in MACROS:
+            self.macro_buttons[label].configure(state="normal" if supported & values.keys() else "disabled")
+        rows = []
+        if names:
+            from commissioning import MANUAL_ATTRIBUTES
+            name = names[0]
+            fixture = self.app.patch.fixtures[name]
+            for channel, offset in sorted(fixture.channels.items(), key=lambda item: item[1]):
+                if channel in MANUAL_ATTRIBUTES or channel in HELD or channel == "Strobe":
+                    continue
+                ranges = documented_ranges(self.app, name, channel)
+                rows.append((channel, offset, " · ".join(f"{lo}–{hi} {label}" for lo, hi, label in ranges[:4])
+                             or "not documented"))
+        current = [(self.held.item(i, "text"), *map(str, self.held.item(i, "values"))) for i in self.held.get_children()]
+        if [tuple(map(str, row)) for row in rows] != current:
+            self.held.delete(*self.held.get_children())
+            for channel, *values in rows:
+                self.held.insert("", "end", text=channel, values=values)
+
+    # -- advanced: stage mounting and pan/tilt calibration ----------------------------------------
+    def build_advanced(self, page):
+        ttk.Label(page, style="Muted.TLabel", wraplength=520, justify="left",
+                  text="Mounting and pan/tilt calibration place the selected fixtures for the Visualizer and "
+                       "aim position presets. Take the angles from the fixture manual.").pack(anchor="w")
+        grid = ttk.Frame(page)
+        grid.pack(fill="x", pady=(8, 0))
+        self.advanced = {}
+        fields = (("Height (m)", "height"), ("Yaw (°)", "yaw"), ("Mounting", "kind"),
+                  ("Pan start (°)", "pan_start"), ("Pan end (°)", "pan_end"),
+                  ("Tilt start (°)", "tilt_start"), ("Tilt end (°)", "tilt_end"))
+        places = {"height": (0, 0), "yaw": (0, 1), "kind": (0, 2), "pan_start": (1, 0), "pan_end": (1, 1),
+                  "tilt_start": (2, 0), "tilt_end": (2, 1)}
+        for label, key in fields:
+            row, column = places[key]
+            ttk.Label(grid, text=label, style="Muted.TLabel").grid(row=row * 2, column=column, sticky="w",
+                                                                    padx=(0, 8))
+            variable = tk.StringVar(self)
+            widget = (ttk.Combobox(grid, textvariable=variable, state="readonly",
+                                   values=("Truss", "Ceiling", "Floor", "Wall"))
+                      if key == "kind" else ttk.Entry(grid, textvariable=variable, width=10))
+            widget.grid(row=row * 2 + 1, column=column, sticky="ew", padx=(0, 8), pady=(0, 6))
+            grid.columnconfigure(column, weight=1, uniform="advanced")
+            self.advanced[key] = variable
+        self.advanced_apply = ttk.Button(page, text="Apply to selected fixtures", style="Compact.TButton",
+                                         command=self.apply_advanced)
+        self.advanced_apply.pack(anchor="w", pady=(4, 0))
+        self.advanced_status = ttk.Label(page, style="Muted.TLabel", wraplength=520, justify="left")
+        self.advanced_status.pack(anchor="w", pady=(6, 0))
+        self.advanced_for = None
+
+    def apply_advanced(self):
+        """Mounting and calibration for every selected fixture (calibration only where it has pan/tilt)."""
+        from stage_layout import mounting
+        from virtual_beams import calibration
+        app, names = self.app, self.names()
+        if not names or not app.command_allowed("patch"):
+            return
+        values = {key: variable.get().strip() for key, variable in self.advanced.items()}
+        try:
+            mount = mounting(values["height"], values["yaw"], values["kind"], app.stage_dims[2])
+            angles = None
+            if any(values[key] for key in ("pan_start", "pan_end", "tilt_start", "tilt_end")):
+                angles = calibration(values["pan_start"], values["pan_end"], values["tilt_start"], values["tilt_end"])
+                if angles[0] == angles[1] or angles[2] == angles[3]:
+                    raise ValueError("Pan and tilt each need two different angles")
+        except (ValueError, TypeError) as exc:
+            self.advanced_status.configure(text=str(exc) or "Enter numbers for height and angles.")
+            return
+        movers = [n for n in names if {"Pan", "Tilt"} <= app.patch.fixtures[n].channels.keys()]
+        for name in names:
+            app.mounts[name] = mount
+        if angles is not None:
+            for name in movers:
+                app.stage_calibrations[name] = angles
+        if hasattr(app, "stage_render_key"):
+            app.stage_render_key = None
+        note = f"Mounting set on {len(names)} fixture{'s' if len(names) != 1 else ''}"
+        if angles is not None:
+            note += f"; calibration on {len(movers)} moving fixture{'s' if len(movers) != 1 else ''}"
+        self.advanced_status.configure(text=note + ".")
+        self.advanced_for = None
+        app.refresh_table()
+
+    def refresh_advanced(self, names):
+        if not names:
+            self.advanced_apply.configure(state="disabled")
+            return
+        self.advanced_apply.configure(state="normal")
+        primary = names[0]
+        if self.advanced_for == primary:
+            return
+        self.advanced_for = primary
+        height, yaw, kind = getattr(self.app, "mounts", {}).get(primary, ("", "", "Truss"))
+        angles = getattr(self.app, "stage_calibrations", {}).get(primary, ("", "", "", ""))
+        for key, value in zip(("height", "yaw", "kind", "pan_start", "pan_end", "tilt_start", "tilt_end"),
+                              (height, yaw, kind, *angles)):
+            self.advanced[key].set("" if value == "" else (f"{value:g}" if isinstance(value, float) else str(value)))
+        missing = [label for label, present in (("mounting", primary in getattr(self.app, "mounts", {})),
+                                                ("calibration", primary in getattr(self.app, "stage_calibrations", {})))
+                   if not present]
+        self.advanced_status.configure(text=f"{primary}: no {' or '.join(missing)} set yet." if missing
+                                       else f"Showing {primary}. Apply writes these to all {len(names)} selected.")
 
     # -- intensity -----------------------------------------------------------------------------
     def fader_pointer(self, event):
@@ -428,6 +572,10 @@ class FixtureControls(ttk.Frame):
             self.refresh_map(names)
         elif self.tab == "Limits":
             self.refresh_limits(names)
+        elif self.tab == "Macros":
+            self.refresh_macros(names)
+        elif self.tab == "Advanced":
+            self.refresh_advanced(names)
         if self.tab != "Control" or not names:
             return
         primary = names[0]

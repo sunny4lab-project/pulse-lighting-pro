@@ -14,7 +14,8 @@ from dynamic_cues import validate_effect
 
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
-              integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, backup=False):
+              integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
+              backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -39,6 +40,9 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         data["stage"]["views"] = validate_views(stage_views)
     if screen_image:
         data["stage"]["screen_image"] = validate_screen_image(screen_image)
+    kept_layers = {name: layer for name, layer in (stage_layers or {}).items() if name in patch.fixtures}
+    if kept_layers:                       # fixtures removed from the patch drop their layer
+        data["stage"]["layers"] = validate_layers(kept_layers, patch.fixtures)
     if stage_targets:
         from position_presets import validate_targets
         data["stage"]["targets"] = {name: list(point) for name, point in
@@ -77,7 +81,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
 
 def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
               include_cue_names=False, include_integration_routes=False, include_stage_views=False,
-              include_screen_image=False, include_stage_targets=False):
+              include_screen_image=False, include_stage_targets=False, include_stage_layers=False):
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
@@ -94,7 +98,8 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         result=(*result,{}) if include_integration_routes else result
         result=(*result,[]) if include_stage_views else result
         result=(*result,None) if include_screen_image else result
-        return (*result,{}) if include_stage_targets else result
+        result=(*result,{}) if include_stage_targets else result
+        return (*result,{}) if include_stage_layers else result
     patch=EnterprisePatch()
     patch.simulation_only=marker
     if "show_favorites" in data:
@@ -161,6 +166,25 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
             result=(*result,None)
     if include_stage_targets:
         result=(*result,read_stage_targets(stage,dims))
+    if include_stage_layers:
+        try:
+            result=(*result,validate_layers(stage.get("layers",{}),patch.fixtures))
+        except ValueError:
+            result=(*result,{})
+    return result
+
+
+def validate_layers(layers, fixtures):
+    """Stage layer per fixture (Fixtures inspector): {fixture name: layer name}."""
+    if not isinstance(layers, dict) or len(layers) > len(fixtures):
+        raise ValueError("Invalid stage layers")
+    result = {}
+    for name, layer in layers.items():
+        if name not in fixtures:
+            raise ValueError(f"Stage layer for unknown fixture {name}")
+        if not isinstance(layer, str) or not 1 <= len(layer.strip()) <= 40 or not layer.isprintable():
+            raise ValueError("Stage layer names are 1–40 printable characters")
+        result[name] = layer.strip()
     return result
 
 
