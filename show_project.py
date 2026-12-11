@@ -14,7 +14,7 @@ from dynamic_cues import validate_effect
 
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
-              integration_routes=None, stage_views=None, screen_image=None, backup=False):
+              integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -39,6 +39,10 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         data["stage"]["views"] = validate_views(stage_views)
     if screen_image:
         data["stage"]["screen_image"] = validate_screen_image(screen_image)
+    if stage_targets:
+        from position_presets import validate_targets
+        data["stage"]["targets"] = {name: list(point) for name, point in
+                                    validate_targets(stage_targets, stage_dimensions).items()}
     data["palettes"] = validate_palettes(palettes or {})
     data["timeline"] = validate_timeline(timeline or [], cues)
     data["integration_routes"]=encode_routes(integration_routes or {})
@@ -73,7 +77,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
 
 def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
               include_cue_names=False, include_integration_routes=False, include_stage_views=False,
-              include_screen_image=False):
+              include_screen_image=False, include_stage_targets=False):
     if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
@@ -89,7 +93,8 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
             result=(*result,{})
         result=(*result,{}) if include_integration_routes else result
         result=(*result,[]) if include_stage_views else result
-        return (*result,None) if include_screen_image else result
+        result=(*result,None) if include_screen_image else result
+        return (*result,{}) if include_stage_targets else result
     patch=EnterprisePatch()
     patch.simulation_only=marker
     if "show_favorites" in data:
@@ -154,7 +159,18 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
             result=(*result,validate_screen_image(stage["screen_image"]) if "screen_image" in stage else None)
         except ValueError:
             result=(*result,None)
+    if include_stage_targets:
+        result=(*result,read_stage_targets(stage,dims))
     return result
+
+
+def read_stage_targets(stage, dims):
+    """Position preset targets are setup data: a damaged entry must not stop a show from opening."""
+    from position_presets import validate_targets
+    try:
+        return validate_targets(stage.get("targets", {}), dims)
+    except ValueError:
+        return {}
 
 
 def validate_screen_image(path):

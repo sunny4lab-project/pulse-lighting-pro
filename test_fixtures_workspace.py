@@ -1,0 +1,414 @@
+"""Fixtures workspace (Figma 48:906): rename, profile-aware controls and position presets.
+
+The console tests drive a real EnterpriseConsole on the shared patch (simulated; no output)."""
+import math
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+try:
+    import tkinter as tk
+    from tkinter import ttk
+except ImportError:  # pragma: no cover
+    tk = None
+
+from enterprise_pool import EnterprisePatch
+from patch_engine import Fixture
+from programmer import ProgrammerHistory
+import position_presets
+from position_presets import AimError, aim
+from virtual_beams import aim_angles
+
+SPOT = {"Dimmer": 1, "Pan": 2, "PanFine": 3, "Tilt": 4, "TiltFine": 5, "Red": 6, "Green": 7, "Blue": 8,
+        "Zoom": 9, "Focus": 10, "Gobo": 11, "Prism": 12, "Frost": 13, "Iris": 14, "Shutter": 15}
+PAR = {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}
+
+
+def direction(pan, tilt, yaw, calibration):
+    levels = {"Pan": pan >> 8, "PanFine": pan & 255, "Tilt": tilt >> 8, "TiltFine": tilt & 255}
+    heading, pitch = aim_angles(levels, None, yaw, calibration)
+    return (math.sin(heading) * math.cos(pitch), math.cos(heading) * math.cos(pitch), math.sin(pitch))
+
+
+def unit(vector):
+    length = math.hypot(*vector)
+    return tuple(v / length for v in vector)
+
+
+class AimTests(unittest.TestCase):
+    """The preset aim is the exact inverse of the Visualizer geometry."""
+
+    def check(self, origin, yaw, calibration, target, **kwargs):
+        pan, tilt = aim(origin, yaw, calibration, target, **kwargs)
+        got = direction(pan, tilt, yaw, calibration)
+        want = unit(tuple(t - o for t, o in zip(target, origin)))
+        self.assertLess(max(abs(a - b) for a, b in zip(got, want)), 2e-3, (pan, tilt, got, want))
+        return pan, tilt
+
+    def test_orientations_and_calibrations(self):
+        target = (6.0, 4.0, 0.0)
+        for origin in ((2.0, 1.0, 4.5), (10.0, 7.0, 4.5), (6.0, 0.5, 0.3)):
+            for yaw in (0, 90, 180, 270):
+                for calibration in ((-270, 270, -135, 135), (-180, 180, -90, 90), (0, 540, 135, -135)):
+                    with self.subTest(origin=origin, yaw=yaw, calibration=calibration):
+                        self.check(origin, yaw, calibration, target)
+
+    def test_limits_choose_the_other_solution_or_refuse(self):
+        calibration, origin, target = (-270, 270, -135, 135), (2.0, 1.0, 4.5), (3.0, 2.0, 0.0)
+        free = aim(origin, 0, calibration, target)
+        # A steep aim is reachable two ways (heading + 180°, tilt mirrored); forbid one, the other is used.
+        other_side = {"Pan": (0, free[0] - 2000) if free[0] > 32767 else (free[0] + 2000, 65535),
+                      "Tilt": (0, 65535)}
+        bounded = self.check(origin, 0, calibration, target, limits=other_side)
+        self.assertNotEqual(bounded, free)
+        with self.assertRaisesRegex(AimError, "movement limits"):
+            aim(origin, 0, calibration, target, limits={"Pan": (0, 10), "Tilt": (0, 10)})
+
+    def test_unreachable_target(self):
+        with self.assertRaisesRegex(AimError, "calibration"):
+            aim((6, 4, 4.5), 0, (-10, 10, 0, 10), (6, 4, 0))        # straight down, tilt only goes up
+
+
+class RenameTests(unittest.TestCase):
+    """fixture_rename on a console-shaped object (no Tk)."""
+
+    def make(self):
+        patch = EnterprisePatch()
+        patch.add(Fixture("Spot 1", 1, 1, 15, dict(SPOT), "Key"))
+        patch.add(Fixture("Spot 2", 1, 16, 15, dict(SPOT), "Key"))
+        patch.add(Fixture("Par", 1, 31, 4, dict(PAR), "Front"))
+        patch.levels["Spot 1"]["Dimmer"] = 200
+        patch.rdm_fixtures = {"Spot 1": {"uid": 1, "manufacturer_id": 1, "model_id": 1, "personality": 1,
+                                         "profile": {}, "confirmed": None}}
+        patch.simulation_only = False
+        patch.dynamic_cues = {(1, 2): {"kind": "curve", "targets": {"Spot 1": [.1, .2], "Spot 2": [.3, .4]}}}
+        history = ProgrammerHistory()
+        history.record(({"Spot 1": {"Dimmer": 1}}, {}), ({"Spot 1": {"Dimmer": 2}}, {}))
+        app = SimpleNamespace(
+            patch=patch, cues={(1, 0): {"Spot 1": {"Dimmer": 255}, "Par": {"Dimmer": 9}}},
+            palettes={"Color": {"Amber": {"Spot 1": {"Red": 255}}}}, positions={"Spot 1": (.2, .3)},
+            mounts={"Spot 1": (4.0, 90.0, "Truss")}, stage_calibrations={"Spot 1": (-270, 270, -135, 135)},
+            stage_optics={}, movement_limits={"Spot 1": {"Tilt": (100, 60000)}},
+            reviewed_ranges={"Spot 1": {"Tilt": [8192, 57343]}}, group_selection={"Spot 1", "Par"},
+            inspected_fixture="Spot 1", history=history, transition=None, stage_markers={"Spot 1": 3},
+            physical_session_active=lambda: False)
+        return app
+
+    def test_every_reference_follows_the_new_name(self):
+        from fixture_rename import rename_fixture
+        app = self.make()
+        order = list(app.patch.fixtures)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "installation.json"
+            import installation_store
+            installation_store.remember({"fixtures": [{"entry": {"name": "Spot 1"}}, {"entry": {"name": "Par"}}],
+                                         "routes": {}}, path)
+            self.assertEqual(rename_fixture(app, "Spot 1", "  Key  Left  ", installation_path=path), "Key Left")
+            stored = installation_store.load_remembered(path)
+        self.assertEqual([f["entry"]["name"] for f in stored["fixtures"]], ["Key Left", "Par"])
+        self.assertEqual(list(app.patch.fixtures), ["Key Left", *order[1:]])         # show order kept
+        self.assertEqual(app.patch.fixtures["Key Left"].name, "Key Left")
+        self.assertEqual(app.patch.levels["Key Left"]["Dimmer"], 200)
+        self.assertIn("Key Left", app.patch.rdm_fixtures)
+        self.assertEqual(list(app.patch.dynamic_cues[1, 2]["targets"]), ["Key Left", "Spot 2"])
+        self.assertEqual(app.cues[1, 0], {"Key Left": {"Dimmer": 255}, "Par": {"Dimmer": 9}})
+        self.assertEqual(app.palettes["Color"]["Amber"], {"Key Left": {"Red": 255}})
+        for attribute in ("positions", "mounts", "stage_calibrations", "movement_limits", "reviewed_ranges"):
+            self.assertEqual(list(getattr(app, attribute)), ["Key Left"], attribute)
+        self.assertEqual(app.group_selection, {"Key Left", "Par"})
+        self.assertEqual(app.inspected_fixture, "Key Left")
+        self.assertEqual(app.history.undo_stack[0][0], {"Key Left": {"Dimmer": 1}})
+        self.assertEqual(app.stage_markers, {})
+
+    def test_duplicates_and_blocked_states_change_nothing(self):
+        from fixture_rename import rename_fixture
+        for new, message in (("spot 2", "already called Spot 2"), ("", "1–60"), ("x" * 61, "1–60")):
+            app = self.make()
+            with self.subTest(new=new), self.assertRaisesRegex(ValueError, message):
+                rename_fixture(app, "Spot 1", new, installation_path=False)
+            self.assertIn("Spot 1", app.patch.fixtures)
+        for setup, message in ((lambda a: setattr(a, "physical_session_active", lambda: True), "Disarm"),
+                               (lambda a: setattr(a.patch, "blackout", False), "BLACKOUT"),
+                               (lambda a: setattr(a, "transition", object()), "fade")):
+            app = self.make()
+            setup(app)
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                rename_fixture(app, "Spot 1", "Other", installation_path=False)
+            self.assertIn("Spot 1", app.patch.fixtures)
+            self.assertIn("Spot 1", app.cues[1, 0])
+
+    def test_failure_to_store_the_review_leaves_the_show_unchanged(self):
+        from fixture_rename import rename_fixture
+        app = self.make()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "installation.json"
+            import installation_store
+            installation_store.remember({"fixtures": [{"entry": {"name": "Spot 1"}}], "routes": {}}, path)
+            with mock.patch("installation_store.remember", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    rename_fixture(app, "Spot 1", "Key Left", installation_path=path)
+        self.assertEqual(list(app.patch.fixtures), ["Spot 1", "Spot 2", "Par"])
+        self.assertIn("Spot 1", app.cues[1, 0])
+        self.assertIn("Spot 1", app.positions)
+
+
+class TargetStorageTests(unittest.TestCase):
+    def test_targets_round_trip_and_damaged_targets_do_not_block_opening(self):
+        from show_project import load_show, save_show
+        patch = EnterprisePatch()
+        patch.add(Fixture("Spot 1", 1, 1, 15, dict(SPOT), "Key"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "show.json")
+            save_show(path, patch, {}, stage_targets={"Pulpit": (.5, .2, 1.2)})
+            self.assertEqual(load_show(path, include_stage_targets=True)[-1], {"Pulpit": (.5, .2, 1.2)})
+            self.assertEqual(len(load_show(path)), 2)                           # older callers unchanged
+            import json
+            data = json.loads(Path(path).read_text())
+            data["stage"]["targets"] = {"Pulpit": [3, 0, 0]}
+            Path(path).write_text(json.dumps(data))
+            self.assertEqual(load_show(path, include_stage_targets=True)[-1], {})
+        with self.assertRaises(ValueError):
+            position_presets.validate_targets({"Pulpit": (.5, .5, 99)}, (12, 8, 5))
+
+
+@unittest.skipIf(tk is None, "Tk not available")
+class ConsoleTests(unittest.TestCase):
+    """Real EnterpriseConsole, Fixtures workspace: patch edits, controls and presets."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.config = tempfile.TemporaryDirectory()
+        cls.environment = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": cls.config.name,
+                                                       "LOCALAPPDATA": cls.config.name})
+        cls.environment.start()
+        try:
+            cls.root = tk.Tk()
+        except tk.TclError as exc:  # pragma: no cover
+            cls.environment.stop()
+            raise unittest.SkipTest(f"No display: {exc}")
+        cls.root.withdraw()
+        from enterprise_console import EnterpriseConsole
+        cls.app = EnterpriseConsole(cls.root)
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.app.quit()
+        except Exception:
+            pass
+        try:
+            cls.root.destroy()
+        except tk.TclError:
+            pass
+        cls.environment.stop()
+        cls.config.cleanup()
+
+    def setUp(self):
+        app = self.app
+        app.patch = EnterprisePatch()
+        for name, universe, address, channels, group in (
+                ("Spot 1", 1, 1, SPOT, "Key"), ("Spot 2", 1, 16, SPOT, "Key"), ("Par", 1, 31, PAR, "Front")):
+            app.patch.add(Fixture(name, universe, address, len(channels), dict(channels), group))
+        app.cues, app.palettes, app.positions, app.mounts = {}, {}, {}, {}
+        app.stage_calibrations, app.stage_optics, app.stage_targets = {}, {}, {}
+        app.movement_limits, app.reviewed_ranges = {}, None
+        app.history = ProgrammerHistory()
+        app.transition = None
+        app.patch.blackout = True
+        app.refresh_table()
+        app.select_workspace("Fixtures", "Fixtures")
+        self.root.update()
+        self.ui = next(widget.fixture_console for widget in self.walk(self.root) if hasattr(widget, "fixture_console"))
+        self.select("Spot 1")
+
+    def walk(self, widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from self.walk(child)
+
+    def select(self, *names):
+        self.app.group_selection = set(names)
+        self.app.programmer_selected.set(bool(names))
+        self.app.refresh_table()
+        self.root.update()
+
+    # -- step 1: rename --------------------------------------------------------------------------
+    def test_rename_survives_save_reopen_and_cue_recall(self):
+        app, ui = self.app, self.ui
+        app.patch.levels["Spot 1"]["Dimmer"] = 180
+        app.store(0)
+        app.palettes = {"Color": {"Amber": {"Spot 1": {"Red": 255}}}}
+        app.positions["Spot 1"] = (.25, .4)
+        app.mounts["Spot 1"] = (4.5, 30.0, "Truss")
+        app.stage_calibrations["Spot 1"] = (-270.0, 270.0, -135.0, 135.0)
+        ui["fields"]["Name"].set("Key Light L1")
+        ui["fields"]["Address"].set("40")
+        with mock.patch("fixture_console.messagebox.showerror") as error:
+            ui["apply"].invoke()
+        error.assert_not_called()
+        self.assertNotIn("Spot 1", app.patch.fixtures)
+        self.assertEqual(app.patch.fixtures["Key Light L1"].address, 40)
+        self.assertEqual(app.programmer_targets(), ("Key Light L1",))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "renamed.json")
+            app.write_project(path)
+            app.patch.levels["Key Light L1"]["Dimmer"] = 0
+            with mock.patch("enterprise_console.messagebox.askyesno", return_value=True):
+                app.restore_project(path, recovery=False)
+        self.assertEqual(app.patch.fixtures["Key Light L1"].address, 40)
+        self.assertEqual(app.positions["Key Light L1"], (.25, .4))
+        self.assertEqual(app.mounts["Key Light L1"], (4.5, 30.0, "Truss"))
+        self.assertEqual(app.stage_calibrations["Key Light L1"], (-270.0, 270.0, -135.0, 135.0))
+        self.assertEqual(app.palettes["Color"]["Amber"], {"Key Light L1": {"Red": 255}})
+        app.fade_seconds.set(0)
+        app.fade_out_seconds.set(0)
+        app.go(0)
+        app.advance_transition()
+        self.assertEqual(app.patch.levels["Key Light L1"]["Dimmer"], 180)
+
+    def test_rename_rejects_duplicates_and_needs_blackout_and_disarmed_output(self):
+        app, ui = self.app, self.ui
+        ui["fields"]["Name"].set("spot 2")
+        with mock.patch("fixture_console.messagebox.showerror") as error:
+            ui["apply"].invoke()
+        self.assertIn("already called Spot 2", error.call_args[0][1])
+        self.assertIn("Spot 1", app.patch.fixtures)
+        ui["fields"]["Name"].set("New")
+        app.patch.blackout = False
+        with mock.patch("fixture_console.messagebox.showerror") as error:
+            ui["apply"].invoke()
+        self.assertIn("BLACKOUT", error.call_args[0][1])
+        self.assertIn("Spot 1", app.patch.fixtures)
+        app.patch.blackout = True
+        app.installation_active = True
+        try:
+            with mock.patch("enterprise_console.messagebox.showerror") as locked:
+                ui["apply"].invoke()
+            locked.assert_called()                                   # command_allowed("patch") refuses
+            self.assertIn("Spot 1", app.patch.fixtures)
+        finally:
+            app.installation_active = False
+        self.assertTrue(app.patch.blackout)
+
+    # -- step 2: controls --------------------------------------------------------------------------
+    def test_controls_follow_the_selection_and_write_the_shared_patch(self):
+        app, controls = self.app, self.ui["controls"]
+        self.assertFalse(controls.cards["Beam"].enabled)            # no fixture patches "Beam"
+        self.assertTrue(controls.cards["Gobo"].enabled and controls.cards["Pan"].enabled)
+        fader = controls.fader
+        fader.event_generate("<Button-1>", x=20, y=8)
+        fader.event_generate("<ButtonRelease-1>", x=20, y=8)
+        self.assertEqual(app.patch.levels["Spot 1"]["Dimmer"], 255)
+        self.assertEqual(app.patch.levels["Spot 2"]["Dimmer"], 0)
+        pad = controls.pad
+        pad.event_generate("<Button-1>", x=8, y=pad.winfo_height() - 8)
+        pad.event_generate("<ButtonRelease-1>", x=8, y=pad.winfo_height() - 8)
+        self.assertEqual((app.patch.levels["Spot 1"]["Pan"], app.patch.levels["Spot 1"]["Tilt"]), (0, 0))
+        half = controls.wheel_size // 2
+        controls.wheel.event_generate("<Button-1>", x=half + half - 2, y=half)    # hue 0 at full saturation
+        self.assertEqual([app.patch.levels["Spot 1"][c] for c in ("Red", "Green", "Blue")][0], 255)
+        self.assertLess(app.patch.levels["Spot 1"]["Blue"], 40)
+        zoom = controls.cards["Zoom"]
+        zoom.variable.set(200)
+        zoom.commit()
+        self.assertEqual(app.patch.levels["Spot 1"]["Zoom"], 200)
+
+        self.select("Spot 1", "Spot 2", "Par")                        # mixed selection
+        self.assertTrue(controls.cards["Pan"].enabled)
+        controls.cards["Focus"].variable.set(100)
+        controls.cards["Focus"].commit()
+        self.assertEqual([app.patch.levels[n].get("Focus") for n in ("Spot 1", "Spot 2", "Par")], [100, 100, None])
+        controls.fader_pending = 128
+        controls.fader_commit()
+        self.assertEqual({app.patch.levels[n]["Dimmer"] for n in ("Spot 1", "Spot 2", "Par")}, {128})
+
+        self.select("Par")                                            # colour only
+        for attribute in ("Pan", "Gobo", "Zoom", "Prism", "Shutter"):
+            self.assertFalse(controls.cards[attribute].enabled, attribute)
+        self.assertTrue(controls.cards["Red"].enabled and controls.cards["Dimmer"].enabled)
+        controls.program(controls.rgb("#3d6ef0"))
+        self.assertEqual(app.patch.levels["Par"]["Blue"], 0xf0)
+
+    def test_documented_gobo_slots_become_buttons(self):
+        app, controls = self.app, self.ui["controls"]
+        app.stage_optics["Spot 1"] = {"Gobo": [[0, 9, 0], [10, 19, 1], [20, 29, 2]]}
+        self.select("Spot 1")
+        slots = [w for w in controls.gobo_slots.winfo_children() if hasattr(w, "range")]
+        self.assertEqual(len(slots), 3)
+        slots[2].invoke()
+        self.assertEqual(app.patch.levels["Spot 1"]["Gobo"], 20)
+
+    # -- step 3: presets ---------------------------------------------------------------------------
+    def set_up_stage(self):
+        app = self.app
+        app.stage_dims = (12.0, 8.0, 5.0)
+        app.positions.update({"Spot 1": (.2, .1), "Spot 2": (.8, .1), "Par": (.5, .1)})
+        app.mounts.update({"Spot 1": (4.5, 0.0, "Truss"), "Spot 2": (4.5, 180.0, "Truss")})      # facing opposite
+        app.stage_calibrations.update({"Spot 1": (-270.0, 270.0, -135.0, 135.0),
+                                       "Spot 2": (0.0, 540.0, 120.0, -120.0)})                 # other limits
+        app.stage_targets.update({"Center": (.5, .5, 0.0), "Stage Left": (.25, .5, 0.0),
+                                  "Stage Right": (.75, .5, 0.0), "Pulpit": (.5, .3, 1.2)})
+
+    def aimed_at(self, name, target):
+        app = self.app
+        levels = app.patch.levels[name]
+        pan, tilt = levels["Pan"] * 256 + levels["PanFine"], levels["Tilt"] * 256 + levels["TiltFine"]
+        W, D, _ = app.stage_dims
+        x, y = app.positions[name]
+        height, yaw, _ = app.mounts[name]
+        got = direction(pan, tilt, yaw, app.stage_calibrations[name])
+        want = unit((target[0] * W - x * W, target[1] * D - y * D, target[2] - height))
+        return max(abs(a - b) for a, b in zip(got, want)) < 3e-3
+
+    def test_presets_aim_fixtures_with_different_orientations_and_limits(self):
+        app, ui = self.app, self.ui
+        self.set_up_stage()
+        self.select("Spot 1", "Spot 2", "Par")
+        self.assertEqual(ui["tiles"]["Pulpit"].state[0], "ready")
+        self.assertEqual(ui["tiles"]["Band"].state, ("setup", "Needs the Band target"))
+        ui["recall"]("Pulpit")
+        self.assertTrue(self.aimed_at("Spot 1", app.stage_targets["Pulpit"]))
+        self.assertTrue(self.aimed_at("Spot 2", app.stage_targets["Pulpit"]))
+        self.assertIn("Par has no pan/tilt", ui["preset_status"].cget("text"))
+        app.history.undo_stack.clear()
+        ui["recall"]("Fan Out")
+        left, right = app.stage_targets["Stage Left"], app.stage_targets["Stage Right"]
+        self.assertTrue(self.aimed_at("Spot 1", left) and self.aimed_at("Spot 2", right))
+        ui["recall"]("Cross Left")
+        center = app.stage_targets["Center"]
+        self.assertTrue(self.aimed_at("Spot 1", center) and self.aimed_at("Spot 2", left))
+        self.assertEqual(len(app.history.undo_stack), 2)                # each recall is one undo step
+
+    def test_presets_respect_limits_and_report_missing_setup(self):
+        app, ui = self.app, self.ui
+        self.set_up_stage()
+        del app.stage_calibrations["Spot 2"]
+        app.reviewed_ranges = {"Spot 1": {"Pan": [0, 100], "Tilt": [0, 100]}}
+        before = dict(app.patch.levels["Spot 1"])
+        self.select("Spot 1", "Spot 2")
+        ui["recall"]("Center")
+        text = ui["preset_status"].cget("text")
+        self.assertIn("Spot 1 would leave its movement limits", text)
+        self.assertIn("Spot 2 needs pan/tilt calibration", text)
+        self.assertEqual(app.patch.levels["Spot 1"], before)
+        app.reviewed_ranges = None
+        app.stage_targets.pop("Band", None)
+        ui["recall"]("Band")
+        self.assertIn("Set the Band stage target first", ui["preset_status"].cget("text"))
+
+    def test_add_target_dialog_stores_metres_as_plan_fractions(self):
+        app, ui = self.app, self.ui
+        app.stage_dims = (12.0, 8.0, 5.0)
+        with mock.patch("fixture_console.simpledialog.askstring", side_effect=["Band", "6, 6, 1.5"]):
+            ui["edit_target"]()
+        self.assertEqual(app.stage_targets["Band"], (.5, .75, 1.5))
+        with mock.patch("fixture_console.simpledialog.askstring", side_effect=["Band", ""]):
+            ui["edit_target"]()
+        self.assertNotIn("Band", app.stage_targets)
+
+
+if __name__ == "__main__":
+    unittest.main()

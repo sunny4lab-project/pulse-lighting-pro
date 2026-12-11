@@ -1,0 +1,534 @@
+"""Profile-aware fixture controls for the Fixtures workspace (Figma 48:906, "Fixture controls").
+
+Every control writes through the shared programmer (``app.program_attributes``): its
+permission check, movement limits, undo and the shared patch levels the output and the
+Visualizer read. A control is enabled only when at least one selected fixture patches its
+attribute; values shown are the first selected fixture's, marked "mixed" when they differ.
+Gobo, shutter and prism positions use the fixture's documented ranges (optics mapping or the
+imported channel chart); without them the control falls back to the plain 0–255 value.
+"""
+import colorsys
+import math
+import tkinter as tk
+from tkinter import ttk
+
+from enterprise_controls import AttributePanel, read_attribute
+from enterprise_theme import ACCENT, CONTROL, PANEL, SUBTLE, TEXT
+
+CARD = PANEL
+WELL = "#0b141e"
+RING = "#30485f"
+DISABLED = "#4b5d6e"
+SWATCHES = (("Cyan", "#55ebf0"), ("White", "#f1f4fb"), ("Blue", "#3d6ef0"),
+            ("Purple", "#a45cf0"), ("Red", "#f05561"), ("Amber", "#f0b54f"))
+TABS = ("Control", "Attributes", "DMX Map", "Limits")
+
+
+def documented_ranges(app, name, attribute):
+    """[(low, high, label)] for a fixture channel: the reviewed optics mapping first, then the
+    ranges of the imported channel chart. Empty when nothing is documented."""
+    optics = getattr(app, "stage_optics", {}).get(name, {})
+    if optics.get(attribute):
+        return [(low, high, str(value)) for low, high, value in optics[attribute]]
+    fixture = app.patch.fixtures.get(name)
+    record = getattr(app.patch, "rdm_fixtures", {}).get(name) or {}
+    if fixture is None or attribute not in fixture.channels:
+        return []
+    return [tuple(entry) for entry in (record.get("ranges") or {}).get(str(fixture.channels[attribute]), [])]
+
+
+def _value_of(app, names, attribute):
+    """(value of the first fixture that has it, mixed?) or (None, False)."""
+    values = [read_attribute(app.patch.levels[name], attribute) for name in names
+              if attribute in app.patch.levels.get(name, {})]
+    if not values:
+        return None, False
+    return values[0], len(set(values)) > 1
+
+
+class Card(tk.Frame):
+    """A titled control card. Disabled cards dim and say why."""
+
+    def __init__(self, parent, title, attribute=None, stacked=False):
+        super().__init__(parent, background=CARD, highlightthickness=1, highlightbackground="#1d3042",
+                         padx=8, pady=8)
+        self.attribute = attribute
+        top = tk.Frame(self, background=CARD)
+        top.pack(fill="x")
+        self.title = tk.Label(top, text=title, background=CARD, foreground=TEXT, font=("Segoe UI", 10, "bold"))
+        self.title.pack(side="top" if stacked else "left", anchor="w")
+        self.value = tk.Label(top, background=CARD, foreground=ACCENT, font=("Segoe UI", 10, "bold"))
+        self.value.pack(side="top" if stacked else "right", anchor="w" if stacked else "e")
+        self.body = tk.Frame(self, background=CARD)
+        self.body.pack(fill="both", expand=True, pady=(6, 0))
+        self.enabled = True
+
+    def set_enabled(self, enabled, reason="Not in selection"):
+        if enabled == self.enabled and (enabled or self.value.cget("text") == reason):
+            return
+        self.enabled = enabled
+        self.title.configure(foreground=TEXT if enabled else DISABLED)
+        if not enabled:
+            self.value.configure(text=reason, foreground=DISABLED, font=("Segoe UI", 8))
+        else:
+            self.value.configure(foreground=ACCENT, font=("Segoe UI", 10, "bold"))
+        for widget in self.walk(self.body):
+            state = ("readonly" if isinstance(widget, ttk.Combobox) else "normal") if enabled else "disabled"
+            try:
+                widget.configure(state=state)
+            except tk.TclError:
+                pass
+
+    def walk(self, widget):
+        for child in widget.winfo_children():
+            yield child
+            yield from self.walk(child)
+
+    def show(self, text):
+        if self.enabled and self.value.cget("text") != text:
+            self.value.configure(text=text)
+
+
+class Slider(Card):
+    """A horizontal 0–255 attribute slider that commits on release or keyboard steps."""
+
+    def __init__(self, parent, title, attribute, controls, unit="%"):
+        super().__init__(parent, title, attribute)
+        self.controls, self.unit = controls, unit
+        self.variable = tk.DoubleVar(self, 0)
+        self.scale = ttk.Scale(self.body, from_=0, to=255, variable=self.variable,
+                               command=lambda _: self.show(self.text(self.variable.get())))
+        self.scale.pack(fill="x")
+        self.scale.bind("<ButtonRelease-1>", lambda _: self.commit())
+        for key in ("<Left>", "<Right>", "<Up>", "<Down>"):
+            self.scale.bind(key, lambda _: self.after_idle(self.commit), add="+")
+
+    def text(self, value):
+        return f"{round(value / 255 * 100)}%"
+
+    def commit(self):
+        if self.enabled:
+            self.controls.program({self.attribute: round(self.variable.get())})
+
+    def update_from(self, value, mixed):
+        if value is not None:
+            self.variable.set(value)
+            self.show(self.text(value) + (" · mixed" if mixed else ""))
+
+
+class FixtureControls(ttk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent)
+        self.app = app
+        self.tab_buttons = {}
+        bar = ttk.Frame(self)
+        bar.pack(fill="x", pady=(0, 8))
+        for index, name in enumerate(TABS):
+            button = ttk.Button(bar, text=name, style="Compact.TButton", command=lambda n=name: self.show_tab(n))
+            button.grid(row=0, column=index, sticky="ew", padx=(0, 6))
+            bar.columnconfigure(index, weight=1, uniform="tab")
+            self.tab_buttons[name] = button
+        self.pages = {name: ttk.Frame(self) for name in TABS}
+        self.cards = {}
+        self.build_control(self.pages["Control"])
+        self.attributes = AttributePanel(self.pages["Attributes"], app)
+        self.attributes.pack(fill="x")
+        self.build_map(self.pages["DMX Map"])
+        self.limits = ttk.Label(self.pages["Limits"], justify="left", style="Muted.TLabel")
+        self.limits.pack(anchor="w")
+        self.tab = None
+        self.show_tab("Control")
+
+    # -- shared programmer -------------------------------------------------------------------
+    def names(self):
+        app = self.app
+        return list(app.programmer_targets()) if app.programmer_selected.get() else []
+
+    def program(self, values):
+        if self.names():
+            self.app.program_attributes(values)
+
+    # -- layout ------------------------------------------------------------------------------
+    def show_tab(self, name):
+        if self.tab == name:
+            return
+        if self.tab:
+            self.pages[self.tab].pack_forget()
+        self.tab = name
+        self.pages[name].pack(fill="both", expand=True)
+        for key, button in self.tab_buttons.items():
+            button.configure(style="Active.Compact.TButton" if key == name else "Compact.TButton")
+        self.refresh()
+
+    def build_control(self, page):
+        for column in range(6):
+            page.columnconfigure(column, weight=1, uniform="control")
+        # Row 1: intensity, pan/tilt, colour (Figma proportions 1 : 2.6 : 2.4).
+        row = ttk.Frame(page)
+        row.grid(row=0, column=0, columnspan=6, sticky="nsew")
+        row.columnconfigure(0, weight=10, uniform="top")
+        row.columnconfigure(1, weight=26, uniform="top")
+        row.columnconfigure(2, weight=24, uniform="top")
+        intensity = self.cards["Dimmer"] = Card(row, "Intensity", "Dimmer", stacked=True)
+        intensity.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        self.fader = tk.Canvas(intensity.body, width=46, height=96, background=CARD, highlightthickness=0,
+                               takefocus=True)
+        self.fader.pack(fill="both", expand=True)
+        self.fader.bind("<Configure>", lambda _: self.draw_fader())
+        self.fader.bind("<Button-1>", self.fader_pointer)
+        self.fader.bind("<B1-Motion>", self.fader_pointer)
+        self.fader.bind("<ButtonRelease-1>", lambda _: self.fader_commit())
+        self.fader.bind("<Up>", lambda _: self.fader_step(13))
+        self.fader.bind("<Down>", lambda _: self.fader_step(-13))
+        self.fader_value = None
+        self.fader_pending = None
+
+        position = self.cards["Pan"] = Card(row, "Pan / Tilt", "Pan")
+        position.grid(row=0, column=1, sticky="nsew", padx=(0, 6))
+        position.body.columnconfigure(0, weight=1)
+        self.pad = tk.Canvas(position.body, height=104, background=WELL, highlightthickness=0, takefocus=True)
+        self.pad.grid(row=0, column=0, rowspan=3, sticky="nsew", padx=(0, 8))
+        self.pad.bind("<Configure>", lambda _: self.draw_pad())
+        self.pad.bind("<Button-1>", self.pad_pointer)
+        self.pad.bind("<B1-Motion>", self.pad_pointer)
+        self.pad.bind("<ButtonRelease-1>", lambda _: self.pad_commit())
+        self.pad_values = (None, None)
+        self.pad_pending = None
+        self.readouts = {}
+        for index, axis in enumerate(("Pan", "Tilt")):
+            box = tk.Frame(position.body, background=WELL, padx=8, pady=3)
+            box.grid(row=index, column=1, sticky="ew", pady=(0, 4))
+            tk.Label(box, text=axis, background=WELL, foreground=SUBTLE, font=("Segoe UI", 7)).pack(anchor="w")
+            self.readouts[axis] = tk.Label(box, text="—", width=7, anchor="w", background=WELL, foreground=TEXT,
+                                           font=("Segoe UI", 10, "bold"))
+            self.readouts[axis].pack(anchor="w")
+        ttk.Button(position.body, text="⊙ Center", style="Compact.TButton",
+                   command=lambda: self.program({"Pan": 32768, "Tilt": 32768})).grid(row=2, column=1, sticky="ew")
+
+        color = self.cards["Red"] = Card(row, "Color", "Red")
+        color.grid(row=0, column=2, sticky="nsew")
+        self.wheel_size = 96
+        self.wheel = tk.Canvas(color.body, width=self.wheel_size, height=self.wheel_size, background=CARD,
+                               highlightthickness=0)
+        self.wheel.pack(side="left")
+        self.wheel_image = self.paint_wheel(self.wheel_size)
+        self.wheel.create_image(0, 0, image=self.wheel_image, anchor="nw")
+        self.wheel_marker = self.wheel.create_oval(0, 0, 0, 0, outline="white", width=2)
+        self.wheel.bind("<Button-1>", self.wheel_pick)
+        swatches = tk.Frame(color.body, background=CARD)
+        swatches.pack(side="left", padx=(10, 0))
+        for index, (label, value) in enumerate(SWATCHES):
+            tk.Button(swatches, background=value, activebackground=value, width=2, relief="flat",
+                      highlightthickness=1, highlightbackground=CARD, highlightcolor=ACCENT,
+                      command=lambda v=value: self.program(self.rgb(v))).grid(
+                row=index // 2, column=index % 2, padx=2, pady=2)
+        self.color_name = tk.Label(swatches, background=CARD, foreground=ACCENT, font=("Segoe UI", 8))
+        self.color_name.grid(row=3, column=0, columnspan=2, sticky="w")
+
+        # Row 2: beam, focus, zoom.
+        for index, (title, attribute) in enumerate((("Beam", "Beam"), ("Focus", "Focus"), ("Zoom", "Zoom"))):
+            card = self.cards[attribute] = Slider(page, title, attribute, self)
+            card.grid(row=1, column=index * 2, columnspan=2, sticky="nsew", pady=(6, 0),
+                      padx=(0, 6 if index < 2 else 0))
+        # Row 3: gobo and prism.
+        gobo = self.cards["Gobo"] = Card(page, "Gobo", "Gobo")
+        gobo.grid(row=2, column=0, columnspan=4, sticky="nsew", pady=(6, 0), padx=(0, 6))
+        self.gobo_slots = tk.Frame(gobo.body, background=CARD)
+        self.gobo_slots.pack(fill="x")
+        self.gobo_signature = None
+        self.gobo_scale = None
+        prism = self.cards["Prism"] = Slider(page, "Prism", "Prism", self)
+        prism.grid(row=2, column=4, columnspan=2, sticky="nsew", pady=(6, 0))
+        # Row 4: frost, iris, shutter.
+        frost = self.cards["Frost"] = Card(page, "Frost", "Frost")
+        frost.grid(row=3, column=0, columnspan=2, sticky="nsew", pady=(6, 0), padx=(0, 6))
+        self.frost = ttk.Button(frost.body, text="● Off", style="Compact.TButton", command=self.toggle_frost)
+        self.frost.pack(anchor="w")
+        iris = self.cards["Iris"] = Slider(page, "Iris", "Iris", self)
+        iris.grid(row=3, column=2, columnspan=2, sticky="nsew", pady=(6, 0), padx=(0, 6))
+        shutter = self.cards["Shutter"] = Card(page, "Shutter", "Shutter")
+        shutter.grid(row=3, column=4, columnspan=2, sticky="nsew", pady=(6, 0))
+        self.shutter = ttk.Combobox(shutter.body, state="readonly", width=12)
+        self.shutter.bind("<<ComboboxSelected>>", lambda _: self.choose_shutter())
+        self.shutter_value = tk.DoubleVar(self, 0)
+        self.shutter_scale = ttk.Scale(shutter.body, from_=0, to=255, variable=self.shutter_value)
+        self.shutter_scale.bind("<ButtonRelease-1>",
+                                lambda _: self.program({"Shutter": round(self.shutter_value.get())}))
+        self.shutter_ranges = None
+
+    def build_map(self, page):
+        self.dmx = ttk.Treeview(page, columns=("slot", "value", "percent"), show="tree headings", height=12)
+        for column, title, width in (("#0", "Attribute", 130), ("slot", "DMX slot", 80),
+                                     ("value", "Value", 70), ("percent", "Level", 70)):
+            self.dmx.heading(column, text=title)
+            self.dmx.column(column, width=width, anchor="w" if column == "#0" else "e")
+        self.dmx.pack(fill="both", expand=True)
+        self.map_note = ttk.Label(page, style="Muted.TLabel")
+        self.map_note.pack(anchor="w", pady=(4, 0))
+
+    # -- intensity -----------------------------------------------------------------------------
+    def fader_pointer(self, event):
+        if not self.cards["Dimmer"].enabled:
+            return
+        self.fader.focus_set()
+        height = max(1, self.fader.winfo_height() - 16)
+        self.fader_pending = round(255 * min(1, max(0, 1 - (event.y - 8) / height)))
+        self.draw_fader()
+
+    def fader_commit(self):
+        if self.fader_pending is not None:
+            value, self.fader_pending = self.fader_pending, None
+            self.program({"Dimmer": value})
+
+    def fader_step(self, delta):
+        if self.fader_value is not None and self.cards["Dimmer"].enabled:
+            self.program({"Dimmer": max(0, min(255, self.fader_value + delta))})
+        return "break"
+
+    def draw_fader(self):
+        c = self.fader
+        c.delete("all")
+        w, h = c.winfo_width() or 46, c.winfo_height() or 104
+        value = self.fader_pending if self.fader_pending is not None else self.fader_value
+        x = w / 2
+        c.create_rectangle(x - 9, 8, x + 9, h - 8, fill=WELL, outline=RING)
+        if value is not None:
+            y = 8 + (1 - value / 255) * (h - 16)
+            c.create_rectangle(x - 2, y, x + 2, h - 10, fill=ACCENT, outline="")
+            c.create_rectangle(x - 13, y - 5, x + 13, y + 5, fill="#dfe7ee", outline=RING)
+            self.cards["Dimmer"].show(f"{round(value / 255 * 100)}%")
+
+    # -- pan / tilt ----------------------------------------------------------------------------
+    def degrees(self, name, axis, value):
+        calibration = getattr(self.app, "stage_calibrations", {}).get(name)
+        if calibration is None or value is None:
+            return None
+        start, end = calibration[:2] if axis == "Pan" else calibration[2:]
+        return start + (end - start) * value / 65535
+
+    def pad_pointer(self, event):
+        if None in self.pad_values or not self.cards["Pan"].enabled:
+            return
+        self.pad.focus_set()
+        w, h = max(1, self.pad.winfo_width() - 16), max(1, self.pad.winfo_height() - 16)
+        self.pad_pending = tuple(round(65535 * min(1, max(0, f))) for f in ((event.x - 8) / w, 1 - (event.y - 8) / h))
+        self.draw_pad()
+
+    def pad_commit(self):
+        if self.pad_pending is not None:
+            (pan, tilt), self.pad_pending = self.pad_pending, None
+            self.program({"Pan": pan, "Tilt": tilt})
+
+    def draw_pad(self):
+        c = self.pad
+        w, h = c.winfo_width(), c.winfo_height()
+        c.delete("all")
+        for i in range(1, 6):
+            c.create_line(8 + (w - 16) * i / 6, 8, 8 + (w - 16) * i / 6, h - 8, fill="#16283a")
+            c.create_line(8, 8 + (h - 16) * i / 6, w - 8, 8 + (h - 16) * i / 6, fill="#16283a")
+        c.create_line(8, h / 2, w - 8, h / 2, fill=RING)
+        c.create_line(w / 2, 8, w / 2, h - 8, fill=RING)
+        pan, tilt = self.pad_pending if self.pad_pending is not None else self.pad_values
+        if pan is not None and tilt is not None:
+            x, y = 8 + pan / 65535 * (w - 16), 8 + (1 - tilt / 65535) * (h - 16)
+            c.create_oval(x - 8, y - 8, x + 8, y + 8, outline=ACCENT, width=2)
+            c.create_oval(x - 4, y - 4, x + 4, y + 4, fill=ACCENT, outline="")
+
+    # -- colour --------------------------------------------------------------------------------
+    @staticmethod
+    def rgb(value):
+        return {key: int(value[i:i + 2], 16) for key, i in zip(("Red", "Green", "Blue"), (1, 3, 5))}
+
+    def paint_wheel(self, size):
+        image = tk.PhotoImage(master=self, width=size, height=size)
+        radius = size / 2 - 1
+        rows = []
+        for y in range(size):
+            row = []
+            for x in range(size):
+                dx, dy = x - size / 2, y - size / 2
+                distance = math.hypot(dx, dy)
+                if distance > radius:
+                    row.append(CARD)
+                    continue
+                hue = (math.atan2(dy, dx) / math.tau) % 1
+                r, g, b = colorsys.hsv_to_rgb(hue, distance / radius, 1)
+                row.append("#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255)))
+            rows.append("{" + " ".join(row) + "}")
+        image.put(" ".join(rows))
+        return image
+
+    def wheel_pick(self, event):
+        if not self.cards["Red"].enabled:
+            return
+        size = self.wheel_size
+        dx, dy = event.x - size / 2, event.y - size / 2
+        saturation = min(1, math.hypot(dx, dy) / (size / 2 - 1))
+        hue = (math.atan2(dy, dx) / math.tau) % 1
+        r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1)
+        self.program({"Red": round(r * 255), "Green": round(g * 255), "Blue": round(b * 255)})
+
+    def show_color(self, rgb):
+        if None in rgb:
+            self.wheel.coords(self.wheel_marker, 0, 0, 0, 0)
+            self.color_name.configure(text="")
+            return
+        hue, saturation, value = colorsys.rgb_to_hsv(*(part / 255 for part in rgb))
+        radius = (self.wheel_size / 2 - 1) * saturation
+        x = self.wheel_size / 2 + math.cos(hue * math.tau) * radius
+        y = self.wheel_size / 2 + math.sin(hue * math.tau) * radius
+        self.wheel.coords(self.wheel_marker, x - 6, y - 6, x + 6, y + 6)
+        nearest = min(SWATCHES, key=lambda item: sum((a - b) ** 2 for a, b in
+                                                      zip(rgb, self.rgb(item[1]).values())))
+        self.color_name.configure(text=nearest[0])
+        self.cards["Red"].show(f"R{rgb[0]} G{rgb[1]} B{rgb[2]}")
+
+    # -- gobo, frost, shutter ------------------------------------------------------------------
+    def build_gobo(self, ranges):
+        for child in self.gobo_slots.winfo_children():
+            child.destroy()
+        self.gobo_scale = None
+        if ranges:
+            for index, (low, high, label) in enumerate(ranges[:9]):
+                button = ttk.Button(self.gobo_slots, text=str(index + 1), width=3, style="Compact.TButton",
+                                    command=lambda value=low: self.program({"Gobo": value}))
+                button.grid(row=0, column=index, padx=(0, 4))
+                button.range = (low, high, label)
+        else:
+            variable = tk.DoubleVar(self, 0)
+            scale = ttk.Scale(self.gobo_slots, from_=0, to=255, variable=variable)
+            scale.pack(fill="x")
+            scale.bind("<ButtonRelease-1>", lambda _: self.program({"Gobo": round(variable.get())}))
+            ttk.Label(self.gobo_slots, style="Muted.TLabel",
+                      text="Slots not documented for this fixture: exact value 0–255").pack(anchor="w")
+            self.gobo_scale = variable
+
+    def toggle_frost(self):
+        value, _mixed = _value_of(self.app, self.names(), "Frost")
+        self.program({"Frost": 0 if value else 255})
+
+    def choose_shutter(self):
+        index = self.shutter.current()
+        if self.shutter_ranges and 0 <= index < len(self.shutter_ranges):
+            self.program({"Shutter": self.shutter_ranges[index][0]})
+
+    # -- refresh -------------------------------------------------------------------------------
+    def refresh(self):
+        app = self.app
+        names = self.names()
+        supported = set().union(*(app.patch.fixtures[n].channels for n in names)) if names else set()
+        for attribute, card in self.cards.items():
+            needed = {"Pan", "Tilt"} if attribute == "Pan" else {"Red", "Green", "Blue"} if attribute == "Red" \
+                else {attribute}
+            card.set_enabled(bool(names) and needed <= supported,
+                             "Select fixtures" if not names else "Not in selection")
+        if self.tab == "Attributes":
+            self.attributes.refresh()
+        elif self.tab == "DMX Map":
+            self.refresh_map(names)
+        elif self.tab == "Limits":
+            self.refresh_limits(names)
+        if self.tab != "Control" or not names:
+            return
+        primary = names[0]
+        value, mixed = _value_of(app, names, "Dimmer")
+        if value != self.fader_value:
+            self.fader_value = value
+            self.draw_fader()
+        values = (_value_of(app, names, "Pan")[0], _value_of(app, names, "Tilt")[0])
+        if values != self.pad_values:
+            self.pad_values = values
+            self.draw_pad()
+        holder = next((n for n in names if "Pan" in app.patch.fixtures[n].channels), primary)
+        for axis, value in zip(("Pan", "Tilt"), values):
+            angle = self.degrees(holder, axis, value)
+            text = "—" if value is None else (f"{angle:.1f}°" if angle is not None else f"{value / 655.35:.0f}%")
+            if self.readouts[axis].cget("text") != text:
+                self.readouts[axis].configure(text=text)
+        if self.cards["Pan"].enabled:
+            calibrated = holder in getattr(app, "stage_calibrations", {})
+            self.cards["Pan"].show("" if calibrated else "%")
+        self.show_color(tuple(_value_of(app, names, key)[0] for key in ("Red", "Green", "Blue")))
+        for attribute in ("Beam", "Focus", "Zoom", "Prism", "Iris"):
+            if self.cards[attribute].enabled:
+                self.cards[attribute].update_from(*_value_of(app, names, attribute))
+        if self.cards["Gobo"].enabled:
+            holder = next(n for n in names if "Gobo" in app.patch.fixtures[n].channels)
+            ranges = documented_ranges(app, holder, "Gobo")
+            signature = (holder, tuple(ranges))
+            if signature != self.gobo_signature:
+                self.gobo_signature = signature
+                self.build_gobo(ranges)
+            value, mixed = _value_of(app, names, "Gobo")
+            for button in self.gobo_slots.winfo_children():
+                if hasattr(button, "range"):
+                    low, high, _label = button.range
+                    button.configure(style="Active.Compact.TButton" if low <= value <= high else "Compact.TButton")
+            current = next((b.range[2] for b in self.gobo_slots.winfo_children()
+                            if hasattr(b, "range") and b.range[0] <= value <= b.range[1]), None)
+            if self.gobo_scale is not None:
+                self.gobo_scale.set(value)
+            self.cards["Gobo"].show((current or str(value)) + (" · mixed" if mixed else ""))
+        if self.cards["Frost"].enabled:
+            value, _mixed = _value_of(app, names, "Frost")
+            self.frost.configure(text="● On" if value else "● Off")
+            self.cards["Frost"].show(f"{round(value / 255 * 100)}%")
+        if self.cards["Shutter"].enabled:
+            holder = next(n for n in names if "Shutter" in app.patch.fixtures[n].channels)
+            ranges = documented_ranges(app, holder, "Shutter")
+            value, _mixed = _value_of(app, names, "Shutter")
+            if ranges != self.shutter_ranges:
+                self.shutter_ranges = ranges
+                self.shutter.pack_forget()
+                self.shutter_scale.pack_forget()
+                if ranges:
+                    self.shutter.configure(values=[f"{label} ({low}–{high})" for low, high, label in ranges])
+                    self.shutter.pack(fill="x")
+                else:
+                    self.shutter_scale.pack(fill="x")
+            if ranges:
+                index = next((i for i, (low, high, _l) in enumerate(ranges) if low <= value <= high), -1)
+                if index >= 0 and self.shutter.current() != index:
+                    self.shutter.current(index)
+                label = ranges[index][2] if index >= 0 else str(value)
+            else:
+                self.shutter_value.set(value)
+                label = str(value)
+            self.cards["Shutter"].show(label)
+
+    def refresh_map(self, names):
+        rows = []
+        if names:
+            fixture = self.app.patch.fixtures[names[0]]
+            levels = self.app.patch.levels[names[0]]
+            for attribute, offset in sorted(fixture.channels.items(), key=lambda item: item[1]):
+                value = levels[attribute]
+                rows.append((attribute, f"{fixture.universe}.{fixture.address + offset - 1:03}", value,
+                             f"{round(value / 255 * 100)}%"))
+        current = [(self.dmx.item(i, "text"), *self.dmx.item(i, "values")) for i in self.dmx.get_children()]
+        if [tuple(map(str, row)) for row in rows] != [tuple(map(str, row)) for row in current]:
+            self.dmx.delete(*self.dmx.get_children())
+            for attribute, *values in rows:
+                self.dmx.insert("", "end", text=attribute, values=values)
+        self.map_note.configure(text=f"{names[0]} · programmer levels (blackout and output review apply on "
+                                     "output)" if names else "Select a fixture to see its DMX map.")
+
+    def refresh_limits(self, names):
+        from position_presets import limits_for
+        if not names:
+            self.limits.configure(text="Select fixtures to see their movement limits.")
+            return
+        lines = []
+        for name in names[:8]:
+            if not {"Pan", "Tilt"} <= self.app.patch.fixtures[name].channels.keys():
+                lines.append(f"{name}: no pan/tilt")
+                continue
+            limits = limits_for(self.app, name)
+            reviewed = (getattr(self.app, "reviewed_ranges", None) or {}).get(name)
+            lines.append(f"{name}: pan {limits['Pan'][0]}–{limits['Pan'][1]}, tilt {limits['Tilt'][0]}–"
+                         f"{limits['Tilt'][1]} (16-bit)" + (" · from the output review" if reviewed else ""))
+        if len(names) > 8:
+            lines.append(f"… and {len(names) - 8} more")
+        lines.append("\nPositions outside these limits are clamped by the programmer; position presets that "
+                     "would leave them are not sent.")
+        self.limits.configure(text="\n".join(lines))

@@ -22,7 +22,7 @@ Hardware Manager (`usb_dmx.py`, `usb_dmx_families.py`, `hardware_workspace.py`) 
 
 | Figma area | Native entry and handler | Engine and transport | Evidence and gap |
 |---|---|---|---|
-| Fixtures inventory and position | fixture_console.py selection and position presets | Shared Programmer and patch, sampled by Installation Output | Selection and Center state verified. Preview artwork, inspector and full Figma parity pending. |
+| Fixtures inventory and position | fixture_console.py (layout, inspector), fixture_controls.py (Control, Attributes, DMX Map, Limits), position_presets.py (targets and aim), fixture_rename.py | Shared Programmer and patch, sampled by Installation Output | Rename across every show reference, controls on single and mixed selections, and aimed presets verified in software (test_fixtures_workspace.py). Macros and Advanced tabs, stage layers, Test/Identify and fixture IDs from the frame are not implemented. |
 | Show playback | Enterprise Console cue and fader handlers | Shared patch and playback mixer, sampled by Installation Output | Software regression coverage. Physical acceptance pending. |
 | Output status and loss | Installation Output window and worker | USB identity or UDP transmission, safe frames and watchdog | Loopback and mock evidence. Receiver presence and physical signal loss require hardware verification. |
 | Effects and Pixel Map | Effects and Pixel Map workspace handlers | Dynamic preview state | Physical output integration pending. |

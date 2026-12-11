@@ -45,6 +45,7 @@ def open_installation(app):
         nonlocal installation
         current=Installation(app.patch,candidate)
         installation=current
+        app.reviewed_ranges=current.allowed
         app.installation_configured=True
         app.installation_fault=None
         try:
@@ -63,6 +64,7 @@ def open_installation(app):
         if not path:
             return
         installation=None
+        app.reviewed_ranges=None
         app.installation_configured=False
         try:
             accept(installation_store.read_config(path),"Reviewed configuration loaded")
@@ -99,6 +101,7 @@ def open_installation(app):
             status.set("The last reviewed configuration no longer matches this patch. Configure or import again.")
             return
         app.installation_configured=True
+        app.reviewed_ranges=installation.allowed
         app.installation_fault=None
         status.set(f"Last reviewed configuration restored · {len(installation.entries)} fixtures · "
                    f"{len(installation.routes)} universes · disarmed. Check routes before arming.")
@@ -184,9 +187,23 @@ def open_installation(app):
         if session:
             app.set_black(True)
         app.installation_stop=None
+        app.installation_reload=None
         window.destroy()
 
+    def reload_after_patch_change():
+        """The patch was edited while disarmed (e.g. a fixture renamed): drop the in-memory review
+        and offer the remembered one again, which the edit kept up to date."""
+        nonlocal installation
+        if session is not None:
+            return
+        installation=None
+        app.installation_configured=False
+        app.reviewed_ranges=None
+        status.set("Patch changed · configure or restore the reviewed installation before arming.")
+        restore()
+
     app.installation_stop=stop
+    app.installation_reload=reload_after_patch_change
     for label,action in (("Configure installation",configure),("Import configuration",load),
                          ("Export configuration",export),("Arm at safe frame",arm),("Enable levels",enable),
                          ("Blackout / disarm",lambda:app.set_black(True))):

@@ -124,6 +124,8 @@ class EnterpriseConsole(FullStudio):
         self.gpu_images=weakref.WeakKeyDictionary()
         self.gpu_frames=weakref.WeakKeyDictionary()
         self.stage_views=[]
+        self.stage_targets={}          # position preset targets: name -> (plan x, plan y, height m)
+        self.reviewed_ranges=None      # Installation Output review: name -> attribute -> [low, high]
         self.inspected_fixture=None
         self.install_stage_toolbar(toolbar,camera_bar)
         ttk.Checkbutton(left,text='Snap to grid',variable=self.stage_snap).pack(anchor='w')
@@ -479,6 +481,21 @@ class EnterpriseConsole(FullStudio):
         set_attributes(self.patch,names,{key:value for key,value in values.items() if key not in ("Pan","Tilt")})
         self.history.record(before,self.programmer_state())
         self.refresh_table()
+    def program_fixture_positions(self,values):
+        """Per-fixture 16-bit pan/tilt (position presets), through the programmer's permission,
+        movement limits and undo, like program_attributes."""
+        if not self.command_allowed("play"):
+            return
+        before=self.programmer_state()
+        self.dynamic_playback=None
+        self.transition=None
+        self.hold_started=None
+        for name,(pan,tilt) in values.items():
+            if name in self.patch.fixtures:
+                set_position(self.patch,[name],"Pan",pan,self.movement_limits)
+                set_position(self.patch,[name],"Tilt",tilt,self.movement_limits)
+        self.history.record(before,self.programmer_state())
+        self.refresh_table()
     def programmer_targets(self):
         if self.programmer_selected.get():
             selected=self.group_selection if self.group_selection is not None else self.table.selection()
@@ -556,7 +573,7 @@ class EnterpriseConsole(FullStudio):
                   mounts=self.mounts,calibrations=self.stage_calibrations,optics=self.stage_optics,
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
                   integration_routes=self.integration_routes,stage_views=self.stage_views,
-                  screen_image=self.stage_screen_image,backup=backup)
+                  screen_image=self.stage_screen_image,stage_targets=self.stage_targets,backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -613,13 +630,15 @@ class EnterpriseConsole(FullStudio):
                 return
             try:
                 (patch,cues,positions,dims,mounts,calibrations,optics,palettes,timeline,cue_names,routes,views,
-                 screen_image)=load_show(path,include_stage=True,include_programming=True,include_cue_names=True,
-                                         include_integration_routes=True,include_stage_views=True,
-                                         include_screen_image=True)
+                 screen_image,targets)=load_show(path,include_stage=True,include_programming=True,
+                                                 include_cue_names=True,include_integration_routes=True,
+                                                 include_stage_views=True,include_screen_image=True,
+                                                 include_stage_targets=True)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
                 self.stage_screen_image=screen_image
+                self.stage_targets=targets
                 self.stage_hidden_groups=set()
                 self.inspected_fixture=None
                 self.palettes=palettes
