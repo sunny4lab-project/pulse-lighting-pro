@@ -113,11 +113,21 @@ def build_fixture_console(page, app, open_patch):
                                                                                              pady=(2, 8))
     kind = tk.StringVar(page, value="All")
     type_buttons = {}
+    icons = {"All": "▦", "Moving head": "◭", "Colour wash": "▭", "Dimmer": "◌", "Other": "▤"}
     for name in ("All", *FIXTURE_TYPES):
-        button = ttk.Button(library.body, style="Library.Compact.TButton",
-                            command=lambda n=name: (kind.set(n), refresh()))
-        button.pack(fill="x", pady=2)
-        type_buttons[name] = button
+        row = tk.Frame(library.body, background=PANEL, highlightthickness=1, highlightbackground=PANEL,
+                       padx=8, pady=6, cursor="hand2")
+        row.pack(fill="x", pady=2)
+        icon = tk.Label(row, text=icons[name], background=PANEL, foreground=SUBTLE, width=2)
+        icon.pack(side="left")
+        label = tk.Label(row, text=name, background=PANEL, foreground=TEXT, font=("Segoe UI", 9))
+        label.pack(side="left", padx=(4, 0))
+        badge = tk.Label(row, background="#16263a", foreground=SUBTLE, font=("Segoe UI", 8), padx=6)
+        badge.pack(side="right")
+        row.parts = (row, icon, label, badge)
+        for part in row.parts:
+            part.bind("<Button-1>", lambda _, n=name: (kind.set(n), refresh()))
+        type_buttons[name] = row
     library_total = ttk.Label(library.body, style="Muted.TLabel")
     library_total.pack(side="bottom", anchor="w", pady=(8, 0))
     groups = tk.StringVar(page, value="All")
@@ -394,10 +404,14 @@ def build_fixture_console(page, app, open_patch):
         for value in types.values():
             counts[value] += 1
         counts["All"] = len(types)
-        for name, button in type_buttons.items():
-            button.configure(text=f"{name}  ·  {counts[name]}",
-                             style="Library.Active.Compact.TButton" if kind.get() == name
-                             else "Library.Compact.TButton")
+        for name, row in type_buttons.items():
+            active = kind.get() == name
+            fill = "#122e3a" if active else PANEL
+            row.configure(background=fill, highlightbackground="#2b6f78" if active else PANEL)
+            for part in row.parts[1:3]:
+                part.configure(background=fill)
+            row.parts[2].configure(foreground=ACCENT if active else TEXT)
+            row.parts[3].configure(text=f"{counts[name]:02}", foreground=ACCENT if active else SUBTLE)
         shown = [name for name in chip_buttons if name == "All" or counts[name] or kind.get() == name]
         if shown != [name for name, button in chip_buttons.items() if button.winfo_manager()]:
             for button in chip_buttons.values():
