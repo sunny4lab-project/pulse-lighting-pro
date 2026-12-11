@@ -115,7 +115,10 @@ class Installation:
                     # Effects move within the reviewed envelope; they never leave it.
                     level=max(low,min(high,level))
                 elif not low<=level<=high:
-                    raise ValueError(f"{name}: {attribute} is outside the reviewed range")
+                    hint={"Pan":"centre it with the Position pad","Tilt":"centre it with the Position pad"}.get(
+                        attribute,"set it inside that range in the Programmer")
+                    raise ValueError(f"{name}: {attribute} is outside the reviewed range: it is {level}, "
+                                     f"the review allows {low}–{high}. To fix: {hint}, then arm again.")
                 result[name][attribute]=level
         return result
 

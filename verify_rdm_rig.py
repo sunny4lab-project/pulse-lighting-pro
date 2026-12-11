@@ -170,7 +170,8 @@ def verify():
         plan.snapshot(app)
         raise AssertionError("A programmer value outside the reviewed range must be refused")
     except ValueError as exc:
-        require("outside the reviewed range" in str(exc), f"Unexpected refusal: {exc}")
+        require("outside the reviewed range: it is 0, the review allows" in str(exc)
+                and "Position pad" in str(exc), f"Unexpected refusal: {exc}")
     app.target.set("Wash")                                  # home the group inside the review
     app.program_attributes({"Pan": 32768, "Tilt": 32768})     # programmer positions are 16-bit
     print("Unhomed tilt (0) refused by the review; group homed to the centre of pan and tilt")
