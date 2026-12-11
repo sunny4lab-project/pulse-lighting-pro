@@ -382,6 +382,90 @@ class ConsoleTests(unittest.TestCase):
         self.assertTrue(self.aimed_at("Spot 1", center) and self.aimed_at("Spot 2", left))
         self.assertEqual(len(app.history.undo_stack), 2)                # each recall is one undo step
 
+    def test_two_differently_mounted_fixtures_hit_the_target_inside_their_limits(self):
+        app, ui = self.app, self.ui
+        self.set_up_stage()
+        target = app.stage_targets["Pulpit"]
+        free = position_presets.plan(app, "Pulpit", ["Spot 2"])[0]["Spot 2"]
+        # Limit Spot 2 to the half of its pan range that does not hold its nearest solution.
+        app.movement_limits["Spot 2"] = {"Pan": (0, free[0] - 1000) if free[0] > 32767 else (free[0] + 1000, 65535)}
+        self.select("Spot 1", "Spot 2")
+        ui["tiles"]["Pulpit"].invoke()
+        for name in ("Spot 1", "Spot 2"):
+            levels = app.patch.levels[name]
+            pan, tilt = levels["Pan"] * 256 + levels["PanFine"], levels["Tilt"] * 256 + levels["TiltFine"]
+            limits = position_presets.limits_for(app, name)
+            self.assertTrue(limits["Pan"][0] <= pan <= limits["Pan"][1], name)
+            self.assertTrue(limits["Tilt"][0] <= tilt <= limits["Tilt"][1], name)
+            self.assertTrue(self.aimed_at(name, target), name)
+        self.assertNotEqual(app.mounts["Spot 1"][1], app.mounts["Spot 2"][1])
+
+    def test_presets_without_setup_are_disabled(self):
+        app, ui = self.app, self.ui
+        self.set_up_stage()
+        self.select("Spot 1")
+        before = dict(app.patch.levels["Spot 1"])
+        tile = ui["tiles"]["Audience"]
+        self.assertEqual(tile.state[0], "setup")
+        self.assertEqual(tile.cget("cursor"), "arrow")
+        tile.invoke()
+        self.assertEqual(app.patch.levels["Spot 1"], before)
+        self.assertIn("Audience is disabled: Needs the Audience target", ui["preset_status"].cget("text"))
+        self.select("Par")
+        self.assertTrue(all(t.state[0] == "setup" for t in ui["tiles"].values()))   # no pan/tilt selected
+
+    # -- step 3: generated DMX over the loopback Art-Net route ---------------------------------
+    def test_control_edits_reach_reviewed_dmx_slots_over_loopback(self):
+        import socket
+        from installation_output import Installation, InstallationOutput
+        app, controls = self.app, self.ui["controls"]
+        app.patch.simulation_only = False
+        records = []
+        for name, fixture in app.patch.fixtures.items():
+            transmit = [a for a in ("Dimmer", "Pan", "Tilt", "Red", "Green", "Blue", "Zoom") if a in fixture.channels]
+            records.append({"entry": {"name": name, "universe": 1, "address": fixture.address, "group": fixture.group,
+                                      "profile": {"model": "Test head", "manufacturer": "Bench fixture",
+                                                  "footprint": fixture.footprint, "channels": dict(fixture.channels)},
+                                      "safe_slots": [0] * fixture.footprint,
+                                      "movement_limits": {a: [0, 65535] for a in ("Pan", "Tilt") if a in transmit},
+                                      "channel_limits": {"Shutter": [0, 255]} if "Shutter" in fixture.channels
+                                      else {}},
+                            "chart": "test chart",
+                            "ranges": {a: [0, 65535] if a in ("Pan", "Tilt") else [0, 255] for a in transmit}})
+        plan = Installation(app.patch, {"fixtures": records, "routes": {"1": {"protocol": "Art-Net",
+                                                                              "host": "127.0.0.1"}}})
+        # Single fixture, then a mixed selection, all through the Fixtures controls.
+        self.select("Spot 1")
+        controls.program({"Pan": 40000, "Tilt": 20000, "Gobo": 77})
+        controls.cards["Zoom"].variable.set(90)
+        controls.cards["Zoom"].commit()
+        self.select("Spot 1", "Spot 2", "Par")
+        controls.fader_pending = 200
+        controls.fader_commit()
+        controls.program(controls.rgb("#f05561"))
+        app.patch.blackout = False
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+            receiver.bind(("127.0.0.1", 6454))
+            receiver.settimeout(1)
+            output = InstallationOutput(plan)
+            output.arm(confirm_simulated=True)
+            try:
+                output.release_blackout(confirm_simulated=True)
+                output.submit(plan.snapshot(app))
+                expected = {1: 200, 2: 40000 >> 8, 3: 40000 & 255, 4: 20000 >> 8, 5: 20000 & 255,
+                            6: 0xf0, 7: 0x55, 8: 0x61, 9: 90, 11: 0,           # Gobo is not reviewed: safe 0
+                            16: 200, 21: 0xf0, 31: 200, 32: 0xf0, 33: 0x55, 34: 0x61}
+                for _ in range(12):
+                    frame = receiver.recv(1024)[-512:]
+                    if all(frame[slot - 1] == value for slot, value in expected.items()):
+                        break
+                else:
+                    self.fail(f"Loopback frame did not carry the programmed values: {list(frame[:34])}")
+            finally:
+                output.close()
+                app.patch.blackout = True
+                app.patch.simulation_only = False
+
     def test_presets_respect_limits_and_report_missing_setup(self):
         app, ui = self.app, self.ui
         self.set_up_stage()

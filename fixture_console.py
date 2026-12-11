@@ -52,9 +52,12 @@ class PresetTile(tk.Canvas):
         self.state = ("setup", "")
         self.active = False
         self.bind("<Configure>", lambda _: self.paint())
-        self.bind("<Button-1>", lambda _: self.command(self.name))
-        self.bind("<Return>", lambda _: self.command(self.name))
-        self.bind("<space>", lambda _: self.command(self.name))
+        for sequence in ("<Button-1>", "<Return>", "<space>"):
+            self.bind(sequence, lambda _: self.invoke())
+
+    def invoke(self):
+        """Recall when ready; a preset that lacks setup is disabled and only says what it needs."""
+        self.command(self.name, self.state[0] == "ready")
 
     def set_state(self, state, active):
         if (state, active) != (self.state, self.active):
@@ -66,7 +69,8 @@ class PresetTile(tk.Canvas):
         w, h = self.winfo_width(), self.winfo_height()
         ready = self.state[0] == "ready"
         self.configure(background=TILE_ACTIVE if self.active else TILE,
-                       highlightbackground=ACCENT if self.active else BORDER)
+                       highlightbackground=ACCENT if self.active else BORDER,
+                       cursor="hand2" if ready else "arrow")
         tone = ACCENT if ready else MUTED
         cx, top = w / 2, 9
         spread = {"Stage Left": -9, "Stage Right": 9, "Cross Left": -12, "Cross Right": 12}.get(self.name, 0)
@@ -330,7 +334,10 @@ def build_fixture_console(page, app, open_patch):
     tiles = {}
     last_preset = tk.StringVar(page, value="")
 
-    def recall(name):
+    def recall(name, enabled=True):
+        if not enabled:
+            preset_status.configure(text=f"{name} is disabled: {tiles[name].state[1]}.")
+            return
         if not app.programmer_selected.get():
             preset_status.configure(text="Select moving fixtures in the inventory first.")
             return
