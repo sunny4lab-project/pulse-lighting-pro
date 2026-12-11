@@ -4,12 +4,14 @@ Everything shown comes from the patch: fixture types are worked out from patched
 attributes, statuses from address overlaps and the output session. Viewing the page
 never changes the programmer selection; only operator clicks do.
 """
+from dataclasses import replace
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from enterprise_controls import AttributePanel
 from enterprise_theme import workspace_header
+from patch_engine import Patch
 from patch_math import FIXTURE_TYPES, fixture_statuses, fixture_type
 
 
@@ -62,15 +64,49 @@ def build_fixture_console(page, app, open_patch):
                               text="Select fixtures in the inventory to show their attributes here.\n"
                                    "Changes go through the programmer and its permissions.")
     metadata = {}
+    fields = {}
+    entries = {}
+    inspected = None
     for row, label in enumerate(("Name", "Type", "Universe", "Address", "Footprint", "Group", "Status")):
         ttk.Label(properties, text=label, style="Muted.TLabel").grid(row=row, column=0, sticky="w", pady=4)
+        if label in ("Universe", "Address", "Group"):
+            value = fields[label] = tk.StringVar(page)
+            entry = entries[label] = ttk.Entry(properties, textvariable=value, width=12, state="disabled")
+            entry.grid(row=row, column=1, sticky="ew", padx=(6, 0))
+            continue
         metadata[label] = ttk.Label(properties, anchor="e")
         metadata[label].grid(row=row, column=1, sticky="ew", padx=(6, 0))
     properties.columnconfigure(1, weight=1)
     footprint = ttk.Label(properties, style="Footprint.TLabel", anchor="center")
-    footprint.grid(row=len(metadata), column=0, columnspan=2, sticky="ew", pady=(6, 0))
+    footprint.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+
+    def apply_changes():
+        if inspected is None or not app.command_allowed("patch"):
+            return
+        if not app.patch.blackout:
+            messagebox.showerror("Patch inspector", "Enable blackout before editing the patch.", parent=page)
+            return
+        if app.patch.fixtures.get(inspected.name) is not inspected:
+            refresh()
+            return
+        try:
+            candidate = replace(inspected, universe=int(fields["Universe"].get()),
+                                address=int(fields["Address"].get()), group=fields["Group"].get().strip())
+            if not 1 <= candidate.universe <= 256 or not candidate.group:
+                raise ValueError("Enter a universe from 1 to 256 and a fixture group.")
+            staged = Patch()
+            for fixture in app.patch.fixtures.values():
+                staged.add(candidate if fixture is inspected else fixture)
+        except ValueError as exc:
+            messagebox.showerror("Patch inspector", str(exc), parent=page)
+            return
+        app.patch.fixtures[candidate.name] = candidate
+        app.refresh_table()
+
+    apply = ttk.Button(properties, text="Apply patch changes", command=apply_changes, state="disabled")
+    apply.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(6, 0))
     ttk.Button(properties, text="Open Patch Manager", command=open_patch).grid(
-        row=len(metadata) + 1, column=0, columnspan=2, sticky="ew", pady=8)
+        row=9, column=0, columnspan=2, sticky="ew", pady=8)
 
     lower = ttk.Panedwindow(page, orient="horizontal")
     lower.grid(row=2, column=0, sticky="nsew")
@@ -138,7 +174,7 @@ def build_fixture_console(page, app, open_patch):
     types = {}
 
     def refresh():
-        nonlocal signature
+        nonlocal signature, inspected
         all_fixtures = app.patch.fixtures
         available_groups = ("All", *sorted({f.group for f in all_fixtures.values()} - {"All"}))
         if tuple(groups.cget("values")) != available_groups:
@@ -178,6 +214,13 @@ def build_fixture_console(page, app, open_patch):
             table.selection_set(sorted(visible))
         footer.configure(text=f"Showing {len(records)} of {len(all_fixtures)} fixtures · {len(selected)} selected")
         primary = all_fixtures[next(iter(selected))] if len(selected) == 1 else None
+        if primary is not inspected:
+            inspected = primary
+            state = "normal" if primary is not None else "disabled"
+            apply.configure(state=state)
+            for key, value in fields.items():
+                value.set(str(getattr(primary, key.lower())) if primary is not None else "")
+                entries[key].configure(state=state)
         moving_head = primary is not None and {"Pan", "Tilt"} <= primary.channels.keys()
         if moving_head and not artwork.winfo_manager():
             artwork.pack(fill="x", before=summary)
