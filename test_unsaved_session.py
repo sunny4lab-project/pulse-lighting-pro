@@ -1,5 +1,6 @@
 """An unsaved show (for example an RDM import) survives quitting and is offered at the next start."""
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,8 @@ from patch_engine import Fixture
 
 
 @unittest.skipIf(tk is None, "Tk not available")
+@unittest.skipIf(sys.platform == "darwin", "Full-console tests run on Linux and Windows; macOS CI runners stall "
+                                           "creating the console in-process (see test_fixtures_workspace)")
 class UnsavedSessionTests(unittest.TestCase):
     def setUp(self):
         self.config = tempfile.TemporaryDirectory()
