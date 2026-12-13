@@ -32,7 +32,29 @@ def channel_lines(profile):
                      sorted(profile["channels"].items(), key=lambda item: item[1]))
 
 
-def _scrolled_tree(parent, columns, height):
+def _dialog_scale(window):
+    """Pixels per design pixel: the dialogs were laid out at 96 DPI (Tk scaling 1.333)."""
+    try:
+        return max(1.0, float(window.tk.call("tk", "scaling")) / 1.333)
+    except (tk.TclError, ValueError):
+        return 1.0
+
+
+def _fit_dialog(dialog, parent, width, height):
+    """Size a dialog for the display's DPI, kept inside the work area and centred on it."""
+    from window_layout import work_area
+    scale = _dialog_scale(dialog)
+    try:
+        left, top, right, bottom = work_area(parent.winfo_toplevel())
+    except Exception:                               # pragma: no cover - platform query failed
+        left, top, right, bottom = 0, 0, dialog.winfo_screenwidth(), dialog.winfo_screenheight() - 48
+    w = min(int(width * scale), right - left - 24)
+    h = min(int(height * scale), bottom - top - 24)
+    dialog.geometry(f"{w}x{h}+{left + max(0, (right - left - w) // 2)}+{top + max(0, (bottom - top - h) // 2)}")
+    return scale
+
+
+def _scrolled_tree(parent, columns, height, scale=1.0):
     box = ttk.Frame(parent)
     tree = ttk.Treeview(box, columns=[key for key, _label, _width in columns], show="headings", height=height,
                         style="Hw.Treeview", selectmode="browse")
@@ -40,7 +62,7 @@ def _scrolled_tree(parent, columns, height):
     tree.configure(yscrollcommand=scroll.set)
     for key, label, width in columns:
         tree.heading(key, text=label)
-        tree.column(key, width=width, anchor="w", stretch=key in ("model", "mode", "function"))
+        tree.column(key, width=int(width * scale), anchor="w", stretch=key in ("model", "mode", "function"))
     tree.tag_configure("row", foreground="#e6edf8")
     tree.tag_configure("evidence", foreground=GOOD)
     tree.pack(side="left", fill="both", expand=True)
@@ -78,7 +100,7 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
     browsing = footprint is None
     dialog = tk.Toplevel(parent)
     dialog.title("Fixture profile library" if browsing else "Choose a fixture profile")
-    dialog.geometry("1180x660")
+    scale = _fit_dialog(dialog, parent, 1180, 660)
     dialog.minsize(900, 520)
     dialog.transient(parent)
     frame = ttk.Frame(dialog, padding=12)
@@ -113,14 +135,17 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
     left.pack(side="left", fill="both", expand=True)
     box, tree = _scrolled_tree(left, (("match", "Match", 150), ("maker", "Manufacturer", 120),
                                       ("model", "Model", 180), ("mode", "Mode", 140), ("channels", "Ch", 36),
-                                      ("kind", "Type", 64), ("source", "Source", 140)), 11)
+                                      ("kind", "Type", 64), ("source", "Source", 140)), 11, scale)
+    if browsing:                                    # nothing to match against without a fixture
+        tree.configure(displaycolumns=("maker", "model", "mode", "channels", "kind", "source"))
     box.pack(fill="both", expand=True)
-    chart_box, chart = _scrolled_tree(chart_frame, (("offset", "Ch", 40), ("function", "Function", 220)), 11)
+    chart_box, chart = _scrolled_tree(chart_frame, (("offset", "Ch", 40), ("function", "Function", 220)), 11,
+                                      scale)
     chart_box.pack(fill="both", expand=True)
-    note = ttk.Label(chart_frame, style="Muted.TLabel", wraplength=280, justify="left")
+    note = ttk.Label(chart_frame, style="Muted.TLabel", wraplength=int(280 * scale), justify="left")
     note.pack(anchor="w", pady=(6, 0))
-    status = ttk.Label(frame, style="Muted.TLabel", wraplength=1100, justify="left")
-    status.pack(anchor="w", pady=(6, 0))
+    status = ttk.Label(frame, style="Muted.TLabel", wraplength=int(1100 * scale), justify="left")
+    status.pack(side="bottom", anchor="w", fill="x", pady=(6, 0), before=body)   # never clipped by the list
 
     state = {"entries": list(entries), "shown": {}, "files": []}
 
@@ -154,6 +179,9 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
             count.configure(text=f"No profile matches this fixture's manufacturer or RDM identity. These {len(listed)} "
                                  f"are other {footprint}-channel fixtures: use one only if it is this fixture's "
                                  "documented layout, otherwise create a custom profile.", foreground=WARN)
+        elif browsing and not text and len(listed) < len(pool):
+            count.configure(text=f"First {len(listed)} of {len(pool)} modes shown. Search by manufacturer, model or "
+                                 "mode to find the rest.", foreground=MUTED)
         else:
             count.configure(text=f"{len(listed)} shown", foreground=MUTED)
         children = tree.get_children()
@@ -260,7 +288,7 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
                          foreground=GOOD)
 
     buttons = ttk.Frame(frame)
-    buttons.pack(fill="x", pady=(8, 0))
+    buttons.pack(side="bottom", fill="x", pady=(8, 0), before=status)
     dialog.buttons = {}
     def identify():
         dialog.destroy()
@@ -300,7 +328,7 @@ def open_profile_editor(parent, app, responder, on_save, initial=None, hints=Non
     footprint = responder.get("footprint")
     dialog = tk.Toplevel(parent)
     dialog.title("Edit fixture profile" if initial else "Create custom profile")
-    dialog.geometry("760x700")
+    _fit_dialog(dialog, parent, 760, 700)
     dialog.minsize(640, 520)
     dialog.transient(parent)
     frame = ttk.Frame(dialog, padding=12)
@@ -397,7 +425,7 @@ def open_fixture_report(parent, app, manager, device_key, responder, on_review, 
     uid = responder.get("uid", "")
     dialog = tk.Toplevel(parent)
     dialog.title("Channels reported by the fixture")
-    dialog.geometry("1100x700")
+    _fit_dialog(dialog, parent, 1100, 700)
     dialog.minsize(860, 560)
     dialog.transient(parent)
     frame = ttk.Frame(dialog, padding=12)
