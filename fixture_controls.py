@@ -231,10 +231,17 @@ class FixtureControls(ttk.Frame):
         swatches.pack(side="left", padx=(10, 0))
         self.swatch_buttons = []
         for index, (label, value) in enumerate(SWATCHES):
-            self.swatch_buttons.append(tk.Button(swatches, background=value, activebackground=value, width=2, relief="flat",
-                      highlightthickness=1, highlightbackground=CARD, highlightcolor=ACCENT,
-                      command=lambda v=value: self.program(self.rgb(v))))
-            self.swatch_buttons[-1].grid(row=index // 2, column=index % 2, padx=2, pady=2)
+            # A label, not a tk.Button: macOS draws native buttons and ignores their background,
+            # which left every swatch white on the installed Mac build.
+            swatch = tk.Label(swatches, background=value, width=3, height=1, cursor="hand2",
+                              highlightthickness=1, highlightbackground=CARD, takefocus=True)
+            swatch.invoke = lambda v=value: self.program(self.rgb(v))
+            for sequence in ("<Button-1>", "<Return>", "<space>"):
+                swatch.bind(sequence, lambda _event, s=swatch: s.invoke())
+            swatch.bind("<Enter>", lambda _event, s=swatch: s.configure(highlightbackground=ACCENT))
+            swatch.bind("<Leave>", lambda _event, s=swatch: s.configure(highlightbackground=CARD))
+            self.swatch_buttons.append(swatch)
+            swatch.grid(row=index // 2, column=index % 2, padx=2, pady=2)
         self.color_name = tk.Label(swatches, background=CARD, foreground=ACCENT, font=("Segoe UI", 8))
         self.color_name.grid(row=3, column=0, columnspan=2, sticky="w")
 

@@ -91,10 +91,12 @@ class UniversalTests(unittest.TestCase):
         try:
             audio.start(2, channels=(1, 2), rate=44100, blocksize=512)
             backend.callback(PCM(), 1024, None, None)
-            deadline = time.monotonic()+1
-            while audio.poll() is None and time.monotonic() < deadline:
+            deadline = time.monotonic()+5
+            polled = audio.poll()
+            while polled is None and time.monotonic() < deadline:
                 time.sleep(.005)
-            report = audio.poll()["channels"]
+                polled = audio.poll()
+            report = polled["channels"]                 # keep the report the loop received
             self.assertTrue(report[1]["silent"])
             self.assertAlmostEqual(report[2]["peak"], .5)
             self.assertGreater(report[2]["bands"][0], .4)

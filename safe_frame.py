@@ -20,6 +20,7 @@ a review that still has an unconfirmed slot.
 import re
 
 ACCEPTED = ("rule", "documented", "confirmed")
+EVIDENCE_KEYS = ("ranges", "defaults", "protected", "intensity")
 STATUS_TEXT = {"rule": "Rule", "documented": "Documented", "unverified": "Confirm", "missing": "Missing",
                "confirmed": "Confirmed"}
 INTENSITY_ZERO = {"Dimmer", "DimmerFine"}
@@ -168,11 +169,21 @@ def profile_for(fixture, records=None, catalog=None):
     library whose channel layout is identical. (None, "") when there is no single match."""
     record = (records or {}).get(fixture.name, {})
     profile = record.get("profile") if isinstance(record, dict) else None
-    if isinstance(profile, dict) and profile.get("channels") == fixture.channels:
-        return profile, f"{profile.get('manufacturer', '')} {profile.get('model', '')} profile".strip()
     matches = [entry for entry in (catalog or []) if getattr(entry, "origin", "") == "yours"
                and entry.profile.get("channels") == fixture.channels
                and entry.profile.get("footprint") == fixture.footprint]
+    if isinstance(profile, dict) and profile.get("channels") == fixture.channels:
+        source = f"{profile.get('manufacturer', '')} {profile.get('model', '')} profile".strip()
+        if not any(key in profile for key in EVIDENCE_KEYS):
+            # Imported before profiles carried evidence (seen on the Mac rig): borrow it from the one
+            # saved profile of the same model with the identical channel layout.
+            same = [entry for entry in matches
+                    if str(entry.profile.get("model", "")).casefold() == str(profile.get("model", "")).casefold()]
+            if len(same) == 1:
+                profile = dict(profile, **{key: same[0].profile[key] for key in EVIDENCE_KEYS
+                                           if key in same[0].profile})
+                source += " · evidence from your saved profile of the same model"
+        return profile, source
     if len(matches) == 1:
         profile = matches[0].profile
         return profile, f"your profile {profile.get('manufacturer', '')} {profile.get('model', '')}".strip()

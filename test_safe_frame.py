@@ -255,6 +255,19 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs"):
             check_review(review, slots, "Head")
 
+    def test_rdm_record_without_evidence_borrows_it_from_the_saved_profile_of_the_same_model(self):
+        from types import SimpleNamespace
+        from safe_frame import profile_for
+        bare = {k: v for k, v in self.profile.items() if k not in ("ranges", "defaults", "protected", "intensity")}
+        records = {"Head": {"profile": bare}}
+        saved = SimpleNamespace(origin="yours", profile=self.profile)
+        other = SimpleNamespace(origin="yours", profile=dict(self.profile, model="Other head"))
+        merged, source = profile_for(self.fixture, records, [saved, other])
+        self.assertEqual(merged["defaults"], self.profile["defaults"])
+        self.assertIn("evidence from your saved profile", source)
+        alone, _ = profile_for(self.fixture, records, [other])        # different model: nothing borrowed
+        self.assertNotIn("defaults", alone)
+
     def test_scripted_operator_cannot_contradict_documented_values(self):
         with self.assertRaisesRegex(ValueError, "documented"):
             scripted_review([128, 0, 0, 200, 0, 12])(None, self.fixture, self.profile)

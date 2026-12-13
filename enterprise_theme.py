@@ -143,6 +143,20 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
     return shell,content
 
 
+def redraw_scrolled(page):
+    """Ask every scrolling canvas on a just-shown page to redraw at its current position."""
+    try:
+        stack=[page]
+        while stack:
+            widget=stack.pop()
+            if isinstance(widget,tk.Canvas) and widget.cget("yscrollcommand"):
+                widget.yview_moveto(widget.yview()[0])
+                widget.update_idletasks()
+            stack.extend(widget.winfo_children())
+    except tk.TclError:
+        pass
+
+
 def scroll_workspace(tabs,caption):
     page=ttk.Frame(tabs,padding=8)
     tabs.add(page,text=caption)
@@ -423,6 +437,9 @@ def install_chrome(app, tabs, programmer, collapse):
             dashboard.place_forget()
         collapse(label == "Visualizer")
         tabs.select(tab)
+        # macOS (Aqua) leaves a scrolled workspace blank after a tab switch until the next scroll or
+        # pointer event (seen on the installed Mac build); re-scroll it in place to force the redraw.
+        root.after_idle(lambda: redraw_scrolled(root.nametowidget(tab) if isinstance(tab, str) else tab))
         for name, button in buttons.items():
             button.configure(style="Active.Nav.TButton" if name == label else "Nav.TButton")
 
