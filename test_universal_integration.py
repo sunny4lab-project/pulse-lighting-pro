@@ -91,12 +91,12 @@ class UniversalTests(unittest.TestCase):
         try:
             audio.start(2, channels=(1, 2), rate=44100, blocksize=512)
             backend.callback(PCM(), 1024, None, None)
-            deadline = time.monotonic()+5
-            polled = audio.poll()
-            while polled is None and time.monotonic() < deadline:
+            # Wait for the worker's analysis itself: poll() hides reports older than 0.5 s by capture
+            # time, and a slow CI runner can take longer than that for the first analysis.
+            deadline = time.monotonic()+10
+            while audio.last is None and time.monotonic() < deadline:
                 time.sleep(.005)
-                polled = audio.poll()
-            report = polled["channels"]                 # keep the report the loop received
+            report = audio.last[1]["channels"]
             self.assertTrue(report[1]["silent"])
             self.assertAlmostEqual(report[2]["peak"], .5)
             self.assertGreater(report[2]["bands"][0], .4)
