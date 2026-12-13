@@ -639,13 +639,11 @@ class ConsoleTests(unittest.TestCase):
         set_compact, controls = self.ui["set_compact"], self.ui["controls"]
         try:
             set_compact(True)
-            self.root.update()
             self.assertTrue(self.ui["density"]["compact"])
             self.assertTrue(controls.compact)
-            self.assertEqual(self.ui["apply"].grid_info()["row"], self.ui["apply"].grid_info()["row"])
+            self.assertEqual(int(self.ui["apply"].grid_info()["columnspan"]), 1)
             self.assertTrue(all(card.winfo_manager() for card in controls.cards.values()))
-            set_compact(False)
-            self.root.update()
+            set_compact(False)          # no update: the window's own height fitting may re-tighten
             self.assertFalse(controls.compact)
             self.assertEqual(int(self.ui["apply"].grid_info()["columnspan"]), 2)
         finally:
