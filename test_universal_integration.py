@@ -86,6 +86,11 @@ class UniversalTests(unittest.TestCase):
         self.assertEqual(choose_metrics(levels,2,1,2),(.8,120,5))
         self.assertEqual(choose_metrics(levels,3,0,3),(0,120,None))
     def test_worker_channel_meters_and_safe_manual_reconnect(self):
+        # Collect Tk variables left by earlier GUI tests here, on the main thread: if the garbage
+        # collector runs them in the audio worker instead, each Variable.__del__ stalls about a second
+        # on Windows ("main thread is not in main loop") and the worker misses the deadline.
+        import gc
+        gc.collect()
         backend = Backend()
         audio = AudioInput(backend)
         try:
