@@ -205,8 +205,10 @@ class FixtureControls(ttk.Frame):
         self.pad_values = (None, None)
         self.pad_pending = None
         self.readouts = {}
+        self.readout_boxes = []
         for index, axis in enumerate(("Pan", "Tilt")):
             box = tk.Frame(position.body, background=WELL, padx=8, pady=3)
+            self.readout_boxes.append(box)
             box.grid(row=index, column=1, sticky="ew", pady=(0, 4))
             tk.Label(box, text=axis, background=WELL, foreground=SUBTLE, font=("Segoe UI", 7)).pack(anchor="w")
             self.readouts[axis] = tk.Label(box, text="—", width=7, anchor="w", background=WELL, foreground=TEXT,
@@ -227,11 +229,12 @@ class FixtureControls(ttk.Frame):
         self.wheel.bind("<Button-1>", self.wheel_pick)
         swatches = tk.Frame(color.body, background=CARD)
         swatches.pack(side="left", padx=(10, 0))
+        self.swatch_buttons = []
         for index, (label, value) in enumerate(SWATCHES):
-            tk.Button(swatches, background=value, activebackground=value, width=2, relief="flat",
+            self.swatch_buttons.append(tk.Button(swatches, background=value, activebackground=value, width=2, relief="flat",
                       highlightthickness=1, highlightbackground=CARD, highlightcolor=ACCENT,
-                      command=lambda v=value: self.program(self.rgb(v))).grid(
-                row=index // 2, column=index % 2, padx=2, pady=2)
+                      command=lambda v=value: self.program(self.rgb(v))))
+            self.swatch_buttons[-1].grid(row=index // 2, column=index % 2, padx=2, pady=2)
         self.color_name = tk.Label(swatches, background=CARD, foreground=ACCENT, font=("Segoe UI", 8))
         self.color_name.grid(row=3, column=0, columnspan=2, sticky="w")
 
@@ -577,6 +580,14 @@ class FixtureControls(ttk.Frame):
             if info and int(info.get("row", 0)) > 0:
                 card.grid_configure(pady=(gap, 0))
         self.place_gobo_note()
+        # Swatches 3 × 2 instead of 2 × 3 and slimmer pan/tilt readouts lower the top row.
+        columns = 3 if compact else 2
+        for index, button in enumerate(self.swatch_buttons):
+            button.grid_configure(row=index // columns, column=index % columns)
+        self.color_name.grid_configure(row=3, column=0, columnspan=columns)
+        for box in self.readout_boxes:
+            box.configure(pady=1 if compact else 3)
+            box.grid_configure(pady=(0, 2 if compact else 4))
 
     def toggle_frost(self):
         value, _mixed = _value_of(self.app, self.names(), "Frost")

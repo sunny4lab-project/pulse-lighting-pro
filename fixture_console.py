@@ -90,16 +90,20 @@ class PresetTile(tk.Canvas):
                        highlightbackground=ACCENT if self.active else BORDER,
                        cursor="hand2" if ready else "arrow")
         tone = ACCENT if ready else MUTED
-        cx, top = w / 2, 9
+        short = h < 50                              # compact tiles: smaller icon, same label
+        cx, top, size = w / 2, (5 if short else 9), (13 if short else 20)
         spread = {"Stage Left": -9, "Stage Right": 9, "Cross Left": -12, "Cross Right": 12}.get(self.name, 0)
+        if short:
+            spread = spread * 2 // 3
         if self.name == "Fan Out":
             for dx in (-10, 0, 10):
-                self.create_line(cx, top, cx + dx, top + 20, fill=tone, width=2)
+                self.create_line(cx, top, cx + dx * size // 20, top + size, fill=tone, width=2)
         else:
-            self.create_polygon(cx, top, cx + spread - 6, top + 20, cx + spread + 6, top + 20,
+            self.create_polygon(cx, top, cx + spread - 6, top + size, cx + spread + 6, top + size,
                                 fill="", outline=tone, width=2)
-        self.create_line(cx - 14, top + 21, cx + 14, top + 21, fill=tone)
-        self.create_text(cx, h - 12, text=self.name, fill=TEXT if ready else MUTED, font=("Segoe UI", 8))
+        self.create_line(cx - 14, top + size + 1, cx + 14, top + size + 1, fill=tone)
+        self.create_text(cx, h - (9 if short else 12), text=self.name, fill=TEXT if ready else MUTED,
+                         font=("Segoe UI", 8))
         if not ready:
             self.create_text(w - 8, 9, text="!", fill="#e9ba73", font=("Segoe UI", 8, "bold"))
 
@@ -221,13 +225,17 @@ def build_fixture_console(page, app, open_patch):
     inspector.bind("<Configure>", lambda event: status_line.configure(wraplength=max(120, event.width - 4)),
                    add="+")
     status_line.grid(row=11, column=0, columnspan=2, sticky="w")
+
+    def say(text):
+        status_line.configure(text=text)
+        show_status_line()
     inspected = None
 
     def blocked():
         reasons = position_presets_blockers()
         if reasons:
             messagebox.showerror("Patch inspector", " ".join(reasons), parent=page)
-            status_line.configure(text=" ".join(reasons))
+            say(" ".join(reasons))
             return True
         return False
 
@@ -263,7 +271,7 @@ def build_fixture_console(page, app, open_patch):
                 rename_fixture(app, old, new)                 # every reference, or nothing
         except (ValueError, OSError) as exc:
             messagebox.showerror("Patch inspector", str(exc), parent=page)
-            status_line.configure(text=str(exc))
+            say(str(exc))
             return
         app.patch.fixtures[new] = replace(candidate, name=new)
         layers = getattr(app, "stage_layers", {})
@@ -282,7 +290,7 @@ def build_fixture_console(page, app, open_patch):
         if reload:
             reload()
         app.refresh_table()
-        status_line.configure(text=f"Updated {', '.join(changed)}." if changed else "No changes.")
+        say(f"Updated {', '.join(changed)}." if changed else "No changes.")
 
     apply = ttk.Button(inspector, text="Apply patch changes", command=apply_changes, state="disabled")
     apply.grid(row=12, column=0, columnspan=2, sticky="ew", pady=(6, 0))
@@ -584,7 +592,7 @@ def build_fixture_console(page, app, open_patch):
                 else:
                     value.set(str(getattr(primary, key.lower())) if primary is not None else "")
                 entries[key].configure(state=state)
-            status_line.configure(text="" if primary is None or density["compact"] else
+            say("" if primary is None or density["compact"] else
                                   "Edits need the patch permission, BLACKOUT and disarmed output.")
         properties.tag.configure(text=(ids.get(primary.name, "") if primary else ""))
         moving_head = primary is not None and {"Pan", "Tilt"} <= primary.channels.keys()
@@ -724,6 +732,13 @@ def build_fixture_console(page, app, open_patch):
         pady = [int(float(value)) for value in (pady if isinstance(pady, (tuple, list)) else str(pady).split())]
         inspector_spacing[widget] = (pady[0], pady[-1]) if pady else (0, 0)
 
+    def show_status_line(*_):
+        # An empty status line still takes a text line; on short windows it only appears with a message.
+        if density["compact"] and not status_line.cget("text"):
+            status_line.grid_remove()
+        else:
+            status_line.grid()
+
     def set_compact(compact):
         if density["compact"] == compact:
             return
@@ -754,14 +769,21 @@ def build_fixture_console(page, app, open_patch):
             apply.grid_configure(row=12, column=0, columnspan=2, padx=0)
             open_patch_button.grid_configure(row=13, column=0, columnspan=2, padx=0)
         stage_caption.pack_configure(pady=(0, 3 if compact else 6))
+        heading.winfo_children()[0].configure(padding=(8, 0, 8, 2) if compact else (8, 4, 8, 8))
+        if compact:
+            kind_label.grid_remove()
+        else:
+            kind_label.grid()
         for tile in tiles.values():
             tile.grid_configure(pady=(0, 3 if compact else 6))
+            tile.configure(height=44 if compact else 56)
         preset_status.pack_configure(pady=(3 if compact else 6, 0))
-        if preset_status.cget("text").startswith("Hover"):
+        if not preset_status.cget("text") or preset_status.cget("text").startswith("Hover"):
             preset_status.configure(text=PRESET_HINT[compact])
         controls.set_compact(compact)
         if compact and status_line.cget("text") == "Edits need the patch permission, BLACKOUT and disarmed output.":
             status_line.configure(text="")
+        show_status_line()
 
     viewport = page.master
     natural = {"height": 0}
