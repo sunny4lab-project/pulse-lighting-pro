@@ -566,6 +566,8 @@ LIGHTKEY_CAPABILITIES = {
 }
 # Keys a Lightkey capability may carry its default (home) DMX value under. Only an integer stored
 # under one of these keys is used; a profile without them gets no defaults (never assumed).
+# A real Lightkey 5.7.4 project keeps project defaults in its "Defaults Preset" (LXDefaultsPreset,
+# an embedded "fpStore" property list); that store is not read yet: no sample with entries exists.
 LIGHTKEY_DEFAULT_KEYS = ("defaultValue", "defaultDMXValue", "homeValue")
 LIGHTKEY_COLOURS = {"red": "Red", "green": "Green", "blue": "Blue", "white": "White", "coolwhite": "White",
                     "amber": "Amber", "uv": "UV", "cyan": "Cyan", "magenta": "Magenta", "yellow": "Yellow",
@@ -722,5 +724,12 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                                                      f"Lightkey project as {where}")[:256]
             profiles.append(built)
     if not profiles and not skipped:
-        raise ProfileFormatError("The Lightkey file contains no fixture profiles")
+        top = references(archive.get("$top", {}))
+        version = text(top.get("appVersion")) if isinstance(top, dict) else ""
+        fixtures = sum(kind(entry) == "LXDMXFixture" for entry in objects)
+        raise ProfileFormatError(
+            "The Lightkey file contains no fixture profiles"
+            + (f" (Lightkey {version}" if version else " (") + f", {len(universes)} universe"
+            + ("s" if len(universes) != 1 else "") + f", {fixtures} patched fixture"
+            + ("s" if fixtures != 1 else "") + "). Add the fixtures in Lightkey, save the project and import it again.")
     return profiles, skipped

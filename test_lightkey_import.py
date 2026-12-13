@@ -147,6 +147,17 @@ class LightkeyTests(unittest.TestCase):
                 profiles, _ = read_profile_file(path)
                 self.assertEqual(sum(item["profile"]["footprint"] == 19 for item in profiles), 1, name)
 
+    def test_empty_project_says_what_it_contains(self):
+        """Structure of a real, empty Lightkey 5.7.4 project: one universe, no profiles."""
+        a = Archive()
+        a.obj("LXDMXUniverse", UUID=a.uuid(uuid.uuid4()), index=1, fixtures=a.array([]))
+        top = a.obj("NSMutableDictionary", appVersion=a.add("5.7.4"))
+        raw = plistlib.loads(a.dump())
+        raw["$top"] = {"root": top} | {"appVersion": raw["$objects"][top.data]["appVersion"]}
+        with self.assertRaisesRegex(ProfileFormatError, r"no fixture profiles \(Lightkey 5.7.4, 1 universe, "
+                                                        r"0 patched fixtures\)"):
+            lightkey_profiles(plistlib.dumps(raw, fmt=plistlib.FMT_BINARY))
+
     def test_not_a_lightkey_file(self):
         with self.assertRaises(ProfileFormatError):
             lightkey_profiles(plistlib.dumps({"hello": "world"}, fmt=plistlib.FMT_BINARY))
