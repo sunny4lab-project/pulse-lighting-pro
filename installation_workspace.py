@@ -27,6 +27,23 @@ def open_installation(app):
                 and not getattr(app,"commissioning_active",False)
                 and not app.external_preview_active())
 
+    def refusal():
+        """Why the console will not configure or arm right now (it used to return silently)."""
+        if not app.command_allowed("hardware",notify=False,audit=False):
+            return ("Sign in as a Lighting Engineer or Administrator to configure physical output: Hardware → "
+                    "Local operator accounts (the first account created is the Administrator).")
+        if app.armed or app.bench_connected or getattr(app,"commissioning_active",False):
+            return "Another physical output session is active. Disarm it before using Installation Output."
+        if app.external_preview_active():
+            return "Stop the OSC, MIDI or remote preview input before configuring physical output."
+        return None
+
+    def explain():
+        reason=refusal()
+        if reason:
+            status.set(reason)
+        return reason
+
     def stop(reason="Disarmed"):
         nonlocal session
         if session is not None:
@@ -58,7 +75,7 @@ def open_installation(app):
 
     def load():
         nonlocal installation
-        if session or not authorized():
+        if session or explain():
             return
         path=filedialog.askopenfilename(parent=window,filetypes=[("Installation JSON","*.json")])
         if not path:
@@ -107,7 +124,7 @@ def open_installation(app):
                    f"{len(installation.routes)} universes · disarmed. Check routes before arming.")
 
     def configure():
-        if session is not None or not authorized():
+        if session is not None or explain():
             return
         try:
             candidate = configure_installation(window, app.patch, getattr(app, "hardware", None))
@@ -129,8 +146,12 @@ def open_installation(app):
             status.set("A supervised acceptance session is open: output stays disarmed until the supervisor "
                        "authorises the armed steps in that session.")
             return
+        if session is None and explain():
+            return
         if session or not installation or not authorized() or not app.patch.blackout:
-            status.set("Start in blackout with an authorized engineer and no other output session.")
+            status.set("Configure or restore the reviewed installation and start in blackout before arming."
+                       if not installation else "Start in blackout with an authorized engineer and no other "
+                                                "output session.")
             return
         from rdm_import import mapping_problems
         unconfirmed=mapping_problems(app.patch)
