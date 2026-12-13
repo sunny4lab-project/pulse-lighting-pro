@@ -136,6 +136,31 @@ class ImporterEvidenceTests(unittest.TestCase):
         self.assertEqual([row["value"] for row in rows][:3], [0, 0, 0])
 
 
+    def test_lightkey_590_layout_ring_colours_gap_and_stop(self):
+        """Structure seen in a Lightkey 5.9.3 wash profile (synthetic values): a command channel that
+        documents only its commands, a second RGB ring, rotation 'Stop' and program 'Off' ranges."""
+        from test_lightkey_import import Archive
+        a = Archive()
+        caps = [a.capability("LXIntensityCapability", 0),
+                a.capability("LXColorComponentCapability", 1, componentName="Red"),
+                a.capability("LXColorComponentCapability", 2, componentName="Red"),        # LED ring
+                a.capability("LXCommandCapability", 3, None, ((11, 16, "Dimmer Smooth"), (231, 245, "Reset All"))),
+                a.capability("LXCustomCapability", 4, "Lens Rotation",
+                             ((0, 127, "Index"), (128, 190, "CW Rotation"), (191, 192, "Stop"))),
+                a.capability("LXCustomCapability", 5, "Built-in Program", ((0, 5, "Off"), (6, 20, "Program 1"))),
+                a.capability("LXZoomCapability", 6)]
+        a.obj("LXFixtureProfile", manufacturer=a.add("WCo"), name=a.add("Wash 7"), personalities=a.array([
+            a.obj("LXPersonality", footprint=7, customName=plistlib.UID(0), capabilities=a.array(caps))]))
+        (built,), _ = lightkey_profiles(a.dump())
+        profile = built["profile"]
+        self.assertEqual(profile["intensity"], [1, 2, 3])
+        rows = propose(fixture_from(profile), profile)
+        self.assertEqual([(row["value"], row["status"]) for row in rows],
+                         [(0, "rule"), (0, "unverified"), (0, "unverified"), (0, "unverified"),
+                          (191, "documented"), (0, "documented"), (None, "missing")])
+        self.assertIn("0–10 carry no documented command", rows[3]["evidence"])
+
+
 class ReviewTests(unittest.TestCase):
     def setUp(self):
         (built,), _ = ofl_profiles(OFL)

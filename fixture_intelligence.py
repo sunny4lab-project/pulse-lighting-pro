@@ -83,6 +83,12 @@ def validate_profile(profile):
                 or any(type(n) is not int or not 1<=n<=footprint for n in protected)):
             raise ValueError("Protected command channels are channel numbers within the footprint")
         result["protected"]=sorted(set(protected))
+    if "intensity" in profile:
+        intensity=profile["intensity"]
+        if (not isinstance(intensity,list) or len(intensity)>footprint
+                or any(type(n) is not int or not 1<=n<=footprint for n in intensity)):
+            raise ValueError("Intensity channels are channel numbers within the footprint")
+        result["intensity"]=sorted(set(intensity))
     return result
 
 

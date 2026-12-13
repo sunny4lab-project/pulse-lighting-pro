@@ -24,6 +24,7 @@ FINE_OF = {"Dimmer": "DimmerFine", "Pan": "PanFine", "Tilt": "TiltFine"}
 COLOURS = {"red": "Red", "green": "Green", "blue": "Blue", "white": "White", "amber": "Amber", "uv": "UV",
            "cyan": "Cyan", "magenta": "Magenta", "yellow": "Yellow", "lime": "Lime"}
 MOVING_ATTRIBUTES = {"Pan", "Tilt"}
+INTENSITY_FUNCTIONS = {"Dimmer", "DimmerFine", *COLOURS.values()}
 
 
 class ProfileFormatError(ValueError):
@@ -107,6 +108,12 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
     commands = sorted({offset for offset in (protected or ()) if type(offset) is int and 1 <= offset <= len(slots)})
     if commands:
         profile["protected"] = commands
+    # Channels the definition declares as intensity or a colour-intensity component, including
+    # second dimmers or LED rings whose names had to be made unique above.
+    intensity = [offset for offset, (function, _name) in enumerate(slots, start=1)
+                 if function in INTENSITY_FUNCTIONS]
+    if intensity:
+        profile["intensity"] = intensity
     meta = {"mode": _clean(mode, f"{len(slots)}-channel"), "source": source, "license": license_name,
             "kind": "moving" if MOVING_ATTRIBUTES & set(channels) else "static",
             "rdm_manufacturer_id": rdm_manufacturer_id, "rdm_model_id": rdm_model_id,

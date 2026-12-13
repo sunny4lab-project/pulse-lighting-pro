@@ -10,9 +10,10 @@ every fixture. Pulse never assumes a channel is safe at zero. A slot is prefille
   command channels (reset, lamp, fans, control) only "no function" style ranges count, because
   "lamp off" or "stop" there is itself a command.
 
-Values from a channel the definition declares as a colour intensity, and any documented value
-on a pan or tilt channel (it moves the fixture when output arms), are prefilled but marked
-unverified. Everything else is missing. Unverified and missing slots must be entered or
+Values from a channel the definition declares as an intensity or colour-intensity component
+(other than the main dimmer), the undocumented values below the first command on a protected
+command channel, and any documented value on a pan or tilt channel (it moves the fixture when
+output arms) are prefilled but marked unverified. Everything else is missing. Unverified and missing slots must be entered or
 confirmed by the operator before the review is accepted, and Installation Output refuses to arm
 a review that still has an unconfirmed slot.
 """
@@ -67,6 +68,16 @@ def _inactive(entries, protected, function):
     return low, f"documented range {low}–{high}: {text}", tier < 3
 
 
+def _command_gap(entries):
+    """(low, high) of the values below the first documented command, or None. A command channel's
+    chart usually lists only what each range does; values outside every range trigger nothing that
+    the profile knows of, so they are offered for confirmation, never accepted on their own."""
+    if not entries:
+        return None
+    first = min(low for low, _high, _label in entries)
+    return (0, first - 1) if first > 0 else None
+
+
 def propose(fixture, profile=None, source=""):
     """One row per DMX slot: {slot, channel, value, status, evidence}.
 
@@ -79,6 +90,7 @@ def propose(fixture, profile=None, source=""):
     profile = profile if usable else {}
     defaults = profile.get("defaults", {})
     protected = set(profile.get("protected", []))
+    intensity = set(profile.get("intensity", []))
     origin = f" ({source})" if source else ""
     rows = []
     for slot in range(1, fixture.footprint + 1):
@@ -97,9 +109,14 @@ def propose(fixture, profile=None, source=""):
             value, text, verified = inactive
             row.update(value=value, status="documented" if verified else "unverified",
                        evidence=text + origin)
-        elif function in COLOUR_INTENSITY:
+        elif function in COLOUR_INTENSITY or slot in intensity:
             row.update(value=0, status="unverified",
-                       evidence=f"Declared colour intensity{origin}: 0 is no output; confirm against the chart")
+                       evidence=f"Declared {'colour ' if function not in INTENSITY_ZERO else ''}intensity"
+                                f"{origin}: 0 is no output; confirm against the chart")
+        elif slot in protected and (gap := _command_gap(_ranges(profile, slot))) is not None:
+            row.update(value=gap[0], status="unverified",
+                       evidence=f"Values {gap[0]}–{gap[1]} carry no documented command{origin}; "
+                                "confirm against the chart")
         if row["status"] == "documented" and function in MOVES:
             row.update(status="unverified", evidence=row["evidence"] + " · moves the fixture when output arms")
         rows.append(row)
