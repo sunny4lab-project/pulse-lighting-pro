@@ -29,7 +29,9 @@ NO_FUNCTION = re.compile(r"\b(no ?function|no ?feature|no ?effect|not used|unuse
                          re.IGNORECASE)
 CLOSED = re.compile(r"\b(closed?|blackout|shutter closed)\b", re.IGNORECASE)
 OFF = re.compile(r"\b(off|stop|stopped|disabled|inactive)\b", re.IGNORECASE)
-OPEN = re.compile(r"\b(open|white)\b", re.IGNORECASE)
+OPEN = re.compile(r"^\s*(open|white|open\s*/\s*white)\s*$", re.IGNORECASE)
+NO_GOBO = re.compile(r"^\s*open \(no gobo\)", re.IGNORECASE)
+BARE_OFF = re.compile(r"^\s*(off|none|no function)\s*$", re.IGNORECASE)
 COMMAND_WORDS = re.compile(r"\b(reset|lamp|fan|calibrat|reboot|firmware|display|program|macro|auto|sound)",
                            re.IGNORECASE)
 
@@ -48,8 +50,12 @@ def _inactive(entries, protected, function):
             # On a command channel only "no function" is safe; "lamp off" / "stop" are commands.
             if NO_FUNCTION.search(text) and not COMMAND_WORDS.search(text):
                 tier = 0
+            elif BARE_OFF.match(text) and low == 0:
+                tier = 3                 # a bare "Off" at 0 (auto run off): confirm it
             else:
                 continue
+        elif NO_GOBO.match(text):
+            tier = 1
         elif CLOSED.search(text) and function in ("Shutter", "Strobe", None):
             tier = 0
         elif NO_FUNCTION.search(text):

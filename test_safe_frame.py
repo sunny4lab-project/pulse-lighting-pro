@@ -161,6 +161,63 @@ class ImporterEvidenceTests(unittest.TestCase):
         self.assertIn("0–10 carry no documented command", rows[3]["evidence"])
 
 
+    def test_lightkey_573_codes_lamp_gobo_open_and_white_components(self):
+        """Structures seen in a Lightkey 5.7.3 rig (synthetic values): warm/cool white and fine
+        components, a lamp capability, an open gobo slot, an effect named 'White Wave' and an
+        auto-run channel whose first range is a bare 'Off'."""
+        from test_lightkey_import import Archive
+        a = Archive()
+        caps = [a.capability("LXIntensityCapability", 0),
+                a.capability("LXColorComponentCapability", 1, componentName="WarmWhite"),
+                a.capability("LXColorComponentCapability", 2, componentName="CoolWhiteFine"),
+                a.capability("LXLampCapability", 3, None, ((100, 105, None), (200, 205, None))),
+                a.capability("LXGoboCapability", 4, None, ((0, 4, None), (5, 9, None))),
+                a.capability("LXCustomCapability", 5, "Effect", ((0, 233, "Colour Chase"), (234, -1, "White Wave"))),
+                a.capability("LXCommandCapability", 6, None, ((0, 0, "Off"), (1, 99, "Auto Run"), (200, -1, "Reset"))),
+                a.capability("LXShutterStrobeCapability", 7, None, ((0, 3, None), (4, -1, None)))]
+        a.obj("LXFixtureProfile", manufacturer=a.add("BCo"), name=a.add("Spot 8"), personalities=a.array([
+            a.obj("LXPersonality", footprint=8, customName=plistlib.UID(0), capabilities=a.array(caps))]))
+        archive = plistlib.loads(a.dump())
+        objects = archive["$objects"]
+        self.lightkey_patch_params(objects)
+        (built,), _ = lightkey_profiles(plistlib.dumps(archive, fmt=plistlib.FMT_BINARY))
+        profile = built["profile"]
+        self.assertEqual(profile["intensity"], [1, 2, 3])
+        self.assertEqual(profile["protected"], [4, 7])
+        rows = propose(fixture_from(profile), profile)
+        self.assertEqual([(row["value"], row["status"]) for row in rows],
+                         [(0, "rule"), (0, "unverified"), (0, "unverified"), (0, "unverified"),
+                          (0, "documented"), (None, "missing"), (0, "unverified"), (None, "missing")])
+        self.assertIn("0–99 carry no documented command", rows[3]["evidence"])     # never "Lamp off"
+        self.assertIn("Open (no gobo)", rows[4]["evidence"])
+        self.assertIn("Lightkey mode 1", " ".join(label for *_r, label in profile["ranges"]["8"]))
+
+    @staticmethod
+    def lightkey_patch_params(objects):
+        """Give the synthetic lamp, gobo and shutter settings the parameters Lightkey writes."""
+        def uid(value):
+            objects.append(value)
+            return plistlib.UID(len(objects) - 1)
+        classes = {i: o.get("$classname") for i, o in enumerate(objects) if isinstance(o, dict) and "$classname" in o}
+        for capability in objects:
+            if not isinstance(capability, dict) or not isinstance(capability.get("$class"), plistlib.UID):
+                continue
+            name = classes.get(capability["$class"].data)
+            if name not in ("LXLampCapability", "LXGoboCapability", "LXShutterStrobeCapability"):
+                continue
+            settings = objects[capability["settings"].data]["NS.objects"]
+            for index, setting in enumerate(settings):
+                params = objects[objects[setting.data]["params"].data]
+                if name == "LXLampCapability":
+                    key, value = "on", index == 1
+                elif name == "LXGoboCapability":
+                    key, value = "goboIdentifier", "builtin.open" if index == 0 else "numeric.1"
+                else:
+                    key, value = "mode", index + 1
+                params["NS.keys"] = [uid(key)]
+                params["NS.objects"] = [uid(value)]
+
+
 class ReviewTests(unittest.TestCase):
     def setUp(self):
         (built,), _ = ofl_profiles(OFL)

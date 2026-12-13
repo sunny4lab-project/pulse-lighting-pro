@@ -61,7 +61,7 @@ def _defaults(defaults, footprint):
 
 def build_profile(manufacturer, model, mode, slots, *, documentation, source, license_name,
                   rdm_manufacturer_id=None, rdm_model_id=None, rdm_personality=None, ranges=None,
-                  defaults=None, protected=None):
+                  defaults=None, protected=None, intensity=None):
     """slots: one (declared_function or None, definition_name) per DMX offset, in order.
     ranges: optional {offset: [(low, high, label), ...]}, the DMX value ranges the definition
     documents for each channel. They are kept for the mapping review and as evidence for the
@@ -110,8 +110,9 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
         profile["protected"] = commands
     # Channels the definition declares as intensity or a colour-intensity component, including
     # second dimmers or LED rings whose names had to be made unique above.
-    intensity = [offset for offset, (function, _name) in enumerate(slots, start=1)
-                 if function in INTENSITY_FUNCTIONS]
+    intensity = sorted({offset for offset, (function, _name) in enumerate(slots, start=1)
+                        if function in INTENSITY_FUNCTIONS}
+                       | {offset for offset in (intensity or ()) if type(offset) is int and 1 <= offset <= len(slots)})
     if intensity:
         profile["intensity"] = intensity
     meta = {"mode": _clean(mode, f"{len(slots)}-channel"), "source": source, "license": license_name,
@@ -581,6 +582,19 @@ LIGHTKEY_COLOURS = {"red": "Red", "green": "Green", "blue": "Blue", "white": "Wh
                     "lime": "Lime"}
 
 
+def _lightkey_meaning(class_name, values, name):
+    """A readable label for one Lightkey setting. Lightkey stores most meanings as numeric codes
+    ('mode', 'type') whose values are not published; those are shown as codes, never interpreted."""
+    if values.get("name"):
+        return str(values["name"])
+    if class_name == "LXGoboCapability" and values.get("goboIdentifier") == "builtin.open":
+        return "Open (no gobo)"
+    if class_name == "LXLampCapability" and "on" in values:
+        return "Lamp on" if values["on"] is True or values["on"] == 1 else "Lamp off"
+    codes = ", ".join(f"{key} {values[key]}" for key in ("mode", "type") if type(values.get(key)) is int)
+    return f"{name} (Lightkey {codes})" if codes else name
+
+
 def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
     import plistlib
     import uuid
@@ -677,7 +691,7 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
             if type(footprint) is not int or not 1 <= footprint <= 512:
                 skipped.append((label, "invalid footprint"))
                 continue
-            per_channel, documented, defaults, protected = {}, {}, {}, set()
+            per_channel, documented, defaults, protected, intensity = {}, {}, {}, set(), set()
             for capability in array(personality.get("capabilities")):
                 channel = item(capability.get("channel"))
                 if type(channel) is not int or not 0 <= channel < footprint:
@@ -703,10 +717,15 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                 if not name:
                     name = class_name.removeprefix("LX").removesuffix("Capability") or f"Channel {channel + 1}"
                 per_channel.setdefault(channel, []).append((function, name))
+                if class_name in ("LXColorComponentCapability", "LXIntensityCapability",
+                                  "LXIntensityFineCapability"):
+                    intensity.add(channel + 1)          # declared light output, whatever the colour name
+                if class_name == "LXLampCapability":
+                    protected.add(channel + 1)
                 for setting, values in zip(array(capability.get("settings")), settings):
                     bounds = dmx_range(setting)
                     if bounds:
-                        meaning = str(values.get("name") or "") or name
+                        meaning = _lightkey_meaning(class_name, values, name)
                         documented.setdefault(channel + 1, []).append((*bounds, meaning))
             slots = []
             for channel in range(footprint):
@@ -718,7 +737,8 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                 slots.append((function, name))
             built, problem = build_profile(manufacturer, model, label, slots, source=source,
                                            license_name=license_name, documentation=f"{source}: {manufacturer} {model}",
-                                           ranges=documented, defaults=defaults, protected=protected)
+                                           ranges=documented, defaults=defaults, protected=protected,
+                                           intensity=intensity)
             if built is None:
                 skipped.append((f"{model} · {label}", problem))
                 continue
@@ -735,8 +755,9 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
         version = text(top.get("appVersion")) if isinstance(top, dict) else ""
         fixtures = sum(kind(entry) == "LXDMXFixture" for entry in objects)
         raise ProfileFormatError(
-            "The Lightkey file contains no fixture profiles"
-            + (f" (Lightkey {version}" if version else " (") + f", {len(universes)} universe"
-            + ("s" if len(universes) != 1 else "") + f", {fixtures} patched fixture"
-            + ("s" if fixtures != 1 else "") + "). Add the fixtures in Lightkey, save the project and import it again.")
+            "The Lightkey file contains no fixture profiles ("
+            + ", ".join(part for part in (f"Lightkey {version}" if version else "",
+                                          f"{len(universes)} universe" + ("s" if len(universes) != 1 else ""),
+                                          f"{fixtures} patched fixture" + ("s" if fixtures != 1 else "")) if part)
+            + "). Add the fixtures in Lightkey, save the project and import it again.")
     return profiles, skipped
