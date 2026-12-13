@@ -29,6 +29,8 @@ TILE_ACTIVE = "#163a44"
 
 ID_PREFIX = {"Moving head": "MH", "Colour wash": "WASH", "Dimmer": "DIM", "Other": "FX"}
 MAIN_STAGE = "Main stage"
+PRESET_HINT = {False: "Hover a preset to see what it needs. + Target sets stage targets.",
+               True: "Hover a preset to see what it needs."}
 
 
 def fixture_ids(fixtures, types):
@@ -103,13 +105,15 @@ class PresetTile(tk.Canvas):
 
 
 def build_fixture_console(page, app, open_patch):
+    density = {"compact": False}
     page.columnconfigure(0, weight=1)
     page.rowconfigure(2, weight=1)
     heading = ttk.Frame(page)
     heading.grid(row=0, column=0, sticky="ew")
     actions = workspace_header(heading, "Control / Fixture management", "Fixtures",
                                "Configure, aim and monitor the fixtures in your show.")
-    ttk.Button(actions, text="+ Add fixture", style="Active.TButton", command=open_patch).pack(side="right")
+    add_button = ttk.Button(actions, text="+ Add fixture", style="Active.TButton", command=open_patch)
+    add_button.pack(side="right")
     cue_label = ttk.Label(actions, style="Accent.TLabel", padding=(12, 6))
     cue_label.pack(side="right", padx=(0, 10))
     show_label = ttk.Label(actions, textvariable=app.show_name, padding=(12, 6)) if hasattr(app, "show_name") \
@@ -148,7 +152,9 @@ def build_fixture_console(page, app, open_patch):
         for part in row.parts:
             part.bind("<Button-1>", lambda _, n=name: (kind.set(n), refresh()))
         type_buttons[name] = row
-    library_total = ttk.Label(library.body, style="Muted.TLabel")
+    library_total = ttk.Label(library.body, style="Muted.TLabel", justify="left")
+    library.body.bind("<Configure>", lambda event: library_total.configure(wraplength=max(80, event.width - 4)),
+                      add="+")
     library_total.pack(side="bottom", anchor="w", pady=(8, 0))
     groups = tk.StringVar(page, value="All")
 
@@ -212,6 +218,8 @@ def build_fixture_console(page, app, open_patch):
     entries["Layer"] = ttk.Combobox(inspector, textvariable=fields["Layer"])
     entries["Layer"].grid(row=10, column=0, columnspan=2, sticky="ew", pady=(2, 6))
     status_line = ttk.Label(inspector, style="Muted.TLabel", wraplength=250, justify="left")
+    inspector.bind("<Configure>", lambda event: status_line.configure(wraplength=max(120, event.width - 4)),
+                   add="+")
     status_line.grid(row=11, column=0, columnspan=2, sticky="w")
     inspected = None
 
@@ -278,8 +286,8 @@ def build_fixture_console(page, app, open_patch):
 
     apply = ttk.Button(inspector, text="Apply patch changes", command=apply_changes, state="disabled")
     apply.grid(row=12, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-    ttk.Button(inspector, text="Open Patch Manager", command=open_patch).grid(
-        row=13, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+    open_patch_button = ttk.Button(inspector, text="Open Patch Manager", command=open_patch)
+    open_patch_button.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(6, 0))
     for widget in (name_entry, entries["Universe"], entries["Address"], entries["Group"], entries["Layer"]):
         widget.bind("<Return>", lambda _: apply_changes())
 
@@ -372,6 +380,8 @@ def build_fixture_console(page, app, open_patch):
     tiles_frame = ttk.Frame(presets.body)
     tiles_frame.pack(fill="x")
     preset_status = ttk.Label(presets.body, style="Muted.TLabel", wraplength=270, justify="left")
+    presets.body.bind("<Configure>", lambda event: preset_status.configure(wraplength=max(120, event.width - 4)),
+                      add="+")
     preset_status.pack(anchor="w", pady=(6, 0))
     tiles = {}
     last_preset = tk.StringVar(page, value="")
@@ -528,7 +538,8 @@ def build_fixture_console(page, app, open_patch):
         for name, button in chip_buttons.items():
             button.configure(text=f"{name} {counts[name]}",
                              style="Active.Compact.TButton" if kind.get() == name else "Compact.TButton")
-        library.tag.configure(text=f"{sum(1 for n in FIXTURE_TYPES if counts[n])} TYPES")
+        type_total = sum(1 for n in FIXTURE_TYPES if counts[n])
+        library.tag.configure(text=f"{type_total} TYPE{'' if type_total == 1 else 'S'}")
         group_total = len(available_groups) - 1
         library_total.configure(text=f"SHOW LIBRARY · {len(types)} fixtures · {group_total} groups")
         needle = query.get().strip().casefold()
@@ -573,9 +584,9 @@ def build_fixture_console(page, app, open_patch):
                 else:
                     value.set(str(getattr(primary, key.lower())) if primary is not None else "")
                 entries[key].configure(state=state)
-            status_line.configure(text="" if primary is None else
+            status_line.configure(text="" if primary is None or density["compact"] else
                                   "Edits need the patch permission, BLACKOUT and disarmed output.")
-        properties.tag.configure(text=(primary.name[:10].upper() if primary else ""))
+        properties.tag.configure(text=(ids.get(primary.name, "") if primary else ""))
         moving_head = primary is not None and {"Pan", "Tilt"} <= primary.channels.keys()
         if moving_head and not artwork.winfo_manager():
             artwork.pack(fill="x", before=summary)
@@ -629,7 +640,7 @@ def build_fixture_console(page, app, open_patch):
         for name, tile in tiles.items():
             tile.set_state(position_presets.preset_state(app, name, chosen), last_preset.get() == name)
         if not preset_status.cget("text") or preset_status.cget("text").startswith("Hover"):
-            preset_status.configure(text="Hover a preset to see what it needs. + Target sets stage targets.")
+            preset_status.configure(text=PRESET_HINT[density["compact"]])
         if hasattr(app, "active_cue"):
             active = app.active_cue
             label = getattr(app, "cue_names", {}).get(active) if active else None
@@ -698,9 +709,90 @@ def build_fixture_console(page, app, open_patch):
     export_button.bind("<Button-1>", lambda _: export())
     query.trace_add("write", lambda *_: refresh())
     page.bind("<Map>", lambda _: refresh())
+    # -- Height fitting --------------------------------------------------------------------
+    # The frame is 1536 × 1024. A 1080p display at 125% scaling leaves about 20% less height, which
+    # pushed the inventory below the fold. Below the frame's natural height the page tightens its
+    # spacing instead (same content, same controls); it scrolls only when even that does not fit.
+    header_text = heading.winfo_children()[0].winfo_children()[0]
+    page_crumb, page_title, page_subtitle = header_text.winfo_children()[:3]
+
+    inspector_spacing = {}
+    for widget in inspector.grid_slaves():
+        if widget in (apply, open_patch_button):
+            continue
+        pady = widget.grid_info().get("pady", 0)
+        pady = [int(float(value)) for value in (pady if isinstance(pady, (tuple, list)) else str(pady).split())]
+        inspector_spacing[widget] = (pady[0], pady[-1]) if pady else (0, 0)
+
+    def set_compact(compact):
+        if density["compact"] == compact:
+            return
+        density["compact"] = compact
+        if compact:
+            page_crumb.pack_forget()
+            page_subtitle.pack_forget()
+        else:
+            page_crumb.pack(anchor="w", before=page_title)
+            page_subtitle.pack(anchor="w", after=page_title)
+        for panel in (library, preview, details, properties, fixtures, presets):
+            panel.configure(pady=6 if compact else 10)
+            panel.head.pack_configure(pady=(0, 4 if compact else 8))
+        upper.grid_configure(pady=(0, 6 if compact else 10))
+        for widget, (top, bottom) in inspector_spacing.items():
+            if compact and bottom:
+                widget.grid_configure(pady=(min(top, 1), 3))
+            else:
+                widget.grid_configure(pady=(top, bottom))
+        if compact:
+            apply.configure(text="Apply changes")
+            open_patch_button.configure(text="Patch Manager")
+            apply.grid_configure(row=12, column=0, columnspan=1, padx=(0, 4))
+            open_patch_button.grid_configure(row=12, column=1, columnspan=1, padx=0)
+        else:
+            apply.configure(text="Apply patch changes")
+            open_patch_button.configure(text="Open Patch Manager")
+            apply.grid_configure(row=12, column=0, columnspan=2, padx=0)
+            open_patch_button.grid_configure(row=13, column=0, columnspan=2, padx=0)
+        stage_caption.pack_configure(pady=(0, 3 if compact else 6))
+        for tile in tiles.values():
+            tile.grid_configure(pady=(0, 3 if compact else 6))
+        preset_status.pack_configure(pady=(3 if compact else 6, 0))
+        if preset_status.cget("text").startswith("Hover"):
+            preset_status.configure(text=PRESET_HINT[compact])
+        controls.set_compact(compact)
+        if compact and status_line.cget("text") == "Edits need the patch permission, BLACKOUT and disarmed output.":
+            status_line.configure(text="")
+
+    viewport = page.master
+    natural = {"height": 0}
+
+    def fit_height(_event=None):
+        if not density["compact"]:
+            natural["height"] = max(natural["height"], page.winfo_reqheight())
+        height = viewport.winfo_height()
+        if height > 1 and natural["height"] > 1:
+            if density["compact"] != (height < natural["height"]):
+                set_compact(height < natural["height"])
+                page.after(30, fit_height)            # re-measure once the new spacing is laid out
+                return
+            # Fill the visible height: the inventory takes what is left instead of a blank band.
+            items = viewport.find_withtag("all")
+            if items:
+                target = max(height, page.winfo_reqheight())
+                if int(float(viewport.itemcget(items[0], "height") or 0)) != target:
+                    viewport.itemconfigure(items[0], height=target)
+                    viewport.configure(scrollregion=viewport.bbox(items[0]))
+
+    viewport.bind("<Configure>", fit_height, add="+")
+    for widget in (page, upper, lower):
+        widget.bind("<Configure>", fit_height, add="+")
+    page.after_idle(fit_height)
+
     page.fixture_console = {"controls": controls, "tiles": tiles, "recall": recall, "apply": apply,
                             "fields": fields, "table": table, "status": status_line,
                             "preset_status": preset_status, "edit_target": edit_target, "export": export,
                             "paging": paging, "turn": turn, "flash": flash, "flashing": flashing,
-                            "reset": reset_selection, "entries": entries}
+                            "reset": reset_selection, "entries": entries, "header_actions": actions,
+                            "add_button": add_button, "set_compact": set_compact, "density": density,
+                            "inspector_tag": properties.tag}
     return refresh

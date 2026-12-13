@@ -608,5 +608,52 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn("Band", app.stage_targets)
 
 
+    def test_profile_library_browses_imports_lightkey_and_saves(self):
+        """Fixtures > Profile library: no RDM fixture needed; a Lightkey project imports and can be kept."""
+        from test_lightkey_import import rig_archive
+        folder = Path(self.config.name)
+        project = folder / "rig.lightkeyproj"
+        project.write_bytes(rig_archive().dump())
+        self.ui["library_button"].invoke()
+        dialog = self.app.profile_library_dialog
+        try:
+            self.root.update()
+            self.assertEqual(dialog.title(), "Fixture profile library")
+            self.assertNotIn("Use for all identical fixtures", dialog.buttons)
+            with mock.patch("profile_dialogs.filedialog.askopenfilename", return_value=str(project)):
+                dialog.buttons["Import file (OFL · GDTF · QLC+ · Lightkey)…"].invoke()
+            self.assertIn("Imported", dialog.status.cget("text"))
+            first = dialog.state["shown"][dialog.tree.get_children()[0]]
+            self.assertEqual(first.origin, "file")        # imported modes are listed first
+            imported = dialog.state["shown"][dialog.tree.selection()[0]]
+            self.assertEqual(imported.origin, "file")
+            saved = folder / "profiles"
+            with mock.patch("profile_library.user_directory", return_value=saved):
+                dialog.buttons["Save to your profiles"].invoke()
+            self.assertIn("Saved", dialog.status.cget("text"))
+            self.assertEqual(len(list(saved.glob("*.json"))), 1)
+        finally:
+            dialog.destroy()
+
+    def test_short_window_tightens_spacing_and_keeps_every_control(self):
+        set_compact, controls = self.ui["set_compact"], self.ui["controls"]
+        try:
+            set_compact(True)
+            self.root.update()
+            self.assertTrue(self.ui["density"]["compact"])
+            self.assertTrue(controls.compact)
+            self.assertEqual(self.ui["apply"].grid_info()["row"], self.ui["apply"].grid_info()["row"])
+            self.assertTrue(all(card.winfo_manager() for card in controls.cards.values()))
+            set_compact(False)
+            self.root.update()
+            self.assertFalse(controls.compact)
+            self.assertEqual(int(self.ui["apply"].grid_info()["columnspan"]), 2)
+        finally:
+            set_compact(False)
+
+    def test_inspector_tag_shows_the_fixture_id(self):
+        self.root.update()
+        self.assertEqual(self.ui["inspector_tag"].cget("text"), "MH-001")
+
 if __name__ == "__main__":
     unittest.main()

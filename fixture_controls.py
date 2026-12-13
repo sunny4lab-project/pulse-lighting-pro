@@ -127,7 +127,9 @@ class FixtureControls(ttk.Frame):
         super().__init__(parent)
         self.app = app
         self.tab_buttons = {}
-        bar = ttk.Frame(self)
+        self.compact = False
+        self.gobo_note = None
+        bar = self.tab_bar = ttk.Frame(self)
         bar.pack(fill="x", pady=(0, 8))
         for index, name in enumerate(TABS):
             button = ttk.Button(bar, text=name, style="Compact.TButton", command=lambda n=name: self.show_tab(n))
@@ -543,9 +545,38 @@ class FixtureControls(ttk.Frame):
             scale = ttk.Scale(self.gobo_slots, from_=0, to=255, variable=variable)
             scale.pack(fill="x")
             scale.bind("<ButtonRelease-1>", lambda _: self.program({"Gobo": round(variable.get())}))
-            ttk.Label(self.gobo_slots, style="Muted.TLabel",
-                      text="Slots not documented for this fixture: exact value 0–255").pack(anchor="w")
+            self.gobo_note = ttk.Label(self.gobo_slots, style="Muted.TLabel",
+                                       text="Slots not documented for this fixture: exact value 0–255")
             self.gobo_scale = variable
+        self.place_gobo_note()
+
+    def place_gobo_note(self):
+        note = self.gobo_note
+        if note is not None and not note.winfo_exists():
+            note = self.gobo_note = None
+        undocumented = note is not None
+        self.cards["Gobo"].title.configure(text="Gobo · raw 0–255" if undocumented and self.compact else "Gobo")
+        if note is None:
+            return
+        if self.compact:
+            note.pack_forget()
+        else:
+            note.pack(anchor="w")
+
+    def set_compact(self, compact):
+        """Tighter spacing for short windows; every card and control stays."""
+        if compact == self.compact:
+            return
+        self.compact = compact
+        pad, gap, inner = (4, 3, 2) if compact else (8, 6, 6)
+        self.tab_bar.pack_configure(pady=(0, 4 if compact else 8))
+        for card in set(self.cards.values()):
+            card.configure(padx=pad, pady=pad)
+            card.body.pack_configure(pady=(inner, 0))
+            info = card.grid_info()
+            if info and int(info.get("row", 0)) > 0:
+                card.grid_configure(pady=(gap, 0))
+        self.place_gobo_note()
 
     def toggle_frost(self):
         value, _mixed = _value_of(self.app, self.names(), "Frost")

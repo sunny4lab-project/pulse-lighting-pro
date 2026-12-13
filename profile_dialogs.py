@@ -5,11 +5,12 @@ manufacturer, model and personality and saved to the operator's profile library,
 so it is applied automatically to every identical fixture from then on.
 """
 import tkinter as tk
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from fixture_catalog import Entry, entry_from_item, rank, search
 
-GOOD, WARN, MUTED = "#3ddc97", "#f5b84b", "#8b9bb4"
+GOOD, WARN, MUTED, BAD = "#3ddc97", "#f5b84b", "#8b9bb4", "#ff6b6b"
 FUNCTION_CHOICES = ("Dimmer", "DimmerFine", "Pan", "PanFine", "Tilt", "TiltFine", "MovementSpeed", "Red", "Green",
                     "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow", "Lime", "ColorWheel",
                     "Color macro", "Strobe", "Shutter", "Zoom", "Focus", "Gobo", "GoboRotation", "Prism",
@@ -22,7 +23,7 @@ def evidence_text(responder):
            else None,
            f"model {responder['model_id']:04X}" if type(responder.get("model_id")) is int else None,
            f"personality {responder.get('personality', '')}" if responder.get("personality") else None,
-           f"{responder.get('footprint')} channels"]
+           f"{responder.get('footprint')} channels" if responder.get("footprint") else None]
     return " · ".join(part for part in ids if part)
 
 
@@ -48,13 +49,35 @@ def _scrolled_tree(parent, columns, height):
 
 
 # ----- chooser -------------------------------------------------------------------------
+def open_profile_library(parent, app):
+    """Browse the offline profile library without a fixture: search, inspect channels, import files.
+
+    Imported definitions (OFL, GDTF, QLC+, Lightkey) can be saved to your profiles. Nothing is patched
+    and no output is sent from here.
+    """
+    from fixture_catalog import load_catalog
+
+    entries, problems = load_catalog()
+    dialog = open_profile_chooser(parent, app, {"manufacturer": "Fixture profile library", "footprint": None},
+                                  entries, None, None)
+    if problems:
+        dialog.status.configure(text=f"{len(problems)} profile file(s) could not be read: "
+                                     + "; ".join(problems[:3]), foreground=WARN)
+    return dialog
+
+
 def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
-    """Search the offline library, your profiles and imported files; hand the chosen entry to on_use."""
+    """Search the offline library, your profiles and imported files; hand the chosen entry to on_use.
+
+    Without a footprint (on_use None) the chooser only browses: it lists every mode and offers
+    "Save to your profiles" for imported definitions.
+    """
     from fixture_formats import ProfileFormatError, read_profile_file
 
     footprint = responder.get("footprint")
+    browsing = footprint is None
     dialog = tk.Toplevel(parent)
-    dialog.title("Choose a fixture profile")
+    dialog.title("Fixture profile library" if browsing else "Choose a fixture profile")
     dialog.geometry("1180x660")
     dialog.minsize(900, 520)
     dialog.transient(parent)
@@ -64,7 +87,10 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
               text=f"{responder.get('manufacturer', '')} {responder.get('model', '')}".strip()).pack(anchor="w")
     ttk.Label(frame, style="Muted.TLabel", text=evidence_text(responder)).pack(anchor="w")
     ttk.Label(frame, style="Muted.TLabel", wraplength=1100, justify="left",
-              text="Best matches come first: RDM manufacturer and model, personality, names, and always the same "
+              text="Search the offline library, your profiles and imported files. Library profiles come from Open "
+                   "Fixture Library and QLC+ as their authors published them; check one against your fixture's "
+                   "manual before patching with it." if browsing else
+                   "Best matches come first: RDM manufacturer and model, personality, names, and always the same "
                    "channel count. Library profiles come from Open Fixture Library and QLC+ as their authors "
                    "published them; check the chosen one against your fixture's manual.").pack(anchor="w",
                                                                                              pady=(2, 8))
@@ -73,8 +99,9 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
     ttk.Label(bar, text="Search", style="Muted.TLabel").pack(side="left")
     query = tk.StringVar()
     ttk.Entry(bar, textvariable=query, width=40).pack(side="left", padx=(4, 10))
-    same_size = tk.BooleanVar(value=True)
-    ttk.Checkbutton(bar, variable=same_size, text=f"Only {footprint}-channel modes").pack(side="left")
+    same_size = tk.BooleanVar(value=not browsing)
+    if not browsing:
+        ttk.Checkbutton(bar, variable=same_size, text=f"Only {footprint}-channel modes").pack(side="left")
     count = ttk.Label(frame, style="Muted.TLabel", wraplength=1100, justify="left")
     count.pack(anchor="w", pady=(4, 0))
 
@@ -114,7 +141,7 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
             state["shown"][iid] = entry
             origin = {"yours": "Your profiles", "file": "Imported file", "example": "Pulse examples"}.get(
                 entry.origin, entry.source)
-            tree.insert("", "end", iid=iid, tags=("evidence" if why else "row",), values=(why or ("—" if entry.footprint == footprint else
+            tree.insert("", "end", iid=iid, tags=("evidence" if why else "row",), values=(why or ("—" if entry.footprint == footprint or browsing else
                                                              f"{entry.footprint} channels"),
                                                     entry.profile["manufacturer"], entry.profile["model"],
                                                     entry.mode, entry.footprint, entry.kind, origin))
@@ -130,7 +157,7 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
         else:
             count.configure(text=f"{len(listed)} shown", foreground=MUTED)
         children = tree.get_children()
-        if children and (evidence or text):
+        if children and (evidence or text or (browsing and state["files"])):
             tree.selection_set(children[0])           # never preselect an unrelated fixture
         show()
 
@@ -191,6 +218,13 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
         same_size.set(True)
         populate()
         modes = ", ".join(f"{entry.mode} ({entry.footprint} ch)" for entry in imported[:8]) or "none"
+        if browsing:
+            status.configure(foreground=GOOD if imported else WARN, text=(
+                f"Imported {len(imported)} mode{'s' if len(imported) != 1 else ''} from {Path(path).name}: {modes}. "
+                "Select one and choose Save to your profiles to keep it."
+                + (f" {len(skipped)} mode(s) could not be used: " + "; ".join(f"{name} ({why})" for name, why in
+                                                                            skipped[:4]) if skipped else "")))
+            return
         status.configure(foreground=GOOD if fitting else WARN, text=(
             f"Imported {len(imported)} mode{'s' if len(imported) != 1 else ''}: {modes}."
             + (f" {len(skipped)} mode(s) could not be used: " + "; ".join(f"{name} ({why})" for name, why in
@@ -202,22 +236,57 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
         dialog.destroy()
         on_create(None)
 
+    def keep():
+        """Browse mode: save the selected imported definition to your profiles."""
+        from profile_library import save_profile
+        entry = selected()
+        if entry is None:
+            status.configure(text="Select a profile first.", foreground=WARN)
+            return
+        if entry.origin != "file":
+            status.configure(text="This profile is already in the library; import a file to add a new one.",
+                             foreground=MUTED)
+            return
+        allowed = getattr(app, "command_allowed", None)
+        if allowed is not None and not allowed("patch"):
+            return
+        try:
+            target = save_profile(entry.profile)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            status.configure(text=f"Could not save this profile: {exc}", foreground=BAD)
+            return
+        status.configure(text=f"Saved {entry.profile['manufacturer']} {entry.profile['model']} "
+                              f"({entry.mode}, {entry.footprint} ch) to your profiles as {target.name}.",
+                         foreground=GOOD)
+
     buttons = ttk.Frame(frame)
     buttons.pack(fill="x", pady=(8, 0))
     dialog.buttons = {}
-    for label, command, style in (("Use for all identical fixtures", use, "Active.Compact.TButton"),
-                                  ("Edit a copy…", edit_copy, "Compact.TButton"),
-                                  ("Import file (OFL · GDTF · QLC+ · Lightkey)…", import_file, "Compact.TButton"),
-                                  ("Create custom profile…", create, "Compact.TButton")):
+    def identify():
+        dialog.destroy()
+        app.select_workspace("Fixture Intelligence", "Fixtures")
+
+    actions = ((("Save to your profiles", keep, "Active.Compact.TButton"),
+                ("Import file (OFL · GDTF · QLC+ · Lightkey)…", import_file, "Compact.TButton"),
+                *((("Identify a fixture…", identify, "Compact.TButton"),)
+                  if hasattr(app, "select_workspace") else ())) if browsing else
+               (("Use for all identical fixtures", use, "Active.Compact.TButton"),
+                ("Edit a copy…", edit_copy, "Compact.TButton"),
+                ("Import file (OFL · GDTF · QLC+ · Lightkey)…", import_file, "Compact.TButton"),
+                ("Create custom profile…", create, "Compact.TButton")))
+    for label, command, style in actions:
         dialog.buttons[label] = ttk.Button(buttons, text=label, style=style, command=command)
         dialog.buttons[label].pack(side="left", padx=(0, 4))
-    ttk.Button(buttons, text="Cancel", style="Compact.TButton", command=dialog.destroy).pack(side="right")
+    ttk.Button(buttons, text="Close" if browsing else "Cancel", style="Compact.TButton",
+               command=dialog.destroy).pack(side="right")
     tree.bind("<<TreeviewSelect>>", show)
-    tree.bind("<Double-1>", lambda _event: use())
+    if not browsing:
+        tree.bind("<Double-1>", lambda _event: use())
     query.trace_add("write", populate)
     same_size.trace_add("write", populate)
     populate()
     dialog.tree, dialog.state, dialog.query, dialog.same_size = tree, state, query, same_size
+    dialog.status, dialog.import_file = status, import_file
     return dialog
 
 
