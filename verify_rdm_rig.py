@@ -89,11 +89,6 @@ def review_answers(calls):
         calls.append(title)
         if title in ("Fixture manufacturer", "Fixture model", "Reviewed channel chart"):
             return initialvalue or "Rig test"
-        if title == "Fixture safe frame":
-            safe = [0] * 19
-            for axis in ("Pan", "Tilt"):            # pan and tilt centred, everything else at zero
-                safe[PROFILE["channels"][axis] - 1] = 128
-            return ",".join(map(str, safe))
         if title == "Physical attributes":
             return ",".join(transmitted())
         if title == "Reviewed channel range":
@@ -158,7 +153,12 @@ def verify():
     # 3. One output review for eight identical fixtures --------------------------------
     from installation_configuration import configure_installation
     calls = []
+    from safe_frame import scripted_review
+    safe = [0] * 19
+    for axis in ("Pan", "Tilt"):            # pan and tilt centred, everything else from the chart
+        safe[PROFILE["channels"][axis] - 1] = 128
     with mock.patch("installation_configuration.simpledialog.askstring", side_effect=review_answers(calls)), \
+            mock.patch("installation_configuration.review_safe_frame", scripted_review(safe, calls)), \
             mock.patch("installation_configuration.messagebox.askyesno", return_value=True):
         config = configure_installation(root, app.patch, manager)
     require(len(config["fixtures"]) == 8, "Every fixture needs a reviewed entry")

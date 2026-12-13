@@ -247,14 +247,15 @@ class SharedReviewTests(unittest.TestCase):
             asked.append((title, initialvalue))
             if title in ("Fixture manufacturer", "Fixture model", "Reviewed channel chart"):
                 return initialvalue or "Documented"
-            if title == "Fixture safe frame":
-                return ",".join("0" * 1 for _ in range(19 if "LED WASH" in prompt else 4))
             if title == "Physical attributes":
                 return "Dimmer,Red"
             return "0,255"
 
         routes = SimpleRoutes({"8": {"protocol": "Art-Net", "host": "127.0.0.1"}})
+        from safe_frame import scripted_review
         with mock.patch("installation_configuration.simpledialog.askstring", side_effect=answer), \
+                mock.patch("installation_configuration.review_safe_frame",
+                           scripted_review(lambda fixture: [0] * fixture.footprint, asked)), \
                 mock.patch("installation_configuration.messagebox.askyesno", return_value=share):
             config = configure_installation(None, self.patch, routes)
         return config, asked

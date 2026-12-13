@@ -47,6 +47,10 @@ class Installation:
                                        <=ranges["Strobe"][1]<=entry.channel_limits["Strobe"][1]):
                 raise ValueError("Strobe needs a reviewed range inside the fixture's strobe limit")
             channels=fixture.channels
+            from safe_frame import check_review
+            if len(entry.safe_slots)!=fixture.footprint:
+                raise ValueError(f"{entry.name}: the safe frame needs one value per slot")
+            check_review(record.get("safe_review"),list(entry.safe_slots),entry.name)
             if entry.safe_slots[channels["Dimmer"]-1] or (
                     "DimmerFine" in channels and entry.safe_slots[channels["DimmerFine"]-1]):
                 raise ValueError("Every safe frame must have zero dimmer")

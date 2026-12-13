@@ -52,11 +52,21 @@ def _ranges(ranges, footprint):
     return result
 
 
+def _defaults(defaults, footprint):
+    """{offset: value} as the definition declares it -> the profile's 'defaults' field."""
+    return {str(offset): value for offset, value in sorted((defaults or {}).items())
+            if type(offset) is int and 1 <= offset <= footprint and type(value) is int and 0 <= value <= 255}
+
+
 def build_profile(manufacturer, model, mode, slots, *, documentation, source, license_name,
-                  rdm_manufacturer_id=None, rdm_model_id=None, rdm_personality=None, ranges=None):
+                  rdm_manufacturer_id=None, rdm_model_id=None, rdm_personality=None, ranges=None,
+                  defaults=None, protected=None):
     """slots: one (declared_function or None, definition_name) per DMX offset, in order.
     ranges: optional {offset: [(low, high, label), ...]}, the DMX value ranges the definition
-    documents for each channel. They are kept for the mapping review; nothing is inferred from them.
+    documents for each channel. They are kept for the mapping review and as evidence for the
+    proposed safe frame; no channel function is inferred from them.
+    defaults: optional {offset: value}, the default (home) value the definition declares.
+    protected: optional offsets of command / maintenance channels (reset, lamp, fans, control).
 
     Returns (profile, problem). A declared function is used once; a second channel declaring
     the same function keeps its own name, so no function is ever duplicated or guessed.
@@ -91,6 +101,12 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
     documented = _ranges(ranges, len(slots))
     if documented:
         profile["ranges"] = documented
+    declared = _defaults(defaults, len(slots))
+    if declared:
+        profile["defaults"] = declared
+    commands = sorted({offset for offset in (protected or ()) if type(offset) is int and 1 <= offset <= len(slots)})
+    if commands:
+        profile["protected"] = commands
     meta = {"mode": _clean(mode, f"{len(slots)}-channel"), "source": source, "license": license_name,
             "kind": "moving" if MOVING_ATTRIBUTES & set(channels) else "static",
             "rdm_manufacturer_id": rdm_manufacturer_id, "rdm_model_id": rdm_model_id,
@@ -175,9 +191,52 @@ def _ofl_ranges(channel):
             continue
         bounds = capability.get("dmxRange") or ([0, 255] if len(capabilities) == 1 else None)
         if isinstance(bounds, list) and len(bounds) == 2:
-            label = capability.get("comment") or capability.get("type") or ""
+            kind = str(capability.get("type") or "")
+            label = capability.get("comment") or kind
+            if kind == "ShutterStrobe" and capability.get("shutterEffect"):
+                label = f"{label} · shutter {capability['shutterEffect']}" if capability.get("comment") \
+                    else f"Shutter {capability['shutterEffect']}"
+            elif kind == "NoFunction" and capability.get("comment"):
+                label = f"No function · {capability['comment']}"
             result.append((bounds[0], bounds[1], str(label)))
     return result
+
+
+def _ofl_protected(channel):
+    """Maintenance capabilities (reset, lamp, fan, display) mark a protected command channel."""
+    if not isinstance(channel, dict):
+        return False
+    capabilities = channel.get("capabilities") or ([channel["capability"]] if "capability" in channel else [])
+    return any(isinstance(capability, dict) and capability.get("type") == "Maintenance" for capability in capabilities)
+
+
+def _ofl_default(channel):
+    """(coarse, fine) default values an OFL channel declares, or None for each one it does not.
+
+    defaultValue is a DMX value in the channel's resolution, or a percentage."""
+    if not isinstance(channel, dict) or "defaultValue" not in channel:
+        return None, None
+    value = channel["defaultValue"]
+    fine = bool(channel.get("fineChannelAliases"))
+    resolution = channel.get("dmxValueResolution") or ("16bit" if fine else "8bit")
+    if isinstance(value, str) and value.strip().endswith("%"):
+        try:
+            share = float(value.strip()[:-1]) / 100
+        except ValueError:
+            return None, None
+        if not 0 <= share <= 1:
+            return None, None
+        if fine:
+            full = round(share * 65535)
+            return full >> 8, full & 255
+        return round(share * 255), None
+    if type(value) is not int or value < 0:
+        return None, None
+    if resolution == "8bit":
+        return (value, None) if value <= 255 else (None, None)
+    if resolution == "16bit" and fine and value <= 65535:
+        return value >> 8, value & 255
+    return None, None
 
 
 def ofl_profiles(data, manufacturer_key="", manufacturers=None, *, source="Open Fixture Library",
@@ -188,14 +247,23 @@ def ofl_profiles(data, manufacturer_key="", manufacturers=None, *, source="Open 
     maker = manufacturers.get(manufacturer_key, {}) if manufacturer_key else {}
     manufacturer = maker.get("name") or data.get("manufacturer") or manufacturer_key or "Unknown"
     available = data.get("availableChannels") or {}
-    functions, fines = {}, {}
+    functions, fines, defaults, protected = {}, {}, {}, set()
     for key, channel in available.items():
         if not isinstance(channel, dict):
             continue
         function = _ofl_function(dict(channel, _name=channel.get("name", key)))
         functions[key] = function
+        coarse, fine = _ofl_default(channel)
+        if coarse is not None:
+            defaults[key] = coarse
+        if _ofl_protected(channel):
+            protected.add(key)
         for index, alias in enumerate(channel.get("fineChannelAliases") or []):
             fines[alias] = FINE_OF.get(function) if index == 0 else None
+            if index == 0 and fine is not None:
+                defaults[alias] = fine
+            if key in protected:
+                protected.add(alias)
     rdm = data.get("rdm") or {}
     profiles, skipped = [], []
     for mode in data["modes"]:
@@ -214,6 +282,8 @@ def ofl_profiles(data, manufacturer_key="", manufacturers=None, *, source="Open 
             manufacturer, data.get("name", "Fixture"), name, slots, source=source, license_name=license_name,
             documentation=f"{source}: {manufacturer} {data.get('name')}",
             ranges={offset: _ofl_ranges(available.get(key)) for offset, key in enumerate(keys, start=1) if key},
+            defaults={offset: defaults[key] for offset, key in enumerate(keys, start=1) if key in defaults},
+            protected={offset for offset, key in enumerate(keys, start=1) if key in protected},
             rdm_manufacturer_id=maker.get("rdmId"), rdm_model_id=rdm.get("modelId"),
             rdm_personality=mode.get("rdmPersonalityIndex"))
         if built:
@@ -265,12 +335,23 @@ def qxf_profiles(text, *, source="QLC+ fixture definition", license_name="As sup
         raise ProfileFormatError("Expected a QLC+ fixture definition (.qxf)")
     manufacturer = (_child(root, "Manufacturer").text if _child(root, "Manufacturer") is not None else "") or ""
     model = (_child(root, "Model").text if _child(root, "Model") is not None else "") or ""
-    channels, documented = {}, {}
+    channels, documented, defaults, protected = {}, {}, {}, set()
     for channel in _children(root, "Channel"):
-        channels[channel.get("Name", "")] = _qlc_function(channel)
-        documented[channel.get("Name", "")] = [
-            (_integer(capability.get("Min")), _integer(capability.get("Max")), (capability.text or "").strip())
+        label = channel.get("Name", "")
+        channels[label] = _qlc_function(channel)
+        documented[label] = [
+            (_integer(capability.get("Min")), _integer(capability.get("Max")),
+             (capability.text or "").strip() or capability.get("Preset") or "")
             for capability in _children(channel, "Capability")]
+        group = _child(channel, "Group")
+        kind = (group.text or "").strip() if group is not None else ""
+        if not documented[label] and kind == "NoFunction":
+            documented[label] = [(0, 255, "No function")]
+        default = _integer(channel.get("Default"))
+        if default is not None and 0 <= default <= 255:
+            defaults[label] = default
+        if kind == "Maintenance" or (channel.get("Preset") or "").startswith(("Reset", "Lamp", "Fan")):
+            protected.add(label)
     profiles, skipped = [], []
     for mode in _children(root, "Mode"):
         name = mode.get("Name", "Mode")
@@ -286,7 +367,11 @@ def qxf_profiles(text, *, source="QLC+ fixture definition", license_name="As sup
         built, problem = build_profile(manufacturer, model, name, slots, source=source, license_name=license_name,
                                        documentation=f"{source}: {manufacturer} {model}",
                                        ranges={offset: documented.get(label, [])
-                                               for offset, (_function, label) in enumerate(slots, start=1)})
+                                               for offset, (_function, label) in enumerate(slots, start=1)},
+                                       defaults={offset: defaults[label] for offset, (_function, label)
+                                                 in enumerate(slots, start=1) if label in defaults},
+                                       protected={offset for offset, (_function, label)
+                                                  in enumerate(slots, start=1) if label in protected})
         if built:
             kind = _child(root, "Type")
             built["meta"]["categories"] = [kind.text] if kind is not None and kind.text else []
@@ -297,6 +382,24 @@ def qxf_profiles(text, *, source="QLC+ fixture definition", license_name="As sup
 
 
 # ----- GDTF (.gdtf) ---------------------------------------------------------------------
+GDTF_PROTECTED = re.compile(r"^(Control\d*|Function|DMXInput|Dummy|.*Reset.*|Lamp.*|Fans?\d*|Display.*)$")
+
+
+def _gdtf_value(text, width):
+    """A GDTF DMX value "value/bytes" scaled to `width` bytes, as a list of byte values (coarse first)."""
+    parts = str(text or "").strip().split("/")
+    if len(parts) != 2:
+        return None
+    value, size = _integer(parts[0]), _integer(parts[1])
+    if value is None or size is None or not 1 <= size <= 4 or not 0 <= value < 256 ** size:
+        return None
+    if width >= size:
+        value <<= 8 * (width - size)
+    else:
+        value >>= 8 * (size - width)
+    return [(value >> (8 * (width - 1 - index))) & 255 for index in range(width)]
+
+
 GDTF_ATTRIBUTES = {
     "Dimmer": "Dimmer", "Pan": "Pan", "Tilt": "Tilt", "PanTiltSpeed": "MovementSpeed",
     "PositionMSpeed": "MovementSpeed", "PanMSpeed": None,
@@ -338,6 +441,7 @@ def gdtf_profiles(raw, *, source="GDTF", license_name="As supplied"):
     for mode in (_children(modes, "DMXMode") if modes is not None else []):
         name = mode.get("Name", "Mode")
         table, problem = {}, None
+        documented, defaults, protected = {}, {}, set()
         channels = _child(mode, "DMXChannels")
         for channel in (_children(channels, "DMXChannel") if channels is not None else []):
             offsets = (channel.get("Offset") or "").strip()
@@ -352,6 +456,35 @@ def gdtf_profiles(raw, *, source="GDTF", license_name="As supplied"):
                 break
             logical = _child(channel, "LogicalChannel")
             attribute = logical.get("Attribute", "") if logical is not None else ""
+            functions = _children(logical, "ChannelFunction") if logical is not None else []
+            # Default: GDTF 1.0 puts it on the DMXChannel, 1.1+ on the (first) channel function.
+            default = _gdtf_value(channel.get("Default") or (functions[0].get("Default") if functions else None),
+                                  len(numbers))
+            if default:
+                for number, value in zip(numbers, default):
+                    defaults[number] = value
+            if any(GDTF_PROTECTED.match(function.get("Attribute", "") or attribute) for function in functions) \
+                    or GDTF_PROTECTED.match(attribute):
+                protected.update(numbers)
+            starts = []
+            for function in functions:
+                begin = _gdtf_value(function.get("DMXFrom"), 1)
+                label = function.get("Name") or function.get("Attribute") or attribute
+                if begin:
+                    starts.append((begin[0], label, function))
+            starts.sort(key=lambda item: item[0])
+            for index, (low, label, function) in enumerate(starts):
+                high = (starts[index + 1][0] - 1) if index + 1 < len(starts) else 255
+                sets = [(begin[0], set_.get("Name") or label) for set_ in _children(function, "ChannelSet")
+                        for begin in [_gdtf_value(set_.get("DMXFrom"), 1)] if begin and set_.get("Name")]
+                if sets:
+                    sets.sort()
+                    for position, (set_low, set_label) in enumerate(sets):
+                        set_high = (sets[position + 1][0] - 1) if position + 1 < len(sets) else high
+                        if low <= set_low <= set_high <= high:
+                            documented.setdefault(numbers[0], []).append((set_low, set_high, set_label))
+                elif low <= high:
+                    documented.setdefault(numbers[0], []).append((low, high, label))
             function = GDTF_ATTRIBUTES.get(attribute)
             label = attribute or f"Channel {numbers[0]}"
             geometry = channel.get("Geometry", "")
@@ -376,6 +509,7 @@ def gdtf_profiles(raw, *, source="GDTF", license_name="As supplied"):
         built, problem = build_profile(
             manufacturer, model, name, [table[number] for number in sorted(table)], source=source,
             license_name=license_name, documentation=f"{source}: {manufacturer} {model}",
+            ranges=documented, defaults=defaults, protected=protected,
             rdm_manufacturer_id=rdm_manufacturer, rdm_model_id=rdm_model, rdm_personality=personalities.get(name))
         if built:
             profiles.append(built)
@@ -430,6 +564,9 @@ LIGHTKEY_CAPABILITIES = {
     "LXShutterStrobeCapability": "Shutter", "LXPrismCapability": "Prism", "LXColorWheelCapability": "ColorWheel",
     "LXGoboWheelCapability": "Gobo",
 }
+# Keys a Lightkey capability may carry its default (home) DMX value under. Only an integer stored
+# under one of these keys is used; a profile without them gets no defaults (never assumed).
+LIGHTKEY_DEFAULT_KEYS = ("defaultValue", "defaultDMXValue", "homeValue")
 LIGHTKEY_COLOURS = {"red": "Red", "green": "Green", "blue": "Blue", "white": "White", "coolwhite": "White",
                     "amber": "Amber", "uv": "UV", "cyan": "Cyan", "magenta": "Magenta", "yellow": "Yellow",
                     "lime": "Lime"}
@@ -531,7 +668,7 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
             if type(footprint) is not int or not 1 <= footprint <= 512:
                 skipped.append((label, "invalid footprint"))
                 continue
-            per_channel, documented = {}, {}
+            per_channel, documented, defaults, protected = {}, {}, {}, set()
             for capability in array(personality.get("capabilities")):
                 channel = item(capability.get("channel"))
                 if type(channel) is not int or not 0 <= channel < footprint:
@@ -548,14 +685,19 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                 elif class_name == "LXCommandCapability":
                     names = [str(values.get("name")) for values in settings if values.get("name")]
                     name = name or (" / ".join(names) if names else "Command")
+                    protected.add(channel + 1)
+                for key in LIGHTKEY_DEFAULT_KEYS:
+                    value = item(capability.get(key))
+                    if type(value) is int and -128 <= value <= 255:
+                        defaults[channel + 1] = value & 255
+                        break
                 if not name:
                     name = class_name.removeprefix("LX").removesuffix("Capability") or f"Channel {channel + 1}"
                 per_channel.setdefault(channel, []).append((function, name))
                 for setting, values in zip(array(capability.get("settings")), settings):
                     bounds = dmx_range(setting)
                     if bounds:
-                        meaning = (str(values.get("name") or "") if class_name == "LXCommandCapability"
-                                   else "") or name
+                        meaning = str(values.get("name") or "") or name
                         documented.setdefault(channel + 1, []).append((*bounds, meaning))
             slots = []
             for channel in range(footprint):
@@ -567,7 +709,7 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                 slots.append((function, name))
             built, problem = build_profile(manufacturer, model, label, slots, source=source,
                                            license_name=license_name, documentation=f"{source}: {manufacturer} {model}",
-                                           ranges=documented)
+                                           ranges=documented, defaults=defaults, protected=protected)
             if built is None:
                 skipped.append((f"{model} · {label}", problem))
                 continue

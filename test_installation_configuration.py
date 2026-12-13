@@ -7,6 +7,7 @@ try:
 except ImportError:  # No Tk on this Python; the dialog tests below are skipped.
     configure_installation = None
 from installation_output import Installation
+from safe_frame import scripted_review
 from patch_engine import Fixture, Patch
 from stage_renderer import physical_stage_values
 
@@ -19,9 +20,10 @@ class InstallationConfigurationTest(unittest.TestCase):
 
     @unittest.skipIf(configure_installation is None, "tkinter is not available")
     def test_gui_configuration_passes_existing_safety_validator(self):
-        answers = ["Maker", "Manual, two-channel mode", "Head", "0,128",
+        answers = ["Maker", "Manual, two-channel mode", "Head",
                    "64,192", "Dimmer,Pan", "0,255", "Art-Net", "127.0.0.1"]
-        with patch("installation_configuration.simpledialog.askstring", side_effect=answers):
+        with patch("installation_configuration.simpledialog.askstring", side_effect=answers), \
+                patch("installation_configuration.review_safe_frame", scripted_review([0, 128])):
             config = configure_installation(None, self.patch)
         installation = Installation(self.patch, config)
         self.assertEqual(installation.plan.safe_frames()[1][16:18], bytes((0, 128)))
@@ -32,8 +34,9 @@ class InstallationConfigurationTest(unittest.TestCase):
     def test_assigned_usb_interface_needs_no_typed_route(self):
         route = {"protocol": "ENTTEC", "port": "COM3", "case_serial": "01234567", "firmware": "2.4"}
         hardware = SimpleNamespace(routes=lambda: ({"1": route}, {}))
-        answers = ["Maker", "Manual, two-channel mode", "Head", "0,128", "64,192", "Dimmer,Pan", "0,255"]
-        with patch("installation_configuration.simpledialog.askstring", side_effect=answers) as asked:
+        answers = ["Maker", "Manual, two-channel mode", "Head", "64,192", "Dimmer,Pan", "0,255"]
+        with patch("installation_configuration.simpledialog.askstring", side_effect=answers) as asked, \
+                patch("installation_configuration.review_safe_frame", scripted_review([0, 128])):
             config = configure_installation(None, self.patch, hardware)
         self.assertEqual(asked.call_count, len(answers))
         self.assertEqual(config["routes"], {"1": route})
@@ -42,8 +45,9 @@ class InstallationConfigurationTest(unittest.TestCase):
     @unittest.skipIf(configure_installation is None, "tkinter is not available")
     def test_unplugged_assignment_stops_configuration(self):
         hardware = SimpleNamespace(routes=lambda: ({}, {1: "Assigned interface is not plugged in"}))
-        answers = ["Maker", "Manual, two-channel mode", "Head", "0,128", "64,192", "Dimmer,Pan", "0,255"]
-        with patch("installation_configuration.simpledialog.askstring", side_effect=answers):
+        answers = ["Maker", "Manual, two-channel mode", "Head", "64,192", "Dimmer,Pan", "0,255"]
+        with patch("installation_configuration.simpledialog.askstring", side_effect=answers), \
+                patch("installation_configuration.review_safe_frame", scripted_review([0, 128])):
             with self.assertRaisesRegex(ValueError, "not plugged in"):
                 configure_installation(None, self.patch, hardware)
 

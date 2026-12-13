@@ -69,6 +69,20 @@ def validate_profile(profile):
         result["rdm"]=dict(rdm)
     if "ranges" in profile:
         result["ranges"]=validate_ranges(profile["ranges"],footprint)
+    if "defaults" in profile:
+        defaults=profile["defaults"]
+        if (not isinstance(defaults,dict) or len(defaults)>footprint
+                or any(not isinstance(k,str) or not k.isascii() or not k.isdecimal() or len(k)>3
+                       or not 1<=int(k)<=footprint or type(v) is not int or not 0<=v<=255
+                       for k,v in defaults.items())):
+            raise ValueError("Documented defaults are {channel: value} with values 0-255")
+        result["defaults"]={str(int(k)):v for k,v in defaults.items()}
+    if "protected" in profile:
+        protected=profile["protected"]
+        if (not isinstance(protected,list) or len(protected)>footprint
+                or any(type(n) is not int or not 1<=n<=footprint for n in protected)):
+            raise ValueError("Protected command channels are channel numbers within the footprint")
+        result["protected"]=sorted(set(protected))
     return result
 
 
@@ -76,7 +90,9 @@ def validate_ranges(ranges,footprint):
     """Documented DMX value ranges per channel: {"<channel>": [[low, high, label], ...]}.
 
     They describe what the fixture's chart says each value does (for the mapping review).
-    Pulse never derives a channel function or an output value from them."""
+    Pulse never derives a channel function from them; a range the chart labels as inactive
+    (no function, closed, off) is offered as evidence for the proposed safe frame, which the
+    operator reviews before arming."""
     if not isinstance(ranges,dict) or len(ranges)>footprint:
         raise ValueError("Documented ranges must be an object keyed by channel")
     result={}

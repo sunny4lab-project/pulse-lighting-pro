@@ -2,6 +2,7 @@
 from tkinter import messagebox, simpledialog
 
 from installation_output import TRANSMITTABLE_ATTRIBUTES
+from safe_frame import profile_for, review_dialog as review_safe_frame
 
 
 class ConfigurationCancelled(Exception):
@@ -39,6 +40,11 @@ def configure_installation(parent, patch, hardware=None):
                          "Review RDM channel mapping):\n" + "\n".join(unconfirmed[:8]))
     from rdm_import import rdm_records
     records = rdm_records(patch)
+    try:
+        from fixture_catalog import load_catalog
+        catalog, _problems = load_catalog(include_library=False)     # your profiles and examples
+    except (OSError, ValueError, ImportError):
+        catalog = []
 
     def layout(fixture):
         """Fixtures sharing a layout (and, for RDM imports, a profile) can share one review."""
@@ -59,6 +65,7 @@ def configure_installation(parent, patch, hardware=None):
                           "movement_limits": {k: list(v) for k, v in answers["movement"].items()},
                           "channel_limits": {k: list(v) for k, v in answers["guarded"].items()}},
                 "chart": answers["chart"], "ranges": {k: list(v) for k, v in answers["ranges"].items()},
+                "safe_review": [dict(row) for row in answers["safe_review"]],
             })
             continue
         known = records.get(name, {}).get("profile", {})
@@ -67,9 +74,11 @@ def configure_installation(parent, patch, hardware=None):
         chart = ask("Reviewed channel chart", f"{name}\nEnter the manual and personality reference.",
                     known.get("documentation", ""))
         model = ask("Fixture model", f"{name}\nEnter the documented fixture model.", known.get("model", ""))
-        safe_slots = [int(part) for part in ask(
-            "Fixture safe frame", f"{name}\nEnter all {fixture.footprint} documented safe slot values in order, separated by commas."
-        ).split(",")]
+        # Safe frame: prefilled only from documented evidence, every other slot entered or confirmed.
+        definition, origin = profile_for(fixture, records, catalog)
+        identical = [other.name for other in patch.fixtures.values()
+                     if other.name != name and layout(other) == layout(fixture)]
+        safe_slots, safe_review = review_safe_frame(parent, fixture, definition, origin, identical)
         if len(safe_slots) != fixture.footprint or any(not 0 <= value <= 255 for value in safe_slots):
             raise ValueError(f"{name} requires exactly {fixture.footprint} values from 0 to 255.")
         movement = {axis: bounds(axis) for axis in ("Pan", "Tilt") if axis in fixture.channels}
@@ -91,7 +100,7 @@ def configure_installation(parent, patch, hardware=None):
             "entry": {"name": name, "universe": fixture.universe, "address": fixture.address,
                       "group": fixture.group, "profile": profile,
                       "safe_slots": safe_slots, "movement_limits": movement, "channel_limits": guarded},
-            "chart": chart, "ranges": ranges,
+            "chart": chart, "ranges": ranges, "safe_review": safe_review,
         })
         others = [other.name for other in patch.fixtures.values()
                   if other.name != name and layout(other) == layout(fixture)
@@ -102,7 +111,8 @@ def configure_installation(parent, patch, hardware=None):
                 f"{len(others)} other fixture{'s' if len(others) != 1 else ''} with exactly the same channel "
                 f"layout?\n\n" + ", ".join(others[:12]) + (" …" if len(others) > 12 else "") +
                 "\n\nChoose No to review each one separately.", parent=parent):
-            shared[layout(fixture)] = {"profile": profile, "safe_slots": safe_slots, "movement": movement,
+            shared[layout(fixture)] = {"profile": profile, "safe_slots": safe_slots, "safe_review": safe_review,
+                                       "movement": movement,
                                        "guarded": guarded, "chart": chart, "ranges": ranges}
     usb_routes, problems = hardware.routes() if hardware is not None else ({}, {})
     routes = {}
