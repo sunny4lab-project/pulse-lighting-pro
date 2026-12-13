@@ -93,7 +93,22 @@ def build_hardware_manager(page, app, *, manager=None):
     rdm_bar.pack(fill="x")
     rdm_status = ttk.Label(rdm_bar, style="Muted.TLabel")
     rdm_status.pack(side="left")
-    auto_rdm = tk.BooleanVar(value=True)
+    # Automatic RDM discovery sends RDM requests on the DMX line; the operator's choice is kept across
+    # restarts and upgrades. USB interface detection is separate and always automatic.
+    from operator_preferences import load_preferences, save_preferences
+    preferences = getattr(app, "operator_preferences", None) or load_preferences()
+    auto_rdm = tk.BooleanVar(value=preferences.get("auto_rdm_discovery", True))
+
+    def remember_auto_rdm(*_):
+        current = getattr(app, "operator_preferences", None) or load_preferences()
+        current = {**current, "auto_rdm_discovery": bool(auto_rdm.get())}
+        try:
+            save_preferences(current)
+        except OSError:
+            pass
+        if hasattr(app, "operator_preferences"):
+            app.operator_preferences = current
+    auto_rdm.trace_add("write", remember_auto_rdm)
     ttk.Checkbutton(rdm_bar, text="Discover automatically", variable=auto_rdm).pack(side="right")
     rdm_table = ttk.Treeview(rdm_box, columns=("manufacturer", "model", "address", "footprint", "personality",
                                                "software"), show="tree headings", height=4, style="Hw.Treeview")

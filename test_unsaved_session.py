@@ -66,6 +66,25 @@ class UnsavedSessionTests(unittest.TestCase):
         self.assertEqual(len(list(Path(self.config.name, "PulseLightingPro").glob("unsaved-session-declined-*"))), 1)
         self.assertNotIn("Head 1", second.patch.fixtures)
 
+    def test_automatic_rdm_discovery_choice_survives_a_restart(self):
+        def checkbox(root):
+            stack = [root]
+            while stack:
+                widget = stack.pop()
+                if widget.winfo_class() == "TCheckbutton" and widget.cget("text") == "Discover automatically":
+                    return widget
+                stack.extend(widget.winfo_children())
+        first = self.console()
+        box = checkbox(first.r)
+        first.r.update()
+        self.assertTrue(box.instate(["selected"]))              # default: on, as before
+        first.r.globalsetvar(str(box.cget("variable")), False)
+        from operator_preferences import load_preferences
+        self.assertIs(load_preferences()["auto_rdm_discovery"], False)
+        second = self.console()
+        second.r.update()
+        self.assertFalse(checkbox(second.r).instate(["selected"]))
+
     def test_virtual_demo_and_empty_patch_are_not_kept(self):
         console = self.console()
         self.assertFalse(console.save_unsaved_session())

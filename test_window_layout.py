@@ -21,3 +21,5 @@ class WindowLayoutTests(unittest.TestCase):
                          [800,600,10,20])
         self.assertNotIn("window",validate_preferences({"window":[True,600,10,20]}))
         self.assertNotIn("ui_scale",validate_preferences({"ui_scale":900}))
+        self.assertIs(validate_preferences({"auto_rdm_discovery":False})["auto_rdm_discovery"],False)
+        self.assertNotIn("auto_rdm_discovery",validate_preferences({"auto_rdm_discovery":"no"}))

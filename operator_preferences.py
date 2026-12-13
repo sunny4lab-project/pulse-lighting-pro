@@ -33,6 +33,8 @@ def validate_preferences(values):
         result["ui_scale"]=values["ui_scale"]
     if type(values.get("compact_navigation")) is bool:
         result["compact_navigation"]=values["compact_navigation"]
+    if type(values.get("auto_rdm_discovery")) is bool:
+        result["auto_rdm_discovery"]=values["auto_rdm_discovery"]
     return result
 
 def preferences_path():
