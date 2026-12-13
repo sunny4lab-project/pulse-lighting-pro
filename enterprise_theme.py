@@ -258,9 +258,14 @@ def install_chrome(app, tabs, programmer, collapse):
                 save_preferences({**app.operator_preferences,"window":last_window})
         except OSError:
             pass
+        saver=getattr(app,"save_unsaved_session",None)
+        if saver is not None:
+            saver()                      # an unsaved show survives quitting (offered at next start)
         app.quit()
     root.bind("<Configure>",remember,add="+")
     root.protocol("WM_DELETE_WINDOW",close)
+    if root.tk.call("tk","windowingsystem")=="aqua":
+        root.createcommand("tk::mac::Quit",close)          # Cmd-Q and the app menu go through close() too
     app.legacy_header.pack_forget()
     style = configure_console_styles(root)
     style.layout("Workspace.TNotebook.Tab", [])

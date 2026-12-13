@@ -9,6 +9,7 @@ from full_studio import FullStudio
 from integration_core import CommandQueue
 from integration_profiles import IntegrationProfiles
 from cue_routes import validate_route
+import os
 import time
 import weakref
 from workspace_panels import install_workspaces
@@ -241,6 +242,8 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(shows,text="Recover an autosave",command=self.recover_project).pack(anchor="w")
         self.recovery_status.pack(anchor="w")
         self.autosave_due=0
+        self.session_due=0
+        self.r.after(800,self.offer_unsaved_session)
         self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
         self.r.after(1000,self.autosave_tick)
         ttk.Label(bottom,text='Fade seconds').pack(side='left')
@@ -559,12 +562,53 @@ class EnterpriseConsole(FullStudio):
         except ValueError as exc:
             messagebox.showerror("Cue name",str(exc),parent=self.r)
         self.refresh_executor_labels()
+    def session_path(self):
+        from operator_preferences import preferences_path
+        return preferences_path().with_name("unsaved-session.json")
+    def save_unsaved_session(self):
+        """Keep the current unsaved show (never a virtual demo) so it can be restored next start."""
+        if self.autosave_project is not None or self.patch.simulation_only or not self.patch.fixtures:
+            return False
+        try:
+            path=self.session_path()
+            path.parent.mkdir(parents=True,exist_ok=True)
+            self.write_project(path)
+            return True
+        except (OSError,ValueError,TypeError):
+            return False
+    def retire_unsaved_session(self,reason="saved"):
+        path=self.session_path()
+        try:
+            if path.exists():
+                os.replace(path,path.with_name(f"unsaved-session-{reason}-{time.strftime('%Y%m%d-%H%M%S')}.json"))
+        except OSError:
+            pass
+    def offer_unsaved_session(self):
+        """At start, offer the unsaved show the last session left behind. Never arms anything."""
+        path=self.session_path()
+        if self.patch.fixtures or not path.exists():
+            return
+        try:
+            from show_project import load_show
+            count=len(load_show(path)[0].fixtures)
+        except Exception:
+            self.retire_unsaved_session("unreadable")
+            return
+        stamp=time.strftime("%d %b %H:%M",time.localtime(path.stat().st_mtime))
+        if messagebox.askyesno("Unsaved show",
+                f"Pulse kept the unsaved show from your last session ({count} fixtures, {stamp}).\n\n"
+                "Restore it? Output stays disarmed. Save it as a show afterwards to keep it.",parent=self.r):
+            if self.restore_project(str(path),recovery=True,confirm=False):
+                self.show_name.set("Restored session")
+                return
+        self.retire_unsaved_session("declined")
     def save_project(self):
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
         if path:
             try:
                 self.write_project(path,backup=True)
                 self.autosave_project=Path(path)
+                self.retire_unsaved_session("saved")
                 self.autosave_due=0
                 self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path)
@@ -612,7 +656,15 @@ class EnterpriseConsole(FullStudio):
             interval,retain=self.autosave_seconds.get(),self.autosave_versions.get()
             if not (interval==0 or 15<=interval<=3600) or not 1<=retain<=20:
                 self.recovery_status.configure(text="Use 0 or 15–3600 seconds and 1–20 retained versions.")
-            elif self.autosave_project and interval and not self.bench_connected and not self.armed and self.transition is None:
+            elif self.autosave_project is None and not self.armed and self.transition is None:
+                # An unsaved show (for example an RDM import) is kept in the session file, so quitting
+                # or reinstalling no longer loses it (found on the Mac Mini rig).
+                if not self.session_due:
+                    self.session_due=now+30
+                if now>=self.session_due:
+                    self.session_due=now+30
+                    self.save_unsaved_session()
+            if self.autosave_project and interval and not self.bench_connected and not self.armed and self.transition is None:
                 if not self.autosave_due:
                     self.autosave_due=now+interval
                 if now>=self.autosave_due:
@@ -624,10 +676,10 @@ class EnterpriseConsole(FullStudio):
         finally:
             self.r.after(1000,self.autosave_tick)
 
-    def restore_project(self,path,*,recovery):
+    def restore_project(self,path,*,recovery,confirm=True):
         if self.physical_session_active():
             return
-        if path and messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r):
+        if path and (not confirm or messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r)):
             if self.physical_session_active():
                 return
             try:
@@ -678,6 +730,8 @@ class EnterpriseConsole(FullStudio):
                 self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path+" | Preview blackout enabled")
                 self.autosave_project=None if recovery or Path(path).parent.name.endswith(".recovery") else Path(path)
+                if self.autosave_project is not None:
+                    self.retire_unsaved_session("replaced")
                 self.autosave_due=0
                 if recovery:
                     self.recovery_status.configure(text="Recovered preview. Save as a new show to resume autosave.")
