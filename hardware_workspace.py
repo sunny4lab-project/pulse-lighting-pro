@@ -35,8 +35,8 @@ def build_hardware_manager(page, app, *, manager=None):
     titles.pack(side="left")
     ttk.Label(titles, text="SETUP / USB DMX HARDWARE", style="HwCrumb.TLabel").pack(anchor="w")
     ttk.Label(titles, text="Hardware Manager", style="HwTitle.TLabel").pack(anchor="w")
-    intro = ttk.Label(titles, text="Plug in a USB DMX interface: it is found and identified automatically. "
-                                   "Assign it to a universe, then arm from Installation Output.",
+    intro = ttk.Label(titles, text="Plug in a USB DMX interface: it is found, identified and assigned to a "
+                                   "universe automatically. Press Output to control your fixtures.",
                       style="Muted.TLabel")
     intro.pack(anchor="w")
     actions = ttk.Frame(header)
@@ -46,8 +46,11 @@ def build_hardware_manager(page, app, *, manager=None):
         from installation_workspace import open_installation
         open_installation(app)
 
-    ttk.Button(actions, text="Installation Output…", style="Active.Compact.TButton",
+    ttk.Button(actions, text="Advanced output review…", style="Compact.TButton",
                command=open_output).pack(side="right", padx=(4, 0))
+    ttk.Button(actions, text="Output on / off", style="Active.Compact.TButton",
+               command=lambda: app.toggle_output() if hasattr(app, "toggle_output") else None
+               ).pack(side="right", padx=(4, 0))
     ttk.Button(actions, text="Scan now", style="Compact.TButton",
                command=manager.request_scan).pack(side="right")
 
@@ -421,9 +424,16 @@ def build_hardware_manager(page, app, *, manager=None):
             detail.configure(text=f"{len(live)} interface{'s' if len(live) != 1 else ''} responding" if live
                              else "Connect an interface to monitor it")
         armed = getattr(app, "installation_active", False)
-        cards["Output"][0].configure(text="ARMED" if armed else "Disarmed", foreground=ACCENT if armed else WARN)
-        cards["Output"][1].configure(text="Installation Output owns the assigned ports" if armed
-                                     else "Arm from Installation Output after assigning")
+        live_out = getattr(app, "live_output", None)
+        if live_out is not None and live_out.running:
+            cards["Output"][0].configure(text="LIVE · BLACKOUT" if app.patch.blackout else "LIVE", foreground=ACCENT)
+            cards["Output"][1].configure(text=live_out.message, wraplength=260)
+        else:
+            cards["Output"][0].configure(text="ARMED" if armed else "Off", foreground=ACCENT if armed else WARN)
+            cards["Output"][1].configure(text="Installation Output owns the assigned ports" if armed
+                                         else (live_out.message if live_out is not None and live_out.message != "Output off"
+                                               else "Press Output (header) to control your fixtures"),
+                                         wraplength=260)
 
         # device table
         table.delete(*table.get_children())

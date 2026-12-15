@@ -34,7 +34,9 @@ class Patch:
             if other.universe==f.universe and f.address<other.address+other.footprint and other.address<f.address+f.footprint:
                 raise ValueError("DMX address overlap")
         self.fixtures[f.name]=f
-        self.levels[f.name]={k:0 for k in f.channels}
+        # New fixtures start dark and centred (pan / tilt 50 %), like other lighting controllers,
+        # so releasing blackout never swings a head to an end stop.
+        self.levels[f.name]={k:(128 if k in ("Pan","Tilt") else 0) for k in f.channels}
 
     def set_level(self, names, channel, value):
         if type(value) is not int or not 0<=value<=255:

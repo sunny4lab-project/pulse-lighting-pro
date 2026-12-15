@@ -293,6 +293,9 @@ def install_chrome(app, tabs, programmer, collapse):
         saver=getattr(app,"save_unsaved_session",None)
         if saver is not None:
             saver()                      # an unsaved show survives quitting (offered at next start)
+        live=getattr(app,"live_output",None)
+        if live is not None and live.running:
+            live.stop("Pulse closed")    # home frame, then the interface is released
         app.quit()
     root.bind("<Configure>",remember,add="+")
     root.protocol("WM_DELETE_WINDOW",close)
@@ -365,8 +368,51 @@ def install_chrome(app, tabs, programmer, collapse):
     next_cue = app.go_next_cue
     stop_playback = app.stop_playback
 
-    ttk.Button(transport, text="BLACKOUT", style="Blackout.TButton",
-               command=lambda: app.set_black(True)).pack(side="right")
+    # Output and blackout, the two controls an operator needs: Output starts the interfaces with an
+    # automatic setup (no prompts); Blackout toggles; Esc always blacks out.
+    from quick_output import LiveOutput
+    app.live_output = LiveOutput(app)
+
+    def toggle_output():
+        live = app.live_output
+        if live.running:
+            live.stop()
+        else:
+            live.start()
+        paint_output()
+
+    def toggle_blackout():
+        app.set_black(not app.patch.blackout)
+        paint_output()
+
+    blackout_button = ttk.Button(transport, text="BLACKOUT", style="Blackout.TButton", command=toggle_blackout)
+    blackout_button.pack(side="right")
+    output_button = ttk.Button(transport, text="Output: OFF", style="Compact.TButton", command=toggle_output)
+    output_button.pack(side="right", padx=(0, 6))
+    output_message = ttk.Label(transport, style="Muted.TLabel", width=46, anchor="e")
+    output_message.pack(side="right", padx=(0, 8))
+
+    def paint_output():
+        live = app.live_output
+        try:
+            output_button.configure(text="Output: ON" if live.running else "Output: OFF",
+                                    style="Active.Compact.TButton" if live.running else "Compact.TButton")
+            blackout_button.configure(text="BLACKOUT ON · release" if app.patch.blackout else "BLACKOUT")
+            text = live.message
+            output_message.configure(text=text if len(text) <= 46 else text[:45] + "…")
+            app.output_message_full = text
+        except tk.TclError:
+            return
+
+    def output_loop():
+        paint_output()
+        try:
+            root.after(500, output_loop)
+        except tk.TclError:
+            pass
+    output_loop()
+    app.toggle_output, app.toggle_blackout = toggle_output, toggle_blackout
+    app.output_button, app.blackout_button = output_button, blackout_button
     ttk.Spinbox(transport, from_=0, to=100, textvariable=app.master, width=4,
                 state="readonly").pack(side="right", padx=4)
     ttk.Label(transport, text="Master", style="Muted.TLabel").pack(side="right")
@@ -444,7 +490,20 @@ def install_chrome(app, tabs, programmer, collapse):
     rdm_button = ttk.Button(fixture_header["header_actions"], text="Import RDM fixtures…",
                             command=import_rdm_fixtures)
     rdm_button.pack(side="right", padx=(0, 6), after=library_button)
+    def test_fixtures():
+        from quick_output import test_source
+        from fixture_commissioning_workspace import open_fixture_commissioning
+        try:
+            source = test_source(app)
+        except ValueError as exc:
+            app.live_output.message = str(exc)
+            return
+        app.fixture_test_window = open_fixture_commissioning(app, source, parent=root)
+    test_button = ttk.Button(fixture_header["header_actions"], text="Test fixtures…", command=test_fixtures)
+    test_button.pack(side="right", padx=(0, 6), after=rdm_button)
+    app.open_fixture_test = test_fixtures
     fixture_header["library_button"], fixture_header["rdm_button"] = library_button, rdm_button
+    fixture_header["test_button"] = test_button
 
     from enterprise_dashboard import build_dashboard
     dashboard = scroll_workspace(tabs, "Dashboard")

@@ -94,7 +94,7 @@ class Installation:
         return tuple((name,f.universe,f.address,f.footprint,f.group,tuple(sorted(f.channels.items())))
                      for name,f in patch.fixtures.items())
 
-    def snapshot(self,app):
+    def snapshot(self,app,clamp=False):
         if (app.patch is not self.patch or app.patch.simulation_only
                 or self.patch_signature(app.patch)!=self.signature):
             raise ValueError("The reviewed patch changed")
@@ -119,8 +119,9 @@ class Installation:
                         level*=257
                     else:
                         level=level*256+values[fine]
-                if attribute in changed:
-                    # Effects move within the reviewed envelope; they never leave it.
+                if attribute in changed or clamp:
+                    # Effects (and live control, where the reviewed range is a soft limit) move
+                    # within the reviewed envelope; they never leave it.
                     level=max(low,min(high,level))
                 elif not low<=level<=high:
                     raise ValueError(f"{name}: {attribute} is outside the reviewed range")
@@ -129,8 +130,8 @@ class Installation:
 
 
 class InstallationOutput(SimulatedOutput):
-    def __init__(self,installation):
-        super().__init__(installation.plan)
+    def __init__(self,installation,watchdog=.5):
+        super().__init__(installation.plan,watchdog=watchdog)
         self.last_written_frames = {}
         self.route_protocols = sorted({route["protocol"] for route in installation.routes.values()})
         self.usb={}

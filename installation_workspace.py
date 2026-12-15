@@ -25,6 +25,7 @@ def open_installation(app):
         return (app.command_allowed("hardware",notify=False,audit=False)
                 and not app.armed and not app.bench_connected
                 and not getattr(app,"commissioning_active",False)
+                and not getattr(app,"live_output_active",False)
                 and not app.external_preview_active())
 
     def refusal():
@@ -32,6 +33,8 @@ def open_installation(app):
         if not app.command_allowed("hardware",notify=False,audit=False):
             return ("Sign in as a Lighting Engineer or Administrator to configure physical output: Hardware → "
                     "Local operator accounts (the first account created is the Administrator).")
+        if getattr(app,"live_output_active",False):
+            return "Live output is on. Stop output (header) before using the Advanced review."
         if app.armed or app.bench_connected or getattr(app,"commissioning_active",False):
             return "Another physical output session is active. Disarm it before using Installation Output."
         if app.external_preview_active():

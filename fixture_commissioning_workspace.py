@@ -21,6 +21,9 @@ def operator_name(app):
 
 def output_mode(app):
     """Physical only when Installation Output is armed and its levels are enabled."""
+    live = getattr(app, "live_output", None)
+    if live is not None and live.running:
+        return SIMULATED if app.patch.blackout else PHYSICAL
     session = getattr(app, "installation_session", None)
     if session is not None and not getattr(session, "_blackout_latched", True) and not app.patch.blackout:
         return PHYSICAL
@@ -43,7 +46,7 @@ def protected_slots(app, fixture):
 
 def open_fixture_commissioning(app, installation, parent=None):
     window = tk.Toplevel(parent or app.r)
-    window.title("Commission fixtures")
+    window.title("Test fixtures")
     app.fixture_commissioning_window = window
     try:
         scale = max(1.0, float(window.tk.call("tk", "scaling")) / 1.333)
@@ -52,13 +55,12 @@ def open_fixture_commissioning(app, installation, parent=None):
     window.geometry(f"{int(980 * scale)}x{int(620 * scale)}")
     frame = ttk.Frame(window, padding=12)
     frame.pack(fill="both", expand=True)
-    ttk.Label(frame, text="Guided commissioning", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+    ttk.Label(frame, text="Test fixtures", font=("Segoe UI", 13, "bold")).pack(anchor="w")
     ttk.Label(frame, wraplength=int(940 * scale), justify="left", text=(
-        "Commission one fixture alone first, then its group. Each step loads reviewed values into the "
-        "programmer; the other fixtures stay at their safe frames. This window never arms output or "
-        "releases blackout: with output disarmed the steps rehearse in the Visualizer; to test the real "
-        "fixture an engineer arms Installation Output and presses Enable levels. Every result records "
-        "which output it was observed on. Esc in any Pulse window blacks out and disarms.")).pack(anchor="w", pady=(2, 8))
+        "Pick a fixture, press Start, then Apply each step and watch the fixture: intensity, colours, "
+        "movement, zoom and blackout. The other fixtures stay dark. With Output on the steps go to the "
+        "real fixture; with Output off they show in the Visualizer. Esc blacks out at any time. "
+        "Service channels (reset, lamp) are never driven.")).pack(anchor="w", pady=(2, 8))
     mode_banner = ttk.Label(frame, font=("Segoe UI", 10, "bold"))
     mode_banner.pack(anchor="w")
 
@@ -186,9 +188,14 @@ def open_fixture_commissioning(app, installation, parent=None):
         app.history.record(before, app.programmer_state())
         app.refresh_table()
         session = getattr(app, "installation_session", None)
-        if session is None and app.patch.blackout:
-            app.set_black(False)            # disarmed: rehearse in the Visualizer only
-        if session is not None and getattr(session, "_blackout_latched", True):
+        live = getattr(app, "live_output", None)
+        live_on = live is not None and live.running
+        if live_on and app.patch.blackout:
+            status.configure(text="Loaded. Blackout is on: release it (BLACKOUT button) to see this on the fixture.")
+        elif session is None and not live_on and app.patch.blackout:
+            app.set_black(False)            # output off: rehearse in the Visualizer only
+            status.configure(text=f"Loaded {step.id} · {output_mode(app)}")
+        elif session is not None and getattr(session, "_blackout_latched", True):
             status.configure(text="Loaded. Output is armed in blackout: press Enable levels in Installation "
                                   "Output to send these values to the fixture.")
         else:

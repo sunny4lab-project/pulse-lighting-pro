@@ -25,12 +25,12 @@ is safe; the citation is kept in the review and checked again before arming.
 """
 import re
 
-ACCEPTED = ("rule", "documented", "confirmed")
+ACCEPTED = ("rule", "documented", "confirmed", "auto")
 EVIDENCE_KEYS = ("ranges", "defaults", "protected", "intensity", "defaults_checked")
 CLASS_TEXT = {"rule": "Verified", "documented": "Verified", "unverified": "Suggested", "missing": "Missing",
-              "confirmed": "Operator-entered"}
+              "confirmed": "Operator-entered", "auto": "Automatic"}
 STATUS_TEXT = {"rule": "Rule", "documented": "Documented", "unverified": "Confirm", "missing": "Missing",
-               "confirmed": "Confirmed"}
+               "confirmed": "Confirmed", "auto": "Automatic"}
 INTENSITY_ZERO = {"Dimmer", "DimmerFine"}
 COLOUR_INTENSITY = {"Red", "Green", "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow", "Lime"}
 MOVES = {"Pan", "PanFine", "Tilt", "TiltFine"}

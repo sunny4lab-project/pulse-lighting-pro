@@ -306,8 +306,18 @@ class EnterpriseConsole(FullStudio):
             # Emergency path (button, Esc, faults): a failing disarm must never stop the console's
             # own blackout. Each stop is tried; failures are recorded and shown, not raised.
             failures=[]
+            live=getattr(self,"live_output",None)
+            if live is not None and live.running:
+                try:
+                    live.blackout_now()           # output keeps running and sends the home frame
+                except Exception as exc:  # noqa: BLE001
+                    failures.append(f"live output blackout failed: {exc}")
+                    live.stop("Blackout failed")
+            live_running=live is not None and live.running
             for name in ("installation_stop","commissioning_stop"):
                 stop=getattr(self,name,None)
+                if name=="installation_stop" and live_running:
+                    continue                      # live output owns the ports; it is already dark
                 if stop and (name=="installation_stop" or getattr(self,"commissioning_active",False)):
                     try:
                         stop()
@@ -385,6 +395,8 @@ class EnterpriseConsole(FullStudio):
     def output_caption(self):
         if getattr(self, "installation_fault", None):
             return "COMMUNICATION FAULT"
+        if getattr(self, "live_output_active", False):
+            return "OUTPUT LIVE · BLACKOUT" if self.patch.blackout else "OUTPUT LIVE"
         if getattr(self, "installation_active", False):
             return "OUTPUT ARMED / BLACKOUT" if self.patch.blackout else "OUTPUT ACTIVE"
         if self.bench_connected:
