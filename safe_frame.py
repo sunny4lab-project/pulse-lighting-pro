@@ -84,7 +84,9 @@ def _inactive(entries, protected, function):
 
 
 def evidence_class(row):
-    """Verified, Suggested, Missing or Operator-entered."""
+    """Verified, Suggested, Missing, Operator-entered, Automatic or Unverified (a service hold)."""
+    if row.get("unverified"):
+        return "Unverified"
     return CLASS_TEXT.get(row.get("status"), "Missing")
 
 

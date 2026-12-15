@@ -10,7 +10,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 from patch_engine import Fixture, Patch
-from quick_output import LiveOutput, assumed_slots, auto_assign, auto_config, home_frame, live_ranges
+from quick_output import (LiveOutput, ServiceHoldNeeded, apply_holds, ask_service_holds, auto_assign, auto_config,
+                          home_frame, hold_key, live_ranges, load_holds, save_hold, unverified_slots)
 
 CHANNELS = {"Pan": 1, "PanFine": 2, "Tilt": 3, "TiltFine": 4, "MovementSpeed": 5, "Zoom": 6, "Dimmer": 7,
             "Red": 8, "Green": 9, "Blue": 10, "White": 11, "Linear CTO": 12, "Static Effect": 13,
@@ -26,14 +27,20 @@ def head(name="MH25", address=1):
 
 
 class HomeFrameTests(unittest.TestCase):
-    def test_home_frame_needs_no_operator_input(self):
+    def test_home_frame_needs_no_operator_input_except_a_slot_with_no_idle_value(self):
         slots, rows = home_frame(head(), RIG, "Lightkey")
         self.assertEqual(slots[:4], [128, 0, 128, 0])            # pan / tilt centre
         self.assertEqual(slots[6], 0)                            # dimmer always off
         self.assertEqual(slots[7:11], [0, 0, 0, 0])              # colour dark
+        self.assertIsNone(slots[18])                             # never silently 0
+        self.assertTrue(rows[18]["needs_hold"] and rows[18]["unverified"])
+        key = hold_key(RIG, head(), 19)
+        slots, rows = home_frame(head(), RIG, "Lightkey", {key: {"value": 0, "note": "owner's choice"}})
         self.assertEqual(slots[18], 0)
-        self.assertTrue(rows[18].get("assumed"))                 # every value is labelled a command
-        self.assertTrue(all(row["status"] == "auto" for row in rows))
+        self.assertIn("UNVERIFIED", rows[18]["evidence"])
+        self.assertIn("Reset Zoom (0–244)", rows[18]["evidence"])
+        from safe_frame import evidence_class
+        self.assertEqual(evidence_class(rows[18]), "Unverified")
 
     def test_service_channel_avoids_documented_commands(self):
         profile = dict(RIG, ranges={"19": [[0, 9, "Reset all"], [10, 20, "Lamp on"]]})
@@ -88,6 +95,7 @@ class LiveOutputTests(unittest.TestCase):
         self.patch = Patch()
         self.patch.add(head("MH25", 1))
         self.patch.add(head("MH26", 20))
+        save_hold(hold_key(None, head(), 19), 0, "test layout")     # slot 19 is named Reset
         self.app = SimpleNamespace(
             r=self.root, patch=self.patch, cues={}, faders={}, flashes=set(), group_masters={},
             master=SimpleNamespace(get=lambda: 100), bench_connected=False, installation_fault=None,
@@ -175,14 +183,18 @@ class LiveOutputTests(unittest.TestCase):
         self.assertTrue(live.running)
         live.stop()
 
-    def test_heads_never_positioned_start_centred(self):
-        self.patch.levels["MH25"].update(Pan=0, PanFine=0, Tilt=0, TiltFine=0)     # an old show
-        self.patch.levels["MH26"].update(Pan=10, Tilt=0)                           # positioned: kept
+    def test_programmed_zero_positions_are_kept_and_reported(self):
+        self.patch.levels["MH25"].update(Pan=0, PanFine=0, Tilt=0, TiltFine=0)     # programmed at 0
         live = LiveOutput(self.app)
+        self.patch.blackout = True
         self.assertTrue(live.start(), live.message)
-        self.assertEqual((self.patch.levels["MH25"]["Pan"], self.patch.levels["MH25"]["Tilt"]), (128, 128))
-        self.assertEqual(self.patch.levels["MH26"]["Pan"], 10)
-        self.assertIn("1 head(s) centred", live.message)
+        self.assertEqual((self.patch.levels["MH25"]["Pan"], self.patch.levels["MH25"]["Tilt"]), (0, 0))
+        self.assertEqual(self.patch.levels["MH26"]["Pan"], 128)  # untouched default of a new fixture
+        self.assertIn("1 head(s) stored at pan/tilt 0", live.message)
+        self.patch.levels["MH25"]["Dimmer"] = 50
+        self.patch.blackout = False
+        released = self.frame(lambda f: f[6] == 50)
+        self.assertEqual(list(released[:4]), [0, 0, 0, 0])      # released exactly as programmed
         live.stop()
 
     def test_refused_without_permission_or_interface(self):
@@ -195,13 +207,50 @@ class LiveOutputTests(unittest.TestCase):
         self.assertFalse(live.start())
         self.assertIn("assign one in Hardware", live.message)
 
-    def test_assumed_service_slots_are_reported_not_blocking(self):
-        config = auto_config(self.patch, {"1": {"protocol": "Art-Net", "host": "127.0.0.1"}})
-        self.assertEqual(assumed_slots(config), [])              # no profile: slot 19 named Reset -> 0
+    def test_service_slot_without_idle_value_needs_one_stored_hold(self):
+        route = {"1": {"protocol": "Art-Net", "host": "127.0.0.1"}}
+        par = Patch()
+        par.add(Fixture("Par", 1, 1, 4, {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}))
+        self.assertEqual(unverified_slots(auto_config(par, route)), [])          # nothing to ask
+        with self.assertRaises(ServiceHoldNeeded) as raised:     # named "Reset", nothing documented
+            auto_config(self.patch, route, holds={})
+        self.assertEqual(len(raised.exception.needed), 1)        # one question per fixture type
+        self.assertEqual(raised.exception.needed[0]["model"], "19-channel fixture")
         with mock.patch("safe_frame.profile_for", return_value=(RIG, "Lightkey")):
-            config = auto_config(self.patch, {"1": {"protocol": "Art-Net", "host": "127.0.0.1"}})
-        self.assertEqual(assumed_slots(config), [("MH25", 19), ("MH26", 19)])
+            with self.assertRaises(ServiceHoldNeeded) as raised:
+                auto_config(self.patch, route)
+            self.assertEqual(raised.exception.needed[0]["fixtures"], ["MH25", "MH26"])
+            live = LiveOutput(self.app)
+            self.assertFalse(live.start())
+            self.assertEqual(len(live.pending_holds), 1)
+            dialog = ask_service_holds(self.app, live.pending_holds, parent=self.root)
+            item, value, note = dialog.entries[0]
+            value.set("")
+            dialog.save()                                        # empty: refused, nothing stored
+            self.assertNotIn(item["key"], load_holds())
+            value.set("0")
+            note.set("Owner: held at 0 for the MH25 test")
+            dialog.save()
+            self.assertEqual(load_holds()[item["key"]]["value"], 0)
+            config = auto_config(self.patch, route)
+            self.assertEqual(unverified_slots(config), [("MH25", 19), ("MH26", 19)])
+            self.assertTrue(live.start(), live.message)
+            self.assertIn("UNVERIFIED hold on 2 service slot(s)", live.message)
+            live.stop()
 
+    def test_a_reviewed_value_without_a_source_is_not_trusted_on_such_a_slot(self):
+        route = {"1": {"protocol": "Art-Net", "host": "127.0.0.1"}}
+        with mock.patch("safe_frame.profile_for", return_value=(dict(RIG, ranges={"19": [[251, 255, "Reset"]]}), "x")):
+            legacy = auto_config(self.patch, route)              # like the Mac's typed configuration
+        for record in legacy["fixtures"]:
+            record.pop("safe_review")
+        with mock.patch("safe_frame.profile_for", return_value=(RIG, "Lightkey")):
+            with self.assertRaises(ServiceHoldNeeded):
+                apply_holds(legacy, self.patch, {}, [])
+            save_hold(hold_key(RIG, head(), 19), 7, "test")
+            applied = apply_holds(legacy, self.patch, {}, [])
+        self.assertEqual(applied["fixtures"][0]["entry"]["safe_slots"][18], 7)
+        self.assertEqual(legacy["fixtures"][0]["entry"]["safe_slots"][18], 0)   # the stored one is untouched
 
 if __name__ == "__main__":
     unittest.main()

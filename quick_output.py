@@ -9,8 +9,9 @@ whenever output is in blackout:
 * a value the profile documents (a declared default, an off / closed / no-function range) is used;
 * colour components are 0 (dark), pan and tilt sit at centre;
 * a protected service channel (reset, lamp, control) gets the lowest value outside every command
-  range the profile documents. If the profile labels every value as a command, 0 is used and the
-  slot is marked as assumed in Advanced, because a console has to send something there;
+  range the profile documents. If the profile labels every value as a command, Pulse does not pick
+  one: Output asks once for that slot's hold value. The value is stored per fixture type and shown
+  as UNVERIFIED everywhere; it is never presented as a safe value;
 * anything else rests at 0.
 
 Live control is limited to the attributes a console normally drives (intensity, colour, pan/tilt,
@@ -28,21 +29,96 @@ import tkinter as tk
 
 from installation_output import TRANSMITTABLE_ATTRIBUTES, Installation, InstallationOutput
 
+class ServiceHoldNeeded(ValueError):
+    """Output needs the operator's hold value for service slots with no documented idle value."""
+
+    def __init__(self, needed):
+        self.needed = needed
+        names = ", ".join(f"slot {n['slot']} {n['channel']} of {len(n['fixtures'])} × {n['model']}" for n in needed)
+        super().__init__(f"needs a hold value for {names} (no documented idle value)")
+
+
+def holds_path():
+    from operator_preferences import preferences_path
+    return preferences_path().parent / "service-holds.json"
+
+
+def load_holds():
+    import json
+    try:
+        data = json.loads(holds_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, dict) and type(v.get("value")) is int
+            and 0 <= v["value"] <= 255} if isinstance(data, dict) else {}
+
+
+def save_hold(key, value, note, operator=""):
+    import json, time
+    if type(value) is not int or not 0 <= value <= 255:
+        raise ValueError("A DMX value from 0 to 255")
+    holds = load_holds()
+    holds[key] = {"value": value, "note": " ".join(str(note).split())[:160], "operator": operator,
+                  "set": time.strftime("%Y-%m-%d %H:%M")}
+    path = holds_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(holds, indent=2), encoding="utf-8")
+    return holds[key]
+
+
+def hold_key(profile, fixture, slot):
+    """One hold per fixture type: the profile's manufacturer and model, or, without a profile,
+    the channel layout (so identical fixtures share it)."""
+    known = profile or {}
+    if known.get("model"):
+        return f"{known.get('manufacturer', '')}|{known['model']}|{fixture.footprint}|{slot}"
+    import hashlib
+    layout = ",".join(f"{name}={offset}" for name, offset in sorted(fixture.channels.items(), key=lambda i: i[1]))
+    return f"layout|{hashlib.sha1(layout.encode()).hexdigest()[:12]}|{fixture.footprint}|{slot}"
+
+
+def type_label(profile, fixture):
+    known = profile or {}
+    return known.get("model") or f"{fixture.footprint}-channel fixture"
+
+
+SERVICE_COMMAND = re.compile(r"\b(reset|lamp|control|maintenance)\b", re.I)
+
+
+def no_idle_slots(fixture, profile):
+    """Service slots with no documented idle value: protected slots whose documented commands
+    cover every value 0–255 (the rig's slot 19), and slots named as a command (reset, lamp,
+    control) for which no range is documented at all, so nothing says which value is idle."""
+    from safe_frame import commands_cover_channel
+    profile = profile or {}
+    names = {offset: name for name, offset in fixture.channels.items()}
+    ranges = profile.get("ranges", {})
+    slots = {slot for slot in set(profile.get("protected", []))
+             if 1 <= slot <= fixture.footprint and commands_cover_channel(profile, slot)}
+    slots |= {slot for slot, name in names.items()
+              if SERVICE_COMMAND.search(name) and not ranges.get(str(slot)) and 1 <= slot <= fixture.footprint}
+    return sorted(slots)
+
+
 SERVICE_NAME = re.compile(r"\b(reset|lamp|control|maintenance|fan|function|service|special)\b", re.I)
 CENTRE = {"Pan", "Tilt"}
 AUTO = "auto"
 
 
-def home_frame(fixture, profile=None, source=""):
-    """(slots, rows): the home frame and, per slot, where its value came from."""
-    from safe_frame import _ranges, command_conflict, propose
+def home_frame(fixture, profile=None, source="", holds=None, rehearsal=False):
+    """(slots, rows): the home frame and, per slot, where its value came from. A service slot with
+    no documented idle value needs `holds` (key -> operator hold); without one the slot is None, or
+    raises ServiceHoldNeeded through auto_config. In a rehearsal (no interface) it is never sent."""
+    from safe_frame import command_conflict, propose
     rows = propose(fixture, profile, source)
     names = {offset: name for name, offset in fixture.channels.items()}
     protected = set((profile or {}).get("protected", []))
+    no_idle = set(no_idle_slots(fixture, profile))
     slots = []
     for row in rows:
         slot, name = row["slot"], names.get(row["slot"], "")
         base = name[:-4] if name.endswith("Fine") else name
+        flags = {}
         if row["status"] == "rule":
             value, how = 0, "Intensity off"
         elif row["status"] == "documented" and base not in CENTRE:
@@ -51,17 +127,26 @@ def home_frame(fixture, profile=None, source=""):
             value, how = (0 if name.endswith("Fine") else 128), "Centre"
         elif row["status"] == "unverified" and row["value"] is not None and base not in CENTRE:
             value, how = row["value"], "From the profile (closed / off)"
+        elif slot in no_idle:
+            hold = (holds or {}).get(hold_key(profile, fixture, slot))
+            conflict = command_conflict(profile, slot, hold["value"]) if hold else None
+            if hold:
+                value = hold["value"]
+                how = (f"UNVERIFIED hold value set by {hold.get('operator') or 'the operator'}"
+                       + (f" ({hold['note']})" if hold.get("note") else "")
+                       + f"; the profile labels this value '{conflict}'")
+                flags = {"unverified": True, "conflict": conflict or "", "source": hold.get("note") or "operator hold"}
+            else:
+                value, how = (0 if rehearsal else None), "UNVERIFIED: no hold value yet; no documented idle value"
+                flags = {"unverified": True, "needs_hold": True}
         elif slot in protected or SERVICE_NAME.search(name):
             free = [v for v in range(256) if not command_conflict(
                 dict(profile or {}, protected=[slot]), slot, v)] if profile else [0]
-            if free:
-                value, how = free[0], "Service channel: outside every documented command"
-            else:
-                value, how = 0, "Service channel: assumed idle (profile labels every value as a command)"
+            value, how = (free[0] if free else 0), "Service channel: outside every documented command"
         else:
             value, how = 0, "Rest at 0"
         slots.append(value)
-        row.update(value=value, status=AUTO, evidence=how, **({"assumed": True} if "assumed" in how else {}))
+        row.update(value=value, status=AUTO, evidence=how, **flags)
     return slots, rows
 
 
@@ -74,15 +159,25 @@ def live_ranges(fixture):
     return ranges
 
 
-def auto_config(patch, routes, records=None, catalog=None):
-    """An Installation Output configuration for the whole patch, built without prompts."""
+def auto_config(patch, routes, records=None, catalog=None, holds=None):
+    """An Installation Output configuration for the whole patch, built without prompts (a service
+    slot with no documented idle value raises ServiceHoldNeeded until its hold value is set)."""
     from safe_frame import profile_for
-    fixtures = []
+    fixtures, needed = [], {}
+    holds = load_holds() if holds is None else holds
     for fixture in patch.fixtures.values():
         if "Dimmer" not in fixture.channels:
             raise ValueError(f"{fixture.name}: no dimmer channel in its patch")
         profile, source = profile_for(fixture, records or {}, catalog or [])
-        slots, rows = home_frame(fixture, profile, source)
+        slots, rows = home_frame(fixture, profile, source, holds, rehearsal=routes is None)
+        for row in rows:
+            if row.get("needs_hold"):
+                key = hold_key(profile, fixture, row["slot"])
+                item = needed.setdefault(key, {"key": key, "slot": row["slot"], "fixtures": [],
+                                               "model": type_label(profile, fixture),
+                                               "channel": {o: n for n, o in fixture.channels.items()}.get(row["slot"], ""),
+                                               "ranges": (profile or {}).get("ranges", {}).get(str(row["slot"]), [])})
+                item["fixtures"].append(fixture.name)
         known = profile or {}
         manufacturer = str(known.get("manufacturer") or "").strip() or "Patched fixture"
         model = str(known.get("model") or "").strip() or fixture.name
@@ -97,6 +192,8 @@ def auto_config(patch, routes, records=None, catalog=None):
                       "safe_slots": slots, "movement_limits": movement, "channel_limits": limits},
             "chart": f"Automatic setup from {source or 'the patch'}",
             "ranges": ranges, "safe_review": rows, "automatic": True})
+    if needed and routes is not None:
+        raise ServiceHoldNeeded(list(needed.values()))
     universes = sorted({str(f.universe) for f in patch.fixtures.values()})
     if routes is None:                                 # a rehearsal: no interface needed
         return {"fixtures": fixtures, "routes": {}, "automatic": True}
@@ -106,10 +203,41 @@ def auto_config(patch, routes, records=None, catalog=None):
     return {"fixtures": fixtures, "routes": {u: dict(routes[u]) for u in universes}, "automatic": True}
 
 
-def assumed_slots(config):
-    """[(fixture, slot)] whose home value is assumed (shown in Advanced, never blocks output)."""
+def unverified_slots(config):
+    """[(fixture, slot)] held at an operator value that is UNVERIFIED (shown with the output)."""
     return [(record["entry"]["name"], row["slot"]) for record in config["fixtures"]
-            for row in record.get("safe_review") or [] if row.get("assumed")]
+            for row in record.get("safe_review") or [] if row.get("unverified")]
+
+
+def apply_holds(config, patch, records, catalog, holds=None):
+    """A reviewed configuration is used as reviewed, except service slots with no documented idle
+    value: their value must be a stored hold (or carry a cited source in the review); typed values
+    without a source are not trusted for those slots. Returns a copy; raises ServiceHoldNeeded."""
+    import copy
+    from safe_frame import profile_for
+    holds = load_holds() if holds is None else holds
+    config = copy.deepcopy(config)
+    needed = {}
+    for record in config["fixtures"]:
+        fixture = patch.fixtures.get(record["entry"]["name"])
+        if fixture is None:
+            continue
+        profile, _source = profile_for(fixture, records or {}, catalog or [])
+        reviewed = {row.get("slot"): row for row in record.get("safe_review") or []}
+        for slot in no_idle_slots(fixture, profile):
+            key = hold_key(profile, fixture, slot)
+            row = reviewed.get(slot, {})
+            if key in holds:
+                record["entry"]["safe_slots"][slot - 1] = holds[key]["value"]
+                record.setdefault("unverified_slots", []).append(slot)
+            elif not str(row.get("source", "")).strip():
+                item = needed.setdefault(key, {"key": key, "slot": slot, "fixtures": [], "model": type_label(profile, fixture),
+                                               "channel": {o: n for n, o in fixture.channels.items()}.get(slot, ""),
+                                               "ranges": (profile or {}).get("ranges", {}).get(str(slot), [])})
+                item["fixtures"].append(fixture.name)
+    if needed:
+        raise ServiceHoldNeeded(list(needed.values()))
+    return config
 
 
 def auto_assign(hardware, universes):
@@ -159,6 +287,7 @@ class LiveOutput:
         self.config = None
         self.message = "Output off"
         self._job = None
+        self.pending_holds, self.unverified = [], []
 
     @property
     def running(self):
@@ -192,9 +321,13 @@ class LiveOutput:
                 hardware = getattr(self.app, "hardware", None)
                 if hardware is not None and hasattr(hardware, "refresh_routes"):
                     reviewed = dict(reviewed, routes=hardware.refresh_routes(reviewed["routes"]))
-                return Installation(self.app.patch, reviewed), reviewed
+                installation = Installation(self.app.patch, reviewed)
             except (ValueError, KeyError, TypeError):
-                pass                                   # the patch changed: fall back to automatic
+                installation = None                    # the patch changed: fall back to automatic
+            if installation is not None:
+                records, catalog = self._sources()
+                reviewed = apply_holds(reviewed, self.app.patch, records, catalog)
+                return Installation(self.app.patch, reviewed), reviewed
         if problems and not routes:
             raise ValueError("; ".join(f"Universe {u}: {p}" for u, p in sorted(problems.items())))
         records, catalog = self._sources()
@@ -220,9 +353,14 @@ class LiveOutput:
                 hardware.release_for_output({r["port"] for r in installation.routes.values() if "port" in r})
             session = InstallationOutput(installation, watchdog=self.watchdog)
             session.arm(confirm_simulated=True)        # arms in blackout: the home frame
+        except ServiceHoldNeeded as exc:
+            self.pending_holds = exc.needed
+            self.message = f"Output not started: {exc}"
+            return False
         except (OSError, ValueError, KeyError, RuntimeError) as exc:
             self.message = f"Output not started: {exc}"
             return False
+        self.pending_holds = []
         self.installation, self.config, self.session = installation, config, session
         if config.get("automatic"):
             from installation_store import load_remembered, remember
@@ -232,7 +370,7 @@ class LiveOutput:
                     remember(config)                   # kept between sessions; a reviewed one is never replaced
                 except (OSError, ValueError):
                     pass
-        centred = self._centre_unset_heads()
+        zero = self.zero_positioned()
         app.live_output_active = True
         # Same ownership flags as Installation Output: Hardware Manager shows the ports as in
         # output, stops polling them and never runs automatic RDM discovery alongside.
@@ -240,30 +378,24 @@ class LiveOutput:
         app.installation_fault = None
         if not app.patch.blackout:
             self._release()
-        assumed = assumed_slots(config)
+        unverified = unverified_slots(config) + [(r["entry"]["name"], s) for r in config["fixtures"]
+                                                 for s in r.get("unverified_slots", [])]
         universes = len(installation.routes)
         self.message = (f"Output on · {len(installation.entries)} fixtures · "
                         f"{universes} universe{'s' if universes != 1 else ''}"
-                        + (f" · {centred} head(s) centred" if centred else "")
-                        + (f" · {len(assumed)} service slot(s) at an assumed idle value (Advanced)" if assumed else ""))
+                        + (f" · UNVERIFIED hold on {len(unverified)} service slot(s)" if unverified else "")
+                        + (f" · {len(zero)} head(s) stored at pan/tilt 0" if zero else ""))
+        self.unverified = unverified
         self._tick()
         return True
 
-    def _centre_unset_heads(self):
-        """Heads whose pan and tilt are all exactly 0 (never positioned: 0/0 is an end stop) start
-        at centre, like a new fixture. Recorded in the programmer history, so Undo reverts it."""
+    def zero_positioned(self):
+        """Heads whose stored pan and tilt are exactly 0: they are kept there (a programmed
+        position is never changed), and the operator is told before releasing blackout."""
         app, levels = self.app, self.app.patch.levels
-        names = [n for n, f in app.patch.fixtures.items() if "Pan" in f.channels and "Tilt" in f.channels
-                 and all(levels.get(n, {}).get(k, 0) == 0 for k in ("Pan", "PanFine", "Tilt", "TiltFine")
-                         if k in f.channels)]
-        if not names:
-            return 0
-        before = app.programmer_state() if hasattr(app, "programmer_state") else None
-        for name in names:
-            levels[name]["Pan"] = levels[name]["Tilt"] = 128
-        if before is not None and hasattr(app, "history"):
-            app.history.record(before, app.programmer_state())
-        return len(names)
+        return sorted(n for n, f in app.patch.fixtures.items() if "Pan" in f.channels and "Tilt" in f.channels
+                      and all(levels.get(n, {}).get(k, 0) == 0 for k in ("Pan", "PanFine", "Tilt", "TiltFine")
+                              if k in f.channels))
 
     def _release(self):
         try:
@@ -325,3 +457,62 @@ class LiveOutput:
         if getattr(self.app, "installation_session", None) is session or session is None:
             self.app.installation_active, self.app.installation_session = False, None
         self.message = reason
+
+
+def ask_service_holds(app, needed, on_saved=None, parent=None):
+    """The only question Output asks: a hold value for service slots that have no documented idle
+    value. One row per fixture type; the value is stored and shown as UNVERIFIED."""
+    from tkinter import ttk
+    window = tk.Toplevel(parent or app.r)
+    window.title("Service channel hold value")
+    window.transient(parent or app.r)
+    frame = ttk.Frame(window, padding=14)
+    frame.pack(fill="both", expand=True)
+    entries = []
+    for item in needed:
+        ranges = ", ".join(f"{low}–{high} {label}" for low, high, label in item.get("ranges") or [])
+        names = item["fixtures"]
+        span = names[0] if len(names) == 1 else f"{names[0]} … {names[-1]} ({len(names)} fixtures)"
+        ttk.Label(frame, font=("Segoe UI", 11, "bold"),
+                  text=f"{item['model']} · slot {item['slot']} {item['channel']}").pack(anchor="w")
+        ttk.Label(frame, wraplength=520, justify="left", text=(
+            f"{span}. " + (f"The profile labels every value of this slot as a command ({ranges})"
+                           if ranges else "This is a service channel and no profile documents its values")
+            + ", so Pulse cannot choose a value. Whatever you enter is sent on this slot while output is on, "
+            "and it is recorded as UNVERIFIED until the fixture's own chart confirms it.")).pack(anchor="w", pady=(2, 6))
+        row = ttk.Frame(frame)
+        row.pack(fill="x", pady=(0, 10))
+        value, note = tk.StringVar(window), tk.StringVar(window)
+        ttk.Label(row, text="Hold value").pack(side="left")
+        ttk.Entry(row, textvariable=value, width=6).pack(side="left", padx=6)
+        ttk.Label(row, text="Reason / source").pack(side="left")
+        ttk.Entry(row, textvariable=note, width=34).pack(side="left", padx=6)
+        entries.append((item, value, note))
+    message = ttk.Label(frame, foreground="#ff8a9a", wraplength=520)
+    message.pack(anchor="w")
+
+    def save():
+        session = getattr(getattr(app, "operators", None), "session", None)
+        operator = session[0] if session else ""
+        try:
+            parsed = []
+            for item, value, note in entries:
+                text = value.get().strip()
+                if not text.isdigit() or not 0 <= int(text) <= 255:
+                    raise ValueError(f"Slot {item['slot']}: enter a value from 0 to 255")
+                parsed.append((item["key"], int(text), note.get()))
+            for key, number, reason in parsed:
+                save_hold(key, number, reason, operator)
+        except (ValueError, OSError) as exc:
+            message.configure(text=str(exc))
+            return
+        window.destroy()
+        if on_saved:
+            on_saved()
+
+    buttons = ttk.Frame(frame)
+    buttons.pack(fill="x", pady=(8, 0))
+    ttk.Button(buttons, text="Save and start output", command=save).pack(side="right")
+    ttk.Button(buttons, text="Cancel", command=window.destroy).pack(side="right", padx=6)
+    window.entries, window.save = entries, save
+    return window

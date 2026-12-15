@@ -377,8 +377,10 @@ def install_chrome(app, tabs, programmer, collapse):
         live = app.live_output
         if live.running:
             live.stop()
-        else:
-            live.start()
+        elif not live.start() and live.pending_holds:
+            from quick_output import ask_service_holds
+            app.service_hold_window = ask_service_holds(
+                app, live.pending_holds, on_saved=lambda: (live.start(), paint_output()), parent=root)
         paint_output()
 
     def toggle_blackout():
