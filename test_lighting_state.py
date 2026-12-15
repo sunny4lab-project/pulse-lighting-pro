@@ -61,8 +61,12 @@ class Rig(unittest.TestCase):
                                    director_look={"Red": 255}, director_override=Var(False))
 
     def snapshot_at(self, elapsed):
-        self.app.effect_start = time.monotonic() - elapsed
-        return self.plan.snapshot(self.app)
+        # Exactly `elapsed` seconds into the effect: the clock is frozen for the snapshot, so two
+        # snapshots at the same time compare equal on a slow runner too (macOS CI: Red 208 vs 209).
+        now = 1000.0
+        self.app.effect_start = now - elapsed
+        with mock_patch("installation_output.time.monotonic", return_value=now):
+            return self.plan.snapshot(self.app)
 
 
 class ResolvedStateTests(Rig):
