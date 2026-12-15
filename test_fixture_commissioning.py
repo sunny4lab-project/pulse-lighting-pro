@@ -111,6 +111,16 @@ class SafeFrameEvidenceTests(unittest.TestCase):
         self.assertEqual(classes.count("Missing"), 14)
         self.assertIn("no default values stored for MH25…MH32", rows[0]["evidence"])
 
+    def test_a_protected_channel_whose_commands_cover_every_value_is_flagged(self):
+        rows = propose(head(), PROFILE, "Lightkey")
+        self.assertTrue(rows[18].get("anomaly"))
+        self.assertIn("no idle value", rows[18]["evidence"])
+        self.assertEqual(rows[18]["status"], "missing")             # flagged, never filled in
+        narrow = dict(PROFILE, ranges={"19": [[251, 255, "Reset"]]})
+        rows = propose(head(), narrow, "Lightkey")
+        self.assertFalse(rows[18].get("anomaly"))
+        self.assertEqual((rows[18]["status"], rows[18]["value"]), ("unverified", 0))   # gap below: suggested only
+
     def test_service_channel_value_inside_a_documented_command_needs_a_cited_source(self):
         self.assertEqual(command_conflict(PROFILE, 19, 0), "Reset Zoom (0–244)")
         self.assertIsNone(command_conflict(PROFILE, 13, 0))      # not a protected slot

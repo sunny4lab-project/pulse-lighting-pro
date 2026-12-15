@@ -665,6 +665,72 @@ class ConsoleTests(unittest.TestCase):
             self.app.installation_stop = None
             dialog.destroy()
 
+    def _escape_from(self, widget):
+        """Deliver Esc the way a key press arrives: to whichever widget has keyboard focus."""
+        self.app.patch.blackout = False
+        self.root.deiconify()
+        self.root.update()
+        widget.focus_force()
+        self.root.update()
+        target = self.root.tk.call("focus") or str(widget)
+        self.root.tk.call("event", "generate", target, "<Escape>")
+        self.root.update()
+        return target
+
+    def test_escape_blackout_reaches_every_focus_state(self):
+        root = self.root
+        self._escape_from(root)
+        self.assertTrue(self.app.patch.blackout, "main window")
+        tables = [w for w in self._walk(root) if isinstance(w, ttk.Treeview)]
+        self.assertTrue(tables)
+        self._escape_from(tables[0])                  # widget with its own Esc binding (clear selection)
+        self.assertTrue(self.app.patch.blackout, "table with its own Escape binding")
+        modal = tk.Toplevel(root)
+        entry = ttk.Entry(modal)
+        entry.pack()
+        entry.insert(0, "Manual p. 7")
+        modal.update()
+        modal.grab_set()                              # a modal Pulse dialog
+        try:
+            self._escape_from(entry)
+            self.assertTrue(self.app.patch.blackout, "entry in a modal dialog")
+            self.assertEqual(entry.get(), "Manual p. 7")
+            box = ttk.Combobox(modal, values=("a", "b"), state="readonly")
+            box.pack()
+            modal.update()
+            box.tk.call("ttk::combobox::Post", str(box))
+            root.update()
+            popdown = str(root.tk.call("ttk::combobox::PopdownWindow", str(box))) + ".f.l"
+            self.app.patch.blackout = False
+            root.tk.call("focus", "-force", popdown)
+            root.update()
+            root.tk.call("event", "generate", root.tk.call("focus"), "<Escape>")   # list has focus
+            root.update()
+            self.assertTrue(self.app.patch.blackout, "open combobox list")
+        finally:
+            modal.grab_release()
+            modal.destroy()
+
+    def test_escape_blackout_survives_a_failing_disarm(self):
+        def broken():
+            raise RuntimeError("interface write failed")
+        self.app.installation_stop = broken
+        try:
+            self._escape_from(self.root)
+            self.assertTrue(self.app.patch.blackout)
+            self.assertIn("interface write failed", self.app.installation_fault)
+            self.assertEqual(self.app.output_caption(), "COMMUNICATION FAULT")
+            self.assertTrue(self.app.cue_advance_paused())
+        finally:
+            self.app.installation_stop = None
+            self.app.installation_fault = None
+
+    @staticmethod
+    def _walk(widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from ConsoleTests._walk(child)
+
     def test_inspector_tag_shows_the_fixture_id(self):
         self.root.update()
         self.assertEqual(self.ui["inspector_tag"].cget("text"), "MH-001")

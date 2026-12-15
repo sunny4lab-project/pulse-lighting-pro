@@ -302,13 +302,22 @@ class EnterpriseConsole(FullStudio):
         except (OSError,tk.TclError) as exc:
             messagebox.showerror("Operator preferences",str(exc),parent=self.r)
     def set_black(self,value,*,bench_confirmed=False):
-        if value and getattr(self,"installation_stop",None):
-            self.installation_stop()
-        if getattr(self,"commissioning_active",False):
-            if value and getattr(self,"commissioning_stop",None):
-                self.commissioning_stop()
-            elif not value:
-                return
+        if value:
+            # Emergency path (button, Esc, faults): a failing disarm must never stop the console's
+            # own blackout. Each stop is tried; failures are recorded and shown, not raised.
+            failures=[]
+            for name in ("installation_stop","commissioning_stop"):
+                stop=getattr(self,name,None)
+                if stop and (name=="installation_stop" or getattr(self,"commissioning_active",False)):
+                    try:
+                        stop()
+                    except Exception as exc:  # noqa: BLE001 - blackout must still happen
+                        failures.append(f"{name.replace('_',' ')} failed: {exc}")
+            if failures:
+                # Shown as COMMUNICATION FAULT and pauses GO until the crew acknowledges it.
+                self.installation_fault=" · ".join(failures)
+        elif getattr(self,"commissioning_active",False):
+            return
         if not value and self.bench_connected and not bench_confirmed:
             return
         if not value and not self.command_allowed("play"):

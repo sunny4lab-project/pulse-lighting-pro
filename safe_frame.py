@@ -100,6 +100,17 @@ def command_conflict(profile, slot, value):
     return None
 
 
+def commands_cover_channel(profile, slot):
+    """True when a protected slot's documented command ranges leave no value without a command,
+    e.g. the rig's Lightkey profile: slot 19 = 0–244 "Reset Zoom" + 245–255 "Reset"."""
+    covered = set()
+    for low, high, label in _ranges(profile, slot):
+        if NO_FUNCTION.search(str(label)) and not COMMAND_WORDS.search(str(label)):
+            return False
+        covered.update(range(max(0, low), min(255, high) + 1))
+    return len(covered) == 256
+
+
 def operator_value(row, value, source="", profile=None):
     """Set an operator-entered value. A value inside a documented command range on a protected
     slot needs the cited source; ValueError otherwise."""
@@ -166,6 +177,11 @@ def propose(fixture, profile=None, source=""):
             row.update(value=gap[0], status="unverified",
                        evidence=f"Values {gap[0]}–{gap[1]} carry no documented command{origin}; "
                                 "confirm against the chart")
+        if row["status"] == "missing" and slot in protected and commands_cover_channel(profile, slot):
+            row["evidence"] += (" · profile anomaly: its commands cover every value 0–255, so the profile "
+                                "has no idle value; a no-function range may have been labelled as a "
+                                "command. Only the fixture's own chart can resolve this")
+            row["anomaly"] = True
         if row["status"] == "missing" and profile.get("defaults_checked"):
             row["evidence"] += f" · {profile['defaults_checked']}"
         if row["status"] == "documented" and function in MOVES:

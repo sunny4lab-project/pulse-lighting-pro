@@ -25,27 +25,16 @@ manufacturer of these heads: no matching 19-channel manual has been found.
 | 13 | Static Effect | 0 | Missing | Only 0–127 is listed, without meaning |
 | 14, 15 | Dynamic Effect, Effect Speed | 0 | Missing | Undocumented; a wrong value may start a built-in program |
 | 16–18 | Background R, G, B | 0 | Missing | Undocumented |
-| 19 | Reset (protected) | 0 | Missing, conflict | See section 2 |
+| 19 | Reset (protected) | 0 | Unresolved, conflict | See section 2 |
 
 ## 2. Channel 19: the reset-range discrepancy
 
-- The Lightkey profile (author unknown, named "LM0740D copy") labels **0–244 "Reset Zoom"** and
-  **245–255 "Reset"**. Taken literally, every value triggers a reset, which no controller could
-  avoid sending. A label error is more likely.
-- Charts of comparable fixtures put the reset in a small top range and give the rest as no
-  function: the generic Spacelights 7×40 W 19-channel chart (0–244 no function, 245–255 reset),
-  Betopper LM1940 and Amixled 19×40 (0–250 no function, 251–255 reset after 5 s), and Betopper
-  LM0740 18-channel (0–239 no function). These are other models. They are pattern evidence, not
-  documentation for these heads.
-- The heads answer RDM, but they do not support DEFAULT_SLOT_VALUE and return blank slot
-  descriptions, so they cannot settle it.
-
-Pulse refuses slot 19 = 0 unless a source is cited. Options for the owner:
-
-1. Photograph the paper manual's 19-channel table (settles it).
-2. Cite the owner's operating history ("ran these heads in Lightkey with channel 19 at rest
-   without resets") together with the comparable charts above, and accept the residual risk.
-3. Keep output disarmed.
+See `COMMISSIONING_READINESS.md` section 1. Pulse imports the Lightkey data exactly: 0–244 "Reset
+Zoom" and 245–255 "Reset", with no hold time. Among the 17 command capabilities in both projects,
+this is the only one that leaves no value without a command, which points to a profile authoring
+error. That is an inference, though, and charts of other models are not used to fill it. Channel 19
+stays **unresolved** until the fixture's own chart is supplied, or the owner authorizes a supervised
+observation. Pulse refuses any value without a cited source.
 
 ## 3. Proposed test values for MH25 (full 19-slot frames)
 
@@ -88,7 +77,10 @@ MH25 (or connect only MH25 to the DMX line), so that only one head can move or r
 ## 5. Emergency stop procedure
 
 1. **Esc** in any Pulse window, or *Blackout / disarm (Esc)* in Installation Output: dimmer 0,
-   then the output session closes.
+   then the output session closes. Limits: Esc does not work when Pulse is not in front, behind a
+   system dialog, or while the app is frozen (`COMMISSIONING_READINESS.md` section 3). A GUI freeze
+   sends the safe frame through the 0.5 s watchdog. A crash, a USB failure or a fixture that holds
+   its last state needs steps 2–3.
 2. If Pulse does not respond: unplug the ENTTEC USB cable. The head then follows its own DMX-loss
    setting (unknown: hold last frame or blackout). Check this setting on the fixture menu first.
 3. Movement or reset that will not stop: switch off the fixture's mains power. Keep a person at
@@ -98,7 +90,7 @@ MH25 (or connect only MH25 to the DMX line), so that only one head can move or r
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| Channel 19 value undocumented for this fixture | Zoom or full reset when armed | Section 2; first run with only MH25 powered |
+| Channel 19 value undocumented for this fixture | Zoom or full reset when armed | Resolve first (section 2); first run with only MH25 powered |
 | Speed channel 5 direction unknown | Fast travel to centre on arm | Clear the area; narrowed ranges; power switch |
 | Channels 12–18 at 0 undocumented | Built-in effect or colour may start | Watch S1; stop with Esc / power |
 | Unknown DMX-loss behaviour | Head may hold the last look after a cable pull | Check the fixture menu before testing |
@@ -108,6 +100,6 @@ MH25 (or connect only MH25 to the DMX line), so that only one head can move or r
 ## 7. Approval needed
 
 - Safe-frame values for channels 1–6 and 8–18 as listed (or replacements with sources).
-- A decision on channel 19 (section 2).
+- Channel 19 resolved from the fixture's own chart, or a separately authorized observation (section 2).
 - Reviewed or narrowed pan/tilt ranges (section 3).
 - Explicit authorization to arm Installation Output for MH25 alone, with the stop procedure above.
