@@ -422,6 +422,9 @@ def install_chrome(app, tabs, programmer, collapse):
                                          ("Maximize",maximize),("Restore",lambda:root.state("normal")))):
         ttk.Button(window_buttons,text=text,command=action).grid(row=index//2,column=index%2,sticky="ew")
     root.bind("<F11>",fullscreen,add="+")
+    # Emergency stop from the keyboard, in every Pulse window: blackout, and an armed Installation
+    # Output session is blacked out and closed (set_black). Never releases anything.
+    root.bind_all("<Escape>",lambda _event: app.set_black(True),add="+")
 
     from fixture_console import build_fixture_console
     fixture_page = scroll_workspace(tabs, "Fixtures")

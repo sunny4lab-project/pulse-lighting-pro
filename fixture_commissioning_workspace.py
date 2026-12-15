@@ -58,7 +58,7 @@ def open_fixture_commissioning(app, installation, parent=None):
         "programmer; the other fixtures stay at their safe frames. This window never arms output or "
         "releases blackout: with output disarmed the steps rehearse in the Visualizer; to test the real "
         "fixture an engineer arms Installation Output and presses Enable levels. Every result records "
-        "which output it was observed on.")).pack(anchor="w", pady=(2, 8))
+        "which output it was observed on. Esc in any Pulse window blacks out and disarms.")).pack(anchor="w", pady=(2, 8))
     mode_banner = ttk.Label(frame, font=("Segoe UI", 10, "bold"))
     mode_banner.pack(anchor="w")
 
@@ -229,7 +229,7 @@ def open_fixture_commissioning(app, installation, parent=None):
         status.configure(text=f"Saved {Path(path).name}")
 
     ttk.Button(chooser, text="Start plan", command=start).pack(side="left")
-    for label, command in (("Apply step", apply_step), ("Blackout now", blackout_now)):
+    for label, command in (("Apply step", apply_step), ("Blackout now (Esc)", blackout_now)):
         ttk.Button(actions, text=label, command=command).pack(fill="x", pady=1)
     results = ttk.Frame(right)
     results.pack(fill="x", pady=(8, 0))

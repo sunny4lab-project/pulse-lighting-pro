@@ -649,6 +649,22 @@ class ConsoleTests(unittest.TestCase):
         finally:
             set_compact(False)
 
+    def test_escape_is_an_emergency_blackout_in_every_window(self):
+        self.app.patch.blackout = False
+        stopped = []
+        self.app.installation_stop = lambda: stopped.append(True)
+        try:
+            dialog = tk.Toplevel(self.root)
+            dialog.focus_force()
+            self.root.update()
+            dialog.event_generate("<Escape>")
+            self.root.update()
+            self.assertTrue(self.app.patch.blackout)
+            self.assertEqual(stopped, [True])
+        finally:
+            self.app.installation_stop = None
+            dialog.destroy()
+
     def test_inspector_tag_shows_the_fixture_id(self):
         self.root.update()
         self.assertEqual(self.ui["inspector_tag"].cget("text"), "MH-001")

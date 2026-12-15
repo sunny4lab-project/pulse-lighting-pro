@@ -245,7 +245,7 @@ def open_installation(app):
     for label,action in (("Configure installation",configure),("Import configuration",load),
                          ("Export configuration",export),("Commission fixtures (guided)…",commission),
                          ("Arm at safe frame",arm),("Enable levels",enable),
-                         ("Blackout / disarm",lambda:app.set_black(True))):
+                         ("Blackout / disarm (Esc)",lambda:app.set_black(True))):
         ttk.Button(window,text=label,command=action).pack(fill="x",padx=10,pady=2)
     window.protocol("WM_DELETE_WINDOW",close)
     restore()
