@@ -91,7 +91,8 @@ def verify():
                 attr=widget(button.master,ttk.Label).cget("text")
                 app.attributes[attr].set(257*64 if attr in ("Pan","Tilt") else 64)
                 button.invoke()
-                assert app.patch.levels["Target"][attr]==64 and app.patch.levels["Other"][attr]==0, attr
+                untouched=128 if attr in ("Pan","Tilt") else 0      # new fixtures start centred
+                assert app.patch.levels["Target"][attr]==64 and app.patch.levels["Other"][attr]==untouched, attr
 
         timeline=pages["Scenes and Cues"]
         tabs.select(timeline)
