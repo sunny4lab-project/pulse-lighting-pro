@@ -512,6 +512,16 @@ class HardwareManager:
                 self._update(key, rdm_scan=f"RDM discovery is not available: {device.rdm_detail or device.rdm}")
                 return
             seen = tuple(dict(responder, seen=True) for responder in controller.discover())
+            with self.lock:
+                earlier = [r for r in self.devices.get(key, device).rdm_responders if r.get("address")]
+            repeated = ""
+            if len(seen) < len(earlier):
+                # Fewer fixtures than this line answered before: scan once more before reporting
+                # (part of the same operator-approved discovery; discovery and GETs only).
+                again = tuple(dict(responder, seen=True) for responder in controller.discover())
+                if len(again) > len(seen):
+                    seen = again
+                repeated = f"rescanned once: {len(earlier)} answered before"
             stamp = time.strftime("%H:%M:%S")
             summary = getattr(controller, "summary", "")
             # A scan that misses fixtures found earlier on this line does not discard them:
@@ -522,7 +532,7 @@ class HardwareManager:
             kept = tuple(dict(responder, seen=False) for responder in current.rdm_responders
                          if responder.get("uid") not in uids and responder.get("address"))
             note = (f"{len(seen)} RDM device{'s' if len(seen) != 1 else ''} found at {stamp}"
-                    + (f" ({summary})" if summary else ""))
+                    + (f" ({summary})" if summary else "") + (f" · {repeated}" if repeated else ""))
             if kept:
                 note += f" · {len(kept)} more from an earlier scan kept (not seen this time)"
             self._update(key, rdm_responders=seen + kept, rdm_scan=note,

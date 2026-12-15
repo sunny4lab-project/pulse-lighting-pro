@@ -253,11 +253,14 @@ class WidgetRdmController:
         self.summary = (f"{client.passes} pass{'es' if client.passes != 1 else ''} · "
                         f"{stats['branch_requests']} branch queries, {stats['collisions'] + client.collisions} "
                         f"collisions, {stats['silent']} silent")
+        if client.silent_retries:
+            self.summary += (f" · line silent at first, un-muted and repeated {client.silent_retries} "
+                             f"time{'s' if client.silent_retries != 1 else ''}")
         if client.unresolved:
             self.summary += f" · {len(client.unresolved)} UID(s) answered unreadably"
         if client.interrupted:
             self.summary += f" · stopped early ({client.interrupted}); fixtures found so far are kept"
-        self.stats = dict(stats, passes=client.passes, unresolved=[f"{u:012X}" for u in client.unresolved])
+        self.stats = dict(stats, passes=client.passes, silent_retries=client.silent_retries, unresolved=[f"{u:012X}" for u in client.unresolved])
         for uid in uids:
             try:
                 info = client.device_info(uid)

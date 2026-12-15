@@ -61,7 +61,8 @@ def _defaults(defaults, footprint):
 
 def build_profile(manufacturer, model, mode, slots, *, documentation, source, license_name,
                   rdm_manufacturer_id=None, rdm_model_id=None, rdm_personality=None, ranges=None,
-                  defaults=None, protected=None, intensity=None):
+                  defaults=None, protected=None, intensity=None,
+                  defaults_checked=None):
     """slots: one (declared_function or None, definition_name) per DMX offset, in order.
     ranges: optional {offset: [(low, high, label), ...]}, the DMX value ranges the definition
     documents for each channel. They are kept for the mapping review and as evidence for the
@@ -115,6 +116,8 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
                        | {offset for offset in (intensity or ()) if type(offset) is int and 1 <= offset <= len(slots)})
     if intensity:
         profile["intensity"] = intensity
+    if defaults_checked:
+        profile["defaults_checked"] = str(defaults_checked)[:200]
     meta = {"mode": _clean(mode, f"{len(slots)}-channel"), "source": source, "license": license_name,
             "kind": "moving" if MOVING_ATTRIBUTES & set(channels) else "static",
             "rdm_manufacturer_id": rdm_manufacturer_id, "rdm_model_id": rdm_model_id,
@@ -574,8 +577,8 @@ LIGHTKEY_CAPABILITIES = {
 }
 # Keys a Lightkey capability may carry its default (home) DMX value under. Only an integer stored
 # under one of these keys is used; a profile without them gets no defaults (never assumed).
-# A real Lightkey 5.7.4 project keeps project defaults in its "Defaults Preset" (LXDefaultsPreset,
-# an embedded "fpStore" property list); that store is not read yet: no sample with entries exists.
+# A real Lightkey 5.7.x project keeps project defaults in its "Defaults Preset" (LXDefaultsPreset,
+# an embedded "fpStore" property list) as angles and normalized colour: recorded, never converted.
 LIGHTKEY_DEFAULT_KEYS = ("defaultValue", "defaultDMXValue", "homeValue")
 LIGHTKEY_COLOURS = {"red": "Red", "green": "Green", "blue": "Blue", "white": "White", "coolwhite": "White",
                     "amber": "Amber", "uv": "UV", "cyan": "Cyan", "magenta": "Magenta", "yellow": "Yellow",
@@ -679,6 +682,40 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
                 patched.setdefault(key, []).append((universes.get(identity(entry.get("universeUUID"))), address + 1,
                                                     text(entry.get("shortName"))))
 
+    # The project's Defaults Preset: per fixture UUID, the features Lightkey restores as defaults.
+    # Its values are physical (angles, normalized colour), not DMX, so they are never converted
+    # into safe values; Pulse only records whether any were stored for the patched fixtures.
+    stored_defaults = None
+    for entry in objects:
+        if kind(entry) == "LXDefaultsPreset":
+            store = item(entry.get("fpStore"))
+            try:
+                umbrella = plistlib.loads(bytes(store)).get("umbrellaContainers", {}) \
+                    if isinstance(store, (bytes, bytearray)) else None
+            except (plistlib.InvalidFileException, ValueError, OverflowError, AttributeError):
+                umbrella = None
+            if isinstance(umbrella, dict):
+                stored_defaults = {str(key).upper(): value.get("definedFeatures") or []
+                                   for key, value in umbrella.items() if isinstance(value, dict)}
+    fixture_ids = {}
+    for entry in objects:
+        if kind(entry) == "LXDMXFixture":
+            key = (identity(entry.get("fixtureProfileUUID")), item(entry.get("personalityIndex")))
+            fixture_ids.setdefault(key, []).append((identity(entry.get("UUID")), text(entry.get("shortName"))))
+
+    def defaults_note(key):
+        uses = fixture_ids.get(key, [])
+        if stored_defaults is None or not uses:
+            return None
+        names = [short or "?" for _uid, short in uses]
+        span = names[0] if len(names) == 1 else f"{names[0]}…{names[-1]}"
+        defined = sorted({feature for uid, _short in uses for feature in stored_defaults.get(str(uid).upper(), [])})
+        if not defined:
+            return (f"Lightkey Defaults Preset checked: no default values stored for {span} "
+                    f"({len(names)} fixture{'s' if len(names) != 1 else ''})")
+        return (f"Lightkey Defaults Preset for {span}: {', '.join(defined)} stored as angles/colour, "
+                "not DMX values; not used")
+
     profiles, skipped = [], []
     for entry in objects:
         if kind(entry) != "LXFixtureProfile":
@@ -738,7 +775,7 @@ def lightkey_profiles(raw, *, source="Lightkey", license_name="As supplied"):
             built, problem = build_profile(manufacturer, model, label, slots, source=source,
                                            license_name=license_name, documentation=f"{source}: {manufacturer} {model}",
                                            ranges=documented, defaults=defaults, protected=protected,
-                                           intensity=intensity)
+                                           intensity=intensity, defaults_checked=defaults_note((profile_id, index)))
             if built is None:
                 skipped.append((f"{model} · {label}", problem))
                 continue

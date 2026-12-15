@@ -27,6 +27,7 @@ class RdmDiscovery:
         self.collisions = 0
         self.unresolved = []
         self.interrupted = ""
+        self.silent_retries = 0
 
     def _next(self):
         self.transaction = (self.transaction + 1) % 256
@@ -47,7 +48,13 @@ class RdmDiscovery:
             raise ValueError("Invalid RDM acknowledgment")
         return reply[24:-2]
 
-    def discover_uids(self, limit=1024, max_queries=65536, max_passes=4):
+    def _unmute_all(self, times=3):
+        # Broadcast requests get no reply, so a lost one cannot be detected: send it a few times.
+        # Fixtures left muted by an interrupted scan would otherwise stay silent (0 found).
+        for _ in range(times):
+            self._command(BROADCAST, 0x10, UNMUTE)
+
+    def discover_uids(self, limit=1024, max_queries=65536, max_passes=4, silent_retries=2):
         if type(limit) is not int or limit < 1 or type(max_queries) is not int or max_queries < 1:
             raise ValueError("Discovery limits must be positive integers")
         found = set()
@@ -56,15 +63,18 @@ class RdmDiscovery:
         self.collisions = 0
         self.unresolved = []
         self.interrupted = ""
+        self.silent_retries = 0
         try:
-            self._command(BROADCAST, 0x10, UNMUTE)
+            self._unmute_all()
             # Responders already found stay muted, so each further pass only hears those a
             # collision or a lost reply hid. Stop after a pass that adds nothing and heard
             # nothing it could not resolve; a pass that heard responders but found none
             # (replies lost on the line) is repeated.
-            for _ in range(max_passes):
+            for _ in range(max_passes + silent_retries):
+                if self.passes >= max_passes:
+                    break
                 self.passes += 1
-                before, collisions = len(found), self.collisions
+                before, collisions, queries_before = len(found), self.collisions, self.queries
                 try:
                     self._discovery_pass(found, limit, max_queries)
                 except (OSError, TimeoutError, RuntimeError) as exc:
@@ -72,11 +82,19 @@ class RdmDiscovery:
                     self.interrupted = str(exc) or type(exc).__name__
                     break
                 heard_unresolved = self.collisions > collisions and len(found) == before
+                if not found and self.queries == queries_before + 1 and self.silent_retries < silent_retries:
+                    # The whole line was silent on the very first branch (seen once on the Mac
+                    # Mini just after the port opened, 0 of 8 fixtures found): un-mute again and
+                    # repeat instead of reporting an empty line. Not counted as a pass.
+                    self.silent_retries += 1
+                    self.passes -= 1
+                    self._unmute_all()
+                    continue
                 if len(found) == before and not heard_unresolved:
                     break
         finally:
             try:
-                self._command(BROADCAST, 0x10, UNMUTE)
+                self._unmute_all()
             except OSError:
                 pass                          # responders unmute themselves on the next scan
         return sorted(found)

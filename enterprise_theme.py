@@ -1,5 +1,6 @@
 """Enterprise workspace chrome for the existing Tk console."""
 import time
+import sys
 import tkinter as tk
 from tkinter import ttk
 from window_layout import fit_window, window_dpi, work_area
@@ -143,18 +144,49 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
     return shell,content
 
 
-def redraw_scrolled(page):
-    """Ask every scrolling canvas on a just-shown page to redraw at its current position."""
+def redraw_scrolled(page, nudge=None):
+    """Ask every scrolling canvas on a just-shown page to redraw at its current position.
+
+    On macOS (Tk Aqua) the content embedded in a canvas on a newly selected tab could stay blank
+    until the mouse moved over it (Shows and Fixtures on the Mac Mini). Scrolling to the same
+    position is a no-op there, so each embedded window is also widened by one pixel and restored
+    30 ms later: a real geometry change, which makes Tk lay out and repaint the page."""
+    if nudge is None:
+        nudge = sys.platform == "darwin"
     try:
         stack=[page]
         while stack:
             widget=stack.pop()
             if isinstance(widget,tk.Canvas) and widget.cget("yscrollcommand"):
                 widget.yview_moveto(widget.yview()[0])
+                if nudge:
+                    _nudge(widget)
                 widget.update_idletasks()
             stack.extend(widget.winfo_children())
     except tk.TclError:
         pass
+
+
+def _nudge(canvas):
+    for item in canvas.find_withtag("all"):
+        if canvas.type(item)!="window":
+            continue
+        width=canvas.itemcget(item,"width")
+        try:
+            width=int(float(width))
+        except ValueError:
+            continue
+        if width<2:
+            continue
+        canvas.itemconfigure(item,width=width+1)
+
+        def restore(item=item,width=width):
+            try:
+                if int(float(canvas.itemcget(item,"width")))==width+1:
+                    canvas.itemconfigure(item,width=width)
+            except (tk.TclError,ValueError):
+                pass
+        canvas.after(30,restore)
 
 
 def scroll_workspace(tabs,caption):

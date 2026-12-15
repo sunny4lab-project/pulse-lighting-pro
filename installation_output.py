@@ -28,6 +28,10 @@ class Installation:
         self.config=config
         self.entries={}
         self.allowed={}
+        # Reviews saved before safe-frame evidence was recorded are still accepted (show
+        # compatibility), but their values were typed without sources: the console says so.
+        self.unreviewed=[record["entry"]["name"] for record in config["fixtures"]
+                         if record.get("safe_review") is None and isinstance(record.get("entry"),dict)]
         for record in config["fixtures"]:
             entry=PatchEntry(**record["entry"])
             fixture=patch.fixtures.get(entry.name)

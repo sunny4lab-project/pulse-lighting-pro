@@ -16,11 +16,19 @@ command channel, and any documented value on a pan or tilt channel (it moves the
 output arms) are prefilled but marked unverified. Everything else is missing. Unverified and missing slots must be entered or
 confirmed by the operator before the review is accepted, and Installation Output refuses to arm
 a review that still has an unconfirmed slot.
+
+Every row also carries an evidence class shown to the operator: Verified (rule or documented),
+Suggested (prefilled, needs confirmation against the chart), Missing, or Operator-entered (with
+the source the operator cited). On a protected service channel (reset, lamp, fan, control) a value
+inside a documented command range is refused unless the operator cites the document that says it
+is safe; the citation is kept in the review and checked again before arming.
 """
 import re
 
 ACCEPTED = ("rule", "documented", "confirmed")
-EVIDENCE_KEYS = ("ranges", "defaults", "protected", "intensity")
+EVIDENCE_KEYS = ("ranges", "defaults", "protected", "intensity", "defaults_checked")
+CLASS_TEXT = {"rule": "Verified", "documented": "Verified", "unverified": "Suggested", "missing": "Missing",
+              "confirmed": "Operator-entered"}
 STATUS_TEXT = {"rule": "Rule", "documented": "Documented", "unverified": "Confirm", "missing": "Missing",
                "confirmed": "Confirmed"}
 INTENSITY_ZERO = {"Dimmer", "DimmerFine"}
@@ -75,6 +83,40 @@ def _inactive(entries, protected, function):
     return low, f"documented range {low}–{high}: {text}", tier < 3
 
 
+def evidence_class(row):
+    """Verified, Suggested, Missing or Operator-entered."""
+    return CLASS_TEXT.get(row.get("status"), "Missing")
+
+
+def command_conflict(profile, slot, value):
+    """The documented command a value would trigger on a protected slot, or None: e.g. the
+    Lightkey profile of the Mac Mini rig labels the whole of slot 19 as Reset Zoom (0–244) and
+    Reset (245–255)."""
+    if not isinstance(profile, dict) or slot not in set(profile.get("protected", [])) or type(value) is not int:
+        return None
+    for low, high, label in _ranges(profile, slot):
+        if low <= value <= high and not (NO_FUNCTION.search(str(label)) and not COMMAND_WORDS.search(str(label))):
+            return f"{label} ({low}–{high})"
+    return None
+
+
+def operator_value(row, value, source="", profile=None):
+    """Set an operator-entered value. A value inside a documented command range on a protected
+    slot needs the cited source; ValueError otherwise."""
+    if row["status"] == "rule" and value != 0:
+        raise ValueError(f"Slot {row['slot']} is intensity: Installation Output requires 0.")
+    if row["status"] == "rule":
+        return
+    source = " ".join(str(source).split())[:100]
+    conflict = command_conflict(profile, row["slot"], value)
+    if conflict and not source:
+        raise ValueError(f"Slot {row['slot']} ({row['channel']}): {value} is documented as {conflict}. "
+                         "Cite the manual page that says this value is safe, or choose another value.")
+    row.update(value=value, status="confirmed", conflict=conflict or "", source=source,
+               evidence=("Entered by the operator" + (f" from {source}" if source else " from the chart")
+                         + (f" · overrides the profile's '{conflict}'" if conflict else "")))
+
+
 def _command_gap(entries):
     """(low, high) of the values below the first documented command, or None. A command channel's
     chart usually lists only what each range does; values outside every range trigger nothing that
@@ -124,6 +166,8 @@ def propose(fixture, profile=None, source=""):
             row.update(value=gap[0], status="unverified",
                        evidence=f"Values {gap[0]}–{gap[1]} carry no documented command{origin}; "
                                 "confirm against the chart")
+        if row["status"] == "missing" and profile.get("defaults_checked"):
+            row["evidence"] += f" · {profile['defaults_checked']}"
         if row["status"] == "documented" and function in MOVES:
             row.update(status="unverified", evidence=row["evidence"] + " · moves the fixture when output arms")
         rows.append(row)
@@ -145,7 +189,9 @@ def accept(rows):
     if any(not 0 <= value <= 255 for value in slots):
         raise ValueError("Safe values are 0–255")
     review = [{"slot": row["slot"], "value": row["value"], "status": row["status"],
-               "evidence": str(row["evidence"])[:160]} for row in rows]
+               "class": evidence_class(row), "evidence": str(row["evidence"])[:200],
+               **({"conflict": row["conflict"], "source": row.get("source", "")} if row.get("conflict") else {})}
+              for row in rows]
     return slots, review
 
 
@@ -162,6 +208,9 @@ def check_review(review, safe_slots, name):
         if row.get("status") not in ACCEPTED:
             raise ValueError(f"{name}: slot {index} has an unconfirmed safe value. Confirm it in "
                              "Configure installation before arming.")
+        if row.get("conflict") and not str(row.get("source", "")).strip():
+            raise ValueError(f"{name}: slot {index} is set inside the documented command "
+                             f"'{row['conflict']}' without a cited source")
 
 
 def profile_for(fixture, records=None, catalog=None):
@@ -190,7 +239,7 @@ def profile_for(fixture, records=None, catalog=None):
     return None, ""
 
 
-def scripted_review(values, log=None):
+def scripted_review(values, log=None, source=""):
     """A stand-in for the review dialog in rehearsals and tests: the operator's chart values.
 
     `values` is the full safe frame (list) or a callable fixture -> list. Prefilled documented and
@@ -204,7 +253,8 @@ def scripted_review(values, log=None):
             if row["status"] in ("rule", "documented") and row["value"] != value:
                 raise ValueError(f"{fixture.name}: slot {row['slot']} is documented as {row['value']}")
             if row["status"] not in ("rule", "documented"):
-                row.update(value=value, status="confirmed", evidence="Entered by the operator (scripted)")
+                operator_value(row, value, source, profile)
+                row["evidence"] = row["evidence"].replace("Entered by the operator", "Entered by the operator (scripted)", 1)
         return accept(rows)
     return review
 
@@ -224,23 +274,26 @@ def review_dialog(parent, fixture, profile=None, source="", shared_with=()):
         scale = max(1.0, float(dialog.tk.call("tk", "scaling")) / 1.333)
     except (tk.TclError, ValueError):
         scale = 1.0
-    dialog.geometry(f"{int(900 * scale)}x{int(560 * scale)}")
+    dialog.geometry(f"{int(1000 * scale)}x{int(580 * scale)}")
     if parent is not None:
         dialog.transient(parent)
     frame = ttk.Frame(dialog, padding=12)
     frame.pack(fill="both", expand=True)
     ttk.Label(frame, text=f"Safe frame for {fixture.name}", font=("Segoe UI", 13, "bold")).pack(anchor="w")
     ttk.Label(frame, wraplength=int(860 * scale), justify="left", text=(
-        "Installation Output sends these values on every slot while armed in blackout. Values come only "
-        "from documented evidence; nothing is assumed to be safe at 0. Enter every Missing value from the "
-        "manufacturer's chart and confirm every value marked Confirm before continuing."
+        "Installation Output sends these values on every slot while armed in blackout. Verified values "
+        "come from the profile or the intensity rule; Suggested values are prefilled from weaker evidence "
+        "and must be checked against the chart; Missing values have no evidence. Nothing is assumed to be "
+        "safe at 0. Enter each Missing value with its source (manual page, chart) and confirm each "
+        "Suggested value before continuing. Protected service channels (reset, lamp) are held at their "
+        "safe value and never driven by controls."
         + (f" Applies to {len(shared_with)} identical fixture(s) if you share the review."
            if shared_with else ""))).pack(anchor="w", pady=(2, 8))
     summary = ttk.Label(frame)
     summary.pack(anchor="w")
     box = ttk.Frame(frame)
-    columns = (("slot", "Slot", 50), ("channel", "Channel", 170), ("value", "Safe value", 80),
-               ("status", "Status", 100), ("evidence", "Evidence", 420))
+    columns = (("slot", "Slot", 50), ("channel", "Channel", 190), ("value", "Safe value", 80),
+               ("class", "Evidence class", 120), ("evidence", "Evidence", 420))
     tree = ttk.Treeview(box, columns=[key for key, _label, _width in columns], show="headings",
                         selectmode="extended", height=12)
     for key, label, width in columns:
@@ -250,6 +303,8 @@ def review_dialog(parent, fixture, profile=None, source="", shared_with=()):
     tree.tag_configure("missing", foreground="#ff8a9a")
     tree.tag_configure("unverified", foreground="#f5b84b")
     tree.tag_configure("ok", foreground="#5de1a0")
+    tree.tag_configure("operator", foreground="#7cc4ff")
+    protected = set((profile or {}).get("protected", [])) if isinstance(profile, dict) else set()
     scroll = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=scroll.set)
     controls = ttk.Frame(frame)
@@ -263,21 +318,25 @@ def review_dialog(parent, fixture, profile=None, source="", shared_with=()):
     value = tk.StringVar(dialog)
     entry = ttk.Entry(editor, textvariable=value, width=6)
     entry.pack(side="left", padx=(6, 6))
+    ttk.Label(editor, text="Source").pack(side="left")
+    source_text = tk.StringVar(dialog)
+    ttk.Entry(editor, textvariable=source_text, width=22).pack(side="left", padx=(6, 6))
     message = ttk.Label(editor, foreground="#f5b84b")
     result = {}
 
     def paint():
         tree.delete(*tree.get_children())
         for row in rows:
-            tag = "ok" if row["status"] in ACCEPTED else row["status"]
+            tag = {"confirmed": "operator", "rule": "ok", "documented": "ok"}.get(row["status"], row["status"])
             tree.insert("", "end", iid=str(row["slot"]), tags=(tag,), values=(
-                row["slot"], row["channel"], "—" if row["value"] is None else row["value"],
-                STATUS_TEXT[row["status"]], row["evidence"]))
+                row["slot"], row["channel"] + (" · protected" if row["slot"] in protected else ""),
+                "—" if row["value"] is None else row["value"], evidence_class(row), row["evidence"]))
         left = unresolved(rows)
-        missing = sum(row["status"] == "missing" for row in left)
-        summary.configure(text=(f"{len(rows) - len(left)} of {len(rows)} slots resolved · {missing} missing · "
-                                f"{len(left) - missing} to confirm") if left else
-                          f"All {len(rows)} slots resolved.",
+        counts = {name: sum(evidence_class(row) == name for row in rows)
+                  for name in ("Verified", "Suggested", "Missing", "Operator-entered")}
+        summary.configure(text=" · ".join(f"{count} {name.lower()}" for name, count in counts.items())
+                          + (f" — {len(left)} of {len(rows)} slots still need you" if left
+                             else f" — all {len(rows)} slots resolved"),
                           foreground="#5de1a0" if not left else "#f5b84b")
         done.configure(state="normal" if not left else "disabled")
 
@@ -293,13 +352,16 @@ def review_dialog(parent, fixture, profile=None, source="", shared_with=()):
         if not picked:
             message.configure(text="Select the slots to set.")
             return
-        for row in picked:
-            if row["status"] == "rule" and int(text) != 0:
-                message.configure(text=f"Slot {row['slot']} is intensity: Installation Output requires 0.")
-                return
-        for row in picked:
-            if row["status"] != "rule":
-                row.update(value=int(text), status="confirmed", evidence="Entered by the operator from the chart")
+        trial = [dict(row) for row in picked]
+        try:
+            for row in trial:
+                operator_value(row, int(text), source_text.get(), profile)
+        except ValueError as exc:
+            message.configure(text=str(exc))
+            return
+        for row, updated in zip(picked, trial):
+            row.clear()
+            row.update(updated)
         message.configure(text="")
         paint()
 
@@ -330,6 +392,7 @@ def review_dialog(parent, fixture, profile=None, source="", shared_with=()):
     done.pack(side="right")
     ttk.Button(controls, text="Cancel", command=dialog.destroy).pack(side="right", padx=(0, 6))
     dialog.rows, dialog.tree, dialog.value, dialog.message = rows, tree, value, message
+    dialog.source, dialog.summary = source_text, summary
     dialog.set_value, dialog.confirm, dialog.finish, dialog.done = set_value, confirm, finish, done
     paint()
     hook = getattr(review_dialog, "on_open", None)

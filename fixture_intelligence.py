@@ -89,6 +89,13 @@ def validate_profile(profile):
                 or any(type(n) is not int or not 1<=n<=footprint for n in intensity)):
             raise ValueError("Intensity channels are channel numbers within the footprint")
         result["intensity"]=sorted(set(intensity))
+    if "defaults_checked" in profile:
+        # Where the importer looked for default values and found none (e.g. a Lightkey project's
+        # Defaults Preset): shown with every slot that has no evidence. Never a value.
+        note=profile["defaults_checked"]
+        if not isinstance(note,str) or len(note)>200:
+            raise ValueError("defaults_checked is a short note")
+        result["defaults_checked"]=note
     return result
 
 

@@ -57,6 +57,12 @@ def open_installation(app):
         app.installation_session=None
         status.set(reason)
 
+    def unreviewed_note(current):
+        if not current.unreviewed:
+            return ""
+        return (f" · {len(current.unreviewed)} fixture(s) have safe values typed before evidence review "
+                "(no sources): run Configure installation again before physical testing")
+
     def accept(candidate, source):
         """Validate against the current patch, keep it for this console and remember it."""
         nonlocal installation
@@ -71,7 +77,7 @@ def open_installation(app):
         except (OSError,ValueError) as exc:
             kept=f" · not remembered: {exc}"
         status.set(f"{source} · {len(current.entries)} fixtures · "
-                   f"{len(current.routes)} universes · disarmed{kept}")
+                   f"{len(current.routes)} universes · disarmed{kept}{unreviewed_note(current)}")
 
     def load():
         nonlocal installation
@@ -121,7 +127,8 @@ def open_installation(app):
         app.reviewed_ranges=installation.allowed
         app.installation_fault=None
         status.set(f"Last reviewed configuration restored · {len(installation.entries)} fixtures · "
-                   f"{len(installation.routes)} universes · disarmed. Check routes before arming.")
+                   f"{len(installation.routes)} universes · disarmed. Check routes before arming."
+                   f"{unreviewed_note(installation)}")
 
     def configure():
         if session is not None or explain():
@@ -225,8 +232,19 @@ def open_installation(app):
 
     app.installation_stop=stop
     app.installation_reload=reload_after_patch_change
+    app.current_installation=lambda: installation
+
+    def commission():
+        if installation is None:
+            status.set("Configure or restore the reviewed installation first: the guide only uses reviewed "
+                       "attributes, ranges and safe frames.")
+            return
+        from fixture_commissioning_workspace import open_fixture_commissioning
+        open_fixture_commissioning(app, installation, parent=window)
+
     for label,action in (("Configure installation",configure),("Import configuration",load),
-                         ("Export configuration",export),("Arm at safe frame",arm),("Enable levels",enable),
+                         ("Export configuration",export),("Commission fixtures (guided)…",commission),
+                         ("Arm at safe frame",arm),("Enable levels",enable),
                          ("Blackout / disarm",lambda:app.set_black(True))):
         ttk.Button(window,text=label,command=action).pack(fill="x",padx=10,pady=2)
     window.protocol("WM_DELETE_WINDOW",close)

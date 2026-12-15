@@ -108,6 +108,23 @@ class PresetTile(tk.Canvas):
             self.create_text(w - 8, 9, text="!", fill="#e9ba73", font=("Segoe UI", 8, "bold"))
 
 
+def keep_inside(widths, total, keep, minimum=120):
+    """Pane widths from the Figma proportions, adjusted so pane `keep` (the inspector) gets its
+    full requested width; the panes to its left give way, widest first, down to `minimum`."""
+    widths = list(widths)
+    index, need = keep
+    short = need - widths[index]
+    order = sorted((i for i in range(len(widths)) if i != index), key=lambda i: -widths[i])
+    for i in order:
+        if short <= 0:
+            break
+        give = min(short, max(0, widths[i] - minimum))
+        widths[i] -= give
+        widths[index] += give
+        short -= give
+    return widths
+
+
 def build_fixture_console(page, app, open_patch):
     density = {"compact": False}
     page.columnconfigure(0, weight=1)
@@ -306,6 +323,10 @@ def build_fixture_console(page, app, open_patch):
     presets = card(lower, "Position presets")
     lower.add(fixtures, weight=5)
     lower.add(presets, weight=1)
+    # The rows never ask for more width than a narrow window has: on the Mac Mini at 1120 px the
+    # page scrolled sideways and the inspector sat off-screen.
+    upper.configure(width=640)
+    lower.configure(width=640)
     inventory_count = tk.Label(fixtures.head, background=PANEL, foreground=ACCENT, font=("Segoe UI", 10, "bold"))
     inventory_count.pack(side="left", padx=(6, 18))
     chips = tk.Frame(fixtures.head, background=PANEL)
@@ -428,11 +449,18 @@ def build_fixture_console(page, app, open_patch):
             # Below ~1350 px the preview gives way so the controls keep their Figma width.
             compact = width < 1350
             artwork.configure(image=artwork.images[compact])
-            upper.sashpos(0, round(width * (.15 if compact else .158)))
-            upper.sashpos(1, round(width * (.31 if compact else .395)))
-            upper.sashpos(2, round(width * (.79 if compact else .805)))
+            cuts = (.15, .31, .79) if compact else (.158, .395, .805)
+            edges = [0, *(round(width * cut) for cut in cuts), width]
+            widths = keep_inside([right - left for left, right in zip(edges, edges[1:])], width,
+                                 (3, properties.winfo_reqwidth()))
         else:
-            lower.sashpos(0, round(width * .805))
+            edges = [0, round(width * .805), width]
+            widths = keep_inside([right - left for left, right in zip(edges, edges[1:])], width,
+                                 (1, presets.winfo_reqwidth()))
+        position = 0
+        for index, size in enumerate(widths[:-1]):
+            position += size
+            event.widget.sashpos(index, position)
 
     upper.bind("<Configure>", fit_panels)
     lower.bind("<Configure>", fit_panels)
