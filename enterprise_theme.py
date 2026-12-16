@@ -99,6 +99,23 @@ def configure_console_styles(root):
     return style
 
 
+def set_item_width(canvas,item,width):
+    try:
+        current=int(float(canvas.itemcget(item,"width") or 0))
+    except ValueError:
+        current=-1
+    if current!=int(width):
+        canvas.itemconfigure(item,width=width)
+
+
+def set_scrollregion(canvas,region):
+    if region is None:
+        return
+    wanted=" ".join(str(int(v)) for v in region)
+    if str(canvas.cget("scrollregion"))!=wanted:
+        canvas.configure(scrollregion=region)
+
+
 def scroll_column(parent,side,width,*,allow_horizontal=False):
     shell=ttk.Frame(parent)
     shell.pack(side=side,fill="y",padx=4)
@@ -114,16 +131,21 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
         horizontal=ttk.Scrollbar(parent,orient="horizontal",command=canvas.xview)
         canvas.configure(xscrollcommand=horizontal.set)
     def resize(_event=None):
+        # Every value is applied only when it changes: on macOS each configure repaints the page,
+        # and resize events re-enter this handler.
         available=canvas.winfo_width()
         natural=content.winfo_reqwidth() if horizontal is not None else 0
-        canvas.itemconfigure(item,width=max(available,natural))
-        canvas.configure(scrollregion=canvas.bbox(item))
+        set_item_width(canvas,item,max(available,natural))
+        set_scrollregion(canvas,canvas.bbox(item))
         if horizontal is not None:
             if natural>available:
-                horizontal.pack(side="bottom",fill="x",before=shell)
+                if not horizontal.winfo_manager():
+                    horizontal.pack(side="bottom",fill="x",before=shell)
             else:
-                horizontal.pack_forget()
-                canvas.xview_moveto(0)
+                if horizontal.winfo_manager():
+                    horizontal.pack_forget()
+                if canvas.xview()[0]!=0:
+                    canvas.xview_moveto(0)
     canvas.bind("<Configure>",resize)
     content.bind("<Configure>",resize)
     def wheel(event):
@@ -223,13 +245,18 @@ def horizontal_strip(parent):
         natural=content.winfo_reqwidth()
         width=max(natural,canvas.winfo_width())
         height=content.winfo_reqheight()
-        canvas.itemconfigure(item,width=width)
-        canvas.configure(height=height,scrollregion=(0,0,width,height))
+        set_item_width(canvas,item,width)
+        if str(canvas.cget("height"))!=str(height):
+            canvas.configure(height=height)
+        set_scrollregion(canvas,(0,0,width,height))
         if natural>canvas.winfo_width():
-            scroll.pack(fill="x")
+            if not scroll.winfo_manager():
+                scroll.pack(fill="x")
         else:
-            scroll.pack_forget()
-            canvas.xview_moveto(0)
+            if scroll.winfo_manager():
+                scroll.pack_forget()
+            if canvas.xview()[0]!=0:
+                canvas.xview_moveto(0)
     content.bind("<Configure>",layout)
     canvas.bind("<Configure>",layout)
     return shell,content

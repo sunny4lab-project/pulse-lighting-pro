@@ -108,6 +108,12 @@ class PresetTile(tk.Canvas):
             self.create_text(w - 8, 9, text="!", fill="#e9ba73", font=("Segoe UI", 8, "bold"))
 
 
+def set_wrap(label, width):
+    """Change a label's wrap width only when it differs (each change re-lays out the page)."""
+    if str(label.cget("wraplength")) != str(width):
+        label.configure(wraplength=width)
+
+
 def keep_inside(widths, total, keep, minimum=120):
     """Pane widths from the Figma proportions, adjusted so pane `keep` (the inspector) gets its
     full requested width; the panes to its left give way, widest first, down to `minimum`."""
@@ -174,7 +180,7 @@ def build_fixture_console(page, app, open_patch):
             part.bind("<Button-1>", lambda _, n=name: (kind.set(n), refresh()))
         type_buttons[name] = row
     library_total = ttk.Label(library.body, style="Muted.TLabel", justify="left")
-    library.body.bind("<Configure>", lambda event: library_total.configure(wraplength=max(80, event.width - 4)),
+    library.body.bind("<Configure>", lambda event: set_wrap(library_total, max(80, event.width - 4)),
                       add="+")
     library_total.pack(side="bottom", anchor="w", pady=(8, 0))
     groups = tk.StringVar(page, value="All")
@@ -239,7 +245,7 @@ def build_fixture_console(page, app, open_patch):
     entries["Layer"] = ttk.Combobox(inspector, textvariable=fields["Layer"])
     entries["Layer"].grid(row=10, column=0, columnspan=2, sticky="ew", pady=(2, 6))
     status_line = ttk.Label(inspector, style="Muted.TLabel", wraplength=250, justify="left")
-    inspector.bind("<Configure>", lambda event: status_line.configure(wraplength=max(120, event.width - 4)),
+    inspector.bind("<Configure>", lambda event: set_wrap(status_line, max(120, event.width - 4)),
                    add="+")
     status_line.grid(row=11, column=0, columnspan=2, sticky="w")
 
@@ -409,7 +415,7 @@ def build_fixture_console(page, app, open_patch):
     tiles_frame = ttk.Frame(presets.body)
     tiles_frame.pack(fill="x")
     preset_status = ttk.Label(presets.body, style="Muted.TLabel", wraplength=270, justify="left")
-    presets.body.bind("<Configure>", lambda event: preset_status.configure(wraplength=max(120, event.width - 4)),
+    presets.body.bind("<Configure>", lambda event: set_wrap(preset_status, max(120, event.width - 4)),
                       add="+")
     preset_status.pack(anchor="w", pady=(6, 0))
     tiles = {}
@@ -440,15 +446,23 @@ def build_fixture_console(page, app, open_patch):
         tile.grid(row=index // 3, column=index % 3, sticky="ew", padx=(0, 6), pady=(0, 6))
         tiles_frame.columnconfigure(index % 3, weight=1, uniform="preset")
 
+    laid_out = {}
+
     def fit_panels(event):
-        # Figma proportions; operator-adjusted dividers are kept until the pane's size changes.
+        # Figma proportions; operator-adjusted dividers are kept until the pane's width changes.
+        # Only a width change re-lays the dividers: a height change (compact mode, the inventory
+        # filling the window) used to re-set every divider and the preview photo, and on macOS
+        # each of those repaints the page (measured ~20 % CPU on the Mac Mini).
         width = event.width
-        if width < 2:
+        if width < 2 or laid_out.get(event.widget) == width:
             return
+        laid_out[event.widget] = width
         if event.widget is upper:
             # Below ~1350 px the preview gives way so the controls keep their Figma width.
             compact = width < 1350
-            artwork.configure(image=artwork.images[compact])
+            image = artwork.images[compact]
+            if str(artwork.cget("image")) != str(image):
+                artwork.configure(image=image)
             cuts = (.15, .31, .79) if compact else (.158, .395, .805)
             edges = [0, *(round(width * cut) for cut in cuts), width]
             widths = keep_inside([right - left for left, right in zip(edges, edges[1:])], width,
@@ -460,7 +474,8 @@ def build_fixture_console(page, app, open_patch):
         position = 0
         for index, size in enumerate(widths[:-1]):
             position += size
-            event.widget.sashpos(index, position)
+            if abs(event.widget.sashpos(index) - position) > 1:
+                event.widget.sashpos(index, position)
 
     upper.bind("<Configure>", fit_panels)
     lower.bind("<Configure>", fit_panels)
