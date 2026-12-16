@@ -59,6 +59,19 @@ class HomeFrameTests(unittest.TestCase):
             self.assertNotIn(name, ranges)
 
 
+class ProfileMatchTests(unittest.TestCase):
+    def test_the_saved_copy_with_evidence_wins_over_an_rdm_copy_of_the_same_layout(self):
+        from safe_frame import profile_for
+        rdm_copy = SimpleNamespace(origin="yours", profile={"model": RIG["model"], "footprint": 19,
+                                                            "channels": CHANNELS, "rdm": {"personality": 1}})
+        lightkey = SimpleNamespace(origin="yours", profile=RIG)
+        profile, source = profile_for(head(), {}, [rdm_copy, lightkey])
+        self.assertEqual(profile["protected"], [19])
+        self.assertIn("your profile", source)
+        two = [lightkey, SimpleNamespace(origin="yours", profile=dict(RIG))]
+        self.assertIsNone(profile_for(head(), {}, two)[0])        # two candidates with evidence: no guess
+
+
 class FakeHardware:
     def __init__(self, routes=None, devices=None):
         self.lock = threading.Lock()

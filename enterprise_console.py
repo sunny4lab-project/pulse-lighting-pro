@@ -700,7 +700,8 @@ class EnterpriseConsole(FullStudio):
     def restore_project(self,path,*,recovery,confirm=True):
         if self.physical_session_active():
             return
-        if path and (not confirm or messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r)):
+        empty=not self.patch.fixtures and not getattr(self,"cues",None)
+        if path and (not confirm or empty or messagebox.askyesno("Open show", "Replace the current preview? Unsaved changes will be lost.", parent=self.r)):
             if self.physical_session_active():
                 return
             try:

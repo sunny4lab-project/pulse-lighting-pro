@@ -523,7 +523,7 @@ def build_fixture_console(page, app, open_patch):
 
     for text, command in (("▶ Test", lambda: flash(test_steps, 700)), ("Identify", lambda: flash(identify_steps, 300)),
                           ("⌂ Home", lambda: controls.program({"Pan": 32768, "Tilt": 32768})),
-                          ("Reset", reset_selection)):
+                          ("Defaults", reset_selection)):
         column = len(preview_actions.grid_slaves())
         ttk.Button(preview_actions, text=text, style="Active.Compact.TButton" if text == "▶ Test"
                    else "Compact.TButton", command=command).grid(row=0, column=column, sticky="ew",

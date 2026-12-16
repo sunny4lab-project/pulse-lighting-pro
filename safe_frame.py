@@ -251,6 +251,12 @@ def profile_for(fixture, records=None, catalog=None):
                                            if key in same[0].profile})
                 source += " · evidence from your saved profile of the same model"
         return profile, source
+    if len(matches) > 1:
+        # Several saved copies of the same layout (seen on the Mac rig: the RDM import and the
+        # Lightkey import of one fixture): use the single one that carries evidence.
+        with_evidence = [entry for entry in matches if any(key in entry.profile for key in EVIDENCE_KEYS)]
+        if len(with_evidence) == 1:
+            matches = with_evidence
     if len(matches) == 1:
         profile = matches[0].profile
         return profile, f"your profile {profile.get('manufacturer', '')} {profile.get('model', '')}".strip()

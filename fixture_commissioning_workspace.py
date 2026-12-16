@@ -66,17 +66,28 @@ def open_fixture_commissioning(app, installation, parent=None):
 
     chooser = ttk.Frame(frame)
     chooser.pack(fill="x", pady=(8, 4))
-    names = sorted(installation.entries)
-    groups = sorted({app.patch.fixtures[n].group for n in names if n in app.patch.fixtures})
+    patched = {n: app.patch.fixtures[n] for n in installation.entries if n in app.patch.fixtures}
+    names = sorted(patched, key=lambda n: (patched[n].universe, patched[n].address, n))
+    # The list shows the inventory ID and address (MH-001 · U1.001): fixture names are often the
+    # same long model name for every head of a rig.
+    try:
+        from fixture_console import fixture_ids
+        from patch_math import fixture_type
+        ids = fixture_ids(patched, {n: fixture_type(f.channels) for n, f in patched.items()})
+    except (ImportError, KeyError, AttributeError):
+        ids = {}
+    labels = [f"{ids.get(n, n)} · U{patched[n].universe}.{patched[n].address:03}" for n in names]
+    by_label = dict(zip(labels, names))
+    groups = sorted({f.group for f in patched.values()})
     kind = tk.StringVar(window, value="One fixture")
-    subject = tk.StringVar(window, value=names[0] if names else "")
+    subject = tk.StringVar(window, value=labels[0] if labels else "")
     ttk.Combobox(chooser, textvariable=kind, values=("One fixture", "Group"), state="readonly",
                  width=12).pack(side="left")
-    pick = ttk.Combobox(chooser, textvariable=subject, values=names, state="readonly", width=28)
+    pick = ttk.Combobox(chooser, textvariable=subject, values=labels, state="readonly", width=28)
     pick.pack(side="left", padx=6)
 
     def switch(_event=None):
-        values = names if kind.get() == "One fixture" else ["All reviewed fixtures", *groups]
+        values = labels if kind.get() == "One fixture" else ["All reviewed fixtures", *groups]
         pick.configure(values=values)
         subject.set(values[0] if values else "")
     kind.trace_add("write", lambda *_: switch())
@@ -148,7 +159,7 @@ def open_fixture_commissioning(app, installation, parent=None):
         operator = operator_name(app)
         try:
             if kind.get() == "One fixture":
-                fixture = app.patch.fixtures[subject.get()]
+                fixture = app.patch.fixtures[by_label.get(subject.get(), subject.get())]
                 steps = fixture_plan(fixture, installation.entries[fixture.name], installation.allowed[fixture.name],
                                      protected_slots(app, fixture))
             else:

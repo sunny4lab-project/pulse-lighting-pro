@@ -212,7 +212,7 @@ class GuiTests(unittest.TestCase):
                                        allowed={n: ALLOWED for n in patch.fixtures})
         window = open_fixture_commissioning(app, installation, parent=self.root)
         try:
-            window.subject.set("MH25")
+            self.assertEqual(window.subject.get(), "MH-001 · U1.001")      # ID and address, not the long name
             window.start()
             window.tree.selection_set("I3")
             self.root.update()
