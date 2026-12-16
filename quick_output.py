@@ -310,6 +310,14 @@ class LiveOutput:
 
     def build(self):
         """The configuration to use: the remembered reviewed one while it matches, else automatic."""
+        hardware = getattr(self.app, "hardware", None)
+        if hardware is not None and hasattr(hardware, "scan") and not hardware.routes()[0] \
+                and not getattr(hardware, "connections", None):
+            # Output pressed before the interfaces were identified: find them now (USB query only).
+            try:
+                hardware.scan()
+            except (OSError, ValueError, RuntimeError):
+                pass
         assigned = auto_assign(getattr(self.app, "hardware", None),
                                {f.universe for f in self.app.patch.fixtures.values()})
         self.assigned = assigned

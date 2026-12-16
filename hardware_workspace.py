@@ -573,6 +573,12 @@ def build_hardware_manager(page, app, *, manager=None):
             or getattr(app, "bench_connected", False) or getattr(app, "commissioning_active", False))
         if visible or manager.connections or getattr(app, "installation_active", False):
             manager.tick()
+        elif manager.last_scan is None:
+            # Find and identify interfaces once at launch, so Output and the footer know the saved
+            # route without the operator opening this page. Identification only queries the USB
+            # interface itself; nothing is sent on the DMX line and no RDM runs.
+            manager.last_scan = manager.clock()
+            manager.request_scan()
         if visible:
             refresh()
         page.after(400 if visible else 2000, tick)
