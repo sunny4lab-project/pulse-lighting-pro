@@ -11,6 +11,13 @@ from tkinter import messagebox
 from group_studio import GroupStudio
 from automation import Director, SCENES, STYLE_RESPONSE
 
+
+def set_text(widget,text):
+    """Configure a label only when its text changes: on macOS every configure of a visible widget
+    can make Tk re-lay out and repaint its window, even with the same value."""
+    if str(widget.cget("text"))!=text:
+        widget.configure(text=text)
+
 class FullStudio(GroupStudio):
     def __init__(self,root):
         super().__init__(root)
@@ -175,7 +182,7 @@ class FullStudio(GroupStudio):
             onset=audio["last_onset"] if audio else None
             if self.wave_reference.stream is not None:
                 label="WAV finished" if self.wave_reference.finished else f"Energy {energy:.2f}"
-                self.audio_status.configure(text=f"{Path(self.wave_reference.name).name[:36]} · {label}")
+                set_text(self.audio_status,f"{Path(self.wave_reference.name).name[:36]} · {label}")
         elif self.audio.stream is not None:
             audio=self.audio.poll()
             if not audio:
@@ -186,10 +193,10 @@ class FullStudio(GroupStudio):
             detail=(f" · Bass {metrics['bass']:.2f} · Vocal est. {metrics['vocal_activity']:.2f}"
                     + "".join(f" · {label}" for key,label in (("kick","Kick"),("onset","Onset"),("section_change","Section change"))
                               if metrics[key])) if metrics else ""
-            self.audio_status.configure(text=f"{self.audio.connection()} · {self.audio.rate:g} Hz · Peak {peaks or '—'}{detail}")
+            set_text(self.audio_status,f"{self.audio.connection()} · {self.audio.rate:g} Hz · Peak {peaks or '—'}{detail}")
         else:
             energy=self.energy.get()
-            self.audio_status.configure(text="Simulation input")
+            set_text(self.audio_status,"Simulation input")
         self.detected_bpm=tempo
         tempo,phase=self.sync.sample(tempo,onset)
         shifted_onset=onset+self.sync.offset if onset is not None else None
@@ -197,20 +204,25 @@ class FullStudio(GroupStudio):
                                 tempo=tempo,onset=shifted_onset,phase=phase)
         self.director_look=v
         c=self.preview
-        if not c.winfo_ismapped():
+        # winfo_viewable, not winfo_ismapped: a canvas on a hidden notebook page still reports
+        # mapped, and redrawing it ten times a second cost ~20 % CPU on the Mac Mini (stippled
+        # polygons are slow in Tk Aqua). Unchanged looks are not redrawn either.
+        if not c.winfo_viewable():
             self.r.after(100,self.auto_tick)
             return
-        c.delete("all")
-        if v:
-            color="#%02x%02x%02x"%tuple(v[k] for k in ("Red","Green","Blue"))
-            w=max(320,c.winfo_width())
-            for i in range(16):
-                x=(i+.5)*w/16
-                dx=(v["Pan"]-128)*2
-                bottom=max(20,c.winfo_height()-20)
-                c.create_polygon(x,10,x+dx-18,bottom,x+dx+18,bottom,fill=color,stipple="gray50")
-            self.summary.configure(text=str(v))
-        else:self.summary.configure(text="Automation inactive")
+        key=(tuple(sorted(v.items())) if v else None,c.winfo_width(),c.winfo_height())
+        if key!=getattr(self,"_auto_drawn",None):
+            self._auto_drawn=key
+            c.delete("all")
+            if v:
+                color="#%02x%02x%02x"%tuple(v[k] for k in ("Red","Green","Blue"))
+                w=max(320,c.winfo_width())
+                for i in range(16):
+                    x=(i+.5)*w/16
+                    dx=(v["Pan"]-128)*2
+                    bottom=max(20,c.winfo_height()-20)
+                    c.create_polygon(x,10,x+dx-18,bottom,x+dx+18,bottom,fill=color,stipple="gray50")
+        set_text(self.summary,str(v) if v else "Automation inactive")
         self.r.after(100,self.auto_tick)
 
 if __name__=="__main__":

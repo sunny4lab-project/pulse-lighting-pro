@@ -397,6 +397,10 @@ def install_chrome(app, tabs, programmer, collapse):
     def paint_output():
         live = app.live_output
         try:
+            state = (live.running, app.patch.blackout, live.message)
+            if state == getattr(app, "_painted_output", None):
+                return                  # unchanged: no configure (each one repaints on macOS)
+            app._painted_output = state
             output_button.configure(text="Output: ON" if live.running else "Output: OFF",
                                     style="Active.Compact.TButton" if live.running else "Compact.TButton")
             blackout_button.configure(text="BLACKOUT ON · release" if app.patch.blackout else "BLACKOUT")
