@@ -9,7 +9,12 @@ Layers, in order (no Tk; reads plain values from the console):
 2. Movement effect: offsets pan/tilt from the programmed position, exactly as the
    preview always did ((m-128)/255 of the full range), written as 16-bit when the
    fixture has fine channels.
-3. Intensity / colour effects (Pulse, Color Fade, Rainbow, Random).
+3. Intensity / colour effects (Pulse, Intensity Chase, Color Fade, Rainbow, Random,
+   Color Chase).
+
+Effect timing (EffectClock): the phase is integrated, so changing the rate never makes
+heads jump, and movement fades in and out over MOVEMENT_FADE seconds instead of
+snapping by the full depth when a pattern starts, stops or changes.
 4. Pixel Map layer while the Pixel Map is animating live.
 
 Blackout stops every effect here, and the output session still sends the reviewed
@@ -21,7 +26,62 @@ import math
 
 from show_engine import movement_positions
 
-COLOR_EFFECTS = ("Color Fade", "Rainbow", "Random")
+COLOR_EFFECTS = ("Color Fade", "Rainbow", "Random", "Color Chase")
+INTENSITY_EFFECTS = ("Pulse", "Intensity Chase")
+# Saturated steps for Color Chase (RGB; a White channel keeps its programmed value).
+CHASE_COLORS = ((255, 0, 0), (255, 140, 0), (0, 255, 0), (0, 200, 255), (0, 0, 255), (200, 0, 255))
+MOVEMENT_FADE = 1.0
+
+
+def dt_ok(last, elapsed):
+    return last is not None and elapsed >= last - .25
+
+
+class EffectClock:
+    """Effect phase and movement amount for one console.
+
+    ``cycles`` is the integral of rate over time, so a rate change keeps the phase continuous.
+    The movement pattern fades out before it changes and fades in after, so heads never jump
+    by the effect depth. A restart (effect_start reset) begins a fresh fade-in at time zero.
+    """
+    def __init__(self):
+        self.last = None
+        self.cycles = 0.0
+        self.shown = "Static"
+        self.amount = 0.0
+
+    def step(self, elapsed, pattern, rate):
+        elapsed = max(0.0, float(elapsed))
+        # Several views sample this clock with their own "now", a few milliseconds apart; only a
+        # clear step back (effect_start was reset) counts as a restart.
+        if self.last is None or elapsed < self.last - .25:
+            # First use or a restart: as if the pattern started when the effect clock started.
+            self.cycles = elapsed * rate
+            self.shown = pattern
+            self.amount = 0.0 if pattern == "Static" else min(1.0, elapsed / MOVEMENT_FADE)
+        else:
+            dt = max(0.0, elapsed - self.last)
+            self.cycles += dt * rate
+            change = dt / MOVEMENT_FADE
+            if pattern != self.shown and self.shown != "Static":
+                self.amount = max(0.0, self.amount - change)
+                if self.amount == 0.0:
+                    self.shown = pattern
+            else:
+                self.shown = pattern
+                self.amount = 0.0 if pattern == "Static" else min(1.0, self.amount + change)
+        self.last = max(elapsed, self.last or 0.0) if dt_ok(self.last, elapsed) else elapsed
+        return self.cycles, self.shown, self.amount
+
+
+def intensity_effect(effect, level, cycles, index, count):
+    """Intensity effects. ``cycles`` is effect time multiplied by rate (see EffectClock)."""
+    if effect == "Pulse":
+        return round(level * (.55 + .45 * math.cos(cycles * math.tau)))
+    if effect == "Intensity Chase":
+        count = max(1, count)
+        return level if int(math.floor(cycles * count)) % count == index % count else 0
+    return level
 
 
 def effect_order(patch):
@@ -39,6 +99,9 @@ def _offset_axis(values, axis, offset):
 
 
 def color_effect(effect, rate, index, elapsed):
+    if effect == "Color Chase":
+        step = int(math.floor(elapsed * rate * len(CHASE_COLORS))) + index
+        return dict(zip(("Red", "Green", "Blue"), CHASE_COLORS[step % len(CHASE_COLORS)]))
     hue = elapsed * rate
     if effect == "Rainbow":
         hue += index * .137
@@ -87,8 +150,8 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
                 _offset_axis(values, "Pan", pan - 128)
                 _offset_axis(values, "Tilt", tilt - 128)
                 changed |= {"Pan", "Tilt", "PanFine", "TiltFine"} & values.keys()
-            if effect == "Pulse":
-                level = round(level * (.55 + .45 * math.cos(elapsed * math.tau * rate)))
+            if effect in INTENSITY_EFFECTS:
+                level = intensity_effect(effect, level, elapsed * rate, order.get(name, 0), len(order))
                 changed.add("Dimmer")
             elif effect in COLOR_EFFECTS and {"Red", "Green", "Blue"} <= values.keys():
                 values.update(color_effect(effect, rate, order.get(name, 0), elapsed))
@@ -108,5 +171,17 @@ def resolve_app(app, intensities, elapsed, names=None):
                       spread=int(app.effect_spread.get()), phase=int(app.effect_phase.get()))
     except Exception:
         params = dict(pattern="Static")
+    clock = getattr(app, "effect_clock", None)
+    if clock is None:
+        clock = EffectClock()
+        try:
+            app.effect_clock = clock
+        except AttributeError:
+            pass
+    rate = params.get("rate", .5)
+    if 0 <= rate <= 10:
+        cycles, shown, amount = clock.step(elapsed, params["pattern"], rate)
+        params.update(pattern=shown, rate=1.0, depth=round(params.get("depth", 32) * amount))
+        elapsed = cycles
     return resolve(app.patch, intensities, elapsed, names=names, effect=getattr(app, "preview_effect_name", None),
                    pixel_layer=getattr(app, "pixel_layer", None), **params)

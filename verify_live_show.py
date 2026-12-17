@@ -1,0 +1,237 @@
+"""End-to-end check of a real show through Output ON/OFF (the operator's path), over Art-Net
+to this machine only (127.0.0.1 loopback). Nothing is sent to a USB interface or the network.
+
+    python verify_live_show.py SHOW.json PROFILE_DIR
+
+SHOW.json is a saved Pulse show; PROFILE_DIR holds its fixture profiles (the operator's
+fixture_profiles folder). The files are copied into a temporary configuration, so the
+operator's preferences, holds and accounts are never touched.
+
+Checks, with the bytes received on the loopback Art-Net socket:
+home frame in blackout; individual and group control of intensity, RGBW, pan/tilt (16-bit)
+and zoom; movement (fade-in, bounded), Color Chase and Intensity Chase; recording a cue while
+output is live, then recall; Show Control GO; blackout; Output OFF.
+"""
+import os
+import shutil
+import socket
+import sys
+import tempfile
+import time
+import tkinter as tk
+from types import SimpleNamespace
+
+CONFIG = tempfile.mkdtemp(prefix="pulse-live-show-")
+os.environ["XDG_CONFIG_HOME"] = CONFIG
+os.environ["LOCALAPPDATA"] = CONFIG
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+class LoopbackHardware:
+    """Hardware Manager stand-in: every patched universe routed to Art-Net on 127.0.0.1."""
+    def __init__(self, universes):
+        import threading
+        self.universes = universes
+        self.connections = {}
+        self.lock = threading.Lock()
+        self.assignments = {u: SimpleNamespace(key=f"loopback:{u}") for u in universes}
+        self.devices = {}
+
+    def assign(self, key, universe):
+        self.assignments[universe] = SimpleNamespace(key=key)
+
+    def routes(self):
+        return {str(u): {"protocol": "Art-Net", "host": "127.0.0.1", "universe": u - 1}
+                for u in self.universes}, {}
+
+    def release_for_output(self, *_a, **_k):
+        pass
+
+    def tick(self):
+        pass
+
+
+def main(show, profiles):
+    from enterprise_console import EnterpriseConsole
+    from local_operators import LocalOperators
+    from quick_output import save_hold
+    target = os.path.join(CONFIG, "PulseLightingPro", "fixture_profiles")
+    shutil.copytree(profiles, target)
+    root = tk.Tk()
+    root.withdraw()
+    errors = []
+    root.report_callback_exception = lambda *exc: errors.append(exc[1])
+    app = EnterpriseConsole(root)
+    app.restore_project(show, recovery=False, confirm=False)
+    root.update()
+    names = sorted(app.patch.fixtures, key=lambda n: (app.patch.fixtures[n].universe, app.patch.fixtures[n].address))
+    require(names, "The show has no fixtures")
+    universes = sorted({app.patch.fixtures[n].universe for n in names})
+    require(universes == [1], f"This check listens to universe 1 only (show uses {universes})")
+    first = names[0]
+    fixture = app.patch.fixtures[first]
+    print(f"Show: {len(names)} fixtures, {fixture.footprint} channels each, first {first} at {fixture.address}")
+
+    # Accounts: an engineer signs in (hardware permission), as on the rig.
+    app.operators = LocalOperators(os.path.join(CONFIG, "operators.sqlite3"))
+    app.operators.add("engineer", "verify-password", "Administrator")
+    require(app.operators.login("engineer", "verify-password"), "Sign-in failed")
+    app.hardware = LoopbackHardware(universes)
+
+
+    receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    receiver.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    receiver.bind(("127.0.0.1", 6454))
+    receiver.settimeout(.05)
+
+    def frame(until=lambda f: True, seconds=2.0):
+        end, last = time.monotonic() + seconds, None
+        while time.monotonic() < end:
+            root.update()
+            try:
+                packet = receiver.recv(1024)
+            except socket.timeout:
+                continue
+            last = packet[18:18 + 512]
+            if until(last):
+                return last
+        raise AssertionError(f"Expected frame not received; first fixture {list(last[:19]) if last else None}")
+
+    channels = fixture.channels
+
+    def slot(data, name, attribute):
+        f = app.patch.fixtures[name]
+        return data[f.address + f.channels[attribute] - 2]
+
+    def at(name, attribute):
+        return lambda data: slot(data, name, attribute)
+
+    app.set_black(True)
+    app.toggle_output()
+    root.update()
+    if not app.live_output.running and app.live_output.pending_holds:
+        # The one question Output asks; answered here as the owner did on the rig.
+        for item in app.live_output.pending_holds:
+            save_hold(item["key"], 0, "verify_live_show: rehearsal value (owner's Lightkey observation)")
+        window = getattr(app, "service_hold_window", None)
+        if window is not None:
+            window.destroy()
+        held = list(app.live_output.pending_holds)
+        app.toggle_output()
+        root.update()
+        print(f"Output asked once for {len(held)} service hold value(s); stored as UNVERIFIED")
+    require(app.live_output.running, f"Output did not start: {app.live_output.message}")
+    home = frame()
+    require(all(slot(home, n, "Dimmer") == 0 for n in names), "Home frame must keep every dimmer at 0")
+    print(f"Output ON in blackout: home frame, dimmers 0; message: {app.live_output.message}")
+
+    # Individual control -----------------------------------------------------------
+    app.set_black(False)
+    app.programmer_selected.set(True)
+    app.choose_programmer_fixture(first)
+    values = {"Dimmer": 255, "Red": 255, "Green": 0, "Blue": 64, "White": 128, "Zoom": 200}
+    values = {k: v for k, v in values.items() if k in channels}
+    app.program_attributes(values)
+    if "Pan" in channels:
+        app.program_attributes({"Pan": 40000, "Tilt": 20000} if "PanFine" in channels else {"Pan": 156, "Tilt": 78})
+    lit = frame(lambda d: slot(d, first, "Dimmer") == 255)
+    for attribute, value in values.items():
+        require(slot(lit, first, attribute) == value, f"{attribute}: sent {slot(lit, first, attribute)}, expected {value}")
+    if "PanFine" in channels:
+        pan = slot(lit, first, "Pan") * 256 + slot(lit, first, "PanFine")
+        tilt = slot(lit, first, "Tilt") * 256 + slot(lit, first, "TiltFine")
+        require(pan == 40000, f"16-bit pan sent {pan}")
+        require(abs(tilt - 20000) <= 1 or tilt > 20000, f"16-bit tilt sent {tilt}")
+        print(f"Individual: {first} dimmer/RGBW/zoom exact; pan 16-bit {pan}, tilt {tilt} (reviewed limits apply)")
+    require(all(slot(lit, n, "Dimmer") == 0 for n in names[1:]), "Individual control leaked to other fixtures")
+    print("Individual control did not leak to the other fixtures")
+
+    # Group control ---------------------------------------------------------------
+    app.programmer_selected.set(False)
+    app.group_selection = None
+    app.target.set("All")
+    app.program_attributes({"Dimmer": 180, "Red": 0, "Green": 255, "Blue": 0,
+                            **({"White": 20} if "White" in channels else {})})
+    group = frame(lambda d: all(slot(d, n, "Dimmer") == 180 and slot(d, n, "Green") == 255 for n in names))
+    require(all(slot(group, n, "Red") == 0 for n in names), "Group colour missed a fixture")
+    print(f"Group: dimmer 180 and green reached all {len(names)} fixtures")
+
+    # Effects ----------------------------------------------------------------------
+    if "Pan" in channels:
+        app.effect_depth.set(40)
+        app.effect_rate.set(.5)
+        app.effect_start = time.monotonic()
+        app.pattern.set("Circle")
+        early = frame()
+        moved = frame(lambda d: time.monotonic() - app.effect_start > 1.3, seconds=3)
+        spread = lambda d: max(abs(slot(d, n, "Pan") - slot(group, n, "Pan")) for n in names)
+        require(spread(early) <= spread(moved), "Movement should fade in, not snap")
+        require(spread(moved) > 0, "Circle did not move the heads")
+        app.pattern.set("Static")
+        print(f"Movement: circle faded in (pan offset {spread(early)} → {spread(moved)} coarse steps)")
+    app.preview_effect_name = "Color Chase"
+    chase = frame(lambda d: len({(slot(d, n, "Red"), slot(d, n, "Green"), slot(d, n, "Blue")) for n in names}) > 1)
+    print(f"Color Chase: {len({(slot(chase, n, 'Red'), slot(chase, n, 'Green'), slot(chase, n, 'Blue')) for n in names})} "
+          "different colours across the rig")
+    app.preview_effect_name = "Intensity Chase"
+    one = frame(lambda d: sum(slot(d, n, "Dimmer") > 0 for n in names) == 1)
+    print(f"Intensity Chase: one fixture lit at a time ({[slot(one, n, 'Dimmer') for n in names]})")
+    app.preview_effect_name = None
+
+    # Record a cue while output is live, change the look, recall it ---------------------
+    frame(lambda d: all(slot(d, n, "Dimmer") == 180 for n in names), seconds=3)
+    app.bank.set(1)
+    app.store(0)
+    require((1, 0) in app.cues, "Recording a cue while output is live was refused")
+    app.program_attributes({"Dimmer": 30, "Green": 0, "Blue": 255})
+    frame(lambda d: slot(d, first, "Blue") == 255)
+    app.fade_seconds.set(0)
+    app.fade_out_seconds.set(0)
+    app.go_cue((1, 0))
+    app.advance_transition()
+    recalled = frame(lambda d: slot(d, first, "Green") == 255)
+    require(all(slot(recalled, n, "Blue") == 0 for n in names), "Cue recall did not restore the stored look")
+    print("Cue: recorded with output live and recalled on every fixture")
+
+    # Show Control: GO from the Show Control page --------------------------------------
+    app.program_attributes({"Dimmer": 30, "Green": 0, "Blue": 255})
+    frame(lambda d: slot(d, first, "Blue") == 255)
+    app.select_workspace("Show Control")
+    root.update()
+    page = getattr(app, "show_control", None)
+    if page is not None and hasattr(page, "go_selected"):
+        page.refresh_now()
+        require(page.table.get_children(), "Show Control lists no cues after recording one")
+        page.table.selection_set(page.table.get_children()[0])
+        page.go_selected()
+    else:
+        app.go_cue((1, 0))
+    app.advance_transition()
+    frame(lambda d: slot(d, first, "Green") == 255)
+    print("Show Control: GO recalled the cue")
+
+    # Blackout and Output OFF ---------------------------------------------------------
+    app.set_black(True)
+    dark = frame(lambda d: all(slot(d, n, "Dimmer") == 0 for n in names))
+    require(app.live_output.running, "Blackout must keep output running")
+    app.toggle_output()
+    root.update()
+    require(not app.live_output.running, "Output OFF did not stop output")
+    receiver.close()
+    print("Blackout kept output running with every dimmer at 0; Output OFF stopped it")
+    require(not errors, f"Tk callback errors: {errors}")
+    root.destroy()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    try:
+        main(sys.argv[1], sys.argv[2])
+    finally:
+        shutil.rmtree(CONFIG, ignore_errors=True)
+    print("Live show check passed (Art-Net loopback to 127.0.0.1, no physical output)")

@@ -397,14 +397,16 @@ def install_chrome(app, tabs, programmer, collapse):
 
     # Output and blackout, the two controls an operator needs: Output starts the interfaces with an
     # automatic setup (no prompts); Blackout toggles; Esc always blacks out.
-    from quick_output import LiveOutput
+    from quick_output import LiveOutput, SIGN_IN_MESSAGE
     app.live_output = LiveOutput(app)
 
     def toggle_output():
         live = app.live_output
         if live.running:
-            live.stop()
-        elif not live.start() and live.pending_holds:
+            live.stop()                 # turning output off never needs a sign-in
+        elif not live.start() and live.needs_sign_in and hasattr(app, "sign_in"):
+            app.sign_in(on_success=toggle_output, reason="Output needs an account that can control hardware.")
+        elif live.pending_holds and not live.running:
             from quick_output import ask_service_holds
             app.service_hold_window = ask_service_holds(
                 app, live.pending_holds, on_saved=lambda: (live.start(), paint_output()), parent=root)
@@ -424,6 +426,9 @@ def install_chrome(app, tabs, programmer, collapse):
     def paint_output():
         live = app.live_output
         try:
+            if not live.running and live.message == SIGN_IN_MESSAGE and getattr(app, "operators", None) \
+                    and app.operators.signed_in:
+                live.message = "Output off"     # the operator has signed in since
             state = (live.running, app.patch.blackout, live.message)
             if state == getattr(app, "_painted_output", None):
                 return                  # unchanged: no configure (each one repaints on macOS)
@@ -504,6 +509,9 @@ def install_chrome(app, tabs, programmer, collapse):
     # Emergency stop from the keyboard, in every Pulse window: blackout, and an armed Installation
     # Output session is blacked out and closed (set_black). Never releases anything.
     root.bind_all("<Escape>",lambda _event: app.set_black(True),add="+")
+    if hasattr(app,"operator_activity"):
+        root.bind_all("<ButtonPress>",app.operator_activity,add="+")
+        root.bind_all("<KeyPress>",app.operator_activity,add="+")
 
     from fixture_console import build_fixture_console
     fixture_page = scroll_workspace(tabs, "Fixtures")

@@ -10,7 +10,8 @@ The single source of truth for where Pulse Lighting Pro stands. Update this page
 | Release-candidate packages | GitHub Actions artifacts of the runs on the branch tip (see [Release candidate packages](#release-candidate-packages)). Not published. |
 | Software regression suite | Passing on Python 3.12 (Tk) and 3.13 (no Tk). |
 | Packaged startup and GUI acceptance | Installed apps exercised in CI on Windows, Ubuntu and macOS (arm64 and universal). |
-| Physical DMX output | **Not verified on any real hardware.** Output stays disarmed until supervised testing is authorised. |
+| Physical DMX output | **Not verified.** 2026-12-16, owner-authorised single-fixture test (MH-001): Output ON in blackout sent the home frame through the ENTTEC (≈22 Hz, 00:43–09:06). No fixture response was reported, and an RDM scan at 00:27 found no responders, so the signal path to the fixture is unconfirmed. Output stays disarmed during automated testing. |
+| Live show path (Output ON/OFF) | `verify_live_show.py SHOW PROFILES` over Art-Net loopback (127.0.0.1): with the owner's 8-head show, individual and group intensity, RGBW, 16-bit pan/tilt and zoom; Circle fade-in, Color Chase, Intensity Chase; cue recorded while live and recalled; Show Control GO; blackout; Output OFF. Loopback only. |
 | Code signing | **Deferred** until authorised credentials exist. The signed macOS path (hardened runtime, entitlements) is prepared but has not run. |
 | Default branch | `main` holds only the initial commit. Merging to `main` requires the owner's explicit approval. |
 

@@ -10,8 +10,8 @@ import time
 
 
 ROLE_PERMISSIONS={
-    "Administrator":{"users","hardware","patch","play","training","blackout"},
-    "Lighting Engineer":{"hardware","patch","play","training","blackout"},
+    "Administrator":{"users","hardware","patch","record","play","training","blackout"},
+    "Lighting Engineer":{"hardware","patch","record","play","training","blackout"},
     "Operator":{"play","training","blackout"},
     "Trainee":{"training"},
 }
@@ -95,6 +95,21 @@ class LocalOperators:
         previous,self.session=self.session,None
         if previous:
             self._log("lock",previous[0])
+
+    def touch(self):
+        """Operator activity (a click or key in the console) keeps a live session from timing out.
+        An expired session stays expired: this never revives one."""
+        if self.session is None:
+            return
+        if self.clock()-self.session[2]>=self.timeout:
+            self.lock()
+            return
+        name,role,_=self.session
+        self.session=(name,role,self.clock())
+
+    @property
+    def signed_in(self):
+        return self.session is not None and self.clock()-self.session[2]<self.timeout
 
     def allows(self,command,*,simulation=False,audit=True):
         if not self.enabled:

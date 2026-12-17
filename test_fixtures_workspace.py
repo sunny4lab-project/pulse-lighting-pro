@@ -711,6 +711,49 @@ class ConsoleTests(unittest.TestCase):
             modal.grab_release()
             modal.destroy()
 
+    def test_cues_can_be_recorded_while_output_is_live_but_the_patch_stays_locked(self):
+        app = self.app
+        app.installation_active = True
+        try:
+            app.bank.set(3)
+            app.store(4)
+            self.assertIn((3, 4), app.cues)
+            with mock.patch("enterprise_console.messagebox.showerror"):
+                self.assertFalse(app.command_allowed("patch"))
+        finally:
+            app.installation_active = False
+            app.cues.pop((3, 4), None)
+
+    def test_output_without_sign_in_opens_the_sign_in_window_and_retries(self):
+        app = self.app
+        from local_operators import LocalOperators
+        folder = tempfile.mkdtemp(dir=self.config.name)
+        saved = app.operators
+        app.operators = LocalOperators(os.path.join(folder, "operators.sqlite3"))
+        try:
+            app.operators.add("engineer", "engineer-password", "Administrator")
+            app.operators.lock()
+            app.toggle_output()
+            self.root.update()
+            window = app.sign_in_window
+            self.assertTrue(window.winfo_exists())
+            self.assertIn("Sign in", app.live_output.message)
+            entries = [w for w in window.winfo_children()[0].winfo_children() if isinstance(w, ttk.Entry)]
+            entries[0].insert(0, "engineer"); entries[1].insert(0, "engineer-password")
+            started = []
+            app.live_output.start = lambda: started.append(True) or False
+            frame = window.winfo_children()[0]
+            buttons = [w for child in frame.winfo_children() for w in child.winfo_children()
+                       if isinstance(w, ttk.Button) and w.cget("text") == "Sign in"]
+            buttons[0].invoke()
+            self.root.update()
+            self.assertTrue(app.operators.signed_in)
+            self.assertFalse(window.winfo_exists())
+            self.assertEqual(started, [True])          # Output was retried after signing in
+        finally:
+            app.live_output.__dict__.pop("start", None)
+            app.operators = saved
+
     def test_escape_blackout_survives_a_failing_disarm(self):
         def broken():
             raise RuntimeError("interface write failed")

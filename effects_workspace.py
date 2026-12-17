@@ -15,7 +15,8 @@ from tkinter import ttk
 from enterprise_theme import workspace_header
 from show_engine import MOVEMENT_PATTERNS, movement_positions
 
-PREVIEW_EFFECTS = (("Pulse", "Intensity"), ("Color Fade", "Color"), ("Rainbow", "Color"), ("Random", "Color"))
+PREVIEW_EFFECTS = (("Pulse", "Intensity"), ("Intensity Chase", "Intensity"), ("Color Fade", "Color"),
+                   ("Rainbow", "Color"), ("Color Chase", "Color"), ("Random", "Color"))
 LIBRARY = tuple((name, "Movement") for name in MOVEMENT_PATTERNS if name != "Static") + PREVIEW_EFFECTS
 KIND_COLORS = {"Movement": "#5ee0e6", "Intensity": "#5de1a0", "Color": "#7f8cff"}
 PAN, TILT, GRID, CANVAS = "#5ee0e6", "#b48cff", "#1d3042", "#0a1520"
@@ -218,12 +219,13 @@ class EffectsWorkspace:
             c.create_text(left - 8, y0 + lane_h / 2 - 3, text=f"Fix {lane + 1}", anchor="e", fill="#8ba5bc",
                           font=("Segoe UI", 8))
             for i, t in enumerate(times):
-                values, _level = app.preview_effect(dict(base), 255, lane, t)
-                rgb = tuple(max(0, min(255, int(values.get(k, 0)))) for k in ("Red", "Green", "Blue"))
+                values, level = app.preview_effect(dict(base), 255, lane, t)
+                rgb = tuple(max(0, min(255, int(values.get(k, 0) * level / 255))) for k in ("Red", "Green", "Blue"))
                 x = left + i * step
                 c.create_rectangle(x, y0, x + step + 1, y0 + lane_h - 6, fill="#%02x%02x%02x" % rgb, outline="",
                                    tags=("pan",) if lane == 0 and i == 0 else ())
-        self.legend.configure(text="Colour over time for fixtures 1–4")
+        self.legend.configure(text=("Intensity" if name == "Intensity Chase" else "Colour")
+                              + " over time for fixtures 1–4")
 
     def draw_playhead(self, rate):
         c = self.graph

@@ -215,6 +215,7 @@ class LiveOutputTests(unittest.TestCase):
         live = LiveOutput(self.app)
         self.assertFalse(live.start())
         self.assertIn("Sign in", live.message)
+        self.assertTrue(live.needs_sign_in)          # the header opens the sign-in window
         self.app.command_allowed = lambda *_a, **_k: True
         self.app.hardware = FakeHardware()
         self.assertFalse(live.start())

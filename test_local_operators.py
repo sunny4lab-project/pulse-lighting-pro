@@ -43,3 +43,21 @@ class LocalOperatorTests(unittest.TestCase):
                 actions={action for action, in database.execute("SELECT action FROM activity")}
                 self.assertTrue({"login","deny hardware","lock","login rejected"}<=actions)
             self.assertNotIn(b"administrator-pass",path.read_bytes())
+
+
+class ActivityTests(unittest.TestCase):
+    def test_activity_keeps_session_but_never_revives_expired(self):
+        with TemporaryDirectory() as directory:
+            now=[0]
+            service=LocalOperators(Path(directory)/"operators.sqlite3",clock=lambda:now[0],timeout=10)
+            service.add("admin","administrator-pass","Administrator")
+            self.assertTrue(service.login("admin","administrator-pass"))
+            for step in range(1,6):
+                now[0]=step*8; service.touch()          # active operator: never times out
+            self.assertTrue(service.signed_in)
+            self.assertTrue(service.allows("hardware",audit=False))
+            now[0]+=11
+            self.assertFalse(service.signed_in)
+            service.touch()                             # idle past the timeout: stays locked
+            self.assertIsNone(service.session)
+            self.assertFalse(service.allows("hardware",audit=False))

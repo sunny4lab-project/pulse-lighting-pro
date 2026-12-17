@@ -75,7 +75,7 @@ def open_favorites(app):
             selected_color = tuple(round(value) for value in color)
 
     def save():
-        if not app.command_allowed("patch"):
+        if not app.command_allowed("record"):
             return
         name = simpledialog.askstring("Favorite look","Name",parent=window)
         if not name or not name.strip() or not name.isprintable() or len(name)>60:

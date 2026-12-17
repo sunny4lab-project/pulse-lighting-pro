@@ -351,6 +351,58 @@ class EnterpriseConsole(FullStudio):
             messagebox.showerror("Operator permission",
                                  "Sign in with an account permitted to perform this action.",parent=self.r)
         return allowed
+    def sign_in(self,on_success=None,reason="Sign in"):
+        """One small window (user name and password) instead of an error box and a trip to Hardware >
+        Local operator accounts. Signing in blacks out first, as switching operators always has."""
+        import sqlite3
+        if not self.operators.enabled:
+            messagebox.showerror("Operator accounts","No operator accounts exist yet. Create the first "
+                                 "Administrator in Hardware > Local operator accounts.",parent=self.r)
+            return None
+        existing=getattr(self,"sign_in_window",None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    existing.lift(); return existing
+            except tk.TclError:
+                pass
+        window=tk.Toplevel(self.r); window.title("Sign in"); window.transient(self.r); window.resizable(False,False)
+        self.sign_in_window=window
+        frame=ttk.Frame(window,padding=14); frame.pack(fill="both",expand=True)
+        ttk.Label(frame,text=reason,style="Muted.TLabel",wraplength=300).grid(row=0,column=0,columnspan=2,sticky="w",pady=(0,8))
+        name,password,status=tk.StringVar(),tk.StringVar(),tk.StringVar()
+        ttk.Label(frame,text="User name").grid(row=1,column=0,sticky="w")
+        name_entry=ttk.Entry(frame,textvariable=name,width=24); name_entry.grid(row=1,column=1,pady=2)
+        ttk.Label(frame,text="Password").grid(row=2,column=0,sticky="w")
+        ttk.Entry(frame,textvariable=password,show="*",width=24).grid(row=2,column=1,pady=2)
+        ttk.Label(frame,textvariable=status,style="Muted.TLabel").grid(row=3,column=0,columnspan=2,sticky="w")
+        def submit(_event=None):
+            try:
+                self.set_black(True)
+                ok=self.operators.login(name.get(),password.get())
+            except (OSError,sqlite3.Error) as exc:
+                status.set(f"Sign-in failed: {exc}"); return
+            password.set("")
+            if not ok:
+                status.set("Sign-in failed. Wait briefly before retrying."); return
+            window.destroy(); self.sign_in_window=None
+            if on_success:
+                self.r.after_idle(on_success)
+        def cancel(_event=None):
+            window.destroy(); self.sign_in_window=None
+        buttons=ttk.Frame(frame); buttons.grid(row=4,column=0,columnspan=2,sticky="e",pady=(10,0))
+        ttk.Button(buttons,text="Cancel",command=cancel).pack(side="right")
+        ttk.Button(buttons,text="Sign in",style="Go.TButton",command=submit).pack(side="right",padx=6)
+        window.bind("<Return>",submit); window.bind("<Escape>",lambda e:(self.set_black(True),cancel()))
+        window.protocol("WM_DELETE_WINDOW",cancel)
+        name_entry.focus_set()
+        return window
+    def operator_activity(self,_event=None):
+        # Clicks and keys keep the operator's session alive; an idle console still locks after 15 min.
+        try:
+            self.operators.touch()
+        except AttributeError:
+            pass
     def operator_accounts(self):
         import sqlite3
         choice=simpledialog.askstring("Operator accounts",
@@ -431,11 +483,11 @@ class EnterpriseConsole(FullStudio):
 
     def preview_effect(self,values,level,index,elapsed):
         """One fixture through the authoritative effect formulas (used by the Effects graph)."""
-        from lighting_state import COLOR_EFFECTS,color_effect
+        from lighting_state import COLOR_EFFECTS,INTENSITY_EFFECTS,color_effect,intensity_effect
         effect=self.preview_effect_name
         rate=self.effect_rate.get()
-        if effect=="Pulse":
-            return values,round(level*(.55+.45*math.cos(elapsed*math.tau*rate)))
+        if effect in INTENSITY_EFFECTS:
+            return values,intensity_effect(effect,level,elapsed*rate,index,max(4,len(self.patch.fixtures)))
         if effect in COLOR_EFFECTS:
             values={**values,**color_effect(effect,rate,index,elapsed)}
         return values,level
@@ -536,7 +588,8 @@ class EnterpriseConsole(FullStudio):
             self.group_masters=dict(state[1])
             self.refresh_table()
     def store(self,i):
-        if not self.command_allowed("patch"):
+        # Recording a cue is programming, not patching: it is allowed while output is live.
+        if not self.command_allowed("record"):
             return
         try: bank=self.bank.get()
         except tk.TclError: return

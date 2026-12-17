@@ -374,7 +374,7 @@ def build_fixture_console(page, app, open_patch):
     # -- Position presets ----------------------------------------------------------------------
     def edit_target():
         """Set or clear a preset's stage target, in metres on the stage plan."""
-        if not app.command_allowed("patch"):
+        if not app.command_allowed("record"):
             return
         choices = ", ".join(position_presets.TARGETS)
         name = simpledialog.askstring("Stage target", f"Target name ({choices}):", parent=page,

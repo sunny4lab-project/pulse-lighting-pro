@@ -288,6 +288,7 @@ class LiveOutput:
         self.message = "Output off"
         self._job = None
         self.pending_holds, self.unverified = [], []
+        self.needs_sign_in = False
 
     @property
     def running(self):
@@ -346,8 +347,11 @@ class LiveOutput:
         app = self.app
         if self.running:
             return True
-        if not app.command_allowed("hardware"):
-            self.message = "Sign in with an account that can control hardware"
+        self.needs_sign_in = False
+        if not app.command_allowed("hardware", notify=False):
+            # The header offers the sign-in window straight away instead of an error box.
+            self.needs_sign_in = True
+            self.message = SIGN_IN_MESSAGE
             return False
         if app.bench_connected or getattr(app, "installation_active", False) \
                 or getattr(app, "commissioning_active", False):
@@ -465,6 +469,9 @@ class LiveOutput:
         if getattr(self.app, "installation_session", None) is session or session is None:
             self.app.installation_active, self.app.installation_session = False, None
         self.message = reason
+
+
+SIGN_IN_MESSAGE = "Sign in with an account that can control hardware"
 
 
 def ask_service_holds(app, needed, on_saved=None, parent=None):
