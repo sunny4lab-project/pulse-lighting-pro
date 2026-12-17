@@ -560,17 +560,22 @@ def verify():
         root.update()
         effect_panel=notebook.nametowidget(notebook.select())
         effect_controls=list(all_widgets(effect_panel))
-        next(w for w in effect_controls if isinstance(w,ttk.Combobox)).set("Circle")
-        rate,depth=[w for w in effect_controls if isinstance(w,tk.Scale)]
-        rate.set(1.5)
-        depth.set(62)
+        fxpage=app.effects_workspace
+        fxpage.library_buttons["Circle"].invoke()
+        app.set_selection(sorted(app.patch.fixtures)[:4])
+        layer=fxpage.apply()
+        fxpage.vars["rate"].set(1.5); fxpage.changed("rate")
+        fxpage.vars["depth"].set(62); fxpage.changed("depth")
         graph=next(w for w in effect_controls if w.winfo_name()=="movement_graph")
         root.after(260,root.quit)
         root.mainloop()
         trace=graph.find_withtag("pan")
-        require(app.pattern.get()=="Circle" and app.effect_rate.get()==1.5 and app.effect_depth.get()==62
-                and trace and len(set(graph.coords(trace[0])[1::2]))>4,
-                "Effects workspace did not update shared state and plotted motion")
+        layer=app.effects.get(layer.id)
+        require(layer and layer.shape=="Circle" and layer.rate==1.5 and layer.depth==62
+                and len(layer.targets)==min(4,len(app.patch.fixtures)) and trace and len(set(graph.coords(trace[0])[1::2]))>4
+                and fxpage.cards[layer.id][0].winfo_ismapped(),
+                "Effects workspace did not create and edit a layer, plot it and show its assignment card")
+        fxpage.layer_action(layer.id,"remove")
         internal_workspace("AI Director")
         app.auto_mode.set("Auto")
         app.energy.set(.7)

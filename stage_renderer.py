@@ -81,7 +81,9 @@ def render(canvas,now):
     fixtures=list(islice(app.patch.fixtures.values(),canvas.stage_page*budget,(canvas.stage_page+1)*budget))
     physical = physical_stage_values(app, fixtures)
     pattern=app.pattern.get() if physical is None else "Static"
+    fx_layers=getattr(app,"effects",None)
     active=physical is None and not app.patch.blackout and (pattern!="Static" or app.preview_effect_name
+             or (fx_layers is not None and fx_layers.animating)
              or app.animate_strobe.get() or app.transition
              or any(app.patch.levels[f.name].get("GoboRotation") for f in fixtures))
     key=None if active else (canvas.view,canvas.quality,canvas.edit_stage,canvas.stage_page,

@@ -76,9 +76,12 @@ def phase(action, folder):
             assert list(app.cue_names.values())==["Prayer","Praise","Worship","Sermon","Choir","Offering","Closing"]
             app.cue_stack=[(1,i,0) for i in range(7)]
             effects=pages["Effects Engine"]
-            widget(effects,ttk.Combobox).set("Fan")
-            widget(effects,tk.Scale).set(1.6)
-            assert app.pattern.get()=="Fan" and app.effect_rate.get()==1.6
+            fxpage=app.effects_workspace
+            fxpage.library_buttons["Fan"].invoke()
+            app.set_selection(list(app.patch.fixtures))
+            layer=fxpage.apply()
+            fxpage.vars["rate"].set(1.6); fxpage.changed("rate")
+            assert app.effects.get(layer.id).shape=="Fan" and app.effects.get(layer.id).rate==1.6
             from advanced_preview import open_curve_editor, open_favorites, open_pixel_map
             pixel_window=open_pixel_map(app)
             widget(pixel_window,ttk.Button,"Apply frame").invoke()

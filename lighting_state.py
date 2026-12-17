@@ -115,8 +115,14 @@ def color_effect(effect, rate, index, elapsed):
 HIGHLIGHT = {"Red": 255, "Green": 255, "Blue": 255, "White": 255}
 
 
+def apply_layers(values, level, entry, offset_axis):
+    from effect_layers import apply
+    globals()["apply_layers"] = apply          # import once, then call directly
+    return apply(values, level, entry, offset_axis)
+
+
 def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.5, depth=32, spread=360,
-            phase=0, effect=None, pixel_layer=None, highlight=()):
+            phase=0, effect=None, pixel_layer=None, highlight=(), layers=None):
     """{name: (values, level, effect_attributes)} for the requested fixtures.
 
     effect_attributes is the set of attributes an effect changed this frame, so the
@@ -164,6 +170,11 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
                 colours = {key: value for key, value in pixels[name].items() if key in values}
                 values.update(colours)
                 changed |= colours.keys()
+            if layers and name in layers:
+                # Effect layers (effect_layers.py): movement adds, colour blends, intensity
+                # multiplies, in layer order; only attributes the fixture has are touched.
+                level, touched = apply_layers(values, level, layers[name], _offset_axis)
+                changed |= touched
         if name in highlight and not patch.blackout:
             # Highlight: a temporary live override (full intensity, open white) that is never
             # recorded into the programmer or a cue; releasing it returns the fixture's look.
@@ -175,7 +186,8 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
 
 
 def resolve_app(app, intensities, elapsed, names=None):
-    """resolve() with the console's current effect settings."""
+    """resolve() with the console's current effect settings and effect layers."""
+    raw_elapsed = elapsed
     try:
         params = dict(pattern=app.pattern.get(), rate=float(app.effect_rate.get()), depth=int(app.effect_depth.get()),
                       spread=int(app.effect_spread.get()), phase=int(app.effect_phase.get()))
@@ -198,6 +210,13 @@ def resolve_app(app, intensities, elapsed, names=None):
         cycles, shown, amount = clock.step(elapsed, params["pattern"], rate)
         params.update(pattern=shown, rate=1.0, depth=round(params.get("depth", 32) * amount))
         elapsed = cycles
+    layers = None
+    engine = getattr(app, "effects", None)
+    if engine is not None and engine.layers:
+        now = (started if isinstance(started, (int, float)) else 0.0) + raw_elapsed
+        engine.step(now)                       # timing runs on in blackout; blackout wins below
+        if not app.patch.blackout:
+            layers = engine.contributions(app.patch)
     return resolve(app.patch, intensities, elapsed, names=names, effect=getattr(app, "preview_effect_name", None),
                    pixel_layer=getattr(app, "pixel_layer", None), highlight=getattr(app, "highlight", ()) or (),
-                   **params)
+                   layers=layers, **params)

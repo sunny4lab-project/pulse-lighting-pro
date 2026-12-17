@@ -15,7 +15,7 @@ from dynamic_cues import validate_effect
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
-              backup=False):
+              effects=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -47,6 +47,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         from position_presets import validate_targets
         data["stage"]["targets"] = {name: list(point) for name, point in
                                     validate_targets(stage_targets, stage_dimensions).items()}
+    if effects:
+        data["effects"] = validate_effect_layers(effects, patch)
     data["palettes"] = validate_palettes(palettes or {})
     data["timeline"] = validate_timeline(timeline or [], cues)
     data["integration_routes"]=encode_routes(integration_routes or {})
@@ -172,6 +174,30 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         except ValueError:
             result=(*result,{})
     return result
+
+
+def validate_effect_layers(layers, patch):
+    """Effect layers as saved: validated, targets limited to patched fixtures (order kept)."""
+    from effect_layers import EffectLayer
+    result = []
+    for item in layers:
+        layer = EffectLayer.from_settings(item)
+        layer.targets = tuple(name for name in layer.targets if name in patch.fixtures)
+        result.append(layer.settings())
+    if len({item["id"] for item in result}) != len(result):
+        raise ValueError("Duplicate effect layer ids")
+    return result
+
+
+def load_effect_layers(path):
+    """The effect layers of a saved show ([] for shows saved before effect layers)."""
+    with open(path, encoding="utf-8") as source:
+        data = json.load(source)
+    layers = data.get("effects", []) if isinstance(data, dict) else []
+    if not isinstance(layers, list):
+        raise ValueError("Show effects must be a list")
+    from effect_layers import EffectLayer
+    return [EffectLayer.from_settings(item).settings() for item in layers]
 
 
 def validate_layers(layers, fixtures):

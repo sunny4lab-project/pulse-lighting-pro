@@ -2,6 +2,7 @@
 
 The console tests drive a real EnterpriseConsole on the shared patch (simulated; no output)."""
 import math
+import json
 import os
 import sys
 import tempfile
@@ -717,7 +718,7 @@ class ConsoleTests(unittest.TestCase):
         # at ~21 % CPU on the Mac Mini. An idle page must not re-apply values.
         import time as clock
         app = self.app
-        for caption in ("Fixtures", "Show Control", "Timeline"):
+        for caption in ("Fixtures", "Show Control", "Timeline", "Effects Engine"):
             app.select_workspace(caption)
             end = clock.monotonic() + 1.0
             while clock.monotonic() < end:
@@ -780,6 +781,47 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(resolve_app(app, {"Par": 0}, 0, names=["Par"])["Par"][1], 0)
         app.patch.blackout = True
         app.highlight = ()
+
+    def test_effect_layers_from_the_effects_page_undo_and_persist(self):
+        app, page = self.app, self.app.effects_workspace
+        page.choose("Pulse")
+        self.select("Par", "Spot 1")
+        pulse = page.apply()
+        page.choose("Color Chase")
+        self.select("Spot 2", "Spot 1")
+        chase = page.apply()
+        self.assertEqual([layer.shape for layer in app.effects.layers], ["Pulse", "Color Chase"])
+        self.assertEqual(app.effects.get(chase.id).targets, ("Spot 2", "Spot 1"))     # picking order
+        self.root.update()
+        self.assertEqual(set(page.cards), {pulse.id, chase.id})
+        page.select_layer(pulse.id)
+        page.vars["rate"].set(2.0)
+        page.changed("rate")
+        self.assertEqual(app.effects.get(pulse.id).rate, 2.0)
+        app.undo_programming()
+        self.assertEqual(app.effects.get(pulse.id).rate, .5)                           # undone
+        app.redo_programming()
+        self.assertEqual(app.effects.get(pulse.id).rate, 2.0)
+        page.layer_action(chase.id, "bypass")
+        self.assertTrue(app.effects.get(chase.id).bypass)
+        page.layer_action(chase.id, "pause")
+        self.assertEqual(app.effects.get(chase.id).state, "paused")
+        folder = tempfile.mkdtemp(dir=self.config.name)
+        path = os.path.join(folder, "layers.json")
+        app.write_project(path)
+        page.layer_action(pulse.id, "remove")
+        self.assertIsNone(app.effects.get(pulse.id))
+        self.assertTrue(app.restore_project(path, recovery=False, confirm=False) is not False)
+        self.assertEqual([(l.id, l.shape, l.rate, l.state, l.bypass, l.targets) for l in app.effects.layers],
+                         [(pulse.id, "Pulse", 2.0, "running", False, ("Par", "Spot 1")),
+                          (chase.id, "Color Chase", app.effects.get(chase.id).rate, "paused", True, ("Spot 2", "Spot 1"))])
+        with open(path, encoding="utf-8") as source:
+            data = json.load(source)
+        data.pop("effects")                                     # a show saved before effect layers
+        with open(path, "w", encoding="utf-8") as out:
+            json.dump(data, out)
+        app.restore_project(path, recovery=False, confirm=False)
+        self.assertEqual(app.effects.layers, [])
 
     def test_keyboard_shortcuts_leave_text_fields_alone(self):
         app = self.app

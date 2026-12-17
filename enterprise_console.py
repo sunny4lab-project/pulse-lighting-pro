@@ -55,6 +55,8 @@ class EnterpriseConsole(FullStudio):
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
         self.preview_effect_name=None
+        from effect_layers import EffectEngine
+        self.effects=EffectEngine()
         self.effect_rate=tk.DoubleVar(value=.5)
         self.effect_depth=tk.IntVar(value=32)
         self.effect_spread=tk.IntVar(value=360)
@@ -597,7 +599,8 @@ class EnterpriseConsole(FullStudio):
                                 key=lambda n:(order.get(n,len(order)),fixtures[n].universe,fixtures[n].address,n)))
         return self.patch.group(self.target.get())
     def programmer_state(self):
-        return ({name:dict(values) for name,values in self.patch.levels.items()},dict(self.group_masters))
+        return ({name:dict(values) for name,values in self.patch.levels.items()},dict(self.group_masters),
+                self.effects.to_data())
     def undo_programming(self,_event=None):
         if self._typing(_event) or not self.command_allowed("play",notify=False,audit=False):
             return None
@@ -625,6 +628,8 @@ class EnterpriseConsole(FullStudio):
             self.hold_started=None
             apply_attributes(self.patch,state[0])
             self.group_masters=dict(state[1])
+            if len(state)>2:
+                self.effects.load(state[2],keep_runtime=True)   # running layers keep their phase
             self.refresh_table()
     def store(self,i):
         # Recording a cue is programming, not patching: it is allowed while output is live.
@@ -732,7 +737,7 @@ class EnterpriseConsole(FullStudio):
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
                   integration_routes=self.integration_routes,stage_views=self.stage_views,
                   screen_image=self.stage_screen_image,stage_targets=self.stage_targets,
-                  stage_layers=self.stage_layers,backup=backup)
+                  stage_layers=self.stage_layers,effects=self.effects.to_data(),backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -802,6 +807,8 @@ class EnterpriseConsole(FullStudio):
                                                         include_cue_names=True,include_integration_routes=True,
                                                         include_stage_views=True,include_screen_image=True,
                                                         include_stage_targets=True,include_stage_layers=True)
+                from show_project import load_effect_layers
+                effect_layers=load_effect_layers(path)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
@@ -823,6 +830,7 @@ class EnterpriseConsole(FullStudio):
                 self.timeline_refresh()
                 was_simulation_only=self.patch.simulation_only
                 self.patch,self.cues=patch,cues
+                self.effects.load(effect_layers)
                 if was_simulation_only or patch.simulation_only:
                     self.auto_mode.set("Manual")
                     self.pattern.set("Static")
@@ -1271,7 +1279,8 @@ class EnterpriseConsole(FullStudio):
         mixed=mix_levels(self.patch,self.cues,self.faders,self.flashes,self.group_masters,master,fixtures=fixtures)
         universes=len({fixture.universe for fixture in self.patch.fixtures.values()})
         animated=not self.patch.blackout and (strobe or (physical is None and (
-            pattern!="Static" or self.preview_effect_name or getattr(self,"pixel_layer",None) is not None or
+            pattern!="Static" or self.preview_effect_name or self.effects.animating
+            or getattr(self,"pixel_layer",None) is not None or
             any(self.patch.levels[f.name].get("GoboRotation") for f in fixtures))))
         key=None
         if not animated:

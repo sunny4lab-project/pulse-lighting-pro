@@ -182,6 +182,46 @@ def main(show, profiles):
     print(f"Intensity Chase: one fixture lit at a time ({[slot(one, n, 'Dimmer') for n in names]})")
     app.preview_effect_name = None
 
+    # Effect layers: movement on odd heads, colour chase on even, pulse on all ------------------
+    from selection import apply_tool, patch_order
+    from lighting_state import resolve_app
+    ordered = patch_order(app.patch)
+    odd, even = apply_tool("Odd", [], ordered), apply_tool("Even", [], ordered)
+    app.pattern.set("Static")
+    frame(lambda d: time.monotonic() - app.effect_start > 0, seconds=1.3)   # quick effect faded out
+    time_settle = time.monotonic() + 1.2
+    before_layers = frame(lambda d: time.monotonic() > time_settle, seconds=2)
+    service = [k for k in channels if k not in ("Pan", "PanFine", "Tilt", "TiltFine", "Dimmer", "Red",
+                                                "Green", "Blue", "White", "Zoom")]
+    if "Pan" in channels:
+        app.effects.add("Circle", odd, rate=0, phase=0, depth=30, spread=0)    # all odd heads +38 pan
+    app.effects.add("Color Chase", even, rate=0, depth=100, spread=360)
+    app.effects.add("Pulse", ordered, rate=0, phase=180, depth=50, spread=0)
+    layered = frame(lambda d: time.monotonic() - app.effect_start > 0 and
+                    all(slot(d, n, "Dimmer") in (89, 90, 91) for n in names), seconds=4)
+    if "Pan" in channels:
+        require(all(slot(layered, n, "Pan") != slot(before_layers, n, "Pan") for n in odd), "Circle missed an odd head")
+        require(all(slot(layered, n, "Pan") == slot(before_layers, n, "Pan") for n in even), "Circle moved an even head")
+    require(len({(slot(layered, n, "Red"), slot(layered, n, "Green"), slot(layered, n, "Blue")) for n in even}) > 1,
+            "Color Chase did not vary across the even heads")
+    require(all(slot(layered, n, a) == slot(before_layers, n, a) for n in names for a in service),
+            "An effect changed an undocumented / service channel")
+    state = resolve_app(app, {n: 0 for n in names}, time.monotonic() - app.effect_start)
+    for n in names:                        # the Visualizer's resolved values are what DMX carries
+        values, level, _changed = state[n]
+        for attribute in ("Red", "Green", "Blue", "Pan", "Tilt"):
+            if attribute in channels:
+                require(slot(layered, n, attribute) == values[attribute],
+                        f"{n} {attribute}: DMX {slot(layered, n, attribute)} vs Visualizer {values[attribute]}")
+    print(f"Layers: circle on {len(odd)} odd heads, colour chase on {len(even)} even, pulse on all "
+          f"(dimmer 180→{slot(layered, first, 'Dimmer')}); service channels untouched; DMX = Visualizer")
+    app.set_black(True)
+    frame(lambda d: all(slot(d, n, "Dimmer") == 0 for n in names))
+    print("Blackout with three layers running: every dimmer 0")
+    app.set_black(False)
+    app.effects.load([])
+    frame(lambda d: all(slot(d, n, "Dimmer") == 180 for n in names), seconds=3)
+
     # Record a cue while output is live, change the look, recall it ---------------------
     frame(lambda d: all(slot(d, n, "Dimmer") == 180 for n in names), seconds=3)
     app.bank.set(1)
