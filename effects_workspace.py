@@ -509,7 +509,7 @@ class EffectsWorkspace:
         times = [i / 159 * WINDOW for i in range(160)]
         if kind == "movement":
             depth = sample.depth / 100 * 127
-            mid, scale = (top + bottom) / 2, (bottom - top) / 2 / 127
+            mid, scale = (top + bottom) / 2, (bottom - top) / 2 / max(1.0, depth) * .92   # ±depth fills the plot
             c.create_text(left - 8, top, text=f"+{depth:.0f}", anchor="e", fill="#8ba5bc", font=("Segoe UI", 8))
             c.create_text(left - 8, mid, text="0", anchor="e", fill="#8ba5bc", font=("Segoe UI", 8))
             c.create_text(left - 8, bottom, text=f"−{depth:.0f}", anchor="e", fill="#8ba5bc", font=("Segoe UI", 8))
