@@ -70,6 +70,15 @@ class EffectClockTests(unittest.TestCase):
         _c, _s, amount = clock.step(.4, "Circle", 1)        # effect_start was reset
         self.assertAlmostEqual(amount, .4)
 
+    def test_effect_start_reset_restarts_even_moments_after_the_last_sample(self):
+        app = rig()
+        app.effect_start = 100.0
+        resolve_app(app, {}, .5)                            # sampled at 0.5 s, Static
+        app.effect_start = 100.1                            # an effect is started
+        app.pattern.set("Circle")
+        moved = resolve_app(app, {}, .4)                    # 0.4 s into the new effect
+        self.assertTrue(any(values["Pan"] != 128 for values, _l, _c in moved.values()))
+
     def test_color_chase_steps_through_colours_across_fixtures(self):
         first = [tuple(color_effect("Color Chase", 1, 0, t / 6).values()) for t in range(6)]
         self.assertEqual(first, list(CHASE_COLORS))

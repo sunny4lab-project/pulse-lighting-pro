@@ -46,6 +46,7 @@ class EffectClock:
     """
     def __init__(self):
         self.last = None
+        self.started = None
         self.cycles = 0.0
         self.shown = "Static"
         self.amount = 0.0
@@ -187,6 +188,11 @@ def resolve_app(app, intensities, elapsed, names=None):
             app.effect_clock = clock
         except AttributeError:
             pass
+    started = getattr(app, "effect_start", None)
+    if getattr(clock, "started", None) != started:
+        # effect_start was reset (an effect started or restarted): a fresh fade-in from zero,
+        # however soon after the previous one (a time comparison alone missed quick restarts).
+        clock.last, clock.started = None, started
     rate = params.get("rate", .5)
     if 0 <= rate <= 10:
         cycles, shown, amount = clock.step(elapsed, params["pattern"], rate)
