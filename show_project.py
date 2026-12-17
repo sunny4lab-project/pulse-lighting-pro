@@ -15,7 +15,7 @@ from dynamic_cues import validate_effect
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
-              effects=None, backup=False):
+              effects=None, cue_effects=None, cue_timing=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -49,6 +49,12 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
                                     validate_targets(stage_targets, stage_dimensions).items()}
     if effects:
         data["effects"] = validate_effect_layers(effects, patch)
+    if cue_effects or cue_timing:
+        from cue_playback import deserialise
+        text = lambda items: {k if isinstance(k, str) else f"{k[0]}:{k[1]}": v for k, v in (items or {}).items()}
+        checked_effects, checked_timing = deserialise(text(cue_effects), text(cue_timing), cues)
+        data["cue_effects"] = {f"{b}:{s}": layers for (b, s), layers in checked_effects.items()}
+        data["cue_timing"] = {f"{b}:{s}": timing for (b, s), timing in checked_timing.items()}
     data["palettes"] = validate_palettes(palettes or {})
     data["timeline"] = validate_timeline(timeline or [], cues)
     data["integration_routes"]=encode_routes(integration_routes or {})
@@ -187,6 +193,16 @@ def validate_effect_layers(layers, patch):
     if len({item["id"] for item in result}) != len(result):
         raise ValueError("Duplicate effect layer ids")
     return result
+
+
+def load_cue_extras(path, cues):
+    """Per-cue effect layers and timing ({}, {} for shows saved before them)."""
+    with open(path, encoding="utf-8") as source:
+        data = json.load(source)
+    if not isinstance(data, dict):
+        return {}, {}
+    from cue_playback import deserialise
+    return deserialise(data.get("cue_effects", {}), data.get("cue_timing", {}), cues)
 
 
 def load_effect_layers(path):

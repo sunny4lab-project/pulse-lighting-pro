@@ -4,6 +4,7 @@ The console tests drive a real EnterpriseConsole on the shared patch (simulated;
 import math
 import json
 import os
+import time
 import sys
 import tempfile
 import unittest
@@ -822,6 +823,142 @@ class ConsoleTests(unittest.TestCase):
             json.dump(data, out)
         app.restore_project(path, recovery=False, confirm=False)
         self.assertEqual(app.effects.layers, [])
+
+    # -- Show Control milestone ------------------------------------------------------------------
+    def go_now(self, key):
+        app = self.app
+        app.fade_seconds.set(0)
+        app.fade_out_seconds.set(0)
+        app.go_cue(key)
+        app.advance_transition()
+
+    def test_cues_record_and_recall_effect_layers_and_keep_the_quick_effect(self):
+        app = self.app
+        app.effects.load([])
+        self.select("Spot 1", "Spot 2")
+        app.effects.add("Circle", ["Spot 2", "Spot 1"], rate=.3)
+        app.bank.set(5)
+        app.store(0)
+        app.effects.load([])
+        app.effects.add("Pulse", ["Par"])
+        app.store(1)
+        self.assertEqual([(l["shape"], l["targets"]) for l in app.cue_effects[(5, 0)]], [("Circle", ["Spot 2", "Spot 1"])])
+        app.pattern.set("Sweep")                                       # quick effect = engine layer
+        quick = [l for l in app.effects.layers if l.source == "programmer"]
+        self.assertEqual([l.shape for l in quick], ["Sweep"])
+        app.store(2)
+        self.assertFalse(any(l["source"] == "programmer" for l in app.cue_effects[(5, 2)]))   # not recorded
+        self.go_now((5, 0))
+        shapes = {l.shape: l for l in app.effects.layers if not l.ending}
+        self.assertEqual(set(shapes), {"Circle", "Sweep"})            # quick effect survives GO
+        self.assertEqual(shapes["Circle"].targets, ("Spot 2", "Spot 1"))
+        self.assertTrue(any(l.ending and l.shape == "Pulse" for l in app.effects.layers))
+        app.pattern.set("Static")
+        self.assertFalse([l for l in app.effects.layers if l.source == "programmer" and not l.ending])
+        app.effects.load([])
+        for slot in range(3):
+            app.cues.pop((5, slot), None)
+
+    def test_per_cue_timing_overrides_release_and_follow(self):
+        app = self.app
+        app.effects.load([])
+        self.select("Spot 1", "Spot 2", "Par")
+        app.bank.set(6)
+        app.program_attributes({"Dimmer": 200})
+        app.store(0)
+        app.program_attributes({"Dimmer": 50})
+        app.store(1)
+        app.set_cue_timing((6, 1), fade_in=2.0, fade_out=0.0, delay=0.0, follow=0.0)
+        with self.assertRaises(ValueError):
+            app.set_cue_timing((6, 1), fade_in=-1)
+        self.assertEqual(app.cue_timing[(6, 1)]["fade_in"], 2.0)       # rejected edit kept the old
+        self.go_now((6, 0))
+        self.assertEqual(app.patch.levels["Par"]["Dimmer"], 200)
+        self.select("Par")
+        app.program_attributes({"Red": 99})                            # a hand-set override
+        app.go_cue((6, 1))
+        self.assertEqual(app.transition[1:3], (2.0, 0.0))              # this cue's own fade times
+        app.transition = (time.monotonic() - 5, *app.transition[1:])   # let the fade finish
+        app.advance_transition()
+        self.assertEqual(app.patch.levels["Par"]["Dimmer"], 50)
+        self.assertEqual(app.patch.levels["Par"]["Red"], 99)           # kept through GO
+        self.assertEqual(app.release_overrides(), 1)
+        app.transition = (time.monotonic() - 5, *app.transition[1:])
+        app.advance_transition()
+        self.assertEqual(app.patch.levels["Par"]["Red"], 0)            # back to the cue
+        self.assertEqual(app.release_overrides(), 0)
+        # follow 0 s: the next cue fires on its own once (6, 1) completes
+        self.assertIsNotNone(app.follow_at)
+        app.follow_at = (time.monotonic() - 1, app.follow_at[1])
+        app.advance_transition()
+        self.assertEqual(app.active_cue, (6, 1))       # last cue of stack 6: follow does not leave it
+        app.program_attributes({"Dimmer": 75})
+        app.store(2)                                    # now (6, 1) has a next cue in its stack
+        app.go_cue((6, 1))
+        app.transition = (time.monotonic() - 5, *app.transition[1:])
+        app.advance_transition()
+        app.follow_at = (time.monotonic() - 1, app.follow_at[1])
+        app.advance_transition()
+        self.assertEqual(app.active_cue, (6, 2))
+        app.cues.pop((6, 2), None)
+        for slot in range(2):
+            app.cues.pop((6, slot), None)
+            app.cue_timing.pop((6, slot), None)
+
+    def test_show_control_page_stacks_inspector_update_and_release(self):
+        app = self.app
+        page = app.show_control
+        app.effects.load([])
+        self.select("Spot 1")
+        app.bank.set(7)
+        for slot in range(2):
+            app.program_attributes({"Dimmer": 100 + slot})
+            app.store(slot)
+        app.select_workspace("Show Control")
+        self.root.update()
+        page.stack_var.set(next(c for c in page.stack_choices() if c.startswith("Stack 7 ")))
+        page.choose_stack()
+        self.assertEqual(app.cue_order(), [(7, 0), (7, 1)])
+        self.assertEqual(len(page.table.get_children()), 2)
+        page.table.selection_set("2")
+        page.load_inspector()
+        page.timing_vars["fade_in"].set("1.5"); page.timing_vars["delay"].set("0.5")
+        self.assertTrue(page.apply_timing())
+        self.assertEqual(app.cue_timing[(7, 1)]["delay"], .5)
+        self.assertTrue(str(page.table.item("2")["values"][1]).startswith("1.5 / "))
+        page.timing_vars["fade_in"].set("soon")
+        self.assertFalse(page.apply_timing())
+        app.effects.add("Rainbow", ["Spot 1"])
+        self.assertTrue(page.update_selected())
+        self.assertEqual(len(app.cue_effects[(7, 1)]), 1)
+        self.assertEqual(app.cue_timing[(7, 1)]["fade_in"], 1.5)       # update keeps timing
+        app.program_attributes({"Red": 7})
+        page.refresh()
+        self.assertIn("1 hand-set", page.override_line.cget("text"))
+        page.release()
+        self.assertIn("Released", page.override_line.cget("text"))
+        app.playback_stack = 0
+        app.effects.load([])
+        for slot in range(2):
+            app.cues.pop((7, slot), None)
+            app.cue_effects.pop((7, slot), None)
+            app.cue_timing.pop((7, slot), None)
+
+    def test_rename_with_effect_history_and_cue_effects(self):
+        app = self.app
+        app.effects.load([])
+        self.select("Spot 1")
+        app.effects.add("Pulse", ["Spot 1"])
+        app.program_attributes({"Dimmer": 10})                         # history holds layer data
+        app.bank.set(8)
+        app.store(0)
+        from fixture_rename import rename_fixture
+        rename_fixture(app, "Spot 1", "Spot A", installation_path=False)
+        self.assertEqual(app.effects.layers[0].targets, ("Spot A",))
+        self.assertEqual(app.cue_effects[(8, 0)][0]["targets"], ["Spot A"])
+        rename_fixture(app, "Spot A", "Spot 1", installation_path=False)
+        app.cues.pop((8, 0), None)
+        app.effects.load([])
 
     def test_keyboard_shortcuts_leave_text_fields_alone(self):
         app = self.app

@@ -208,21 +208,28 @@ def verify():
     print("Group: intensity, colour, zoom and pan/tilt reached all eight; service channels held at safe values")
 
     # 6. Effects: movement, colour, intensity ------------------------------------------
-    app.effect_start = time.monotonic() - .4
+    def sample(seconds):
+        # Quick effects are Effects Engine layers: they fade in over a second of real time.
+        end, result = time.monotonic() + seconds, None
+        while time.monotonic() < end:
+            result = plan.snapshot(app)
+            time.sleep(.02)
+        return result
+
     app.pattern.set("Circle")
-    moved = plan.snapshot(app)
+    moved = sample(1.3)
     require(any(moved[n]["Pan"] != snap[n]["Pan"] for n in names), "Movement effect did not move the fixtures")
     require(all(4096 <= moved[n]["Tilt"] <= 61439 for n in names), "Movement left the reviewed tilt range")
     app.pattern.set("Static")
     app.preview_effect_name = "Rainbow"
-    colours = plan.snapshot(app)
+    colours = sample(1.3)
     require(len({(colours[n]["Red"], colours[n]["Green"], colours[n]["Blue"]) for n in names}) > 1,
             "Colour effect should spread across the eight fixtures")
     app.preview_effect_name = "Pulse"
     dimmers = set()
-    for offset in (0, .3, .6, .9):
-        app.effect_start = time.monotonic() - offset
-        dimmers.add(plan.snapshot(app)[first]["Dimmer"])
+    sample(1.1)
+    for _ in range(4):
+        dimmers.add(sample(.3)[first]["Dimmer"])
     require(len(dimmers) > 1, "Intensity effect did not change the dimmer")
     app.preview_effect_name = None
     print("Effects: circle movement, rainbow colour and pulse intensity resolved for all eight")
@@ -235,10 +242,15 @@ def verify():
     app.fade_out_seconds.set(0)
     app.go_cue((1, 0))
     app.advance_transition()
+    kept = plan.snapshot(app)
+    require(all(kept[n]["Blue"] == 255 for n in names if n != third),
+            "GO must keep the operator's programmer overrides until Release")
+    require(app.release_overrides() > 0, "Release found no overrides")
+    app.advance_transition()
     recalled = plan.snapshot(app)
     require(all(recalled[n]["Red"] == 255 and recalled[n]["Blue"] == 0 for n in names if n != third),
-            "Scene recall did not restore the stored look")
-    print("Scene: stored in executor 1.0 and recalled on all eight")
+            "Release did not restore the stored look")
+    print("Scene: stored in executor 1.0; GO kept the programmer override, Release restored all eight")
 
     # 8. Blackout, and the bytes on a (mocked) USB widget ------------------------------
     written = []

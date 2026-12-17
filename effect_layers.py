@@ -33,8 +33,8 @@ from lighting_state import CHASE_COLORS
 
 FADE = 1.0
 SHAPES = {
-    "movement": ("Circle", "Figure eight", "Wave", "Sweep", "Fan", "Tilt sweep"),
-    "colour": ("Color Chase", "Rainbow", "Color Wave", "Alternate Colors"),
+    "movement": ("Circle", "Figure eight", "Wave", "Sweep", "Fan", "Tilt sweep", "Chase", "Random movement"),
+    "colour": ("Color Chase", "Rainbow", "Color Wave", "Alternate Colors", "Random"),
     "intensity": ("Intensity Chase", "Pulse", "Alternate Intensity"),
 }
 KIND_OF = {shape: kind for kind, shapes in SHAPES.items() for shape in shapes}
@@ -70,10 +70,14 @@ class EffectLayer:
     colors: tuple = ((255, 0, 0), (0, 0, 255))
     state: str = "running"
     bypass: bool = False
+    source: str = ""                  # "programmer": the quick effect of the Programmer page
     # runtime (not saved)
     cycles: float = field(default=0.0, compare=False, repr=False)
     amount: float = field(default=0.0, compare=False, repr=False)
     shown: dict = field(default_factory=dict, compare=False, repr=False)
+    fade_in: float = field(default=FADE, compare=False, repr=False)     # cue timing, seconds
+    fade_out: float = field(default=FADE, compare=False, repr=False)
+    ending: bool = field(default=False, compare=False, repr=False)      # removed once faded out
 
     @property
     def kind(self):
@@ -101,6 +105,8 @@ class EffectLayer:
         self.group = str(self.group or "")
         self.name = str(self.name or "")[:40]
         self.bypass = bool(self.bypass)
+        if self.source not in ("", "programmer"):
+            raise ValueError("Unknown effect layer source")
         return self
 
     def settings(self):
@@ -154,6 +160,11 @@ def movement(layer, u, position, positions):
         return math.sin(a), 0.0
     if shape == "Tilt sweep":
         return 0.0, math.sin(a)
+    if shape == "Chase":
+        return (1.0 if (u % 1.0) < .25 else -1.0), 0.0
+    if shape == "Random movement":
+        return (math.sin(a * .73 + position * 2.399) * math.cos(a * .19 + position),
+                math.cos(a * .47 + position * 1.618) * math.sin(a * .27 + position))
     separation = (2 * position / (positions - 1) - 1) if positions > 1 else 0.0          # Fan
     return separation, .45 * math.sin(a) * abs(separation)
 
@@ -170,6 +181,11 @@ def colour(layer, u):
         a, b = colors[0], colors[1 % len(colors)]
         mix = .5 - .5 * math.cos(frac * math.tau)
         return tuple(round(x + (y - x) * mix) for x, y in zip(a, b))
+    if layer.shape == "Random":
+        # A new saturated colour each step, the same for everyone looking at that step.
+        step = int(math.floor(u)) & 0xFFFF
+        hue = ((step * 2654435761 + 97) % 997) / 997.0
+        return tuple(round(v * 255) for v in colorsys.hsv_to_rgb(hue, 1, 1))
     return colors[0] if frac < .5 else colors[1 % len(colors)]            # Alternate Colors
 
 
@@ -192,14 +208,19 @@ class EffectEngine:
     def __init__(self):
         self.layers = []
         self.last = None
-        self._ids = itertools.count(1)
+        self.next_id = 1          # never goes back: cues refer to layers by id
 
     # ----- editing -------------------------------------------------------------------------
     def add(self, shape, targets=(), group="", **settings):
-        layer = EffectLayer(id=next(self._ids), shape=shape, targets=tuple(targets), group=group,
+        layer = EffectLayer(id=self.next_id, shape=shape, targets=tuple(targets), group=group,
                             **settings).validate()
+        self.next_id += 1
         self.layers.append(layer)
         return layer
+
+    def reserve(self, highest):
+        """Ids up to ``highest`` are taken (by cues or a loaded show); new layers come after."""
+        self.next_id = max(self.next_id, int(highest) + 1)
 
     def get(self, layer_id):
         return next((layer for layer in self.layers if layer.id == layer_id), None)
@@ -242,7 +263,8 @@ class EffectEngine:
 
     # ----- persistence / undo -----------------------------------------------------------------
     def to_data(self):
-        return [layer.settings() for layer in self.layers]
+        """Saved / recorded layers (layers fading out after a cue change are already gone)."""
+        return [layer.settings() for layer in self.layers if not layer.ending]
 
     def load(self, data, keep_runtime=False):
         """Replace the layers (show open, undo). ``keep_runtime`` keeps phase and fade of layers
@@ -257,7 +279,31 @@ class EffectEngine:
                     layer.cycles, layer.amount = old[layer.id].cycles, old[layer.id].amount
                     layer.shown = dict(old[layer.id].shown)
         self.layers = layers
-        self._ids = itertools.count(max((layer.id for layer in layers), default=0) + 1)
+        self.reserve(max((layer.id for layer in layers), default=0))
+
+    def recall(self, data, fade_in=FADE, fade_out=FADE):
+        """Cue recall: crossfade from the running layers to the cue's layers, deterministically.
+
+        A layer in both (same id) keeps its phase and glides to the cue's settings and state;
+        a layer only in the cue starts at zero and fades in over ``fade_in``; a running layer the
+        cue does not have fades out over ``fade_out`` and is then removed. The cue's order wins.
+        Nothing jumps, and a later recall during a fade continues from where things are.
+        """
+        incoming = [EffectLayer.from_settings(item) for item in (data or [])]
+        current = {layer.id: layer for layer in self.layers}
+        result = []
+        for layer in incoming:
+            old = current.pop(layer.id, None)
+            if old is not None:
+                layer.cycles, layer.amount, layer.shown = old.cycles, old.amount, dict(old.shown)
+            layer.fade_in, layer.fade_out = fade_in, fade_out
+            result.append(layer)
+        for old in self.layers:
+            if old.id in current:                       # not in the cue: fade out, then remove
+                old.ending, old.fade_out = True, fade_out
+                result.append(old)
+        self.layers = result
+        self.reserve(max((layer.id for layer in self.layers), default=0))
 
     # ----- running ----------------------------------------------------------------------------
     def step(self, now):
@@ -267,10 +313,12 @@ class EffectEngine:
         if self.last is None or now >= self.last:
             self.last = now
         for layer in self.layers:
-            target = 1.0 if layer.state != "stopped" and not layer.bypass else 0.0
-            change = dt / FADE
-            layer.amount = min(target, layer.amount + change) if layer.amount < target \
-                else max(target, layer.amount - change)
+            target = 1.0 if layer.state != "stopped" and not layer.bypass and not layer.ending else 0.0
+            rising = layer.amount < target
+            seconds = layer.fade_in if rising else layer.fade_out
+            change = dt / seconds if seconds > 0 else 1.0
+            layer.amount = min(target, layer.amount + change) if rising else max(target, layer.amount - change)
+            change = dt / layer.fade_in if layer.fade_in > 0 else 1.0     # parameter glide time
             if layer.state == "running" or (layer.state == "stopped" and layer.amount > 0):
                 layer.cycles += dt * layer.rate
             for key in GLIDE:
@@ -278,6 +326,8 @@ class EffectEngine:
                 current = layer.shown.get(key, goal)
                 span = LIMITS[key][1] * change
                 layer.shown[key] = goal if abs(goal - current) <= span else current + math.copysign(span, goal - current)
+        # Layers a cue no longer uses leave once they have faded out.
+        self.layers = [layer for layer in self.layers if not (layer.ending and layer.amount <= 0)]
 
     @property
     def animating(self):
@@ -285,6 +335,11 @@ class EffectEngine:
         return any(layer.amount > 0 or (layer.state == "running" and not layer.bypass) for layer in self.layers)
 
     def targets_of(self, layer, patch):
+        if layer.source == "programmer" and not layer.targets and not layer.group:
+            needs = MOVEMENT_ATTRIBUTES if layer.kind == "movement" else \
+                COLOUR_ATTRIBUTES if layer.kind == "colour" else ()
+            names = [n for n, f in patch.fixtures.items() if all(a in f.channels for a in needs)]
+            return sorted(names, key=lambda n: (patch.fixtures[n].universe, patch.fixtures[n].address, n))
         if layer.group:
             names = [n for n, f in patch.fixtures.items() if f.group == layer.group]
             return sorted(names, key=lambda n: (patch.fixtures[n].universe, patch.fixtures[n].address, n))
@@ -371,13 +426,26 @@ LIBRARY = {
     "Intensity Chase": {"rate": 1.0, "depth": 100, "spread": 360},
     "Pulse": {"rate": .5, "depth": 60, "spread": 0},
     "Alternate Intensity": {"rate": 1.0, "depth": 100, "grouping": "Odd/Even", "offset": 180, "spread": 0},
+    "Random": {"rate": .5, "depth": 100, "spread": 360},
+    "Chase": {"rate": .5, "depth": 25, "spread": 360},
+    "Random movement": {"rate": .2, "depth": 20, "spread": 360},
+}
+
+# The Programmer page's quick effect (pattern / preview effect names) as engine layers.
+QUICK_LOOKS = {   # preview effect name -> (shape, settings); spread per fixture is scaled by count
+    "Pulse": ("Pulse", {"depth": 90.0, "spread": 0.0}),
+    "Intensity Chase": ("Intensity Chase", {"depth": 100.0, "spread": 360.0}),
+    "Color Fade": ("Rainbow", {"depth": 100.0, "spread": 0.0}),
+    "Rainbow": ("Rainbow", {"depth": 100.0, "per_fixture": 49.32}),
+    "Color Chase": ("Color Chase", {"depth": 100.0, "per_fixture": 60.0}),
+    "Random": ("Random", {"depth": 100.0, "spread": 360.0}),
 }
 
 
 def preset_settings(layer):
     """What a reusable preset keeps: the look, not the fixtures."""
     data = layer.settings()
-    for key in ("id", "targets", "group", "state", "bypass"):
+    for key in ("id", "targets", "group", "state", "bypass", "source"):
         data.pop(key, None)
     return data
 

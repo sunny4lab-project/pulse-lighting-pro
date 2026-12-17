@@ -421,6 +421,8 @@ def build_fixture_console(page, app, open_patch):
         before = app.programmer_state()
         app.transition = app.hold_started = None
         selection.copy_values(app.patch, chosen[0], chosen[1:])
+        import cue_playback
+        cue_playback.mark_overrides(app, chosen[1:], app.patch.levels[chosen[0]])
         app.history.record(before, app.programmer_state())
         app.refresh_table()
         status_line.configure(text=f"Copied {chosen[0]}'s values to {len(chosen) - 1} fixture(s).")

@@ -42,7 +42,7 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(set(LIBRARY), shapes)
         for shape, settings in LIBRARY.items():
             EffectLayer(id=1, shape=shape, **settings).validate()
-        self.assertEqual(len(shapes), 13)
+        self.assertEqual(len(shapes), 16)
 
     def test_movement_colour_and_intensity_run_together(self):
         app = rig()
@@ -180,6 +180,7 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(preset["direction"], "Bounce")
         engine.load([])                                         # a show saved before layers
         self.assertEqual(engine.layers, [])
+        self.assertEqual(engine.add("Pulse").id, 4)             # ids are never reused (cues refer to them)
         with self.assertRaises(ValueError):
             engine.load([{"id": 1, "shape": "Teleport"}])
 
@@ -245,3 +246,48 @@ class AnimatingTests(unittest.TestCase):
         self.assertTrue(engine.animating)           # bypassed but still fading out
         engine.step(3.0)
         self.assertFalse(engine.animating)
+
+
+class RecallTests(unittest.TestCase):
+    def test_cue_recall_crossfades_between_effect_sets(self):
+        engine = EffectEngine()
+        circle = engine.add("Circle", ["H1"], rate=1)
+        chase = engine.add("Color Chase", ["H1", "H2"])
+        engine.step(0); engine.step(2)                          # both running at full
+        cue_a = engine.to_data()
+        engine.update(circle.id, rate=.25, depth=10)            # cue B: slower circle, pulse, no chase
+        pulse = engine.add("Pulse", ["H2"])
+        cue_b = [item for item in engine.to_data() if item["id"] != chase.id]
+        engine.load(cue_a, keep_runtime=True)
+        engine.step(3)
+        phase = engine.get(circle.id).cycles
+        engine.recall(cue_b, fade_in=2.0, fade_out=.5)
+        self.assertEqual([l.id for l in engine.layers], [circle.id, pulse.id, chase.id])
+        self.assertEqual(engine.get(circle.id).cycles, phase)  # same layer: phase kept
+        self.assertEqual(engine.get(pulse.id).amount, 0)        # new layer starts dark
+        self.assertTrue(engine.get(chase.id).ending)
+        self.assertEqual([item["id"] for item in engine.to_data()], [circle.id, pulse.id])
+        engine.step(3.25)
+        self.assertAlmostEqual(engine.get(chase.id).amount, .5) # 0.25 of 0.5 s fade-out
+        self.assertAlmostEqual(engine.get(pulse.id).amount, .125)
+        self.assertGreater(engine.get(circle.id).shown["depth"], 10)   # depth gliding down
+        engine.step(3.6)
+        self.assertIsNone(engine.get(chase.id))                 # faded out, removed
+        engine.step(4.5); engine.step(5.5)                      # steps are capped at 1 s each
+        self.assertEqual(engine.get(pulse.id).amount, 1.0)
+        self.assertEqual(engine.get(circle.id).shown["depth"], 10)
+        engine.recall([], fade_in=0, fade_out=0)                # a cue with no effects, instant
+        engine.step(5.6)
+        self.assertEqual(engine.layers, [])
+
+    def test_programmer_source_targets_capable_fixtures(self):
+        patch = Patch()
+        patch.add(Fixture("Head", 1, 1, 9, dict(HEAD)))
+        patch.add(Fixture("Par", 1, 20, 4, {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}))
+        engine = EffectEngine()
+        move = engine.add("Circle", source="programmer")
+        tint = engine.add("Random", source="programmer")
+        self.assertEqual(engine.targets_of(move, patch), ["Head"])
+        self.assertEqual(engine.targets_of(tint, patch), ["Head", "Par"])
+        with self.assertRaises(ValueError):
+            engine.add("Pulse", source="osc")

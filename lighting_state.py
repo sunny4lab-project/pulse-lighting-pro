@@ -188,9 +188,16 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
 def resolve_app(app, intensities, elapsed, names=None):
     """resolve() with the console's current effect settings and effect layers."""
     raw_elapsed = elapsed
+    engine = getattr(app, "effects", None)
     try:
-        params = dict(pattern=app.pattern.get(), rate=float(app.effect_rate.get()), depth=int(app.effect_depth.get()),
-                      spread=int(app.effect_spread.get()), phase=int(app.effect_phase.get()))
+        if engine is not None:
+            # The console's quick effect is an engine layer (cue_playback.sync_quick_effect): the
+            # old generator below only serves headless callers that have no engine.
+            params = dict(pattern="Static")
+        else:
+            params = dict(pattern=app.pattern.get(), rate=float(app.effect_rate.get()),
+                          depth=int(app.effect_depth.get()), spread=int(app.effect_spread.get()),
+                          phase=int(app.effect_phase.get()))
     except Exception:
         params = dict(pattern="Static")
     clock = getattr(app, "effect_clock", None)
@@ -211,12 +218,12 @@ def resolve_app(app, intensities, elapsed, names=None):
         params.update(pattern=shown, rate=1.0, depth=round(params.get("depth", 32) * amount))
         elapsed = cycles
     layers = None
-    engine = getattr(app, "effects", None)
     if engine is not None and engine.layers:
         now = (started if isinstance(started, (int, float)) else 0.0) + raw_elapsed
         engine.step(now)                       # timing runs on in blackout; blackout wins below
         if not app.patch.blackout:
             layers = engine.contributions(app.patch)
-    return resolve(app.patch, intensities, elapsed, names=names, effect=getattr(app, "preview_effect_name", None),
+    legacy_effect = None if engine is not None else getattr(app, "preview_effect_name", None)
+    return resolve(app.patch, intensities, elapsed, names=names, effect=legacy_effect,
                    pixel_layer=getattr(app, "pixel_layer", None), highlight=getattr(app, "highlight", ()) or (),
                    layers=layers, **params)

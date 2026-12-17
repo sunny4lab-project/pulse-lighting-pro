@@ -61,8 +61,13 @@ def _levels(levels, old, new):
 
 
 def _snapshot(snapshot, old, new):
-    levels, masters = snapshot
-    return (_levels(levels, old, new), dict(masters))
+    """An undo snapshot: (levels, group masters[, effect layers])."""
+    levels, masters, *rest = snapshot
+    renamed = (_levels(levels, old, new), dict(masters))
+    if rest:
+        renamed += ([dict(item, targets=[new if n == old else n for n in item.get("targets", ())])
+                     for item in rest[0]],)
+    return renamed
 
 
 def _installation(config, old, new):
@@ -106,6 +111,11 @@ def rename_fixture(app, old, new, *, installation_path=None):
              for attribute in ("positions", "mounts", "stage_calibrations", "stage_optics",
                                "movement_limits", "reviewed_ranges", "stage_layers")
              if isinstance(getattr(app, attribute, None), dict)}
+    rename_targets = lambda layers: [dict(item, targets=[new if n == old else n for n in item.get("targets", ())])
+                                     for item in layers]
+    cue_effects = {key: rename_targets(layers) for key, layers in getattr(app, "cue_effects", {}).items()}
+    engine = getattr(app, "effects", None)
+    selection_order = [new if n == old else n for n in getattr(app, "selection_order", ())]
     selection = getattr(app, "group_selection", None)
     if selection is not None:
         selection = {new if name == old else name for name in selection}
@@ -138,6 +148,15 @@ def rename_fixture(app, old, new, *, installation_path=None):
         setattr(app, attribute, value)
     if hasattr(app, "group_selection"):
         app.group_selection = selection
+    if hasattr(app, "cue_effects"):
+        app.cue_effects = cue_effects
+    if getattr(app, "cue_baseline", None) is not None:
+        app.cue_baseline = _levels(app.cue_baseline, old, new)
+    if engine is not None:                       # running layers keep phase; only names change
+        for layer in engine.layers:
+            layer.targets = tuple(new if n == old else n for n in layer.targets)
+    if hasattr(app, "selection_order"):
+        app.selection_order = selection_order
     if getattr(app, "inspected_fixture", None) == old:
         app.inspected_fixture = new
     if history is not None:

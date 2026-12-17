@@ -31,6 +31,39 @@ import gpu_stage
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
 
 class EnterpriseConsole(FullStudio):
+    # The Programmer page's quick colour/intensity effect: an Effects Engine layer (one generator).
+    @property
+    def preview_effect_name(self):
+        return self.__dict__.get("_preview_effect_name")
+    @preview_effect_name.setter
+    def preview_effect_name(self,value):
+        self.__dict__["_preview_effect_name"]=value
+        self.sync_quick_effect()
+    def sync_quick_effect(self):
+        if self.__dict__.get("_quick_syncing",True) or not hasattr(self,"effect_phase"):
+            return
+        import cue_playback
+        self._quick_syncing=True
+        try:
+            cue_playback.sync_quick_effect(self)
+        except tk.TclError:
+            pass
+        finally:
+            self._quick_syncing=False
+    def adopt_quick_effect(self):
+        """Point the quick-effect controls at loaded layers (show open, undo) without re-syncing."""
+        import cue_playback
+        cue_playback.adopt_quick_layers(self)
+        self._quick_syncing=True
+        try:
+            movement=self.effects.get(self.quick_layer_ids.get("movement"))
+            self.pattern.set(movement.shape if movement else "Static")
+            look=self.effects.get(self.quick_layer_ids.get("look"))
+            from effect_layers import QUICK_LOOKS
+            names=[name for name,(shape,_s) in QUICK_LOOKS.items() if look is not None and shape==look.shape]
+            self.__dict__["_preview_effect_name"]=(names[0] if names else None)
+        finally:
+            self._quick_syncing=False
     def __init__(self, root):
         self.operators=LocalOperators(preferences_path().with_name("operators.sqlite3"))
         super().__init__(root)
@@ -54,13 +87,21 @@ class EnterpriseConsole(FullStudio):
         self.integration_routes={}
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
-        self.preview_effect_name=None
         from effect_layers import EffectEngine
         self.effects=EffectEngine()
+        # Cue playback (cue_playback.py): per-cue effects and timing, the recalled baseline that
+        # defines Programmer overrides, delayed effect recall and follow.
+        self.cue_effects,self.cue_timing,self.cue_baseline,self.manual_overrides={}, {}, None, {}
+        self.playback_stack=0
+        self.quick_layer_ids,self.pending_effects,self.follow_at={}, None, None
+        self._quick_syncing=False
+        self.preview_effect_name=None
         self.effect_rate=tk.DoubleVar(value=.5)
         self.effect_depth=tk.IntVar(value=32)
         self.effect_spread=tk.IntVar(value=360)
         self.effect_phase=tk.IntVar(value=0)
+        for var in (self.pattern,self.effect_rate,self.effect_depth,self.effect_spread,self.effect_phase):
+            var.trace_add("write",lambda *_:self.sync_quick_effect())
         self.bank=tk.IntVar(value=1)
         self.master=tk.IntVar(value=100)
         self.target=tk.StringVar(value="All")
@@ -572,6 +613,8 @@ class EnterpriseConsole(FullStudio):
             if axis in values:
                 set_position(self.patch,names,axis,values[axis],self.movement_limits)
         set_attributes(self.patch,names,{key:value for key,value in values.items() if key not in ("Pan","Tilt")})
+        import cue_playback
+        cue_playback.mark_overrides(self,names,values)
         self.history.record(before,self.programmer_state())
         self.refresh_table()
     def program_fixture_positions(self,values):
@@ -587,6 +630,8 @@ class EnterpriseConsole(FullStudio):
             if name in self.patch.fixtures:
                 set_position(self.patch,[name],"Pan",pan,self.movement_limits)
                 set_position(self.patch,[name],"Tilt",tilt,self.movement_limits)
+        import cue_playback
+        cue_playback.mark_overrides(self,list(values),("Pan","Tilt"))
         self.history.record(before,self.programmer_state())
         self.refresh_table()
     def programmer_targets(self):
@@ -630,6 +675,7 @@ class EnterpriseConsole(FullStudio):
             self.group_masters=dict(state[1])
             if len(state)>2:
                 self.effects.load(state[2],keep_runtime=True)   # running layers keep their phase
+                self.adopt_quick_effect()
             self.refresh_table()
     def store(self,i):
         # Recording a cue is programming, not patching: it is allowed while output is live.
@@ -638,8 +684,14 @@ class EnterpriseConsole(FullStudio):
         try: bank=self.bank.get()
         except tk.TclError: return
         if 1<=bank<=9999:
-            self.cues[(bank,i)]={n:dict(v) for n,v in self.patch.levels.items()}
-            self.patch.dynamic_cues.pop((bank,i),None)
+            import cue_playback
+            key=(bank,i)
+            self.cues[key]={n:dict(v) for n,v in self.patch.levels.items()}
+            self.cue_effects[key]=cue_playback.recorded_effects(self)     # layers, targets, state, order
+            self.patch.dynamic_cues.pop(key,None)
+            # The recorded look is now the cue on stage: nothing is an override any more.
+            self.active_cue,self.cue_baseline=key,{n:dict(v) for n,v in self.cues[key].items()}
+            self.manual_overrides={}
             self.refresh_executor_labels()
     def store_dynamic(self,slot,config):
         from dynamic_cues import validate_effect
@@ -737,7 +789,8 @@ class EnterpriseConsole(FullStudio):
                   palettes=self.palettes,timeline=self.cue_stack,cue_names=self.cue_names,
                   integration_routes=self.integration_routes,stage_views=self.stage_views,
                   screen_image=self.stage_screen_image,stage_targets=self.stage_targets,
-                  stage_layers=self.stage_layers,effects=self.effects.to_data(),backup=backup)
+                  stage_layers=self.stage_layers,effects=self.effects.to_data(),
+                  cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -807,8 +860,9 @@ class EnterpriseConsole(FullStudio):
                                                         include_cue_names=True,include_integration_routes=True,
                                                         include_stage_views=True,include_screen_image=True,
                                                         include_stage_targets=True,include_stage_layers=True)
-                from show_project import load_effect_layers
+                from show_project import load_effect_layers, load_cue_extras
                 effect_layers=load_effect_layers(path)
+                cue_effects,cue_timing=load_cue_extras(path,cues)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
@@ -831,6 +885,12 @@ class EnterpriseConsole(FullStudio):
                 was_simulation_only=self.patch.simulation_only
                 self.patch,self.cues=patch,cues
                 self.effects.load(effect_layers)
+                self.cue_effects,self.cue_timing=cue_effects,cue_timing
+                self.effects.reserve(max((item["id"] for layers in cue_effects.values() for item in layers),default=0))
+                self.cue_baseline={n:dict(v) for n,v in patch.levels.items()}
+                self.manual_overrides={}
+                self.pending_effects=self.follow_at=None
+                self.adopt_quick_effect()
                 if was_simulation_only or patch.simulation_only:
                     self.auto_mode.set("Manual")
                     self.pattern.set("Static")
@@ -864,10 +924,36 @@ class EnterpriseConsole(FullStudio):
         except tk.TclError: return
         self.go_cue((bank,i))
     def cue_order(self):
-        """Cues in playback order: the timeline sequence if there is one, else stored order."""
+        """Cues in playback order: the timeline sequence if there is one, else stored order
+        (one bank when a cue stack is chosen in Show Control)."""
         if self.cue_stack:
             return [(b,s) for b,s,_ in self.cue_stack]
-        return sorted(self.cues)
+        stack=getattr(self,"playback_stack",0)
+        return sorted(key for key in self.cues if not stack or key[0]==stack)
+    def cue_stacks(self):
+        """{bank: cue count} — each bank of cues is a cue stack in Show Control."""
+        counts={}
+        for bank,_slot in self.cues:
+            counts[bank]=counts.get(bank,0)+1
+        return dict(sorted(counts.items()))
+    def update_cue(self,key):
+        """Re-record a stored cue from the current look, effects and all (keeps its timing)."""
+        if key not in self.cues or not self.command_allowed("record"):
+            return False
+        bank=self.bank.get()
+        try:
+            self.bank.set(key[0])
+            self.store(key[1])
+        finally:
+            self.bank.set(bank)
+        return True
+    def set_cue_timing(self,key,**timing):
+        import cue_playback
+        if key not in self.cues:
+            raise KeyError(key)
+        merged={**{"fade_in":None,"fade_out":None,"delay":0.0,"follow":None},**self.cue_timing.get(key,{}),**timing}
+        self.cue_timing[key]=cue_playback.validate_timing(merged)
+        return self.cue_timing[key]
     def next_cue_key(self):
         if self.cue_stack:
             index=self.timeline_status()["index"]
@@ -898,8 +984,13 @@ class EnterpriseConsole(FullStudio):
             self.timeline_stop()
             self.dynamic_playback=None
             self.transition=self.hold_started=None
+            self.pending_effects=self.follow_at=None
             self.flashes.clear()
             self.pattern.set("Static")
+            # Stop: running effects fade out (levels stay as they are, like the cue fade).
+            for layer in self.effects.layers:
+                if layer.state!="stopped":
+                    self.effects.stop(layer.id)
     def cue_advance_paused(self):
         """GO is paused while an output fault is unresolved (Figma flow 09): re-arm clears it."""
         return bool(getattr(self,"installation_fault",None))
@@ -919,22 +1010,30 @@ class EnterpriseConsole(FullStudio):
             return
         target=self.cues.get(key)
         if target is None: return
+        import cue_playback
         try:
-            fade_in=max(0,min(60,self.fade_seconds.get()))
-            fade_out=max(0,min(60,self.fade_out_seconds.get()))
-        except tk.TclError: return
+            fade_in,fade_out,delay,_follow=cue_playback.timing_for(self,key)
+        except (tk.TclError,ValueError): return
         self.hold_started=None
+        self.follow_at=None
+        start=time.monotonic()+delay
+        baseline={n:dict(v) for n,v in target.items()}
+        target=cue_playback.keep_overrides(self,target)      # hand edits stay until Release
         self.dynamic_playback=None
         if self.patch.simulation_only and key in self.patch.dynamic_cues:
             self.dynamic_playback=(self.patch,key,time.monotonic()+max(fade_in,fade_out))
             if self.patch.dynamic_cues[key]["kind"]=="curve":
                 self.pattern.set("Static")
         self.active_cue=key
+        self.cue_baseline=baseline
         self.refresh_executor_labels()
-        self.transition=(time.monotonic(),fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
+        self.transition=(start,fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
+        self.pending_effects=(start,key,fade_in,fade_out) if key in self.cue_effects else None
+        self.advance_transition()
     def hold_cue(self):
         self.timeline_hold()
-        if self.transition is None and getattr(self,"dynamic_playback",None) is None:
+        if (self.transition is None and getattr(self,"dynamic_playback",None) is None
+                and self.pending_effects is None and self.follow_at is None):
             return
         now=time.monotonic()
         if self.hold_started is None:
@@ -944,6 +1043,11 @@ class EnterpriseConsole(FullStudio):
             if self.transition is not None:
                 start,*transition=self.transition
                 self.transition=(start+offset,*transition)
+            if self.pending_effects is not None:
+                start,*rest=self.pending_effects
+                self.pending_effects=(start+offset,*rest)
+            if self.follow_at is not None:
+                self.follow_at=(self.follow_at[0]+offset,self.follow_at[1])
             if getattr(self,"dynamic_playback",None) is not None:
                 patch,key,start=self.dynamic_playback
                 self.dynamic_playback=(patch,key,start+offset)
@@ -963,13 +1067,64 @@ class EnterpriseConsole(FullStudio):
         from dynamic_cues import render_dynamic
         render_dynamic(patch,config,max(0,time.monotonic()-start),self.energy.get(),self.movement_limits)
     def advance_transition(self):
-        if self.transition is None or self.hold_started is not None: return
+        if self.hold_started is not None: return
+        now=time.monotonic()
+        pending=self.pending_effects
+        if pending is not None and now>=pending[0]:
+            import cue_playback
+            self.pending_effects=None
+            cue_playback.recall_effects(self,pending[1],pending[2],pending[3])
+        if (self.follow_at is not None and now>=self.follow_at[0] and self.transition is None
+                and self.active_cue==self.follow_at[1]):
+            self.follow_at=None
+            # Follow: the next cue of the same stack fires by itself; the last cue of a stack
+            # does not run into another stack (or loop) on its own.
+            bank,slot=self.active_cue
+            later=sorted(key for key in self.cues if key[0]==bank and key[1]>slot)
+            if later:
+                self.go_cue(later[0])
+            return
+        if self.transition is None: return
         start,fade_in,fade_out,initial,target=self.transition
-        elapsed=time.monotonic()-start
+        elapsed=now-start
+        if elapsed<0:
+            return                                            # cue delay: the old look holds
         apply_attributes(self.patch,crossfade(initial,target,elapsed,fade_in,fade_out))
         if elapsed>=max(fade_in,fade_out):
             self.transition=None
+            import cue_playback
+            follow=cue_playback.timing_for(self,self.active_cue)[3] if self.active_cue in self.cues else None
+            if follow is not None and not self.cue_stack:
+                self.follow_at=(now+follow,self.active_cue)
             self.refresh_table()
+    def release_overrides(self):
+        """Release: hand-edited attributes and effect edits fade back to the active cue."""
+        import cue_playback
+        if not self.command_allowed("play"):
+            return 0
+        key=self.active_cue
+        held=cue_playback.overrides(self)
+        effects=cue_playback.effects_overridden(self)
+        if self.cue_baseline is None:
+            self.manual_overrides={}                 # nothing recalled yet: values simply stay
+            return 0
+        if not held and not effects:
+            return 0
+        fade_in,fade_out,_delay,_follow=cue_playback.timing_for(self,key) if key in self.cues else (
+            self.fade_seconds.get(),self.fade_out_seconds.get(),0,None)
+        before=self.programmer_state()
+        current={n:dict(v) for n,v in self.patch.levels.items()}
+        target={n:dict(v) for n,v in current.items()}
+        for name,keys in held.items():
+            for attribute in keys:
+                if attribute in self.cue_baseline.get(name,{}):
+                    target[name][attribute]=self.cue_baseline[name][attribute]
+        self.manual_overrides={}
+        self.transition=(time.monotonic(),fade_in,fade_out,current,target)
+        if effects:
+            cue_playback.recall_effects(self,key,fade_in,fade_out)
+        self.history.record(before,self.programmer_state())
+        return sum(len(keys) for keys in held.values())+(1 if effects else 0)
     def configure_stage(self):
         from tkinter import simpledialog
         raw=simpledialog.askstring("Stage dimensions","Width, depth, height in metres",initialvalue=",".join(map(str,self.stage_dims)),parent=self.r)

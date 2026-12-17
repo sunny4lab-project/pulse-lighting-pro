@@ -10,7 +10,9 @@ import tkinter as tk
 from widget_updates import set_options
 from tkinter import ttk
 
+import cue_playback
 from enterprise_theme import workspace_header
+from fixture_console import card
 from timeline_math import format_clock
 
 STATE_COLORS = {"On stage": "#5de1a0", "Next": "#e9ba73", "Complete": "#8ba5bc", "Queued": "#8ba5bc"}
@@ -18,6 +20,18 @@ STATE_COLORS = {"On stage": "#5de1a0", "Next": "#e9ba73", "Complete": "#8ba5bc",
 
 def cue_label(app, key):
     return app.cue_names.get(key, f"Bank {key[0]} · Cue {key[1] + 1}")
+
+
+def timing_text(app, key):
+    """'2 s / 0.5 s' fade in / out (global fades in brackets), delay and follow for a cue."""
+    timing = app.cue_timing.get(key, {})
+    try:
+        fade_in, fade_out, delay, follow = cue_playback.timing_for(app, key)
+    except (tk.TclError, ValueError):
+        return "—", "—", "—"
+    own = timing.get("fade_in") is not None or timing.get("fade_out") is not None
+    fades = f"{fade_in:g} / {fade_out:g} s" if own else f"({fade_in:g} / {fade_out:g} s)"
+    return fades, (f"{delay:g} s" if delay else "—"), (f"{follow:g} s" if follow is not None else "Manual")
 
 
 def cue_rows(app):
@@ -83,8 +97,11 @@ class ShowControl:
         self.current = self.cue_card(cards, 0, "Current cue", "ON STAGE")
         self.upcoming = self.cue_card(cards, 1, "Next cue", "STANDBY")
 
-        master = ttk.LabelFrame(cards, text="Master output", padding=10)
-        master.grid(row=0, column=2, sticky="nsew", padx=(4, 0))
+        master_card = card(cards, "Master output")
+        master_card.tag.configure(text="LIVE OUTPUT")
+        master_card.grid(row=0, column=2, sticky="nsew", padx=(4, 0))
+        self.master_tag = master_card.tag
+        master = master_card.body
         line = ttk.Frame(master)
         line.pack(fill="x")
         ttk.Label(line, text="Grand master", style="Section.TLabel").pack(side="left")
@@ -104,30 +121,69 @@ class ShowControl:
 
         lower = ttk.Frame(page)
         lower.pack(fill="both", expand=True, padx=8, pady=8)
-        stack = ttk.LabelFrame(lower, text="Cue stack", padding=6)
-        stack.pack(side="left", fill="both", expand=True)
-        self.stack_caption = ttk.Label(stack, style="Muted.TLabel")
-        self.stack_caption.pack(anchor="e")
-        self.table = ttk.Treeview(stack, columns=("name", "timing", "state", "trigger"), show="tree headings",
-                                  height=9, selectmode="browse")
+        stack_card = card(lower, "Cue stack")
+        stack_card.pack(side="left", fill="both", expand=True)
+        stack = stack_card.body
+        self.stack_caption = stack_card.tag
+        bar = ttk.Frame(stack)
+        bar.pack(fill="x", pady=(0, 6))
+        self.stack_var = tk.StringVar(value="All cues")
+        self.stack_box = ttk.Combobox(bar, textvariable=self.stack_var, state="readonly", width=18)
+        self.stack_box.pack(side="left")
+        self.stack_box.bind("<<ComboboxSelected>>", lambda _e: self.choose_stack())
+        self.follow_active = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Follow active", variable=self.follow_active).pack(side="left", padx=8)
+        self.count_label = ttk.Label(bar, style="Muted.TLabel")
+        self.count_label.pack(side="right")
+        self.table = ttk.Treeview(stack, columns=("name", "fade", "delay", "follow", "effects", "state", "trigger"),
+                                  show="tree headings", height=8, selectmode="browse")
         self.table.heading("#0", text="Cue")
-        self.table.column("#0", width=52, stretch=False)
-        for column, label, width in (("name", "Name", 220), ("timing", "Fires at", 80),
-                                     ("state", "State", 100), ("trigger", "Trigger", 170)):
+        self.table.column("#0", width=44, stretch=False)
+        for column, label, width in (("name", "Name", 150), ("fade", "Fade in / out", 96), ("delay", "Delay", 52),
+                                     ("follow", "Follow", 62), ("effects", "Effects", 64), ("state", "State", 78),
+                                     ("trigger", "Trigger", 110)):
             self.table.heading(column, text=label)
-            self.table.column(column, width=width, stretch=column == "name")
+            self.table.column(column, width=width, minwidth=40, stretch=column in ("name", "trigger"))
         for state, color in STATE_COLORS.items():
             self.table.tag_configure(state, foreground=color)
         self.table.tag_configure("On stage", background="#14323f")
         self.table.pack(fill="both", expand=True)
         self.table.bind("<Double-1>", self.go_selected)
-        ttk.Label(stack, text="Double-click a cue to GO to it.", style="Muted.TLabel").pack(anchor="w")
+        self.table.bind("<<TreeviewSelect>>", lambda _e: self.load_inspector(), add="+")
+        # Selected cue: timing and re-recording (one row, so the page keeps its height).
+        self.inspect_note = ttk.Label(stack, style="Muted.TLabel",
+                                      text="Blank fade = the console default · Follow blank = manual GO · "
+                                           "double-click a cue to GO to it")
+        inspector = ttk.Frame(stack)
+        inspector.pack(fill="x", pady=(0, 2), before=self.table)
+        self.inspect_note.pack(anchor="w", pady=(0, 6), before=self.table)
+        self.inspect_title = ttk.Label(inspector, text="Select a cue", style="Section.TLabel", width=16)
+        self.inspect_title.grid(row=0, column=0, sticky="w")
+        self.timing_vars = {}
+        for column, (label, key) in enumerate((("Fade in", "fade_in"), ("Fade out", "fade_out"),
+                                               ("Delay", "delay"), ("Follow", "follow")), start=1):
+            box = ttk.Frame(inspector)
+            box.grid(row=0, column=column, padx=(6, 0), sticky="w")
+            ttk.Label(box, text=label, style="Muted.TLabel").pack(anchor="w")
+            var = self.timing_vars[key] = tk.StringVar()
+            entry = ttk.Entry(box, textvariable=var, width=6)
+            entry.pack(anchor="w")
+            entry.bind("<Return>", lambda _e: self.apply_timing())
+        actions_box = ttk.Frame(inspector)
+        actions_box.grid(row=0, column=5, padx=(8, 0), sticky="e")
+        ttk.Button(actions_box, text="Apply timing", style="Compact.TButton", width=12,
+                   command=self.apply_timing).pack(anchor="e")
+        ttk.Button(actions_box, text="Update cue", style="Compact.TButton", width=12,
+                   command=self.update_selected).pack(anchor="e", pady=(3, 0))
+        inspector.columnconfigure(0, weight=1)
 
         side = ttk.Frame(lower)
         side.pack(side="right", fill="y", padx=(8, 0))
-        ttk.Frame(side, width=330, height=1).pack()
-        controls = ttk.LabelFrame(side, text="Playback controls", padding=8)
-        controls.pack(fill="x")
+        ttk.Frame(side, width=300, height=1).pack()
+        controls_card = card(side, "Playback controls")
+        controls_card.pack(fill="x")
+        self.playback_tag = controls_card.tag
+        controls = controls_card.body
         self.go = ttk.Button(controls, text="▶  GO NEXT CUE", style="Big.Go.TButton", command=app.go_next_cue)
         self.go.pack(fill="x")
         row = ttk.Frame(controls)
@@ -137,23 +193,30 @@ class ShowControl:
             ttk.Button(row, text=text, style="Compact.TButton", command=command).grid(row=0, column=column,
                                                                                      sticky="ew", padx=1)
             row.columnconfigure(column, weight=1, uniform="playback")
+        self.release_button = ttk.Button(controls, text="Release programmer", style="Compact.TButton",
+                                         command=self.release)
+        self.release_button.pack(fill="x", pady=(0, 6))
         self.standby = ttk.Label(controls)
         self.standby.pack(anchor="w")
-        ttk.Label(controls, text="GO follows the timeline sequence when it has cues.",
+        self.override_line = ttk.Label(controls, style="Muted.TLabel")
+        self.override_line.pack(anchor="w")
+        ttk.Label(controls, text="GO keeps hand-set values; Release returns them to the cue.",
                   style="Muted.TLabel").pack(anchor="w")
 
-        monitor = ttk.LabelFrame(side, text="Output monitor", padding=8)
-        monitor.pack(fill="x", pady=(8, 0))
+        monitor_card = card(side, "Output monitor")
+        monitor_card.pack(fill="x", pady=(8, 0))
+        monitor = monitor_card.body
         self.monitor = {}
-        for label in ("Output", "Universes", "Fixtures", "Preview"):
+        for label in ("Output", "Universes", "Fixtures", "Effects", "Preview"):
             line = ttk.Frame(monitor, padding=(2, 3))
             line.pack(fill="x")
             ttk.Label(line, text=label, style="Muted.TLabel").pack(side="left")
             self.monitor[label] = ttk.Label(line)
             self.monitor[label].pack(side="right")
 
-        preflight = ttk.LabelFrame(side, text="Live preflight", padding=8)
-        preflight.pack(fill="x", pady=(8, 0))
+        preflight_card = card(side, "Live preflight")
+        preflight_card.pack(fill="x", pady=(8, 0))
+        preflight = preflight_card.body
         self.preflight_state = ttk.Label(preflight, style="Section.TLabel")
         self.preflight_state.pack(anchor="w")
         self.preflight_rows = ttk.Frame(preflight)
@@ -216,13 +279,14 @@ class ShowControl:
             ttk.Label(self.preflight_rows, text=detail, style="Muted.TLabel", wraplength=300).pack(anchor="w")
 
     def cue_card(self, parent, column, title, badge):
-        card = ttk.LabelFrame(parent, text=f"{title} · {badge}", padding=10)
-        card.grid(row=0, column=column, sticky="nsew", padx=(0, 4))
-        number = ttk.Label(card, style="Crumb.TLabel")
+        shell = card(parent, title)
+        shell.tag.configure(text=badge)
+        shell.grid(row=0, column=column, sticky="nsew", padx=(0, 4))
+        number = ttk.Label(shell.body, style="Crumb.TLabel")
         number.pack(anchor="w")
-        name = ttk.Label(card, style="CardTitle.TLabel")
+        name = ttk.Label(shell.body, style="CardTitle.TLabel")
         name.pack(anchor="w")
-        detail = ttk.Label(card, style="Muted.TLabel")
+        detail = ttk.Label(shell.body, style="Muted.TLabel")
         detail.pack(anchor="w")
         return number, name, detail
 
@@ -240,18 +304,99 @@ class ShowControl:
             return
         self.table.after(250 if busy else 400, self.tick)
 
+    def stack_choices(self):
+        stacks = self.app.cue_stacks()
+        return ["All cues"] + [f"Stack {bank} · {count} cue{'s' if count != 1 else ''}" for bank, count in stacks.items()]
+
+    def choose_stack(self):
+        text = self.stack_var.get()
+        self.app.playback_stack = int(text.split()[1]) if text.startswith("Stack ") else 0
+        self.follow_active.set(False)          # the operator chose: stop following
+        self.stack_signature = None
+        self.refresh()
+
+    def selected_key(self):
+        selection = self.table.selection()
+        if not selection:
+            return None
+        order = self.app.cue_order()
+        index = int(selection[0]) - 1
+        return order[index] if 0 <= index < len(order) else None
+
+    def load_inspector(self):
+        key = self.selected_key()
+        app = self.app
+        if key is None:
+            set_options(self.inspect_title, text="Select a cue")
+            for var in self.timing_vars.values():
+                var.set("")
+            return
+        timing = app.cue_timing.get(key, {})
+        set_options(self.inspect_title, text=cue_label(app, key)[:22])
+        for name, var in self.timing_vars.items():
+            value = timing.get(name)
+            var.set("" if value is None or (name == "delay" and not value) else f"{value:g}")
+
+    def apply_timing(self):
+        key = self.selected_key()
+        if key is None:
+            set_options(self.inspect_note, text="Select a cue in the stack first.")
+            return False
+        values = {}
+        try:
+            for name, var in self.timing_vars.items():
+                text = var.get().strip()
+                values[name] = (0.0 if name == "delay" else None) if not text else float(text)
+            self.app.set_cue_timing(key, **values)
+        except ValueError as exc:
+            set_options(self.inspect_note, text=str(exc) if "Cue" in str(exc) else "Times are seconds, e.g. 2.5")
+            return False
+        set_options(self.inspect_note, text=f"Timing saved for {cue_label(self.app, key)}.")
+        self.stack_signature = None
+        self.refresh()
+        return True
+
+    def update_selected(self):
+        key = self.selected_key()
+        if key is None or not self.app.update_cue(key):
+            set_options(self.inspect_note, text="Select a stored cue to update it from the current look.")
+            return False
+        layers = len(self.app.cue_effects.get(key, ()))
+        set_options(self.inspect_note, text=f"Updated {cue_label(self.app, key)} from the current look"
+                                            f" ({layers} effect layer{'s' if layers != 1 else ''}).")
+        self.stack_signature = None
+        self.refresh()
+        return True
+
+    def release(self):
+        count = self.app.release_overrides()
+        set_options(self.override_line, text=f"Released {count} override{'s' if count != 1 else ''} to the cue"
+                                             if count else "Nothing to release")
+
     def refresh(self):
         app = self.app
+        if self.follow_active.get() and app.active_cue and not app.cue_stack:
+            if getattr(app, "playback_stack", 0) not in (0, app.active_cue[0]):
+                app.playback_stack = app.active_cue[0]
+        choices = self.stack_choices()
+        set_options(self.stack_box, values=choices)
+        stack = getattr(app, "playback_stack", 0)
+        wanted = next((c for c in choices if c.startswith(f"Stack {stack} ")), "All cues") if stack else "All cues"
+        if self.stack_var.get() != wanted:
+            self.stack_var.set(wanted)
         rows = cue_rows(app)
         by_key = {row[1]: row for row in rows}
-        try:
-            fade = f"{float(app.fade_seconds.get()):g} s fade"
-        except (tk.TclError, ValueError):
-            fade = ""
         for widgets, key, empty in ((self.current, app.active_cue, "No cue on stage"),
                                     (self.upcoming, app.next_cue_key(), "End of the stack")):
             row = by_key.get(key)
-            texts = ((f"CUE {row[0]:02}", row[2], f"Bank {key[0]} · Executor {key[1] + 1} · {fade}")
+            if row:
+                fades, delay, follow = timing_text(app, key)
+                layers = len(app.cue_effects.get(key, ()))
+                detail = (f"Stack {key[0]} · fade {fades.strip('()')}"
+                          + (f" · delay {delay}" if delay != "—" else "")
+                          + (f" · follow {follow}" if follow != "Manual" else "")
+                          + (f" · {layers} effect{'s' if layers != 1 else ''}" if layers else ""))
+            texts = ((f"CUE {row[0]:02}", row[2], detail)
                      if row else ("", empty, "Press GO to start" if key is None and not rows else ""))
             for widget, text in zip(widgets, texts):
                 if widget.cget("text") != text:
@@ -271,24 +416,39 @@ class ShowControl:
         paused = self.app.cue_advance_paused() if hasattr(self.app, "cue_advance_paused") else False
         self.go.state(["!disabled"] if rows and not paused else ["disabled"])
         set_options(self.go, text="❚❚  GO PAUSED" if paused else "▶  GO NEXT CUE")
-        signature = tuple(rows)
+        extras = {key: (*timing_text(app, key), len(app.cue_effects.get(key, ())) if key in app.cue_effects else "—")
+                  for _n, key, *_rest in rows}
+        signature = (tuple(rows), tuple(sorted(extras.items())))
         if signature != self.stack_signature:
             self.stack_signature = signature
             selected = self.table.selection()
             self.table.delete(*self.table.get_children())
             for number, key, name, timing, state, trigger in rows:
-                iid = f"{number}"
-                self.table.insert("", "end", iid=iid, text=f"{number:02}", values=(name, timing, state, trigger),
-                                  tags=(state,))
+                fades, delay, follow, effects = extras[key]
+                if trigger == "Manual GO" and follow != "Manual":
+                    trigger = f"Follow {follow}"
+                self.table.insert("", "end", iid=f"{number}", text=f"{number:02}",
+                                  values=(name, fades, delay, follow, effects, state, trigger), tags=(state,))
             if selected and self.table.exists(selected[0]):
                 self.table.selection_set(selected)
-            mode = "Timeline sequence" if app.cue_stack else "Stored cues"
-            set_options(self.stack_caption, text=f"{mode} · {len(rows)} cue{'s' if len(rows) != 1 else ''}")
+            mode = "TIMELINE SEQUENCE" if app.cue_stack else (f"STACK {stack}" if stack else "ALL STACKS")
+            set_options(self.stack_caption, text=mode)
+            set_options(self.count_label, text=f"{len(rows)} CUE{'S' if len(rows) != 1 else ''}")
+        held = sum(len(keys) for keys in cue_playback.overrides(app).values())
+        effects = cue_playback.effects_overridden(app)
+        text = (f"Programmer: {held} hand-set value{'s' if held != 1 else ''}" if held else "Programmer: clear") + \
+            (" · effects edited" if effects else "")
+        set_options(self.override_line, text=text)
+        self.release_button.state(["!disabled"] if held or effects else ["disabled"])
+        set_options(self.playback_tag, text="FOLLOW" if any(r[4] == "On stage" and extras[r[1]][2] != "Manual"
+                                                             for r in rows) else "MANUAL GO")
         counts = {}
         for fixture in app.patch.fixtures.values():
             counts[fixture.universe] = counts.get(fixture.universe, 0) + 1
+        running = sum(1 for layer in app.effects.layers if layer.state == "running" and not layer.bypass)
         values = {"Output": caption, "Universes": f"{len(counts)} patched",
                   "Fixtures": str(len(app.patch.fixtures)),
+                  "Effects": f"{running} running · {len(app.effects.layers)} layers",
                   "Preview": (app.stage_rate.get() if hasattr(app, "stage_rate") else "") or "Stage not drawing"}
         for label, widget in self.monitor.items():
             if widget.cget("text") != values[label]:

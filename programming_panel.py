@@ -103,6 +103,10 @@ def install_programming(app, tabs):
             before = app.programmer_state()
             app.transition = app.hold_started = None
             apply_attributes(app.patch, values, app.programmer_targets())
+            if hasattr(app, "manual_overrides"):
+                import cue_playback
+                cue_playback.mark_overrides(app, app.programmer_targets(),
+                                            {key for row in values.values() for key in row})
             app.history.record(before, app.programmer_state())
             app.refresh_table()
 

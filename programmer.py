@@ -56,23 +56,44 @@ def validate_timeline(timeline, cues):
     return result
 
 
+# Cue transition timing (explicit, both directions):
+#   intensity  (Dimmer, DimmerFine): rising values use the fade-in time, falling values the
+#              fade-out time, so a look can fade up slowly and the old one drop quickly.
+#   everything else (position, colour, beam, gobo, ...): the fade-in time in BOTH directions;
+#              a head moving down or a colour channel falling is not "fading out".
+INTENSITY_ATTRIBUTES = frozenset({"Dimmer", "DimmerFine"})
+
+
+def transition_time(attribute, start, end, fade_in, fade_out):
+    """Seconds an attribute takes to go from ``start`` to ``end`` in a cue transition."""
+    if attribute in INTENSITY_ATTRIBUTES and end < start:
+        return fade_out
+    return fade_in
+
+
 def crossfade(initial, target, elapsed, fade_in, fade_out):
     output = {}
     for name, attributes in initial.items():
         destination = target.get(name, {})
-        levels = {key: _fade(value, destination.get(key, value), elapsed, fade_in, fade_out)
+        levels = {key: _fade(value, destination.get(key, value), elapsed,
+                             transition_time(key, value, destination.get(key, value), fade_in, fade_out))
                   for key, value in attributes.items()}
         for coarse, fine in (("Pan", "PanFine"), ("Tilt", "TiltFine"), ("Dimmer", "DimmerFine")):
             if coarse in attributes and fine in attributes:
                 start = attributes[coarse] * 256 + attributes[fine]
                 end = destination.get(coarse, attributes[coarse]) * 256 + destination.get(fine, attributes[fine])
-                levels[coarse], levels[fine] = divmod(_fade(start, end, elapsed, fade_in, fade_out), 256)
+                duration = transition_time(coarse, start, end, fade_in, fade_out)
+                levels[coarse], levels[fine] = divmod(_fade(start, end, elapsed, duration), 256)
         output[name] = levels
     return output
 
 
-def _fade(start, end, elapsed, fade_in, fade_out):
-    duration = fade_out if end < start else fade_in
+def transition_length(fade_in, fade_out):
+    """When a transition between any two looks is complete."""
+    return max(fade_in, fade_out)
+
+
+def _fade(start, end, elapsed, duration):
     proportion = min(1, max(0, elapsed / duration)) if duration else 1
     return round(start + (end - start) * proportion)
 

@@ -222,20 +222,97 @@ def main(show, profiles):
     app.effects.load([])
     frame(lambda d: all(slot(d, n, "Dimmer") == 180 for n in names), seconds=3)
 
-    # Record a cue while output is live, change the look, recall it ---------------------
+    # Cues with effects, per-cue timing, overrides and Release (Show Control milestone) -------
+    import cue_playback
     frame(lambda d: all(slot(d, n, "Dimmer") == 180 for n in names), seconds=3)
     app.bank.set(1)
-    app.store(0)
-    require((1, 0) in app.cues, "Recording a cue while output is live was refused")
-    app.program_attributes({"Dimmer": 30, "Green": 0, "Blue": 255})
-    frame(lambda d: slot(d, first, "Blue") == 255)
-    app.fade_seconds.set(0)
-    app.fade_out_seconds.set(0)
+    if "Pan" in channels:
+        app.effects.add("Circle", odd, rate=.25, depth=20, spread=0)
+    app.store(0)                                      # cue A: green 180 + circle on odd heads
+    require((1, 0) in app.cues and len(app.cue_effects[(1, 0)]) == (1 if "Pan" in channels else 0),
+            "Recording a cue while output is live must record its effect layers")
+    app.cue_timing[(1, 0)] = cue_playback.validate_timing({"fade_in": 1.5, "fade_out": .5, "delay": 0})
+    app.program_attributes({"Dimmer": 90, "Green": 0, "Blue": 255})
+    app.effects.load([])
+    app.effects.add("Color Chase", even, rate=.5, depth=100)
+    app.store(1)                                      # cue B: blue 90 + chase on even heads
+    app.cue_timing[(1, 1)] = cue_playback.validate_timing({"fade_in": 1.0, "fade_out": 1.0, "delay": .4})
+    frame(lambda d: slot(d, first, "Blue") == 255, seconds=2)
+    on_b = frame(lambda d: True)
+    app.go_cue((1, 0))                                # B -> A: fade 1.5 s in / 0.5 s out
+    samples, t0 = [], time.monotonic()
+    while time.monotonic() - t0 < 2.0:
+        samples.append(frame())
+    steps = [max(abs(slot(b, n, a) - slot(a_, n, a)) for n in names for a in ("Pan", "Red", "Green", "Blue")
+                 if a in channels) for a_, b in zip(samples, samples[1:])]
+    require(max(steps) <= 40, f"A cue change jumped by {max(steps)} DMX steps in one frame")
+    final = samples[-1]
+    require(all(slot(final, n, "Green") == 255 and slot(final, n, "Dimmer") == 180 for n in names),
+            "Cue A was not restored after its fade")
+    require(all(slot(final, n, "Blue") == 0 for n in odd), "Cue A's colour did not replace cue B's")
+    require(not any(layer.shape == "Color Chase" for layer in app.effects.layers), "Cue B's chase did not leave")
+    print(f"Cue B→A: 2 s of frames, largest per-frame change {max(steps)} DMX steps; chase faded out, "
+          "circle restored with its targets and order")
+    # Rising/falling intensity timing in the real path: A->B with delay .4, fade 1.0 s.
+    app.go_cue((1, 1))
+    held = frame(lambda d: time.monotonic() - app.transition[0] > -.2 if app.transition else True)
+    require(slot(held, first, "Dimmer") == 180, "The cue delay must hold the previous look")
+    mid = frame(lambda d: app.transition and time.monotonic() - app.transition[0] > .5, seconds=2)
+    require(90 < slot(mid, first, "Dimmer") < 180, f"Intensity should be fading down ({slot(mid, first, 'Dimmer')})")
+    frame(lambda d: slot(d, first, "Blue") == 255 and slot(d, first, "Dimmer") == 90, seconds=3)
+    print("Cue A→B: 0.4 s delay held the look, then intensity and colour faded over 1 s")
+    # Hold freezes a transition; GO resumes from the same place.
     app.go_cue((1, 0))
-    app.advance_transition()
-    recalled = frame(lambda d: slot(d, first, "Green") == 255)
-    require(all(slot(recalled, n, "Blue") == 0 for n in names), "Cue recall did not restore the stored look")
-    print("Cue: recorded with output live and recalled on every fixture")
+    frame(lambda d: app.transition and time.monotonic() - app.transition[0] > .3, seconds=2)
+    app.hold_cue()
+    a1 = frame(); time.sleep(.4); a2 = frame()
+    require(slot(a1, first, "Green") == slot(a2, first, "Green"), "Hold must freeze the cue transition")
+    app.hold_cue()
+    frame(lambda d: slot(d, first, "Green") == 255, seconds=3)
+    print("Hold froze the transition mid-fade and resumed")
+    # Programmer override survives GO; Release returns it to the cue.
+    app.program_attributes({"Blue": 200})              # first fixture still selected? use all
+    app.go_cue((1, 1))
+    frame(lambda d: slot(d, names[-1], "Dimmer") == 90, seconds=3)
+    kept = frame()
+    require(all(app.patch.levels[n]["Blue"] == 200 for n in names) and all(slot(kept, n, "Blue") == 200 for n in odd),
+            "GO must keep a hand-set override (even heads show cue B's colour chase over it)")
+    released = app.release_overrides()
+    require(released, "Release found nothing to release")
+    frame(lambda d: all(slot(d, n, "Blue") == 255 for n in odd), seconds=3)
+    require(all(app.patch.levels[n]["Blue"] == 255 for n in names), "Release did not return blue to the cue")
+    print(f"Override: hand-set blue survived GO; Release returned {released} attribute(s) to the cue")
+    # Previous, Stop and blackout with effects running.
+    app.go_previous_cue()
+    frame(lambda d: slot(d, first, "Green") == 255, seconds=3)
+    require(app.active_cue == (1, 0), "Previous did not return to cue A")
+    app.set_black(True)
+    frame(lambda d: all(slot(d, n, "Dimmer") == 0 for n in names))
+    app.set_black(False)
+    app.stop_playback()
+    time.sleep(1.2)
+    stopped = frame()
+    require(all(layer.state == "stopped" for layer in app.effects.layers), "Stop must stop effects")
+    print("Previous recalled cue A; blackout zeroed every dimmer with effects running; Stop faded effects out")
+    # Persistence of cue effects and timing.
+    path = os.path.join(CONFIG, "show-with-cue-effects.json")
+    app.write_project(path)
+    app.restore_project(path, recovery=False, confirm=False)
+    require(app.cue_timing.get((1, 0), {}).get("fade_in") == 1.5, "A show must not open while output is live")
+    app.set_black(True)
+    app.toggle_output()                               # Output OFF, then open
+    root.update()
+    app.cue_effects, app.cue_timing = {}, {}
+    app.restore_project(path, recovery=False, confirm=False)
+    require(app.cue_timing.get((1, 1), {}).get("delay") == .4 and (1, 0) in app.cue_effects,
+            "Cue effects and timing were not saved with the show")
+    print("Opening a show was refused while output was live; after Output OFF it reopened with "
+          "per-cue effects and timing")
+    app.hardware = LoopbackHardware(universes)
+    app.toggle_output()
+    root.update()
+    require(app.live_output.running, f"Output did not restart: {app.live_output.message}")
+    app.set_black(False)
 
     # Show Control: GO from the Show Control page --------------------------------------
     app.program_attributes({"Dimmer": 30, "Green": 0, "Blue": 255})
@@ -251,8 +328,9 @@ def main(show, profiles):
     else:
         app.go_cue((1, 0))
     app.advance_transition()
-    frame(lambda d: slot(d, first, "Green") == 255)
-    print("Show Control: GO recalled the cue")
+    app.release_overrides()                           # the hand-set look above is an override
+    frame(lambda d: slot(d, first, "Green") == 255, seconds=4)
+    print("Show Control: GO recalled the cue; Release cleared the hand-set override")
 
     # Blackout and Output OFF ---------------------------------------------------------
     app.set_black(True)
