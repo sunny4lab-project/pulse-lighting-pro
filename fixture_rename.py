@@ -63,10 +63,13 @@ def _levels(levels, old, new):
 def _snapshot(snapshot, old, new):
     """An undo snapshot: (levels, group masters[, effect layers])."""
     levels, masters, *rest = snapshot
+    rename_layers = lambda layers: [dict(item, targets=[new if n == old else n for n in item.get("targets", ())])
+                                    for item in layers]
     renamed = (_levels(levels, old, new), dict(masters))
     if rest:
-        renamed += ([dict(item, targets=[new if n == old else n for n in item.get("targets", ())])
-                     for item in rest[0]],)
+        renamed += (rename_layers(rest[0]),)
+    if len(rest) > 1:
+        renamed += (rest[1].renamed(lambda values: _levels(values, old, new), rename_layers),)
     return renamed
 
 

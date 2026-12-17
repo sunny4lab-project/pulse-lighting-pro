@@ -98,6 +98,31 @@ def _fade(start, end, elapsed, duration):
     return round(start + (end - start) * proportion)
 
 
+class ShowSnapshot:
+    """The show's cue data for undo: cues, their effects, timing and names, the Timeline sequence
+    and its settings. Cue entries are replaced, never edited in place, so references can be
+    shared between snapshots: copying one is cheap whatever the size of the show."""
+    __slots__ = ("cues", "cue_effects", "cue_timing", "cue_names", "cue_stack", "timeline")
+
+    def __init__(self, cues, cue_effects, cue_timing, cue_names, cue_stack, timeline):
+        self.cues, self.cue_effects, self.cue_timing = dict(cues), dict(cue_effects), dict(cue_timing)
+        self.cue_names, self.cue_stack, self.timeline = dict(cue_names), tuple(cue_stack), tuple(timeline)
+
+    def __eq__(self, other):
+        return isinstance(other, ShowSnapshot) and all(
+            getattr(self, key) == getattr(other, key) for key in self.__slots__)
+
+    def __deepcopy__(self, _memo):
+        return self                     # immutable by convention (see class doc)
+
+    def renamed(self, rename_levels, rename_layers):
+        copy = ShowSnapshot(self.cues, self.cue_effects, self.cue_timing, self.cue_names, self.cue_stack,
+                            self.timeline)
+        copy.cues = {key: rename_levels(values) for key, values in self.cues.items()}
+        copy.cue_effects = {key: rename_layers(layers) for key, layers in self.cue_effects.items()}
+        return copy
+
+
 class ProgrammerHistory:
     """Bounded undo for programmer changes, using immutable snapshots per edit."""
 

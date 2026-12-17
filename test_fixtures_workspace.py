@@ -960,6 +960,188 @@ class ConsoleTests(unittest.TestCase):
         app.cues.pop((8, 0), None)
         app.effects.load([])
 
+    # -- Timeline milestone ----------------------------------------------------------------------
+    def timeline_rig(self):
+        app = self.app
+        app.effects.load([])
+        self.select("Spot 1", "Spot 2", "Par")
+        app.bank.set(9)
+        for slot, (level, shape) in enumerate(((100, "Circle"), (150, "Color Chase"), (200, None))):
+            app.effects.load([])
+            app.program_attributes({"Dimmer": level})
+            if shape:
+                app.effects.add(shape, ["Spot 1", "Spot 2"])
+            app.store(slot)
+        app.cue_stack[:] = [(9, 0, 0.0), (9, 1, 10.0), (9, 2, 10.0)]
+        app.timeline_refresh()
+        app.select_workspace("Timeline")
+        self.root.update()
+        page = app.timeline_workspace
+        page.set_zoom(1.0)
+        page.refresh()
+        self.root.update()
+        return app, page
+
+    def timeline_cleanup(self):
+        app = self.app
+        app.cue_stack[:] = []
+        app.timeline_loop, app.timeline_snap = False, 1.0
+        for slot in range(3):
+            for store in (app.cues, app.cue_effects, app.cue_timing):
+                store.pop((9, slot), None)
+        app.effects.load([])
+        app.timeline_refresh()
+
+    def drag(self, page, tag, dx, inside=None):
+        c = page.canvas
+        x0, y0, x1, y1 = c.bbox(c.find_withtag(tag)[0])
+        x, y = (x0 + 4, (y0 + y1) / 2) if inside is None else inside(x0, y0, x1, y1)
+        event = lambda px: SimpleNamespace(x=px - c.canvasx(0), y=y - c.canvasy(0))
+        page.press(event(x))
+        page.motion(event(x + dx / 2))
+        page.motion(event(x + dx))
+        page.release(event(x + dx))
+
+    def test_timeline_drag_snap_resize_and_undo(self):
+        app, page = self.timeline_rig()
+        try:
+            from timeline_model import starts
+            self.assertTrue(page.canvas.find_withtag("fx0:" + str(app.cue_effects[(9, 0)][0]["id"])))
+            app.timeline_snap = 5.0
+            self.drag(page, "cue1", 7.2 * page.pps)                    # 10 s + 7.2 s, snapped to 15
+            self.assertEqual(starts(app.cue_stack), [0, 15, 20])
+            self.drag(page, "cue1", 9 * page.pps)                      # past cue 3: reorders
+            self.assertEqual([e[:2] for e in app.cue_stack], [(9, 0), (9, 2), (9, 1)])
+            app.undo_programming()
+            self.assertEqual(starts(app.cue_stack), [0, 15, 20])
+            app.undo_programming()
+            self.assertEqual(app.cue_stack, [(9, 0, 0.0), (9, 1, 10.0), (9, 2, 10.0)])
+            app.redo_programming()
+            self.assertEqual(starts(app.cue_stack), [0, 15, 20])
+            page.refresh(); self.root.update()
+            page.select(0)
+            self.drag(page, "fade0", 2.0 * page.pps, inside=lambda x0, y0, x1, y1: ((x0 + x1) / 2, (y0 + y1) / 2))
+            self.assertEqual(app.cue_timing[(9, 0)]["fade_in"], round(app.fade_seconds.get() + 2.0, 1))
+            app.undo_programming()
+            self.assertIsNone(app.cue_timing.get((9, 0), {}).get("fade_in"))
+        finally:
+            self.timeline_cleanup()
+
+    def test_timeline_inspector_effect_tracks_and_rerecord(self):
+        app, page = self.timeline_rig()
+        try:
+            layer_id = app.cue_effects[(9, 1)][0]["id"]
+            page.select(1, layer=layer_id)
+            self.assertEqual(page.layer_ids, [layer_id])
+            page.layer_rate.set("1.5"); page.layer_depth.set("80")
+            self.assertTrue(page.apply_layer())
+            self.assertEqual((app.cue_effects[(9, 1)][0]["rate"], app.cue_effects[(9, 1)][0]["depth"]), (1.5, 80.0))
+            page.layer_rate.set("99")
+            self.assertFalse(page.apply_layer())                        # rate 0-10: refused, unchanged
+            self.assertEqual(app.cue_effects[(9, 1)][0]["rate"], 1.5)
+            self.assertTrue(page.remove_layer())
+            self.assertEqual(app.cue_effects[(9, 1)], [])
+            app.undo_programming()
+            self.assertEqual(app.cue_effects[(9, 1)][0]["rate"], 1.5)
+            page.select(2)
+            for name, value in (("fade_in", "3"), ("fade_out", "0.5"), ("delay", "1"), ("follow", "4"), ("wait", "12")):
+                page.fields[name].set(value)
+            self.assertTrue(page.update_cue())
+            self.assertEqual(app.cue_timing[(9, 2)], {"fade_in": 3.0, "fade_out": .5, "delay": 1.0, "follow": 4.0})
+            self.assertEqual(app.cue_stack[2], (9, 2, 12.0))
+            page.fields["fade_in"].set("-1")
+            with mock.patch("timeline_workspace.messagebox.showerror"):
+                self.assertFalse(page.update_cue())
+            app.effects.add("Pulse", ["Par"])
+            page.select(2)
+            self.assertTrue(page.rerecord())
+            self.assertEqual([l["shape"] for l in app.cue_effects[(9, 2)]], ["Pulse"])
+            app.undo_programming()                                      # undo the recording
+            self.assertEqual(app.cue_effects[(9, 2)], [])
+            self.assertTrue(app.delete_cue((9, 2)))
+            self.assertNotIn((9, 2), app.cues)
+            self.assertEqual([e[:2] for e in app.cue_stack], [(9, 0), (9, 1)])
+            app.undo_programming()
+            self.assertIn((9, 2), app.cues)
+            self.assertEqual(len(app.cue_stack), 3)
+        finally:
+            self.timeline_cleanup()
+
+    def test_timeline_and_bank_stacks_are_independent(self):
+        app, page = self.timeline_rig()
+        try:
+            app.bank.set(10)
+            for slot in range(2):
+                app.program_attributes({"Dimmer": 30 + slot})
+                app.store(slot)
+            app.active_cue = None
+            app.stack_positions.pop(10, None)
+            app.playback_stack = 10
+            app.go_next_cue()
+            self.assertEqual(app.active_cue, (10, 0))
+            app.timeline_jump(1)                                        # the Timeline fires (9, 1)
+            self.assertEqual(app.active_cue, (9, 1))
+            self.assertEqual(app.stack_position(10), (10, 0))            # stack 10 did not move
+            app.go_next_cue()                                           # GO on stack 10 continues there
+            self.assertEqual(app.active_cue, (10, 1))
+            self.assertEqual(app.timeline_status()["index"], 2)          # and did not move the Timeline
+            app.playback_stack = "timeline"
+            self.assertEqual(app.next_cue_key(), (9, 2))
+            app.playback_stack = 0
+            for slot in range(2):
+                app.cues.pop((10, slot), None)
+                app.cue_effects.pop((10, slot), None)
+        finally:
+            app.playback_stack = 0
+            self.timeline_cleanup()
+
+    def test_timeline_loop_snap_persist_and_override_during_playback(self):
+        app, page = self.timeline_rig()
+        try:
+            page.loop_var.set(True)
+            page.set_loop()
+            page.snap_var.set("Snap: 0.5 s")
+            page.set_snap()
+            self.assertEqual((app.timeline_loop, app.timeline_snap), (True, .5))
+            folder = tempfile.mkdtemp(dir=self.config.name)
+            path = os.path.join(folder, "timeline.json")
+            app.write_project(path)
+            app.timeline_loop, app.timeline_snap = False, 1.0
+            app.restore_project(path, recovery=False, confirm=False)
+            self.assertEqual((app.timeline_loop, app.timeline_snap), (True, .5))
+            self.assertEqual([e[:2] for e in app.cue_stack], [(9, 0), (9, 1), (9, 2)])
+            # overrides survive Timeline GO; Release returns them
+            app.fade_seconds.set(0); app.fade_out_seconds.set(0)
+            app.timeline_jump(0)
+            app.advance_transition()
+            self.select("Par")
+            app.program_attributes({"Red": 77})
+            app.timeline_jump(1)
+            app.advance_transition()
+            self.assertEqual(app.patch.levels["Par"]["Red"], 77)
+            self.assertEqual(app.patch.levels["Par"]["Dimmer"], 150)
+            self.assertEqual(app.release_overrides(), 1)
+            app.advance_transition()
+            self.assertEqual(app.patch.levels["Par"]["Red"], 0)
+            # loop: after the last cue the sequence starts again (real time, short waits)
+            app.cue_stack[:] = [(9, 0, 0.0), (9, 1, .15), (9, 2, .15)]
+            for slot in range(3):
+                app.cue_timing.pop((9, slot), None)
+            app.timeline_refresh()
+            app.timeline_play()
+            fired, end = [], time.monotonic() + 1.6
+            while time.monotonic() < end:
+                app.advance_timeline()
+                app.advance_transition()
+                if not fired or fired[-1] != app.active_cue:
+                    fired.append(app.active_cue)
+                time.sleep(.01)
+            self.assertGreaterEqual(fired.count((9, 0)), 2, fired)       # wrapped back to the first cue
+            self.assertTrue(app.timeline_status()["running"])
+        finally:
+            app.stop_playback()
+            self.timeline_cleanup()
+
     def test_keyboard_shortcuts_leave_text_fields_alone(self):
         app = self.app
         entry = ttk.Entry(self.root)

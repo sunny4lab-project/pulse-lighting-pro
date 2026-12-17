@@ -185,13 +185,17 @@ def install_programming(app, tabs):
             messagebox.showerror("Add cue", str(exc), parent=app.r)
             return
         stop()
-        app.cue_stack.append((*key, wait))
+        import timeline_model
+        app.edit_show(lambda: setattr(app, "cue_stack",
+                                      timeline_model.insert(app.cue_stack, key, len(app.cue_stack), wait)[0]))
         refresh()
 
     def remove_cue():
         if listing.curselection():
             stop()
-            del app.cue_stack[listing.curselection()[0]]
+            import timeline_model
+            index = listing.curselection()[0]
+            app.edit_show(lambda: setattr(app, "cue_stack", timeline_model.remove(app.cue_stack, index)))
             refresh()
 
     def move_cue(direction):
@@ -202,7 +206,9 @@ def install_programming(app, tabs):
         other = index + direction
         if 0 <= other < len(app.cue_stack):
             stop()
-            app.cue_stack[index],app.cue_stack[other]=app.cue_stack[other],app.cue_stack[index]
+            import timeline_model
+            app.edit_show(lambda: setattr(app, "cue_stack",
+                                          timeline_model.reorder(app.cue_stack, index, direction)[0]))
             refresh()
             listing.selection_set(other)
 
@@ -235,7 +241,7 @@ def install_programming(app, tabs):
         if not app.cue_stack or current >= len(app.cue_stack) or getattr(app, "cue_advance_paused", bool)():
             return
         b, s, _ = app.cue_stack[current]
-        app.go_cue((b, s))
+        app.go_cue((b, s), stack="timeline")        # the shared cue engine; only the Timeline moves
         current += 1
 
     def play():
@@ -247,7 +253,7 @@ def install_programming(app, tabs):
                 next_at=time.monotonic()+app.cue_stack[0][2]
 
     def tick():
-        nonlocal next_at, mtc_origin, timeline_running, last_external, lost_external
+        nonlocal next_at, mtc_origin, timeline_running, last_external, lost_external, current
         if not timeline_running or paused:
             return
         if getattr(app, "cue_advance_paused", bool)():
@@ -270,6 +276,12 @@ def install_programming(app, tabs):
         advance()
         if current < len(app.cue_stack):
             next_at+=app.cue_stack[current][2]
+        elif getattr(app, "timeline_loop", False) and app.cue_stack:
+            # Loop: after the last cue's transition completes, start again from the first cue.
+            import cue_playback
+            fade_in, fade_out, wait_before, _follow = cue_playback.timing_for(app, app.cue_stack[-1][:2])
+            current = 0
+            next_at += max(.1, wait_before + max(fade_in, fade_out)) + app.cue_stack[0][2]
         else:
             timeline_running=False
 

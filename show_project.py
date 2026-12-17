@@ -15,7 +15,7 @@ from dynamic_cues import validate_effect
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
-              effects=None, cue_effects=None, cue_timing=None, backup=False):
+              effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -49,6 +49,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
                                     validate_targets(stage_targets, stage_dimensions).items()}
     if effects:
         data["effects"] = validate_effect_layers(effects, patch)
+    if timeline_settings:
+        data["timeline_settings"] = validate_timeline_settings(timeline_settings)
     if cue_effects or cue_timing:
         from cue_playback import deserialise
         text = lambda items: {k if isinstance(k, str) else f"{k[0]}:{k[1]}": v for k, v in (items or {}).items()}
@@ -193,6 +195,21 @@ def validate_effect_layers(layers, patch):
     if len({item["id"] for item in result}) != len(result):
         raise ValueError("Duplicate effect layer ids")
     return result
+
+
+def validate_timeline_settings(settings):
+    settings = dict(settings)
+    loop, snap = settings.get("loop", False), settings.get("snap", 1.0)
+    if type(loop) is not bool or type(snap) not in (int, float) or not 0 <= snap <= 60 or set(settings) - {"loop", "snap"}:
+        raise ValueError("Invalid timeline settings")
+    return {"loop": loop, "snap": float(snap)}
+
+
+def load_timeline_settings(path):
+    with open(path, encoding="utf-8") as source:
+        data = json.load(source)
+    raw = data.get("timeline_settings") if isinstance(data, dict) else None
+    return validate_timeline_settings(raw) if raw else {"loop": False, "snap": 1.0}
 
 
 def load_cue_extras(path, cues):

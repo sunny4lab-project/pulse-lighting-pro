@@ -93,6 +93,8 @@ class EnterpriseConsole(FullStudio):
         # defines Programmer overrides, delayed effect recall and follow.
         self.cue_effects,self.cue_timing,self.cue_baseline,self.manual_overrides={}, {}, None, {}
         self.playback_stack=0
+        self.stack_positions,self.fired_by={}, None
+        self.timeline_loop,self.timeline_snap=False,1.0
         self.quick_layer_ids,self.pending_effects,self.follow_at={}, None, None
         self._quick_syncing=False
         self.preview_effect_name=None
@@ -644,8 +646,22 @@ class EnterpriseConsole(FullStudio):
                                 key=lambda n:(order.get(n,len(order)),fixtures[n].universe,fixtures[n].address,n)))
         return self.patch.group(self.target.get())
     def programmer_state(self):
+        from programmer import ShowSnapshot
         return ({name:dict(values) for name,values in self.patch.levels.items()},dict(self.group_masters),
-                self.effects.to_data())
+                self.effects.to_data(),
+                ShowSnapshot(self.cues,self.cue_effects,self.cue_timing,self.cue_names,self.cue_stack,
+                             self.timeline_settings()))
+    def timeline_settings(self):
+        return (("loop",bool(getattr(self,"timeline_loop",False))),
+                ("snap",float(getattr(self,"timeline_snap",1.0))))
+    def edit_show(self,change,*,permission="record"):
+        """Run a cue / Timeline edit as one undo step (record, update, delete, reorder, timing)."""
+        if not self.command_allowed(permission):
+            return None                       # refused: nothing changed
+        before=self.programmer_state()
+        result=change()
+        self.history.record(before,self.programmer_state())
+        return True if result is None else result
     def undo_programming(self,_event=None):
         if self._typing(_event) or not self.command_allowed("play",notify=False,audit=False):
             return None
@@ -676,6 +692,17 @@ class EnterpriseConsole(FullStudio):
             if len(state)>2:
                 self.effects.load(state[2],keep_runtime=True)   # running layers keep their phase
                 self.adopt_quick_effect()
+            if len(state)>3:
+                show=state[3]
+                self.cues,self.cue_effects,self.cue_timing=dict(show.cues),dict(show.cue_effects),dict(show.cue_timing)
+                self.cue_names,self.cue_stack=dict(show.cue_names),list(show.cue_stack)
+                settings=dict(show.timeline)
+                self.timeline_loop,self.timeline_snap=settings.get("loop",False),settings.get("snap",1.0)
+                if self.active_cue not in self.cues:
+                    self.active_cue=None
+                self.refresh_executor_labels()
+                if hasattr(self,"timeline_refresh"):
+                    self.timeline_refresh()
             self.refresh_table()
     def store(self,i):
         # Recording a cue is programming, not patching: it is allowed while output is live.
@@ -684,15 +711,20 @@ class EnterpriseConsole(FullStudio):
         try: bank=self.bank.get()
         except tk.TclError: return
         if 1<=bank<=9999:
-            import cue_playback
-            key=(bank,i)
-            self.cues[key]={n:dict(v) for n,v in self.patch.levels.items()}
-            self.cue_effects[key]=cue_playback.recorded_effects(self)     # layers, targets, state, order
-            self.patch.dynamic_cues.pop(key,None)
-            # The recorded look is now the cue on stage: nothing is an override any more.
-            self.active_cue,self.cue_baseline=key,{n:dict(v) for n,v in self.cues[key].items()}
-            self.manual_overrides={}
-            self.refresh_executor_labels()
+            before=self.programmer_state()
+            self._record_cue(bank,i)
+            self.history.record(before,self.programmer_state())     # recording is undoable
+    def _record_cue(self,bank,i):
+        import cue_playback
+        key=(bank,i)
+        self.cues[key]={n:dict(v) for n,v in self.patch.levels.items()}
+        self.cue_effects[key]=cue_playback.recorded_effects(self)     # layers, targets, state, order
+        self.patch.dynamic_cues.pop(key,None)
+        # The recorded look is now the cue on stage: nothing is an override any more.
+        self.active_cue,self.cue_baseline=key,{n:dict(v) for n,v in self.cues[key].items()}
+        self.stack_positions[self.stack_of(key)]=key
+        self.manual_overrides={}
+        self.refresh_executor_labels()
     def store_dynamic(self,slot,config):
         from dynamic_cues import validate_effect
         if (not self.command_allowed("patch",notify=False) or not self.patch.simulation_only
@@ -790,7 +822,8 @@ class EnterpriseConsole(FullStudio):
                   integration_routes=self.integration_routes,stage_views=self.stage_views,
                   screen_image=self.stage_screen_image,stage_targets=self.stage_targets,
                   stage_layers=self.stage_layers,effects=self.effects.to_data(),
-                  cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),backup=backup)
+                  cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),
+                  timeline_settings=dict(self.timeline_settings()),backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -863,6 +896,8 @@ class EnterpriseConsole(FullStudio):
                 from show_project import load_effect_layers, load_cue_extras
                 effect_layers=load_effect_layers(path)
                 cue_effects,cue_timing=load_cue_extras(path,cues)
+                from show_project import load_timeline_settings
+                timeline_settings=load_timeline_settings(path)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
@@ -886,6 +921,8 @@ class EnterpriseConsole(FullStudio):
                 self.patch,self.cues=patch,cues
                 self.effects.load(effect_layers)
                 self.cue_effects,self.cue_timing=cue_effects,cue_timing
+                self.timeline_loop,self.timeline_snap=timeline_settings["loop"],timeline_settings["snap"]
+                self.stack_positions,self.fired_by={},None
                 self.effects.reserve(max((item["id"] for layers in cue_effects.values() for item in layers),default=0))
                 self.cue_baseline={n:dict(v) for n,v in patch.levels.items()}
                 self.manual_overrides={}
@@ -923,12 +960,22 @@ class EnterpriseConsole(FullStudio):
         try: bank=self.bank.get()
         except tk.TclError: return
         self.go_cue((bank,i))
-    def cue_order(self):
-        """Cues in playback order: the timeline sequence if there is one, else stored order
-        (one bank when a cue stack is chosen in Show Control)."""
-        if self.cue_stack:
+    # Cue stacks: "timeline" (the Timeline sequence) and one per bank. Each keeps its own position
+    # (stack_positions), so GO on one stack never moves another; the last cue fired sets the look.
+    def resolved_stack(self,stack=None):
+        stack=getattr(self,"playback_stack",0) if stack is None else stack
+        if stack==0 and self.cue_stack:
+            return "timeline"                 # the default GO follows the Timeline when it has cues
+        if stack=="timeline" and not self.cue_stack:
+            return 0
+        return stack
+    def stack_of(self,key):
+        return key[0]
+    def cue_order(self,stack=None):
+        """Cues of a stack in playback order (the Timeline sequence, one bank, or every cue)."""
+        stack=self.resolved_stack(stack)
+        if stack=="timeline":
             return [(b,s) for b,s,_ in self.cue_stack]
-        stack=getattr(self,"playback_stack",0)
         return sorted(key for key in self.cues if not stack or key[0]==stack)
     def cue_stacks(self):
         """{bank: cue count} — each bank of cues is a cue stack in Show Control."""
@@ -940,45 +987,72 @@ class EnterpriseConsole(FullStudio):
         """Re-record a stored cue from the current look, effects and all (keeps its timing)."""
         if key not in self.cues or not self.command_allowed("record"):
             return False
-        bank=self.bank.get()
-        try:
-            self.bank.set(key[0])
-            self.store(key[1])
-        finally:
-            self.bank.set(bank)
+        before=self.programmer_state()
+        self._record_cue(*key)
+        self.history.record(before,self.programmer_state())
         return True
+    def delete_cue(self,key):
+        """Delete a stored cue everywhere (executor, effects, timing, name, Timeline) — undoable."""
+        if key not in self.cues:
+            return False
+        def change():
+            self.cues.pop(key,None)
+            for store in (self.cue_effects,self.cue_timing,self.cue_names,self.faders):
+                store.pop(key,None)
+            self.patch.dynamic_cues.pop(key,None)
+            self.cue_stack=[entry for entry in self.cue_stack if entry[:2]!=key]
+            if self.active_cue==key:
+                self.active_cue=None
+            self.refresh_executor_labels()
+            if hasattr(self,"timeline_refresh"):
+                self.timeline_refresh()
+            return True
+        return bool(self.edit_show(change))
     def set_cue_timing(self,key,**timing):
         import cue_playback
         if key not in self.cues:
             raise KeyError(key)
         merged={**{"fade_in":None,"fade_out":None,"delay":0.0,"follow":None},**self.cue_timing.get(key,{}),**timing}
-        self.cue_timing[key]=cue_playback.validate_timing(merged)
-        return self.cue_timing[key]
-    def next_cue_key(self):
-        if self.cue_stack:
+        checked=cue_playback.validate_timing(merged)
+        before=self.programmer_state()
+        self.cue_timing[key]=checked
+        self.history.record(before,self.programmer_state())
+        return checked
+    def stack_position(self,stack):
+        stack=self.resolved_stack(stack)
+        if stack==0:
+            return self.active_cue
+        return self.stack_positions.get(stack)
+    def next_cue_key(self,stack=None):
+        stack=self.resolved_stack(stack)
+        if stack=="timeline":
             index=self.timeline_status()["index"]
-            return self.cue_order()[index] if index<len(self.cue_stack) else None
-        keys=self.cue_order()
+            return self.cue_order(stack)[index] if index<len(self.cue_stack) else None
+        keys=self.cue_order(stack)
         if not keys:
             return None
-        index=keys.index(self.active_cue)+1 if self.active_cue in keys else 0
+        position=self.stack_position(stack)
+        index=keys.index(position)+1 if position in keys else 0
         return keys[index%len(keys)]
-    def go_next_cue(self):
-        if self.cue_stack:
+    def go_next_cue(self,stack=None):
+        stack=self.resolved_stack(stack)
+        if stack=="timeline":
             self.timeline_go()
             return
-        key=self.next_cue_key()
+        key=self.next_cue_key(stack)
         if key is not None:
-            self.go_cue(key)
-    def go_previous_cue(self):
-        if self.cue_stack:
+            self.go_cue(key,stack=stack or None)
+    def go_previous_cue(self,stack=None):
+        stack=self.resolved_stack(stack)
+        if stack=="timeline":
             index=self.timeline_status()["index"]
             if index>=2:
                 self.timeline_jump(index-2)
             return
-        keys=self.cue_order()
-        if self.active_cue in keys and keys.index(self.active_cue)>0:
-            self.go_cue(keys[keys.index(self.active_cue)-1])
+        keys=self.cue_order(stack)
+        position=self.stack_position(stack)
+        if position in keys and keys.index(position)>0:
+            self.go_cue(keys[keys.index(position)-1],stack=stack or None)
     def stop_playback(self):
         if self.command_allowed("play"):
             self.timeline_stop()
@@ -1005,7 +1079,9 @@ class EnterpriseConsole(FullStudio):
         self.set_black(True)
         self.installation_fault=None
         return True
-    def go_cue(self,key):
+    def go_cue(self,key,stack=None):
+        """Recall a cue: the one playback path for Show Control, the Live decks, the Timeline,
+        follow and remote GO. ``stack`` is the stack that fired it (default: the cue's bank)."""
         if self.cue_advance_paused() or not self.command_allowed("play",notify=False):
             return
         target=self.cues.get(key)
@@ -1025,6 +1101,9 @@ class EnterpriseConsole(FullStudio):
             if self.patch.dynamic_cues[key]["kind"]=="curve":
                 self.pattern.set("Static")
         self.active_cue=key
+        self.fired_by=stack if stack is not None else self.stack_of(key)
+        if self.fired_by!="timeline":
+            self.stack_positions[self.fired_by]=key
         self.cue_baseline=baseline
         self.refresh_executor_labels()
         self.transition=(start,fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
@@ -1082,7 +1161,7 @@ class EnterpriseConsole(FullStudio):
             bank,slot=self.active_cue
             later=sorted(key for key in self.cues if key[0]==bank and key[1]>slot)
             if later:
-                self.go_cue(later[0])
+                self.go_cue(later[0],stack=bank)
             return
         if self.transition is None: return
         start,fade_in,fade_out,initial,target=self.transition
@@ -1094,7 +1173,7 @@ class EnterpriseConsole(FullStudio):
             self.transition=None
             import cue_playback
             follow=cue_playback.timing_for(self,self.active_cue)[3] if self.active_cue in self.cues else None
-            if follow is not None and not self.cue_stack:
+            if follow is not None and getattr(self,"fired_by",None)!="timeline":   # the Timeline times its own
                 self.follow_at=(now+follow,self.active_cue)
             self.refresh_table()
     def release_overrides(self):

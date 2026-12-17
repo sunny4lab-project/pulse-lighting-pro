@@ -15,7 +15,8 @@ from enterprise_theme import workspace_header
 from fixture_console import card
 from timeline_math import format_clock
 
-STATE_COLORS = {"On stage": "#5de1a0", "Next": "#e9ba73", "Complete": "#8ba5bc", "Queued": "#8ba5bc"}
+STATE_COLORS = {"On stage": "#5de1a0", "Stack position": "#9fd8c6", "Next": "#e9ba73", "Complete": "#8ba5bc",
+                "Queued": "#8ba5bc"}
 
 
 def cue_label(app, key):
@@ -36,9 +37,11 @@ def timing_text(app, key):
 
 def cue_rows(app):
     """(number, key, name, timing, state, trigger) for every cue in playback order."""
+    stack = app.resolved_stack() if hasattr(app, "resolved_stack") else ("timeline" if app.cue_stack else 0)
     order = app.cue_order()
-    status = app.timeline_status() if app.cue_stack else None
+    status = app.timeline_status() if stack == "timeline" else None
     upcoming = app.next_cue_key()
+    position = app.stack_position(stack) if hasattr(app, "stack_position") else app.active_cue
     rows = []
     passed = True
     for index, key in enumerate(order):
@@ -49,11 +52,11 @@ def cue_rows(app):
             timing = f"{format_clock(status['starts'][index])}"
             trigger = f"Timeline · wait {app.cue_stack[index][2]:g} s"
         else:
-            on_stage = key == app.active_cue
+            on_stage = key == position
             if on_stage:
                 passed = False
-            state = ("On stage" if on_stage else "Next" if key == upcoming
-                     else "Complete" if passed and app.active_cue in order else "Queued")
+            state = ("On stage" if on_stage and key == app.active_cue else "Stack position" if on_stage
+                     else "Next" if key == upcoming else "Complete" if passed and position in order else "Queued")
             timing = "—"
             trigger = "Manual GO"
         rows.append((index + 1, key, cue_label(app, key), timing, state, trigger))
@@ -306,11 +309,14 @@ class ShowControl:
 
     def stack_choices(self):
         stacks = self.app.cue_stacks()
-        return ["All cues"] + [f"Stack {bank} · {count} cue{'s' if count != 1 else ''}" for bank, count in stacks.items()]
+        timeline = [f"Timeline sequence · {len(self.app.cue_stack)} cues"] if self.app.cue_stack else []
+        return ["All cues"] + timeline + [f"Stack {bank} · {count} cue{'s' if count != 1 else ''}"
+                                          for bank, count in stacks.items()]
 
     def choose_stack(self):
         text = self.stack_var.get()
-        self.app.playback_stack = int(text.split()[1]) if text.startswith("Stack ") else 0
+        self.app.playback_stack = (int(text.split()[1]) if text.startswith("Stack ")
+                                   else "timeline" if text.startswith("Timeline") else 0)
         self.follow_active.set(False)          # the operator chose: stop following
         self.stack_signature = None
         self.refresh()
@@ -375,13 +381,15 @@ class ShowControl:
 
     def refresh(self):
         app = self.app
-        if self.follow_active.get() and app.active_cue and not app.cue_stack:
-            if getattr(app, "playback_stack", 0) not in (0, app.active_cue[0]):
-                app.playback_stack = app.active_cue[0]
+        if self.follow_active.get() and app.active_cue and getattr(app, "fired_by", None) not in (None, "timeline"):
+            if getattr(app, "playback_stack", 0) not in (0, "timeline", app.fired_by):
+                app.playback_stack = app.fired_by
         choices = self.stack_choices()
         set_options(self.stack_box, values=choices)
         stack = getattr(app, "playback_stack", 0)
-        wanted = next((c for c in choices if c.startswith(f"Stack {stack} ")), "All cues") if stack else "All cues"
+        wanted = (next((c for c in choices if c.startswith("Timeline")), "All cues") if stack == "timeline"
+                  else next((c for c in choices if c.startswith(f"Stack {stack} ")), "All cues") if stack
+                  else "All cues")
         if self.stack_var.get() != wanted:
             self.stack_var.set(wanted)
         rows = cue_rows(app)
@@ -431,7 +439,9 @@ class ShowControl:
                                   values=(name, fades, delay, follow, effects, state, trigger), tags=(state,))
             if selected and self.table.exists(selected[0]):
                 self.table.selection_set(selected)
-            mode = "TIMELINE SEQUENCE" if app.cue_stack else (f"STACK {stack}" if stack else "ALL STACKS")
+            resolved = app.resolved_stack()
+            mode = ("TIMELINE SEQUENCE" if resolved == "timeline" else f"STACK {resolved}" if resolved
+                    else "ALL STACKS")
             set_options(self.stack_caption, text=mode)
             set_options(self.count_label, text=f"{len(rows)} CUE{'S' if len(rows) != 1 else ''}")
         held = sum(len(keys) for keys in cue_playback.overrides(app).values())
@@ -459,10 +469,11 @@ class ShowControl:
         if not selection:
             return
         index = int(selection[0]) - 1
-        if self.app.cue_stack:
+        stack = self.app.resolved_stack()
+        if stack == "timeline":
             self.app.timeline_jump(index)
         else:
-            self.app.go_cue(self.app.cue_order()[index])
+            self.app.go_cue(self.app.cue_order()[index], stack=stack or None)
 
 
 def build_show_control(page, app):

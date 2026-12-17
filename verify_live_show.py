@@ -314,6 +314,39 @@ def main(show, profiles):
     require(app.live_output.running, f"Output did not restart: {app.live_output.message}")
     app.set_black(False)
 
+    # Timeline: the same cue engine, its own stack, loop, overrides ------------------------------
+    import timeline_model
+    app.cue_timing[(1, 0)] = cue_playback.validate_timing({"fade_in": .3, "fade_out": .3})
+    app.cue_timing[(1, 1)] = cue_playback.validate_timing({"fade_in": .3, "fade_out": .3})
+    app.cue_stack[:] = [(1, 0, 0.0), (1, 1, 1.2), (1, 1, 1.0)]      # B is held for 1 s before the loop
+    app.timeline_loop = True
+    app.timeline_refresh()
+    app.playback_stack = 0
+    app.timeline_play()
+    seen, shapes, end = [], [], time.monotonic() + 5.0
+    while time.monotonic() < end:
+        data = frame()
+        look = "A" if slot(data, first, "Green") == 255 and slot(data, first, "Dimmer") == 180 else \
+            "B" if slot(data, first, "Blue") == 255 and slot(data, first, "Dimmer") == 90 else None
+        if look and (not seen or seen[-1] != look):
+            seen.append(look)
+            shapes.append((look, sorted(layer.shape for layer in app.effects.layers if not layer.ending)))
+    require(seen[:3] == ["A", "B", "A"], f"Timeline playback/loop sequence was {seen}; "
+            f"status {app.timeline_status()} active {app.active_cue} fault {getattr(app, 'installation_fault', None)}")
+    require(len(shapes) >= 3 and shapes[0] == shapes[2] and shapes[0] != shapes[1],
+            f"Timeline cues did not recall their own effect layers: {shapes}")
+    app.timeline_stop()
+    app.timeline_loop = False
+    print(f"Timeline: played A→B and looped back to A ({' → '.join(seen)}); layers per cue {shapes[:3]}")
+    position = app.stack_position(1)
+    app.timeline_jump(1)
+    require(app.stack_position(1) == position, "Timeline playback moved bank stack 1's position")
+    print("Timeline GO left bank stack 1's position where it was (independent stacks)")
+    app.cue_stack[:] = []
+    app.timeline_refresh()
+    for key in ((1, 0), (1, 1)):
+        app.cue_timing.pop(key, None)
+
     # Show Control: GO from the Show Control page --------------------------------------
     app.program_attributes({"Dimmer": 30, "Green": 0, "Blue": 255})
     frame(lambda d: slot(d, first, "Blue") == 255)
