@@ -711,6 +711,26 @@ class ConsoleTests(unittest.TestCase):
             modal.grab_release()
             modal.destroy()
 
+    def test_idle_pages_do_not_reconfigure_widgets(self):
+        # On macOS each configure() repaints the window; unchanged readouts kept the Fixtures page
+        # at ~21 % CPU on the Mac Mini. An idle page must not re-apply values.
+        import time as clock
+        app = self.app
+        for caption in ("Fixtures", "Show Control", "Timeline"):
+            app.select_workspace(caption)
+            end = clock.monotonic() + 1.0
+            while clock.monotonic() < end:
+                self.root.update()
+            calls = []
+            original = tk.Misc._configure
+            with mock.patch.object(tk.Misc, "_configure",
+                                   lambda widget, cmd, cnf, kw: (calls.append(str(widget)), original(widget, cmd, cnf, kw))[1]):
+                end = clock.monotonic() + 1.5
+                while clock.monotonic() < end:
+                    self.root.update()
+            # A one-off (the renderer status 1.5 s after start, a settling resize) is allowed.
+            self.assertLessEqual(len(calls), 3, f"{caption} re-configured {len(calls)} widgets while idle: {chr(10).join(calls)}")
+
     def test_cues_can_be_recorded_while_output_is_live_but_the_patch_stays_locked(self):
         app = self.app
         app.installation_active = True

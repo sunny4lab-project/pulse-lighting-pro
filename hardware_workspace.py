@@ -8,6 +8,7 @@ Output arms the assigned routes, and the isolated dimmer bench keeps its own che
 """
 import time
 import tkinter as tk
+from widget_updates import set_options
 from tkinter import messagebox, ttk
 
 from usb_dmx import (BUSY, CONNECTED, FAULT, IN_OUTPUT, MAX_UNIVERSE, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED,
@@ -402,35 +403,35 @@ def build_hardware_manager(page, app, *, manager=None):
         # cards
         identified = [d for d in devices if d.identified and d.drivers]
         attention = [d for d in devices if d.present and not (d.identified and d.drivers)]
-        cards["Interfaces found"][0].configure(text=str(len([d for d in devices if d.present])))
-        cards["Interfaces found"][1].configure(
+        set_options(cards["Interfaces found"][0], text=str(len([d for d in devices if d.present])))
+        set_options(cards["Interfaces found"][1], 
             text=f"{len(identified)} ready · {len(attention)} need attention" if devices else "Plug in a USB DMX interface")
         routes, problems = manager.routes()
         needed = sorted(patched)
         covered = [u for u in needed if str(u) in routes]
-        cards["Universes assigned"][0].configure(text=f"{len(covered)} / {len(needed)}" if needed else str(len(routes)))
+        set_options(cards["Universes assigned"][0], text=f"{len(covered)} / {len(needed)}" if needed else str(len(routes)))
         missing = [u for u in needed if str(u) not in routes]
-        cards["Universes assigned"][1].configure(
+        set_options(cards["Universes assigned"][1], 
             text=("Patched universes without a route: " + ", ".join(f"{u:02}" for u in missing[:6]))
             if missing else "Every patched universe has a route" if needed else "No fixtures patched")
         faults = [d for d in devices if d.status in (FAULT, NO_RESPONSE, UNPLUGGED) and d.key in universe_of]
         live = [d for d in devices if d.status in (CONNECTED, IN_OUTPUT)]
         value, detail = cards["Communication"]
         if faults:
-            value.configure(text=f"{len(faults)} fault{'s' if len(faults) != 1 else ''}", foreground=BAD)
-            detail.configure(text=f"{faults[0].title}: {faults[0].status.lower()}")
+            set_options(value, text=f"{len(faults)} fault{'s' if len(faults) != 1 else ''}", foreground=BAD)
+            set_options(detail, text=f"{faults[0].title}: {faults[0].status.lower()}")
         else:
-            value.configure(text="OK" if live else "Idle", foreground=GOOD if live else MUTED)
-            detail.configure(text=f"{len(live)} interface{'s' if len(live) != 1 else ''} responding" if live
+            set_options(value, text="OK" if live else "Idle", foreground=GOOD if live else MUTED)
+            set_options(detail, text=f"{len(live)} interface{'s' if len(live) != 1 else ''} responding" if live
                              else "Connect an interface to monitor it")
         armed = getattr(app, "installation_active", False)
         live_out = getattr(app, "live_output", None)
         if live_out is not None and live_out.running:
-            cards["Output"][0].configure(text="LIVE · BLACKOUT" if app.patch.blackout else "LIVE", foreground=ACCENT)
-            cards["Output"][1].configure(text=live_out.message, wraplength=260)
+            set_options(cards["Output"][0], text="LIVE · BLACKOUT" if app.patch.blackout else "LIVE", foreground=ACCENT)
+            set_options(cards["Output"][1], text=live_out.message, wraplength=260)
         else:
-            cards["Output"][0].configure(text="ARMED" if armed else "Off", foreground=ACCENT if armed else WARN)
-            cards["Output"][1].configure(text="Installation Output owns the assigned ports" if armed
+            set_options(cards["Output"][0], text="ARMED" if armed else "Off", foreground=ACCENT if armed else WARN)
+            set_options(cards["Output"][1], text="Installation Output owns the assigned ports" if armed
                                          else (live_out.message if live_out is not None and live_out.message != "Output off"
                                                else "Press Output (header) to control your fixtures"),
                                          wraplength=260)
@@ -450,7 +451,7 @@ def build_hardware_manager(page, app, *, manager=None):
         if selected[0]:
             table.selection_set(selected[0])
         stamp = time.strftime("%H:%M:%S")
-        scan_note.configure(text=(f"Scan error: {error}" if error else
+        set_options(scan_note, text=(f"Scan error: {error}" if error else
                                   f"Automatic discovery every few seconds · last update {stamp}"))
 
         # routing table
@@ -478,22 +479,22 @@ def build_hardware_manager(page, app, *, manager=None):
 
     def show_inspector(device, universe_of, stats):
         if device is None:
-            title.configure(text="No interface selected")
+            set_options(title, text="No interface selected")
             from usb_dmx_families import FAMILIES
-            subtitle.configure(text="Plug in a USB DMX interface. Recognised protocol families: "
+            set_options(subtitle, text="Plug in a USB DMX interface. Recognised protocol families: "
                                     + ", ".join(family.name for family in FAMILIES) + ".")
             for value in fact_labels.values():
-                value.configure(text="—", foreground="")
+                set_options(value, text="—", foreground="")
             for button in buttons.values():
                 button.state(["disabled"])
-            driver_box.configure(values=())
+            set_options(driver_box, values=())
             driver_var.set("")
             rdm_table.delete(*rdm_table.get_children())
-            rdm_status.configure(text="Select an interface")
-            hint.configure(text="")
+            set_options(rdm_status, text="Select an interface")
+            set_options(hint, text="")
             return
-        title.configure(text=device.title)
-        subtitle.configure(text=f"{device.port} · {device.probe_note}")
+        set_options(title, text=device.title)
+        set_options(subtitle, text=f"{device.port} · {device.probe_note}")
         usb_id = f"{device.vid:04X}:{device.pid:04X}" if device.vid is not None and device.pid is not None else "—"
         values = {"Manufacturer": device.manufacturer or "—", "Model": device.model or "Not identified",
                   "Protocol family": device.family or "—",
@@ -510,7 +511,7 @@ def build_hardware_manager(page, app, *, manager=None):
                 color = RDM_COLORS.get(device.rdm, MUTED)
             elif name == "Identity":
                 color = GOOD if device.identified else WARN
-            fact_labels[name].configure(text=value, foreground=color)
+            set_options(fact_labels[name], text=value, foreground=color)
         rdm_table.delete(*rdm_table.get_children())
         for index, responder in enumerate(device.rdm_responders):
             rdm_table.insert("", "end", iid=f"r{index}", text=responder["uid"],
@@ -519,10 +520,10 @@ def build_hardware_manager(page, app, *, manager=None):
                                                            else ""),
                                      f"{responder['address']:03}" if responder["address"] else "—",
                                      responder["footprint"] or "—", responder["personality"], responder["software"]))
-        rdm_status.configure(text=device.rdm_scan or (
+        set_options(rdm_status, text=device.rdm_scan or (
             "Discover the fixtures on this line with RDM" if device.rdm == "Supported"
             else f"RDM discovery: {device.rdm.lower()}" + (f" ({device.rdm_detail})" if device.rdm_detail else "")))
-        driver_box.configure(values=device.drivers or ("No supported driver",))
+        set_options(driver_box, values=device.drivers or ("No supported driver",))
         driver_var.set(device.driver or ("No supported driver" if not device.drivers else device.drivers[0]))
         number = universe_of.get(device.key)
         if number is not None and page.focus_get() is None:
@@ -537,19 +538,19 @@ def build_hardware_manager(page, app, *, manager=None):
                                ("Import into patch…", bool(device.rdm_responders))):
             buttons[label].state(["!disabled"] if enabled else ["disabled"])
         if not device.present:
-            hint.configure(text="Unplugged. Plug it back in: the assignment follows the case serial to any port.")
+            set_options(hint, text="Unplugged. Plug it back in: the assignment follows the case serial to any port.")
         elif not device.identified:
-            hint.configure(text="Identity not verified. Only interfaces that report their serial and firmware "
+            set_options(hint, text="Identity not verified. Only interfaces that report their serial and firmware "
                                 "can be assigned.")
         elif not device.drivers:
-            hint.configure(text="Identified, but this build has no validated driver for it.")
+            set_options(hint, text="Identified, but this build has no validated driver for it.")
         elif number is None:
-            hint.configure(text=f"Driver {device.driver} was selected automatically"
+            set_options(hint, text=f"Driver {device.driver} was selected automatically"
                                 f"{'' if device.driver_auto else ' (changed by operator)'}. Choose a universe and "
                                 "assign: Installation Output uses the identity this interface reported, "
                                 "so nothing needs to be typed or imported.")
         else:
-            hint.configure(text=f"Assigned to universe {number:02}. Output stays disarmed until you arm it in "
+            set_options(hint, text=f"Assigned to universe {number:02}. Output stays disarmed until you arm it in "
                                 "Installation Output.")
 
     def select(_event=None):

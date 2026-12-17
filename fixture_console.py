@@ -12,6 +12,7 @@ every show reference to the fixture in one step (fixture_rename.py).
 from dataclasses import replace
 from pathlib import Path
 import tkinter as tk
+from widget_updates import set_options
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import csv
 
@@ -559,10 +560,10 @@ def build_fixture_console(page, app, open_patch):
         all_fixtures = app.patch.fixtures
         available_groups = ("All", *sorted({f.group for f in all_fixtures.values()} - {"All"}))
         if tuple(entries["Group"].cget("values")) != available_groups[1:]:
-            entries["Group"].configure(values=available_groups[1:])
+            set_options(entries["Group"], values=available_groups[1:])
         layer_names = tuple(sorted({MAIN_STAGE, *getattr(app, "stage_layers", {}).values()}))
         if tuple(entries["Layer"].cget("values")) != layer_names:
-            entries["Layer"].configure(values=layer_names)
+            set_options(entries["Layer"], values=layer_names)
         types.clear()
         types.update({name: fixture_type(f.channels) for name, f in all_fixtures.items()})
         session = getattr(app, "installation_session", None)
@@ -575,11 +576,11 @@ def build_fixture_console(page, app, open_patch):
         for name, row in type_buttons.items():
             active = kind.get() == name
             fill = "#122e3a" if active else PANEL
-            row.configure(background=fill, highlightbackground="#2b6f78" if active else PANEL)
+            set_options(row, background=fill, highlightbackground="#2b6f78" if active else PANEL)
             for part in row.parts[1:3]:
-                part.configure(background=fill)
-            row.parts[2].configure(foreground=ACCENT if active else TEXT)
-            row.parts[3].configure(text=f"{counts[name]:02}", foreground=ACCENT if active else SUBTLE)
+                set_options(part, background=fill)
+            set_options(row.parts[2], foreground=ACCENT if active else TEXT)
+            set_options(row.parts[3], text=f"{counts[name]:02}", foreground=ACCENT if active else SUBTLE)
         shown = [name for name in chip_buttons if name == "All" or counts[name] or kind.get() == name]
         if shown != [name for name, button in chip_buttons.items() if button.winfo_manager()]:
             for button in chip_buttons.values():
@@ -587,12 +588,12 @@ def build_fixture_console(page, app, open_patch):
             for name in shown:                            # keep the library order
                 chip_buttons[name].pack(side="left", padx=(0, 6))
         for name, button in chip_buttons.items():
-            button.configure(text=f"{name} {counts[name]}",
+            set_options(button, text=f"{name} {counts[name]}",
                              style="Active.Compact.TButton" if kind.get() == name else "Compact.TButton")
         type_total = sum(1 for n in FIXTURE_TYPES if counts[n])
-        library.tag.configure(text=f"{type_total} TYPE{'' if type_total == 1 else 'S'}")
+        set_options(library.tag, text=f"{type_total} TYPE{'' if type_total == 1 else 'S'}")
         group_total = len(available_groups) - 1
-        library_total.configure(text=f"SHOW LIBRARY · {len(types)} fixtures · {group_total} groups")
+        set_options(library_total, text=f"SHOW LIBRARY · {len(types)} fixtures · {group_total} groups")
         needle = query.get().strip().casefold()
         ids = fixture_ids(all_fixtures, types)
         layers = getattr(app, "stage_layers", {})
@@ -615,29 +616,29 @@ def build_fixture_console(page, app, open_patch):
             for fixture_id, name, *data in shown:
                 tag = ("conflict",) if data[-1] == "Address conflict" else ("live",) if data[-1] == "Output live" else ()
                 table.insert("", "end", iid=name, text=fixture_id, values=(name, *data), tags=tag)
-        inventory_count.configure(text=str(len(all_fixtures)))
+        set_options(inventory_count, text=str(len(all_fixtures)))
         visible = selected.intersection(names)
         if visible != set(table.selection()):
             table.selection_set(sorted(visible))
-        footer.configure(text=(f"Showing {first + 1}–{first + len(shown)} of {len(records)} fixtures"
+        set_options(footer, text=(f"Showing {first + 1}–{first + len(shown)} of {len(records)} fixtures"
                                if shown else f"Showing 0 of {len(records)} fixtures") + f" · {len(selected)} selected")
-        page_label.configure(text=f"Page {paging['page'] + 1} of {pages}")
-        page_prev.configure(state="normal" if paging["page"] > 0 else "disabled")
-        page_next.configure(state="normal" if paging["page"] < pages - 1 else "disabled")
+        set_options(page_label, text=f"Page {paging['page'] + 1} of {pages}")
+        set_options(page_prev, state="normal" if paging["page"] > 0 else "disabled")
+        set_options(page_next, state="normal" if paging["page"] < pages - 1 else "disabled")
         primary = all_fixtures[next(iter(selected))] if len(selected) == 1 else None
         if primary is not inspected:
             inspected = primary
             state = "normal" if primary is not None else "disabled"
-            apply.configure(state=state)
+            set_options(apply, state=state)
             for key, value in fields.items():
                 if key == "Layer":
                     value.set(getattr(app, "stage_layers", {}).get(primary.name, MAIN_STAGE) if primary else "")
                 else:
                     value.set(str(getattr(primary, key.lower())) if primary is not None else "")
-                entries[key].configure(state=state)
+                set_options(entries[key], state=state)
             say("" if primary is None or density["compact"] else
                                   "Edits need the patch permission, BLACKOUT and disarmed output.")
-        properties.tag.configure(text=(ids.get(primary.name, "") if primary else ""))
+        set_options(properties.tag, text=(ids.get(primary.name, "") if primary else ""))
         moving_head = primary is not None and {"Pan", "Tilt"} <= primary.channels.keys()
         if moving_head and not artwork.winfo_manager():
             artwork.pack(fill="x", before=summary)
@@ -646,28 +647,28 @@ def build_fixture_console(page, app, open_patch):
             chip.place_forget()
             artwork.pack_forget()
         if primary:
-            chip.configure(text=primary.name[:24])
-            summary.configure(text=model_of(primary.name))
-            subtitle.configure(text=f"{primary.name}  /  {primary.footprint} channels · {primary.group}")
-            kind_label.configure(text=model_of(primary.name))
+            set_options(chip, text=primary.name[:24])
+            set_options(summary, text=model_of(primary.name))
+            set_options(subtitle, text=f"{primary.name}  /  {primary.footprint} channels · {primary.group}")
+            set_options(kind_label, text=model_of(primary.name))
             record = getattr(app.patch, "rdm_fixtures", {}).get(primary.name)
             personality = f" · RDM personality {record['personality']}" if record else ""
-            mode.configure(text=f"{primary.footprint} ch{personality}")
+            set_options(mode, text=f"{primary.footprint} ch{personality}")
             end = primary.address + primary.footprint - 1
-            footprint.configure(text=f"DMX FOOTPRINT     {primary.address:03}–{end:03} · {primary.footprint} ch")
+            set_options(footprint, text=f"DMX FOOTPRINT     {primary.address:03}–{end:03} · {primary.footprint} ch")
             if not footprint.winfo_manager():
                 footprint.grid()
         else:
             if selected:
-                summary.configure(text=f"{len(selected)} fixtures selected")
-                subtitle.configure(text=", ".join(sorted({types[n] for n in selected if n in types})))
+                set_options(summary, text=f"{len(selected)} fixtures selected")
+                set_options(subtitle, text=", ".join(sorted({types[n] for n in selected if n in types})))
             else:
-                summary.configure(text="Select fixtures")
-                subtitle.configure(text=f"{len(all_fixtures)} fixtures patched. Click rows in the inventory "
+                set_options(summary, text="Select fixtures")
+                set_options(subtitle, text=f"{len(all_fixtures)} fixtures patched. Click rows in the inventory "
                                         "to program them." if all_fixtures else "No fixtures patched yet.")
-            kind_label.configure(text="Select one fixture to edit its patch." if not selected
+            set_options(kind_label, text="Select one fixture to edit its patch." if not selected
                                  else f"{len(selected)} fixtures selected · select one to edit")
-            mode.configure(text="—")
+            set_options(mode, text="—")
             footprint.grid_remove()
         if selected and not preview_actions.winfo_manager():
             preview_actions.pack(fill="x", pady=(4, 0))
@@ -686,16 +687,16 @@ def build_fixture_console(page, app, open_patch):
                 controls_hint.pack(anchor="w")
         targets = getattr(app, "stage_targets", {})
         set_up = sum(1 for target in position_presets.TARGETS if target in targets)
-        stage_caption.configure(text=f"STAGE TARGETS · {set_up} of {len(position_presets.TARGETS)} set")
+        set_options(stage_caption, text=f"STAGE TARGETS · {set_up} of {len(position_presets.TARGETS)} set")
         chosen = sorted(selected)
         for name, tile in tiles.items():
             tile.set_state(position_presets.preset_state(app, name, chosen), last_preset.get() == name)
         if not preset_status.cget("text") or preset_status.cget("text").startswith("Hover"):
-            preset_status.configure(text=PRESET_HINT[density["compact"]])
+            set_options(preset_status, text=PRESET_HINT[density["compact"]])
         if hasattr(app, "active_cue"):
             active = app.active_cue
             label = getattr(app, "cue_names", {}).get(active) if active else None
-            cue_label.configure(text=(f"Cue {active[1] + 1:02}" + (f" · {label}" if label else ""))
+            set_options(cue_label, text=(f"Cue {active[1] + 1:02}" + (f" · {label}" if label else ""))
                                 if active else "No active cue")
 
     def describe_tile(name):

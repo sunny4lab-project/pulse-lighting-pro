@@ -7,6 +7,7 @@ identically. It never arms output; arming stays in Installation Output.
 """
 import time
 import tkinter as tk
+from widget_updates import set_options
 from tkinter import ttk
 
 from enterprise_theme import workspace_header
@@ -254,22 +255,22 @@ class ShowControl:
                      if row else ("", empty, "Press GO to start" if key is None and not rows else ""))
             for widget, text in zip(widgets, texts):
                 if widget.cget("text") != text:
-                    widget.configure(text=text)
+                    set_options(widget, text=text)
         master = app.master.get()
-        self.master_value.configure(text=f"{master}%")
-        self.master_bar.configure(value=master)
+        set_options(self.master_value, text=f"{master}%")
+        set_options(self.master_bar, value=master)
         caption = app.output_caption()
         output = f"{caption} · {'Blackout' if app.patch.blackout else 'Preview live'}"
         if self.output_line.cget("text") != output:
-            self.output_line.configure(text=output)
+            set_options(self.output_line, text=output)
         self.restore.state(["!disabled"] if app.patch.blackout else ["disabled"])
         upcoming = by_key.get(app.next_cue_key())
         standby = f"Standby · Cue {upcoming[0]:02} {upcoming[2]}" if upcoming else "Standby · nothing queued"
         if self.standby.cget("text") != standby:
-            self.standby.configure(text=standby)
+            set_options(self.standby, text=standby)
         paused = self.app.cue_advance_paused() if hasattr(self.app, "cue_advance_paused") else False
         self.go.state(["!disabled"] if rows and not paused else ["disabled"])
-        self.go.configure(text="❚❚  GO PAUSED" if paused else "▶  GO NEXT CUE")
+        set_options(self.go, text="❚❚  GO PAUSED" if paused else "▶  GO NEXT CUE")
         signature = tuple(rows)
         if signature != self.stack_signature:
             self.stack_signature = signature
@@ -282,7 +283,7 @@ class ShowControl:
             if selected and self.table.exists(selected[0]):
                 self.table.selection_set(selected)
             mode = "Timeline sequence" if app.cue_stack else "Stored cues"
-            self.stack_caption.configure(text=f"{mode} · {len(rows)} cue{'s' if len(rows) != 1 else ''}")
+            set_options(self.stack_caption, text=f"{mode} · {len(rows)} cue{'s' if len(rows) != 1 else ''}")
         counts = {}
         for fixture in app.patch.fixtures.values():
             counts[fixture.universe] = counts.get(fixture.universe, 0) + 1
@@ -291,7 +292,7 @@ class ShowControl:
                   "Preview": (app.stage_rate.get() if hasattr(app, "stage_rate") else "") or "Stage not drawing"}
         for label, widget in self.monitor.items():
             if widget.cget("text") != values[label]:
-                widget.configure(text=values[label])
+                set_options(widget, text=values[label])
 
     def go_selected(self, _event=None):
         selection = self.table.selection()

@@ -10,6 +10,7 @@ imported channel chart); without them the control falls back to the plain 0–25
 import colorsys
 import math
 import tkinter as tk
+from widget_updates import set_options
 from tkinter import ttk
 
 from enterprise_controls import AttributePanel, read_attribute
@@ -73,15 +74,15 @@ class Card(tk.Frame):
         if enabled == self.enabled and (enabled or self.value.cget("text") == reason):
             return
         self.enabled = enabled
-        self.title.configure(foreground=TEXT if enabled else DISABLED)
+        set_options(self.title, foreground=TEXT if enabled else DISABLED)
         if not enabled:
-            self.value.configure(text=reason, foreground=DISABLED, font=("Segoe UI", 8))
+            set_options(self.value, text=reason, foreground=DISABLED, font=("Segoe UI", 8))
         else:
-            self.value.configure(foreground=ACCENT, font=("Segoe UI", 10, "bold"))
+            set_options(self.value, foreground=ACCENT, font=("Segoe UI", 10, "bold"))
         for widget in self.walk(self.body):
             state = ("readonly" if isinstance(widget, ttk.Combobox) else "normal") if enabled else "disabled"
             try:
-                widget.configure(state=state)
+                set_options(widget, state=state)
             except tk.TclError:
                 pass
 
@@ -92,7 +93,7 @@ class Card(tk.Frame):
 
     def show(self, text):
         if self.enabled and self.value.cget("text") != text:
-            self.value.configure(text=text)
+            set_options(self.value, text=text)
 
 
 class Slider(Card):
@@ -167,7 +168,7 @@ class FixtureControls(ttk.Frame):
         self.tab = name
         self.pages[name].pack(fill="both", expand=True)
         for key, button in self.tab_buttons.items():
-            button.configure(style="Active.Compact.TButton" if key == name else "Compact.TButton")
+            set_options(button, style="Active.Compact.TButton" if key == name else "Compact.TButton")
         self.refresh()
 
     def build_control(self, page):
@@ -238,8 +239,8 @@ class FixtureControls(ttk.Frame):
             swatch.invoke = lambda v=value: self.program(self.rgb(v))
             for sequence in ("<Button-1>", "<Return>", "<space>"):
                 swatch.bind(sequence, lambda _event, s=swatch: s.invoke())
-            swatch.bind("<Enter>", lambda _event, s=swatch: s.configure(highlightbackground=ACCENT))
-            swatch.bind("<Leave>", lambda _event, s=swatch: s.configure(highlightbackground=CARD))
+            swatch.bind("<Enter>", lambda _event, s=swatch: set_options(s, highlightbackground=ACCENT))
+            swatch.bind("<Leave>", lambda _event, s=swatch: set_options(s, highlightbackground=CARD))
             self.swatch_buttons.append(swatch)
             swatch.grid(row=index // 2, column=index % 2, padx=2, pady=2)
         self.color_name = tk.Label(swatches, background=CARD, foreground=ACCENT, font=("Segoe UI", 8))
@@ -320,7 +321,7 @@ class FixtureControls(ttk.Frame):
     def refresh_macros(self, names):
         supported = set().union(*(self.app.patch.fixtures[n].channels for n in names)) if names else set()
         for label, values in MACROS:
-            self.macro_buttons[label].configure(state="normal" if supported & values.keys() else "disabled")
+            set_options(self.macro_buttons[label], state="normal" if supported & values.keys() else "disabled")
         rows = []
         if names:
             from commissioning import MANUAL_ATTRIBUTES
@@ -385,7 +386,7 @@ class FixtureControls(ttk.Frame):
                 if angles[0] == angles[1] or angles[2] == angles[3]:
                     raise ValueError("Pan and tilt each need two different angles")
         except (ValueError, TypeError) as exc:
-            self.advanced_status.configure(text=str(exc) or "Enter numbers for height and angles.")
+            set_options(self.advanced_status, text=str(exc) or "Enter numbers for height and angles.")
             return
         movers = [n for n in names if {"Pan", "Tilt"} <= app.patch.fixtures[n].channels.keys()]
         for name in names:
@@ -398,15 +399,15 @@ class FixtureControls(ttk.Frame):
         note = f"Mounting set on {len(names)} fixture{'s' if len(names) != 1 else ''}"
         if angles is not None:
             note += f"; calibration on {len(movers)} moving fixture{'s' if len(movers) != 1 else ''}"
-        self.advanced_status.configure(text=note + ".")
+        set_options(self.advanced_status, text=note + ".")
         self.advanced_for = None
         app.refresh_table()
 
     def refresh_advanced(self, names):
         if not names:
-            self.advanced_apply.configure(state="disabled")
+            set_options(self.advanced_apply, state="disabled")
             return
-        self.advanced_apply.configure(state="normal")
+        set_options(self.advanced_apply, state="normal")
         primary = names[0]
         if self.advanced_for == primary:
             return
@@ -419,7 +420,7 @@ class FixtureControls(ttk.Frame):
         missing = [label for label, present in (("mounting", primary in getattr(self.app, "mounts", {})),
                                                 ("calibration", primary in getattr(self.app, "stage_calibrations", {})))
                    if not present]
-        self.advanced_status.configure(text=f"{primary}: no {' or '.join(missing)} set yet." if missing
+        set_options(self.advanced_status, text=f"{primary}: no {' or '.join(missing)} set yet." if missing
                                        else f"Showing {primary}. Apply writes these to all {len(names)} selected.")
 
     # -- intensity -----------------------------------------------------------------------------
@@ -526,17 +527,20 @@ class FixtureControls(ttk.Frame):
 
     def show_color(self, rgb):
         if None in rgb:
-            self.wheel.coords(self.wheel_marker, 0, 0, 0, 0)
-            self.color_name.configure(text="")
+            if any(self.wheel.coords(self.wheel_marker)):
+                self.wheel.coords(self.wheel_marker, 0, 0, 0, 0)
+            set_options(self.color_name, text="")
             return
         hue, saturation, value = colorsys.rgb_to_hsv(*(part / 255 for part in rgb))
         radius = (self.wheel_size / 2 - 1) * saturation
         x = self.wheel_size / 2 + math.cos(hue * math.tau) * radius
         y = self.wheel_size / 2 + math.sin(hue * math.tau) * radius
-        self.wheel.coords(self.wheel_marker, x - 6, y - 6, x + 6, y + 6)
+        marker = [round(v, 1) for v in (x - 6, y - 6, x + 6, y + 6)]
+        if [round(v, 1) for v in self.wheel.coords(self.wheel_marker)] != marker:
+            self.wheel.coords(self.wheel_marker, *marker)
         nearest = min(SWATCHES, key=lambda item: sum((a - b) ** 2 for a, b in
                                                       zip(rgb, self.rgb(item[1]).values())))
-        self.color_name.configure(text=nearest[0])
+        set_options(self.color_name, text=nearest[0])
         self.cards["Red"].show(f"R{rgb[0]} G{rgb[1]} B{rgb[2]}")
 
     # -- gobo, frost, shutter ------------------------------------------------------------------
@@ -565,7 +569,7 @@ class FixtureControls(ttk.Frame):
         if note is not None and not note.winfo_exists():
             note = self.gobo_note = None
         undocumented = note is not None
-        self.cards["Gobo"].title.configure(text="Gobo · raw 0–255" if undocumented and self.compact else "Gobo")
+        set_options(self.cards["Gobo"].title, text="Gobo · raw 0–255" if undocumented and self.compact else "Gobo")
         if note is None:
             return
         if self.compact:
@@ -581,7 +585,7 @@ class FixtureControls(ttk.Frame):
         pad, gap, inner = (4, 3, 2) if compact else (8, 6, 6)
         self.tab_bar.pack_configure(pady=(0, 4 if compact else 8))
         for card in set(self.cards.values()):
-            card.configure(padx=pad, pady=pad)
+            set_options(card, padx=pad, pady=pad)
             card.body.pack_configure(pady=(inner, 0))
             info = card.grid_info()
             if info and int(info.get("row", 0)) > 0:
@@ -593,7 +597,7 @@ class FixtureControls(ttk.Frame):
             button.grid_configure(row=index // columns, column=index % columns)
         self.color_name.grid_configure(row=3, column=0, columnspan=columns)
         for box in self.readout_boxes:
-            box.configure(pady=1 if compact else 3)
+            set_options(box, pady=1 if compact else 3)
             box.grid_configure(pady=(0, 2 if compact else 4))
 
     def toggle_frost(self):
@@ -641,7 +645,7 @@ class FixtureControls(ttk.Frame):
             angle = self.degrees(holder, axis, value)
             text = "—" if value is None else (f"{angle:.1f}°" if angle is not None else f"{value / 655.35:.0f}%")
             if self.readouts[axis].cget("text") != text:
-                self.readouts[axis].configure(text=text)
+                set_options(self.readouts[axis], text=text)
         if self.cards["Pan"].enabled:
             calibrated = holder in getattr(app, "stage_calibrations", {})
             self.cards["Pan"].show("" if calibrated else "%")
@@ -660,7 +664,7 @@ class FixtureControls(ttk.Frame):
             for button in self.gobo_slots.winfo_children():
                 if hasattr(button, "range"):
                     low, high, _label = button.range
-                    button.configure(style="Active.Compact.TButton" if low <= value <= high else "Compact.TButton")
+                    set_options(button, style="Active.Compact.TButton" if low <= value <= high else "Compact.TButton")
             current = next((b.range[2] for b in self.gobo_slots.winfo_children()
                             if hasattr(b, "range") and b.range[0] <= value <= b.range[1]), None)
             if self.gobo_scale is not None:
@@ -668,7 +672,7 @@ class FixtureControls(ttk.Frame):
             self.cards["Gobo"].show((current or str(value)) + (" · mixed" if mixed else ""))
         if self.cards["Frost"].enabled:
             value, _mixed = _value_of(app, names, "Frost")
-            self.frost.configure(text="● On" if value else "● Off")
+            set_options(self.frost, text="● On" if value else "● Off")
             self.cards["Frost"].show(f"{round(value / 255 * 100)}%")
         if self.cards["Shutter"].enabled:
             holder = next(n for n in names if "Shutter" in app.patch.fixtures[n].channels)
@@ -679,7 +683,7 @@ class FixtureControls(ttk.Frame):
                 self.shutter.pack_forget()
                 self.shutter_scale.pack_forget()
                 if ranges:
-                    self.shutter.configure(values=[f"{label} ({low}–{high})" for low, high, label in ranges])
+                    set_options(self.shutter, values=[f"{label} ({low}–{high})" for low, high, label in ranges])
                     self.shutter.pack(fill="x")
                 else:
                     self.shutter_scale.pack(fill="x")
@@ -707,13 +711,13 @@ class FixtureControls(ttk.Frame):
             self.dmx.delete(*self.dmx.get_children())
             for attribute, *values in rows:
                 self.dmx.insert("", "end", text=attribute, values=values)
-        self.map_note.configure(text=f"{names[0]} · programmer levels (blackout and output review apply on "
+        set_options(self.map_note, text=f"{names[0]} · programmer levels (blackout and output review apply on "
                                      "output)" if names else "Select a fixture to see its DMX map.")
 
     def refresh_limits(self, names):
         from position_presets import limits_for
         if not names:
-            self.limits.configure(text="Select fixtures to see their movement limits.")
+            set_options(self.limits, text="Select fixtures to see their movement limits.")
             return
         lines = []
         for name in names[:8]:
@@ -728,4 +732,4 @@ class FixtureControls(ttk.Frame):
             lines.append(f"… and {len(names) - 8} more")
         lines.append("\nPositions outside these limits are clamped by the programmer; position presets that "
                      "would leave them are not sent.")
-        self.limits.configure(text="\n".join(lines))
+        set_options(self.limits, text="\n".join(lines))

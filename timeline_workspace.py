@@ -6,6 +6,7 @@ such as movement or colour lanes, are not drawn. Every GO goes through the
 console's ``go_cue`` path, so operator permissions and blackout still apply.
 """
 import tkinter as tk
+from widget_updates import set_options
 from tkinter import messagebox, ttk
 
 from depth_theme import bevel_canvas_box
@@ -128,14 +129,14 @@ class TimelineWorkspace:
 
     def refresh(self):
         status = self.status()
-        self.clock.configure(text=format_clock(status["position"]))
+        set_options(self.clock, text=format_clock(status["position"]))
         length_text = f"/ {format_clock(status['length'])}"
         if self.length.cget("text") != length_text:
-            self.length.configure(text=length_text)
+            set_options(self.length, text=length_text)
         state = "Held" if status["paused"] else "Playing" if status["running"] else "Stopped"
-        self.source.configure(text=f"{state} · {status['clock']} clock")
+        set_options(self.source, text=f"{state} · {status['clock']} clock")
         count = len(self.app.cue_stack)
-        self.summary.configure(text=f"{format_clock(status['length'])} · {count} cue{'s' if count != 1 else ''}")
+        set_options(self.summary, text=f"{format_clock(status['length'])} · {count} cue{'s' if count != 1 else ''}")
         if self.selected is not None and self.selected >= count:
             self.selected = None
         self.redraw()
