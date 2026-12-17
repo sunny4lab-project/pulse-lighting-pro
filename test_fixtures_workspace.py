@@ -262,6 +262,7 @@ class ConsoleTests(unittest.TestCase):
             yield from self.walk(child)
 
     def select(self, *names):
+        self.app.selection_order = list(names)
         self.app.group_selection = set(names)
         self.app.programmer_selected.set(bool(names))
         self.app.refresh_table()
@@ -730,6 +731,63 @@ class ConsoleTests(unittest.TestCase):
                     self.root.update()
             # A one-off (the renderer status 1.5 s after start, a settling resize) is allowed.
             self.assertLessEqual(len(calls), 3, f"{caption} re-configured {len(calls)} widgets while idle: {chr(10).join(calls)}")
+
+    # -- selection tools, cloning, highlight, undo shortcuts ------------------------------------
+    def test_selection_tools_keep_order_and_drive_programming(self):
+        app = self.app
+        app.select_with("All")
+        self.assertEqual(app.programmer_targets(), ("Spot 1", "Spot 2", "Par"))
+        app.select_with("Reverse")
+        self.assertEqual(app.programmer_targets(), ("Par", "Spot 2", "Spot 1"))
+        app.select_with("Odd")                                  # odd of the current (reversed) order
+        self.assertEqual(app.programmer_targets(), ("Par", "Spot 1"))
+        app.program_attributes({"Dimmer": 77})
+        self.assertEqual([app.patch.levels[n]["Dimmer"] for n in ("Spot 1", "Spot 2", "Par")], [77, 0, 77])
+        app.select_with("Invert")
+        self.assertEqual(app.programmer_targets(), ("Spot 2",))
+        app.choose_programmer_fixture("Par", toggle=True)       # picked second: stays second
+        self.assertEqual(app.programmer_targets(), ("Spot 2", "Par"))
+        app.select_with("None")
+        self.assertFalse(app.programmer_selected.get())
+
+    def test_clone_copy_values_and_highlight(self):
+        app = self.app
+        self.select("Spot 1")
+        app.program_attributes({"Red": 210, "Dimmer": 40})
+        app.clone_selected()
+        self.assertIn("Spot 3", app.patch.fixtures)
+        clone = app.patch.fixtures["Spot 3"]
+        self.assertEqual((clone.address, clone.group, app.patch.levels["Spot 3"]["Red"]), (35, "Key", 210))
+        self.assertEqual(app.programmer_targets(), ("Spot 3",))     # the clone is selected
+        self.select("Spot 1", "Spot 2", "Par")
+        app.copy_from_first()
+        self.assertEqual(app.patch.levels["Spot 2"]["Red"], 210)
+        self.assertEqual(app.patch.levels["Par"]["Red"], 210)
+        app.undo_programming()                                      # one undo restores both
+        self.assertEqual((app.patch.levels["Spot 2"]["Red"], app.patch.levels["Par"]["Red"]), (0, 0))
+        app.redo_programming()
+        self.assertEqual(app.patch.levels["Par"]["Red"], 210)
+        from lighting_state import resolve_app
+        app.patch.blackout = False
+        self.select("Par")
+        app.toggle_highlight()
+        state = resolve_app(app, {"Par": 0, "Spot 1": 0}, 0, names=["Par", "Spot 1"])
+        self.assertEqual(state["Par"][1], 255)
+        self.assertEqual(state["Par"][0]["Green"], 255)
+        self.assertEqual(state["Spot 1"][1], 0)
+        self.assertEqual(app.patch.levels["Par"]["Green"], 0)       # never written to the programmer
+        app.toggle_highlight()
+        self.assertEqual(resolve_app(app, {"Par": 0}, 0, names=["Par"])["Par"][1], 0)
+        app.patch.blackout = True
+        app.highlight = ()
+
+    def test_keyboard_shortcuts_leave_text_fields_alone(self):
+        app = self.app
+        entry = ttk.Entry(self.root)
+        self.assertIsNone(app.select_all_fixtures(SimpleNamespace(widget=entry)))
+        self.assertEqual(app.select_all_fixtures(SimpleNamespace(widget=self.root)), "break")
+        self.assertEqual(len(app.programmer_targets()), len(app.patch.fixtures))
+        entry.destroy()
 
     def test_cues_can_be_recorded_while_output_is_live_but_the_patch_stays_locked(self):
         app = self.app

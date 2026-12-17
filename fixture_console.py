@@ -21,6 +21,7 @@ from fixture_controls import FixtureControls
 from patch_engine import Patch
 from patch_math import FIXTURE_TYPES, fixture_statuses, fixture_type
 import position_presets
+import selection
 
 BORDER = "#1d3042"
 MUTED = "#6f8397"
@@ -369,6 +370,80 @@ def build_fixture_console(page, app, open_patch):
     page_prev = ttk.Button(footer_row, text="‹", width=2, style="Compact.TButton")
     page_prev.pack(side="right")
     paging = {"page": 0, "size": 6, "records": []}
+
+    # Selection tools: ordered selection (odd/even, halves, mirror order), cloning and a
+    # temporary Highlight override. One compact row, so the inventory keeps its height.
+    tools = ttk.Frame(fixtures.body)
+    tools.pack(side="top", fill="x", pady=(0, 6))
+    ttk.Label(tools, text="Select", style="Muted.TLabel").pack(side="left", padx=(0, 6))
+    tool_labels = {"First half": "1st ½", "Second half": "2nd ½", "Outside in": "Out→In",
+                   "Centre out": "In→Out"}
+
+    def select_with(tool):
+        current = list(app.programmer_targets()) if app.programmer_selected.get() else []
+        pool = [record[1] for record in paging["records"]] or list(app.patch.fixtures)
+        app.set_selection(selection.apply_tool(tool, current, pool))
+        refresh()
+
+    for tool in selection.TOOLS:
+        label = tool_labels.get(tool, tool)
+        ttk.Button(tools, text=label, width=len(label) + 1, style="Compact.TButton",
+                   command=lambda t=tool: select_with(t)).pack(side="left", padx=(0, 3))
+
+    def clone_selected():
+        chosen = list(app.programmer_targets()) if app.programmer_selected.get() else []
+        if not chosen:
+            status_line.configure(text="Select the fixtures to clone.")
+            return
+        if not app.command_allowed("patch"):
+            return
+        try:
+            added = selection.clone(app.patch, chosen)
+        except ValueError as exc:
+            messagebox.showerror("Clone fixtures", str(exc), parent=page)
+            return
+        for source, name in added:          # stage position next to the source, same mounting
+            for store in ("mounts", "movement_limits"):
+                values = getattr(app, store, None)
+                if isinstance(values, dict) and source in values:
+                    values[name] = values[source]
+        app.refresh_table()
+        app.set_selection([name for _source, name in added])
+        status_line.configure(text=f"Cloned {len(added)} fixture{'s' if len(added) != 1 else ''}: "
+                                   + ", ".join(name for _s, name in added[:4]) + ("…" if len(added) > 4 else ""))
+        refresh()
+
+    def copy_from_first():
+        chosen = list(app.programmer_targets()) if app.programmer_selected.get() else []
+        if len(chosen) < 2 or not app.command_allowed("play"):
+            status_line.configure(text="Select the source fixture first, then the fixtures to copy to.")
+            return
+        before = app.programmer_state()
+        app.transition = app.hold_started = None
+        selection.copy_values(app.patch, chosen[0], chosen[1:])
+        app.history.record(before, app.programmer_state())
+        app.refresh_table()
+        status_line.configure(text=f"Copied {chosen[0]}'s values to {len(chosen) - 1} fixture(s).")
+
+    # Actions sit in the card header beside Export, so the tool row fits a 1280 px window.
+    highlight_button = ttk.Button(fixtures.head, text="Highlight", width=10, style="Compact.TButton")
+
+    def toggle_highlight():
+        if getattr(app, "highlight", None):
+            app.highlight = ()
+        else:
+            app.highlight = frozenset(app.programmer_targets()) if app.programmer_selected.get() else ()
+        set_options(highlight_button, style="Active.Compact.TButton" if app.highlight else "Compact.TButton")
+
+    highlight_button.configure(command=toggle_highlight)
+    highlight_button.pack(side="right", padx=(0, 8))
+    ttk.Button(fixtures.head, text="Copy values", width=12, style="Compact.TButton",
+               command=copy_from_first).pack(side="right", padx=(0, 4))
+    ttk.Button(fixtures.head, text="Clone", width=6, style="Compact.TButton",
+               command=clone_selected).pack(side="right", padx=(0, 4))
+    app.select_with, app.clone_selected, app.copy_from_first = select_with, clone_selected, copy_from_first
+    app.toggle_highlight = toggle_highlight
+
     scrollbar.pack(side="right", fill="y")
     table.pack(fill="both", expand=True)
 
@@ -541,10 +616,27 @@ def build_fixture_console(page, app, open_patch):
                           ("⌂ Home", lambda: controls.program({"Pan": 32768, "Tilt": 32768})),
                           ("Defaults", reset_selection)):
         column = len(preview_actions.grid_slaves())
-        ttk.Button(preview_actions, text=text, style="Active.Compact.TButton" if text == "▶ Test"
+        ttk.Button(preview_actions, text=text, width=len(text), style="Active.Compact.TButton" if text == "▶ Test"
                    else "Compact.TButton", command=command).grid(row=0, column=column, sticky="ew",
                                                                    padx=(0, 4 if column < 3 else 0))
         preview_actions.columnconfigure(column, weight=1, uniform="preview")
+
+    def fit_preview_actions(event):
+        # A narrow preview (1280 px windows) clipped the four labels: two rows of two instead.
+        columns = 2 if event.width < 300 else 4
+        buttons = sorted(preview_actions.grid_slaves(), key=lambda w: (int(w.grid_info()["row"]),
+                                                                        int(w.grid_info()["column"])))
+        if preview_actions.grid_size()[0] == columns and len({int(b.grid_info()["row"]) for b in buttons}) == 4 // columns:
+            return
+        for index, button in enumerate(buttons):
+            row, column = divmod(index, columns)
+            button.grid_configure(row=row, column=column, padx=(0, 4 if column < columns - 1 else 0),
+                                  pady=(0, 4 if row == 0 and columns == 2 else 0))
+        for column in range(4):
+            preview_actions.columnconfigure(column, weight=1 if column < columns else 0,
+                                            uniform="preview" if column < columns else "")
+
+    preview_actions.bind("<Configure>", fit_preview_actions, add="+")
 
     signature = None
     names = []
@@ -717,8 +809,9 @@ def build_fixture_console(page, app, open_patch):
         if visible == actual.intersection(names):
             return
         chosen = (actual - set(names)) | visible if modifier["held"] else visible
-        app.group_selection = chosen
-        app.programmer_selected.set(bool(chosen))
+        kept = [name for name in app.programmer_targets() if name in chosen] if app.programmer_selected.get() else []
+        added = [name for name in names if name in chosen and name not in kept]    # rows in view order
+        app.set_selection(kept + added)
         refresh()
 
     def turn(delta):

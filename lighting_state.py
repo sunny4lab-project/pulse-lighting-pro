@@ -111,8 +111,11 @@ def color_effect(effect, rate, index, elapsed):
                     (round(channel * 255) for channel in colorsys.hsv_to_rgb(hue % 1, .91, 1))))
 
 
+HIGHLIGHT = {"Red": 255, "Green": 255, "Blue": 255, "White": 255}
+
+
 def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.5, depth=32, spread=360,
-            phase=0, effect=None, pixel_layer=None):
+            phase=0, effect=None, pixel_layer=None, highlight=()):
     """{name: (values, level, effect_attributes)} for the requested fixtures.
 
     effect_attributes is the set of attributes an effect changed this frame, so the
@@ -160,6 +163,12 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
                 colours = {key: value for key, value in pixels[name].items() if key in values}
                 values.update(colours)
                 changed |= colours.keys()
+        if name in highlight and not patch.blackout:
+            # Highlight: a temporary live override (full intensity, open white) that is never
+            # recorded into the programmer or a cue; releasing it returns the fixture's look.
+            values.update({key: value for key, value in HIGHLIGHT.items() if key in values})
+            level = 255
+            changed |= {"Dimmer", *(HIGHLIGHT.keys() & values.keys())}
         resolved[name] = (values, max(0, min(255, int(level))), changed)
     return resolved
 
@@ -184,4 +193,5 @@ def resolve_app(app, intensities, elapsed, names=None):
         params.update(pattern=shown, rate=1.0, depth=round(params.get("depth", 32) * amount))
         elapsed = cycles
     return resolve(app.patch, intensities, elapsed, names=names, effect=getattr(app, "preview_effect_name", None),
-                   pixel_layer=getattr(app, "pixel_layer", None), **params)
+                   pixel_layer=getattr(app, "pixel_layer", None), highlight=getattr(app, "highlight", ()) or (),
+                   **params)

@@ -509,6 +509,12 @@ def install_chrome(app, tabs, programmer, collapse):
     # Emergency stop from the keyboard, in every Pulse window: blackout, and an armed Installation
     # Output session is blacked out and closed (set_black). Never releases anything.
     root.bind_all("<Escape>",lambda _event: app.set_black(True),add="+")
+    if hasattr(app,"undo_programming"):
+        modifier="Command" if sys.platform=="darwin" else "Control"
+        root.bind_all(f"<{modifier}-z>",app.undo_programming,add="+")
+        root.bind_all(f"<{modifier}-Shift-Z>",app.redo_programming,add="+")
+        root.bind_all(f"<{modifier}-y>",app.redo_programming,add="+")
+        root.bind_all(f"<{modifier}-a>",app.select_all_fixtures,add="+")
     if hasattr(app,"operator_activity"):
         root.bind_all("<ButtonPress>",app.operator_activity,add="+")
         root.bind_all("<KeyPress>",app.operator_activity,add="+")

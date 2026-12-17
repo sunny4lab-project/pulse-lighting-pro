@@ -535,11 +535,25 @@ class EnterpriseConsole(FullStudio):
     def choose_programmer_fixture(self,name,toggle=False):
         if name not in self.patch.fixtures:
             return
-        chosen=set(self.programmer_targets()) if toggle and self.programmer_selected.get() else set()
-        chosen.symmetric_difference_update({name})
-        self.group_selection=chosen
-        self.table.selection_set([name for name in chosen if self.table.exists(name)])
-        self.programmer_selected.set(bool(chosen))
+        order=list(self.programmer_targets()) if toggle and self.programmer_selected.get() else []
+        if name in order:
+            order.remove(name)
+        else:
+            order.append(name)
+        self.set_selection(order)
+    def set_selection(self,ordered):
+        """Select fixtures in this order (selection tools and effects follow the order)."""
+        ordered=[name for name in dict.fromkeys(ordered) if name in self.patch.fixtures]
+        self.selection_order=ordered
+        self.group_selection=set(ordered)
+        try:
+            self.table.selection_set([name for name in ordered if self.table.exists(name)])
+        except tk.TclError:
+            pass
+        if self.programmer_selected.get()!=bool(ordered):
+            self.programmer_selected.set(bool(ordered))
+        else:
+            self.refresh_programmer_widgets()
     def apply_attribute(self,k):
         self.program_attributes({k:self.attributes[k].get()})
     def program_attributes(self,values):
@@ -576,10 +590,35 @@ class EnterpriseConsole(FullStudio):
     def programmer_targets(self):
         if self.programmer_selected.get():
             selected=self.group_selection if self.group_selection is not None else self.table.selection()
-            return tuple(n for n in selected if n in self.patch.fixtures)
+            # Picking order first (selection tools and effect spread follow it), then patch order.
+            order={name:index for index,name in enumerate(getattr(self,"selection_order",()))}
+            fixtures=self.patch.fixtures
+            return tuple(sorted((n for n in selected if n in fixtures),
+                                key=lambda n:(order.get(n,len(order)),fixtures[n].universe,fixtures[n].address,n)))
         return self.patch.group(self.target.get())
     def programmer_state(self):
         return ({name:dict(values) for name,values in self.patch.levels.items()},dict(self.group_masters))
+    def undo_programming(self,_event=None):
+        if self._typing(_event) or not self.command_allowed("play",notify=False,audit=False):
+            return None
+        self.restore_programmer(self.history.undo(self.programmer_state()))
+        return "break"
+    def redo_programming(self,_event=None):
+        if self._typing(_event) or not self.command_allowed("play",notify=False,audit=False):
+            return None
+        self.restore_programmer(self.history.redo(self.programmer_state()))
+        return "break"
+    def select_all_fixtures(self,_event=None):
+        if self._typing(_event):
+            return None
+        from selection import patch_order
+        self.set_selection(patch_order(self.patch))
+        return "break"
+    @staticmethod
+    def _typing(event):
+        """Keyboard shortcuts leave text fields (their own undo and select-all) alone."""
+        widget=getattr(event,"widget",None)
+        return isinstance(widget,(tk.Entry,ttk.Entry,tk.Text,tk.Spinbox,ttk.Spinbox,ttk.Combobox))
     def restore_programmer(self, state):
         if state is not None:
             self.transition=None

@@ -81,8 +81,8 @@ class ProgrammerHistory:
     """Bounded undo for programmer changes, using immutable snapshots per edit."""
 
     def __init__(self):
-        self.undo_stack = deque(maxlen=20)
-        self.redo_stack = deque(maxlen=20)
+        self.undo_stack = deque(maxlen=100)
+        self.redo_stack = deque(maxlen=100)
 
     def record(self, before, after):
         if before != after:
