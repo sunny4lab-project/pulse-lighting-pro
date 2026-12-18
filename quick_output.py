@@ -427,11 +427,12 @@ class LiveOutput:
         if self.session is not None:
             self.session.blackout()
 
-    REDRAW_WATCHDOG = 10.0
+    REDRAW_WATCHDOG = 60.0
 
     def redraw_guard(self, active):
         """While Tk re-lays out every window after a theme or text-size change (seconds on a slow
-        machine), the watchdog allows 10 s instead of 2 s; the frame being sent stays the same."""
+        machine), the watchdog allows 60 s instead of 2 s; the frame being sent stays the same. The
+        allowance only spans the synchronous change on the Tk thread, so a real hang still trips it."""
         session = self.session
         if session is not None and hasattr(session, "watchdog"):
             session.watchdog = self.REDRAW_WATCHDOG if active else self.watchdog

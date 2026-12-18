@@ -27,6 +27,16 @@ jobs:
         run: python -m pip install PyAudioWPatch
       - run: python -m pip install cryptography
       - run: python -m compileall -q -x '(^|/)[.]git' .
+      - name: Diagnose the macOS Tk crash (temporary)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        env:
+          PYTHONFAULTHANDLER: "1"
+        run: |
+          python -m unittest -v test_rdm_import_gui.HardwareImportButtonTests || echo "ALONE FAILED"
+          python -m unittest -v test_design_system test_rdm_import_gui.HardwareImportButtonTests || echo "AFTER DESIGN FAILED"
+          python -m unittest -v test_fixtures_workspace.ConsoleTests.test_theme_and_scale_changes_do_not_interrupt_output test_rdm_import_gui.HardwareImportButtonTests || echo "AFTER CONSOLE FAILED"
+          python -m unittest -v test_local_operators test_rdm_import_gui.HardwareImportButtonTests || echo "AFTER OPERATORS FAILED"
       - run: python -m unittest discover -v
         env:
           PYTHONFAULTHANDLER: "1"   # a native crash prints the Python stack
