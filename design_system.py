@@ -387,7 +387,7 @@ class DesignSystem:
                 cnf = tk._cnfmerge((cnf, kw))
             elif cnf and not isinstance(cnf, dict):
                 cnf = tk._cnfmerge(cnf)
-            if isinstance(cnf, dict):
+            if isinstance(cnf, dict) and system._serves(widget):
                 cnf = system._translate(cnf, widget)
             return original_options(widget, cnf)
         tk.Misc._options = _options
@@ -399,6 +399,8 @@ class DesignSystem:
         def configure(style, name, query_opt=None, **kw):
             if query_opt is not None or not kw:
                 return original_configure(style, name, query_opt, **kw)
+            if not system._serves(style.master):
+                return original_configure(style, name, **kw)
             record = system.styles.setdefault(name, {})
             record.update(kw)
             return original_configure(style, name, **system._style_values(kw, style.master))
@@ -406,11 +408,19 @@ class DesignSystem:
         def map_(style, name, query_opt=None, **kw):
             if query_opt is not None or not kw:
                 return original_map(style, name, query_opt, **kw)
+            if not system._serves(style.master):
+                return original_map(style, name, **kw)
             system.maps.setdefault(name, {}).update(kw)
             return original_map(style, name, **system._map_values(kw, style.master))
         ttk.Style.configure = configure
         ttk.Style.map = map_
         self._style_configure, self._style_map = original_configure, original_map
+
+    def _serves(self, widget):
+        """Only the console the design system was installed for is translated; another Tk root in
+        the same process (a test, a tool window of its own) is left exactly as it was written."""
+        root = self.root
+        return root is not None and getattr(widget, "tk", None) is root.tk
 
     def _scaled_padding(self, value):
         legacy = 1.33 * self.scale * (1.0 if sys.platform == "darwin" else self.px_factor())
@@ -451,6 +461,7 @@ class DesignSystem:
             self.listeners = []
             self.keepalives = []
             self.guards = []
+            self.interps = {}          # earlier roots may be destroyed: never call into them again
         self.root = root
         if not self.installed:
             self._install_hooks()
@@ -512,7 +523,7 @@ class DesignSystem:
         self._reapply_styles()
         try:
             import depth_theme
-            depth_theme.repaint_all(self.palette)
+            depth_theme.repaint_all(self.palette, self.root)
         except ImportError:
             pass
         self._recolour(self.root, old)

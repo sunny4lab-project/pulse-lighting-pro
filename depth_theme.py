@@ -92,11 +92,12 @@ def photo(master, rows):
             if color is None:
                 image.transparency_set(x, y, True)
     image._legacy_rows = rows          # Midnight pixels, re-mapped when the theme changes
-    _IMAGES.append(image)
     try:
         import design_system
-        if design_system.SYSTEM.theme.name != "Midnight":
-            repaint(image, design_system.SYSTEM.palette)
+        if design_system.SYSTEM._serves(image):
+            _IMAGES.append(image)
+            if design_system.SYSTEM.theme.name != "Midnight":
+                repaint(image, design_system.SYSTEM.palette)
     except ImportError:
         pass
     return image
@@ -116,14 +117,19 @@ def repaint(image, palette):
                 image.transparency_set(x, y, True)
 
 
-def repaint_all(palette):
+def repaint_all(palette, root=None):
+    """Repaint the depth images of ``root``'s interpreter only; images of earlier (possibly
+    destroyed) interpreters are dropped without calling into them."""
+    tk_app = getattr(root, "tk", None)
     alive = []
     for image in _IMAGES:
+        if tk_app is not None and image.tk is not tk_app:
+            continue
         try:
             repaint(image, palette)
             alive.append(image)
         except tk.TclError:
-            pass                       # its Tk interpreter has gone
+            pass
     _IMAGES[:] = alive
 
 
