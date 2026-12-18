@@ -236,16 +236,20 @@ def install_programming(app, tabs):
         else:
             paused,paused_at=True,now
 
-    def advance():
+    def advance(scheduled=True):
         nonlocal current, next_at
         if not app.cue_stack or current >= len(app.cue_stack) or getattr(app, "cue_advance_paused", bool)():
             return
         b, s, _ = app.cue_stack[current]
-        app.go_cue((b, s), stack="timeline")        # the shared cue engine; only the Timeline moves
+        # The shared cue engine; only the Timeline moves. A running Timeline keeps going through a
+        # lock or an operator change; a manual jump needs a permitted operator.
+        app.go_cue((b, s), stack="timeline", scheduled=scheduled)
         current += 1
 
     def play():
         nonlocal next_at, timeline_running
+        if hasattr(app, "command_allowed") and not app.command_allowed("play", notify=False, audit=False):
+            return
         stop()
         if app.cue_stack:
             timeline_running=True
@@ -319,7 +323,7 @@ def install_programming(app, tabs):
             return
         next_at, timeline_running = None, False
         current = index
-        advance()
+        advance(scheduled=False)
 
     app.timeline_status = status
     app.timeline_jump = jump

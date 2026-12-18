@@ -29,8 +29,14 @@ def validate_preferences(values):
             and 320<=window[0]<=16384 and 240<=window[1]<=16384
             and all(-32768<=v<=32768 for v in window[2:])):
         result["window"]=list(window)
-    if type(values.get("ui_scale")) is int and values["ui_scale"] in (80,90,100,110,125,150):
-        result["ui_scale"]=values["ui_scale"]
+    if type(values.get("ui_scale")) is int and 50<=values["ui_scale"]<=200:
+        # 100–200 % in steps of 25; settings saved by older versions (80–150 %) map to the nearest step.
+        from design_system import normalise_scale
+        result["ui_scale"]=normalise_scale(values["ui_scale"])
+    if values.get("theme") in ("Midnight","Graphite","Performance","Studio Light","High Contrast"):
+        result["theme"]=values["theme"]
+    if type(values.get("sidebar_collapsed")) is bool:
+        result["sidebar_collapsed"]=values["sidebar_collapsed"]
     if type(values.get("compact_navigation")) is bool:
         result["compact_navigation"]=values["compact_navigation"]
     if type(values.get("auto_rdm_discovery")) is bool:

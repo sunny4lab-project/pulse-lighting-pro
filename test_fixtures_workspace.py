@@ -1257,6 +1257,144 @@ class ConsoleTests(unittest.TestCase):
         live.stop()
         self.assertFalse(live.waiting)
 
+    # -- Stage 1 redesign: design system, navigation, trusted workstation ---------------------------
+    def test_theme_and_scale_changes_do_not_interrupt_output(self):
+        """Art-Net loopback to this machine only."""
+        import socket
+        import threading
+        import design_system as ds
+        app = self.app
+        receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            receiver.bind(("127.0.0.1", 6454))
+        except OSError as exc:
+            self.skipTest(f"Art-Net loopback port busy: {exc}")
+        self.addCleanup(receiver.close)
+        receiver.settimeout(.02)
+
+        class Hardware:
+            lock, assignments, devices, connections = threading.RLock(), {}, {}, {}
+
+            def routes(self):
+                return {"1": {"protocol": "Art-Net", "host": "127.0.0.1"}}, {}
+
+            def tick(self):
+                pass
+
+            def scan(self):
+                pass
+
+            def release_for_output(self, ports):
+                pass
+
+            def refresh_routes(self, routes):
+                return routes
+        saved, allowed = app.hardware, app.command_allowed
+        app.hardware, app.command_allowed = Hardware(), (lambda *a, **k: True)
+        self.addCleanup(setattr, app, "hardware", saved)
+        self.addCleanup(setattr, app, "command_allowed", allowed)
+        self.addCleanup(app.live_output.stop)
+        self.addCleanup(ds.SYSTEM.set_scale, 100)
+        self.addCleanup(ds.SYSTEM.set_theme, "Midnight")
+        app.patch.levels["Par"]["Dimmer"] = 255
+        app.set_black(False)
+        self.assertTrue(app.live_output.start(), app.live_output.message)
+        arrivals, stop = [], threading.Event()
+
+        def receive():                         # a thread, so a busy Tk thread cannot hide gaps
+            while not stop.is_set():
+                try:
+                    data = receiver.recvfrom(600)[0]
+                    arrivals.append((time.monotonic(), data[18 + 30]))
+                except (socket.timeout, TimeoutError, OSError):
+                    pass
+        listener = threading.Thread(target=receive, daemon=True)
+        listener.start()
+        self.addCleanup(lambda: (stop.set(), listener.join(1)))
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                self.root.update()
+                time.sleep(.005)
+        pump(.3)
+        timings = []
+        for theme, scale in (("Graphite", 125), ("Performance", 150), ("Studio Light", 200),
+                             ("High Contrast", 175), ("Midnight", 100)):
+            timings.append(ds.SYSTEM.set_theme(theme) + ds.SYSTEM.set_scale(scale))
+            pump(.15)
+        self.assertTrue(app.live_output.running)
+        gaps = [b[0] - a[0] for a, b in zip(arrivals, arrivals[1:])]
+        self.assertTrue(arrivals and all(value == 255 for _t, value in arrivals[3:]))
+        self.assertLess(max(gaps), .5, gaps)          # the worker kept sending through every change
+        self.assertLess(max(timings), 1500, timings)
+
+    def test_navigation_modes_sidebar_and_persistent_controls(self):
+        app = self.app
+        app.select_mode("Setup")
+        self.root.update()
+        self.assertEqual(app.current_workspace(), "Hardware")
+        self.assertEqual(app.mode_buttons["Setup"].cget("style"), "Active.Mode.TButton")
+        app.select_mode("Live")
+        self.assertEqual(app.current_workspace(), "Dashboard")
+        app.select_mode("Program")
+        self.assertEqual(app.current_workspace(), "Programmer")
+        self.assertEqual(app.nav_buttons["Programmer"].cget("style"), "Active.Nav.TButton")
+        self.assertEqual(set(app.nav_buttons), {"Dashboard", "Live", "Show Control", "Timeline", "Programmer",
+                                                "Fixtures", "Scenes", "Effects", "Visualizer", "Patch",
+                                                "Hardware", "Shows", "Settings"})
+        app.sidebar_requested.set(True)
+        self.root.update()
+        self.assertTrue(app.sidebar_collapsed())
+        self.assertEqual(app.nav_buttons["Programmer"].cget("text"), "⌘")
+        self.assertTrue(app.output_button.winfo_manager() and app.blackout_button.winfo_manager())
+        self.assertTrue(app.operator_preferences.get("sidebar_collapsed"))
+        app.sidebar_requested.set(False)
+        self.root.update()
+        self.assertFalse(app.operator_preferences.get("sidebar_collapsed"))
+        wanted = "⌘" if app.sidebar_collapsed() else "Programmer"     # narrow windows stay collapsed
+        self.assertEqual(app.nav_buttons["Programmer"].cget("text"), wanted)
+
+    def test_locked_console_keeps_the_show_running(self):
+        from local_operators import LocalOperators
+        from secret_store import SecretStore
+        app = self.app
+        folder = tempfile.mkdtemp(dir=self.config.name)
+        saved = app.operators
+        app.operators = LocalOperators(os.path.join(folder, "operators.sqlite3"),
+                                       secrets_store=SecretStore(os.path.join(folder, "secrets"), platform="linux"))
+        self.addCleanup(setattr, app, "operators", saved)
+        app.operators.add("admin", "administrator-pass", "Administrator")
+        self.assertTrue(app.operators.login("admin", "administrator-pass"))
+        app.fade_seconds.set(0)
+        app.fade_out_seconds.set(0)
+        app.bank.set(11)
+        self.select("Par")
+        for slot, level in ((0, 40), (1, 200)):
+            app.program_attributes({"Dimmer": level})
+            app.store(slot)
+        self.addCleanup(lambda: [app.cues.pop((11, s), None) for s in (0, 1)])
+        app.set_cue_timing((11, 0), fade_in=0, fade_out=0, delay=0, follow=.05)
+        app.set_black(False)
+        app.go_cue((11, 0))
+        app.lock_console()
+        self.assertFalse(app.operators.signed_in)
+        self.assertIn("Locked", app.session_text())
+        end = time.monotonic() + .6
+        while time.monotonic() < end and app.active_cue != (11, 1):
+            app.advance_transition()
+            self.root.update()
+            time.sleep(.01)
+        self.assertEqual(app.active_cue, (11, 1))                 # follow kept running while locked
+        with mock.patch.object(app, "sign_in") as sign_in:
+            app.go_cue((11, 0))                                   # a manual GO needs a sign-in
+            self.assertEqual(app.active_cue, (11, 1))
+            app.set_black(True)                                   # Blackout always works
+            self.assertTrue(app.patch.blackout)
+            app.set_black(False)                                  # releasing it asks for a sign-in
+            self.assertTrue(app.patch.blackout)
+            sign_in.assert_called_once()
+
     def test_keyboard_shortcuts_leave_text_fields_alone(self):
         app = self.app
         entry = ttk.Entry(self.root)

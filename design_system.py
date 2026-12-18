@@ -1,0 +1,611 @@
+"""Pulse design system: themes, type scale, interface scaling (Figma 80:1036, 80:1358, 80:1485).
+
+One place owns colour, type and size. Pages keep working unchanged because the engine sits under
+Tk:
+
+- Fonts: every font tuple a page passes (``("Segoe UI", 9, "bold")``) and every ttk style font is
+  replaced by a named font of the type scale. Named fonts are resized in place, so a scale change
+  re-lays out every window at once without rebuilding a page.
+- Colours: the existing pages were drawn in the Midnight palette. Each colour a page passes is
+  mapped to the selected theme by its role (neutral surface or text ramp, accent, good, warning,
+  fault). Saturated "data" colours (fixture colours, effect hues, beam colours) are left alone.
+  Switching theme re-maps the colours of existing widgets, canvas items and ttk styles in place.
+- ttk styles configured anywhere are recorded, so a theme or scale change re-applies them.
+
+Nothing here touches the lighting engine or the output worker. A theme or scale change runs on
+the Tk thread in tens of milliseconds; the output worker keeps sending its last frame meanwhile.
+
+Sizes are Figma pixels at 100 %. On Windows and Linux they are converted with the display DPI
+(Tk's pixels-per-point); on macOS a logical point is one Figma pixel and Retina doubling is done
+by the system.
+"""
+import colorsys
+import sys
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import ttk
+
+SCALES = (100, 125, 150, 175, 200)
+DEFAULT_THEME, DEFAULT_SCALE = "Midnight", 100
+
+# Type scale, Figma pixels at 100 %. Body text 16–18, secondary labels never below 14.
+TYPE = {
+    "secondary": (14, "normal"), "secondary.bold": (14, "bold"),
+    "body": (16, "normal"), "body.bold": (16, "bold"),
+    "label": (17, "normal"), "label.bold": (17, "bold"),
+    "button": (17, "bold"),
+    "value": (21, "bold"),
+    "section": (21, "bold"),
+    "subheading": (24, "bold"),
+    "page": (28, "bold"),
+    "display": (32, "bold"),
+}
+
+# Font sizes the existing pages use (points) and the type role each becomes.
+LEGACY_SIZE_ROLE = {6: "secondary", 7: "secondary", 8: "secondary", 9: "body", 10: "body", 11: "label",
+                    12: "value", 13: "section", 14: "section", 15: "subheading", 16: "subheading",
+                    17: "subheading", 18: "page", 19: "page", 20: "page", 21: "page", 22: "display"}
+LEGACY_FAMILIES = {"Segoe UI", "Helvetica", "Arial", "Inter", "TkDefaultFont", "SF Pro Text"}
+
+# Control dimensions, Figma pixels at 100 %.
+SPACE = {"xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24, "control_h": 44, "radius": 8, "row": 34}
+
+
+class Theme:
+    """Semantic colours. ``ramp`` runs from the page background to the strongest text."""
+
+    def __init__(self, name, description, *, bg, panel, raised, control, border, muted, text,
+                 accent, accent_text, accent_soft, accent_soft_text, good, warn, bad, bad_soft, blackout,
+                 light=False):
+        self.name, self.description, self.light = name, description, light
+        self.bg, self.panel, self.raised, self.control, self.border = bg, panel, raised, control, border
+        self.muted, self.text = muted, text
+        self.accent, self.accent_text, self.accent_soft, self.accent_soft_text = (
+            accent, accent_text, accent_soft, accent_soft_text)
+        self.good, self.warn, self.bad, self.bad_soft, self.blackout = good, warn, bad, bad_soft, blackout
+
+    def tokens(self):
+        return {k: v for k, v in vars(self).items() if isinstance(v, str) and v.startswith("#")}
+
+
+THEMES = {
+    # The palette the console was drawn in: navy and cyan. Identity mapping.
+    "Midnight": Theme("Midnight", "Navy and cyan",
+                      bg="#0a1119", panel="#0d1823", raised="#202d3d", control="#102131", border="#35536c",
+                      muted="#a1b4c6", text="#edf6fd", accent="#55ebf0", accent_text="#04222a",
+                      accent_soft="#245756", accent_soft_text="#c8f5eb", good="#5de1a0", warn="#e9ba73",
+                      bad="#ff8a9a", bad_soft="#45161f", blackout="#a8283f"),
+    # Figma 80:1036 Studio Workbench.
+    "Graphite": Theme("Graphite", "Charcoal and lime",
+                      bg="#181a1d", panel="#1e2125", raised="#2b3036", control="#22262b", border="#49525b",
+                      muted="#c0c8d0", text="#f4f6f8", accent="#d0f477", accent_text="#1c2217",
+                      accent_soft="#344529", accent_soft_text="#d9fba6", good="#a8e6a4", warn="#ffd09b",
+                      bad="#ff9aa6", bad_soft="#4a1f27", blackout="#ae1d37"),
+    # Figma 80:1358 Performance Deck.
+    "Performance": Theme("Performance", "Dark plum and amber",
+                         bg="#151217", panel="#201a22", raised="#2f2533", control="#211b24", border="#534059",
+                         muted="#d4c6cd", text="#fff6ed", accent="#ffc176", accent_text="#2a1a08",
+                         accent_soft="#483120", accent_soft_text="#ffd29c", good="#9fe0b0", warn="#ffd29c",
+                         bad="#ff9aa6", bad_soft="#4a1d2a", blackout="#b21d37"),
+    # Figma 80:1485 Guided Setup.
+    "Studio Light": Theme("Studio Light", "Ivory and forest green",
+                          bg="#f3f1eb", panel="#fffefa", raised="#f1f1ec", control="#ebeae3", border="#d4d7ca",
+                          muted="#526256", text="#1f2d24", accent="#236647", accent_text="#ffffff",
+                          accent_soft="#ddefe0", accent_soft_text="#205b3c", good="#1f6b3f", warn="#8b4b0c",
+                          bad="#a01d33", bad_soft="#f6dde0", blackout="#a82036", light=True),
+    # Maximum contrast: black surfaces, white text and outlines, saturated status colours.
+    "High Contrast": Theme("High Contrast", "Black and white",
+                           bg="#000000", panel="#000000", raised="#101010", control="#141414", border="#ffffff",
+                           muted="#ffffff", text="#ffffff", accent="#ffffff", accent_text="#000000",
+                           accent_soft="#2e2e2e", accent_soft_text="#ffffff", good="#00ff66", warn="#ffd400",
+                           bad="#ff4d4d", bad_soft="#3d0000", blackout="#d0001f"),
+}
+
+COLOR_OPTIONS = frozenset((
+    "background", "bg", "foreground", "fg", "fill", "outline", "activebackground", "activeforeground",
+    "highlightbackground", "highlightcolor", "troughcolor", "selectbackground", "selectforeground",
+    "insertbackground", "disabledforeground", "readonlybackground", "activefill", "activeoutline",
+    "disabledfill", "disabledoutline", "selectcolor", "insertcolor", "fieldbackground", "bordercolor",
+    "lightcolor", "darkcolor", "arrowcolor", "focuscolor"))
+STYLE_SCALED = ("padding", "rowheight", "arrowsize", "sliderlength", "thickness", "borderwidth_scaled")
+
+_MIDNIGHT = THEMES["Midnight"]
+
+
+def _rgb(value):
+    value = value.lstrip("#")
+    return tuple(int(value[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def _hex(rgb):
+    return "#" + "".join(f"{max(0, min(255, round(c * 255))):02x}" for c in rgb)
+
+
+def _mix(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def _lightness(value):
+    return colorsys.rgb_to_hls(*_rgb(value))[1]
+
+
+def _ramp(points, value):
+    """Piecewise-linear colour from [(L, colour)] sorted by L."""
+    if value <= points[0][0]:
+        return points[0][1]
+    for (l0, c0), (l1, c1) in zip(points, points[1:]):
+        if value <= l1:
+            t = 0 if l1 == l0 else (value - l0) / (l1 - l0)
+            return _mix(c0, c1, t)
+    return points[-1][1]
+
+
+class Palette:
+    """Maps a colour from the Midnight-drawn pages to the selected theme, by role."""
+
+    FAMILY_ROLES = (("accent", "accent_soft", "accent"), ("good", "bad_soft", "good"),
+                    ("warn", "bad_soft", "warn"), ("bad", "bad_soft", "bad"))
+
+    def __init__(self, theme):
+        self.theme = theme
+        self.cache = {}
+        self.reverse = {}
+        legacy = _MIDNIGHT
+        roles = ("bg", "panel", "control", "raised", "border", "muted", "text")
+        self.neutral = sorted((_lightness(getattr(legacy, r)), _rgb(getattr(theme, r))) for r in roles)
+        self.neutral[0] = (0.0, self.neutral[0][1])
+        self.neutral[-1] = (1.0, self.neutral[-1][1])
+        soft = lambda role: _lightness(getattr(legacy, role))
+        self.accent = [(0.0, _rgb(theme.bg)), (soft("accent_soft"), _rgb(theme.accent_soft)),
+                       (soft("accent"), _rgb(theme.accent)), (soft("accent_soft_text"), _rgb(theme.accent_soft_text)),
+                       (1.0, _rgb(theme.text))]
+        self.status = {}
+        for role in ("good", "warn", "bad"):
+            self.status[role] = [(0.0, _rgb(theme.bg)), (soft("bad_soft"), _rgb(theme.bad_soft if role == "bad"
+                                 else _hex(_mix(_rgb(theme.bg), _rgb(getattr(theme, role)), .25)))),
+                                 (soft(role), _rgb(getattr(theme, role))), (1.0, _rgb(theme.text))]
+        # The Midnight role colours claim their exact theme colours first, so a page colour that
+        # lands on the same value is the one nudged, never a role colour.
+        for role in ("bg", "panel", "raised", "control", "border", "muted", "text", "accent", "accent_soft",
+                     "accent_soft_text", "good", "warn", "bad", "bad_soft", "blackout", "accent_text"):
+            self(getattr(legacy, role))
+
+    # Exact page colours with a fixed role: the Blackout button keeps the theme's blackout red.
+    EXPLICIT = {"#a8283f": ("blackout", 0), "#a22940": ("blackout", 0), "#bd3a54": ("blackout", .14),
+                "#b73752": ("blackout", .1), "#4a2029": ("blackout", -.55), "#47d3dc": ("accent", 0),
+                "#4fdbe3": ("accent", 0), "#6aeef4": ("accent", .15), "#04222a": ("accent_text", 0)}
+
+    def classify(self, value):
+        """Role of a page colour: neutral ramp, accent, good, warn, bad, or data (left alone).
+
+        Uses chroma (max - min) rather than HLS saturation, which calls near-white text saturated."""
+        r, g, b = _rgb(value)
+        hue, light, _sat = colorsys.rgb_to_hls(r, g, b)
+        hue *= 360
+        chroma = max(r, g, b) - min(r, g, b)
+        if chroma < 0.10 or (185 <= hue <= 235 and chroma < 0.36):
+            return "neutral", light
+        if 160 <= hue < 200:
+            return "accent", light
+        if 120 <= hue < 160 and chroma >= 0.15:
+            return "good", light
+        if 25 <= hue < 55 and chroma >= 0.15:
+            return "warn", light
+        if (hue >= 335 or hue < 12) and chroma >= 0.15:
+            return "bad", light
+        return "data", light
+
+    def __call__(self, value):
+        """The theme's colour for a page colour (strings other than #rrggbb pass through)."""
+        if not isinstance(value, str) or len(value) != 7 or value[0] != "#":
+            return value
+        key = value.lower()
+        hit = self.cache.get(key)
+        if hit is not None:
+            return hit
+        explicit = self.EXPLICIT.get(key)
+        if self.theme is _MIDNIGHT or key in ("#ffffff", "#000000"):
+            result = key                       # pure white text on coloured buttons; black canvases
+        elif explicit is not None:
+            role, amount = explicit
+            base = _rgb(getattr(self.theme, role))
+            result = _hex(_mix(base, (1, 1, 1) if amount > 0 else (0, 0, 0), abs(amount)))
+        else:
+            role, light = self.classify(key)
+            if role == "neutral":
+                result = _hex(_ramp(self.neutral, light))
+            elif role == "accent":
+                result = _hex(_ramp(self.accent, light))
+            elif role in self.status:
+                result = _hex(_ramp(self.status[role], light))
+            else:
+                result = key                       # data colour: fixture, beam or effect hue
+        # Keep the mapping one-to-one (nudging the blue channel by a step when two page colours
+        # land on the same theme colour), so widgets can be re-themed again later without drift.
+        if self.reverse.get(result, key) != key:
+            base = [int(result[i:i + 2], 16) for i in (1, 3, 5)]
+            for step in range(1, 4096):
+                channel, size = step % 3, (step + 2) // 3
+                trial = list(base)
+                # Move away from the nearer limit so near-black and near-white both have room.
+                trial[channel] += -size if trial[channel] > 127 else size
+                if not 0 <= trial[channel] <= 255:
+                    continue
+                candidate = "#" + "".join(f"{v:02x}" for v in trial)
+                if self.reverse.get(candidate, key) == key:
+                    result = candidate
+                    break
+        self.cache[key] = result
+        self.reverse[result] = key
+        return result
+
+    def original(self, value):
+        """The Midnight colour a theme colour came from (for re-theming existing widgets)."""
+        if not isinstance(value, str):
+            return value
+        return self.reverse.get(value.lower(), value)
+
+
+class DesignSystem:
+    """Installed once per process (``install(root)``)."""
+
+    def __init__(self):
+        self.root = None
+        self.theme = THEMES[DEFAULT_THEME]
+        self.palette = Palette(self.theme)
+        self.scale = DEFAULT_SCALE / 100
+        self.family = None
+        self.fonts = {}
+        self.legacy_fonts = {}
+        self.styles = {}             # style -> {option: original value}
+        self.maps = {}               # style -> {option: original state list}
+        self.listeners = []
+        self._style_configure = None
+        self._style_map = None
+        self._options = None
+        self.installed = False
+
+    # ---- sizing
+    def px_factor(self):
+        if self.root is None or sys.platform == "darwin":
+            return 1.0
+        try:
+            return float(self.root.tk.call("tk", "scaling")) * 72 / 96
+        except tk.TclError:
+            return 1.0
+
+    def px(self, figma_px):
+        """Screen pixels for a Figma size at the current interface scale."""
+        return max(1, round(figma_px * self.scale * self.px_factor()))
+
+    def space(self, name):
+        return self.px(SPACE[name])
+
+    # ---- fonts
+    def _pick_family(self):
+        families = set(tkfont.families(self.root))
+        for name in ("Inter", "Segoe UI", "SF Pro Text", "Helvetica Neue"):
+            if name in families:
+                return name
+        return tkfont.nametofont("TkDefaultFont", root=self.root).actual("family")
+
+    def font(self, role):
+        """Named font for a type role ('body', 'section.bold' …)."""
+        font = self.fonts.get(role)
+        if font is None:
+            size, weight = TYPE.get(role, TYPE["body"])
+            font = tkfont.Font(root=self.root, name=f"Pulse.{role}", family=self.family,
+                               size=-self.px(size), weight=weight, exists=False)
+            self.fonts[role] = font
+        return font
+
+    def legacy_font(self, value):
+        """Named font for a page font tuple, or the value unchanged."""
+        if not isinstance(value, tuple) or len(value) < 2 or value[0] not in LEGACY_FAMILIES:
+            return value
+        try:
+            size = abs(int(value[1]))
+        except (TypeError, ValueError):
+            return value
+        bold = any(str(part) == "bold" for part in value[2:])
+        role = LEGACY_SIZE_ROLE.get(size, "display" if size > 22 else "secondary")
+        if bold and not role.endswith(".bold") and role in ("secondary", "body", "label"):
+            role += ".bold"
+        return str(self.font(role))
+
+    def _resize_fonts(self):
+        for role, font in self.fonts.items():
+            size, weight = TYPE.get(role, TYPE["body"])
+            font.configure(family=self.family, size=-self.px(size), weight=weight)
+        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
+                     "TkSmallCaptionFont", "TkTooltipFont", "TkIconFont"):
+            try:
+                role = {"TkHeadingFont": "body.bold", "TkCaptionFont": "label.bold",
+                        "TkSmallCaptionFont": "secondary", "TkTooltipFont": "secondary"}.get(name, "body")
+                size, weight = TYPE[role]
+                tkfont.nametofont(name, root=self.root).configure(family=self.family, size=-self.px(size),
+                                                                  weight=weight)
+            except tk.TclError:
+                pass
+        try:
+            fixed = tkfont.nametofont("TkFixedFont", root=self.root)
+            fixed.configure(size=-self.px(15))
+        except tk.TclError:
+            pass
+
+    # ---- hooks
+    def _translate(self, cnf):
+        if not cnf:
+            return cnf
+        changed = None
+        palette = self.palette
+        for key, value in cnf.items():
+            name = key[:-1] if key.endswith("_") else key
+            if name in COLOR_OPTIONS and isinstance(value, str) and value[:1] == "#":
+                new = palette(value)
+            elif name == "font" and isinstance(value, tuple):
+                new = self.legacy_font(value)
+            else:
+                continue
+            if new is not value:
+                if changed is None:
+                    changed = dict(cnf)
+                changed[key] = new
+        return changed if changed is not None else cnf
+
+    def _install_hooks(self):
+        system = self
+        original_options = tk.Misc._options
+
+        def _options(widget, cnf, kw=None):
+            if kw:
+                cnf = tk._cnfmerge((cnf, kw))
+            elif cnf and not isinstance(cnf, dict):
+                cnf = tk._cnfmerge(cnf)
+            if isinstance(cnf, dict):
+                cnf = system._translate(cnf)
+            return original_options(widget, cnf)
+        tk.Misc._options = _options
+        self._options = original_options
+
+        original_configure = ttk.Style.configure
+        original_map = ttk.Style.map
+
+        def configure(style, name, query_opt=None, **kw):
+            if query_opt is not None or not kw:
+                return original_configure(style, name, query_opt, **kw)
+            record = system.styles.setdefault(name, {})
+            record.update(kw)
+            return original_configure(style, name, **system._style_values(kw))
+
+        def map_(style, name, query_opt=None, **kw):
+            if query_opt is not None or not kw:
+                return original_map(style, name, query_opt, **kw)
+            system.maps.setdefault(name, {}).update(kw)
+            return original_map(style, name, **system._map_values(kw))
+        ttk.Style.configure = configure
+        ttk.Style.map = map_
+        self._style_configure, self._style_map = original_configure, original_map
+
+    def _scaled_padding(self, value):
+        legacy = 1.33 * self.scale * (1.0 if sys.platform == "darwin" else self.px_factor())
+        if isinstance(value, (tuple, list)):
+            return tuple(round(v * legacy) if isinstance(v, (int, float)) else v for v in value)
+        if isinstance(value, (int, float)):
+            return round(value * legacy)
+        return value
+
+    def _style_values(self, kw):
+        out = {}
+        for key, value in kw.items():
+            if key in COLOR_OPTIONS and isinstance(value, str) and value[:1] == "#":
+                value = self.palette(value)
+            elif key == "font":
+                value = self.legacy_font(value) if isinstance(value, tuple) else value
+            elif key in ("padding", "arrowsize", "sliderlength", "thickness", "rowheight"):
+                value = self._scaled_padding(value)
+            out[key] = value
+        return out
+
+    def _map_values(self, kw):
+        out = {}
+        for key, states in kw.items():
+            if key in COLOR_OPTIONS:
+                states = [tuple(part if i < len(item) - 1 else self.palette(part) for i, part in enumerate(item))
+                          for item in states]
+            elif key == "font":
+                states = [tuple(part if i < len(item) - 1 else self.legacy_font(part) for i, part in enumerate(item))
+                          for item in states]
+            out[key] = states
+        return out
+
+    # ---- install and change
+    def install(self, root, theme=None, scale=None):
+        if root is not self.root:
+            self.fonts = {}            # named fonts belong to one Tk interpreter
+            self.listeners = []
+        self.root = root
+        if not self.installed:
+            self._install_hooks()
+            self.installed = True
+        self.family = self._pick_family()
+        if theme in THEMES:
+            self.theme = THEMES[theme]
+            self.palette = Palette(self.theme)
+        if scale is not None:
+            self.scale = normalise_scale(scale) / 100
+        self._resize_fonts()
+        for role in TYPE:
+            self.font(role)
+        self._option_defaults()
+        return self
+
+    def _option_defaults(self):
+        t = self.theme
+        root = self.root
+        for pattern, value in (("*TCombobox*Listbox.background", t.panel), ("*TCombobox*Listbox.foreground", t.text),
+                               ("*TCombobox*Listbox.selectBackground", t.accent_soft),
+                               ("*TCombobox*Listbox.selectForeground", t.accent_soft_text),
+                               ("*Listbox.background", t.panel), ("*Listbox.foreground", t.text),
+                               ("*Text.background", t.panel), ("*Text.foreground", t.text),
+                               ("*Menu.background", t.panel), ("*Menu.foreground", t.text)):
+            root.option_add(pattern, value)
+
+    def set_theme(self, name):
+        """Re-theme every open window in place. Returns the time taken in ms."""
+        if name not in THEMES or THEMES[name] is self.theme:
+            return 0.0
+        import time
+        began = time.perf_counter()
+        old = self.palette
+        self.theme = THEMES[name]
+        self.palette = Palette(self.theme)
+        self._reapply_styles()
+        try:
+            import depth_theme
+            depth_theme.repaint_all(self.palette)
+        except ImportError:
+            pass
+        self._recolour(self.root, old)
+        self._option_defaults()
+        for listener in list(self.listeners):
+            try:
+                listener("theme")
+            except tk.TclError:
+                pass
+        return (time.perf_counter() - began) * 1000
+
+    def set_scale(self, percent):
+        import time
+        began = time.perf_counter()
+        self.scale = normalise_scale(percent) / 100
+        self._resize_fonts()
+        self._reapply_styles()
+        for listener in list(self.listeners):
+            try:
+                listener("scale")
+            except tk.TclError:
+                pass
+        return (time.perf_counter() - began) * 1000
+
+    def refresh_dpi(self):
+        self._resize_fonts()
+        self._reapply_styles()
+
+    def _reapply_styles(self):
+        style = ttk.Style(self.root)
+        for name, options in self.styles.items():
+            try:
+                self._style_configure(style, name, **self._style_values(options))
+            except tk.TclError:
+                pass
+        for name, options in self.maps.items():
+            try:
+                self._style_map(style, name, **self._map_values(options))
+            except tk.TclError:
+                pass
+
+    def _recolour(self, widget, old):
+        new = self.palette
+        try:
+            keys = widget.keys()
+        except tk.TclError:
+            keys = ()
+        changes = {}
+        for key in keys:
+            if key in COLOR_OPTIONS:
+                try:
+                    value = str(widget.cget(key))
+                except tk.TclError:
+                    continue
+                if value.startswith("#") and len(value) == 7:
+                    mapped = new(old.original(value))
+                    if mapped != value:
+                        changes[key] = mapped
+        if changes:
+            try:
+                self._options and widget.tk.call((widget._w, "configure") + self._options(widget, changes))
+            except tk.TclError:
+                pass
+        cls = widget.winfo_class()
+        if cls == "Canvas":
+            self._recolour_canvas(widget, old)
+        elif cls == "Treeview":
+            self._recolour_tags(widget, old, ("tag", "names"), ("tag", "configure"))
+        elif cls == "Text":
+            self._recolour_tags(widget, old, ("tag", "names"), ("tag", "configure"))
+        for child in widget.winfo_children():
+            self._recolour(child, old)
+
+    def _recolour_canvas(self, canvas, old):
+        new = self.palette
+        call = canvas.tk.call
+        for item in call(canvas._w, "find", "all"):
+            try:
+                config = call(canvas._w, "itemconfigure", item)
+            except tk.TclError:
+                continue
+            changes = []
+            for entry in canvas.tk.splitlist(config):
+                parts = canvas.tk.splitlist(entry)
+                if len(parts) < 5:
+                    continue
+                key, value = str(parts[0]).lstrip("-"), str(parts[4])
+                if key in COLOR_OPTIONS and value.startswith("#") and len(value) == 7:
+                    mapped = new(old.original(value))
+                    if mapped != value:
+                        changes += ["-" + key, mapped]
+            if changes:
+                call(canvas._w, "itemconfigure", item, *changes)
+
+    def _recolour_tags(self, widget, old, names_cmd, configure_cmd):
+        new = self.palette
+        try:
+            names = widget.tk.splitlist(widget.tk.call(widget._w, *names_cmd))
+        except tk.TclError:
+            return
+        for tag in names:
+            changes = []
+            for key in ("foreground", "background"):
+                try:
+                    value = str(widget.tk.call(widget._w, *configure_cmd, tag, "-" + key))
+                except tk.TclError:
+                    continue
+                if value.startswith("#") and len(value) == 7:
+                    mapped = new(old.original(value))
+                    if mapped != value:
+                        changes += ["-" + key, mapped]
+            if changes:
+                widget.tk.call(widget._w, *configure_cmd, tag, *changes)
+
+
+def normalise_scale(percent):
+    """The nearest supported interface scale (100–200 %); older settings below 100 % become 100 %."""
+    try:
+        value = int(percent)
+    except (TypeError, ValueError):
+        return DEFAULT_SCALE
+    return min(SCALES, key=lambda s: (abs(s - value), s))
+
+
+SYSTEM = DesignSystem()
+
+
+def install(root, theme=None, scale=None):
+    return SYSTEM.install(root, theme, scale)
+
+
+def tokens():
+    return SYSTEM.theme.tokens()
+
+
+def color(role):
+    return getattr(SYSTEM.theme, role)
+
+
+def font(role):
+    return SYSTEM.font(role)
+
+
+def px(value):
+    return SYSTEM.px(value)

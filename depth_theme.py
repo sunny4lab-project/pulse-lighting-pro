@@ -91,7 +91,40 @@ def photo(master, rows):
         for x, color in enumerate(row):
             if color is None:
                 image.transparency_set(x, y, True)
+    image._legacy_rows = rows          # Midnight pixels, re-mapped when the theme changes
+    _IMAGES.append(image)
+    try:
+        import design_system
+        if design_system.SYSTEM.theme.name != "Midnight":
+            repaint(image, design_system.SYSTEM.palette)
+    except ImportError:
+        pass
     return image
+
+
+_IMAGES = []
+
+
+def repaint(image, palette):
+    """Redraw a depth image in the theme's colours (same shape, same transparency)."""
+    rows = [[palette(c) if c else None for c in row] for row in image._legacy_rows]
+    data = " ".join("{" + " ".join(c or "#000000" for c in row) + "}" for row in rows)
+    image.put(data, to=(0, 0))
+    for y, row in enumerate(rows):
+        for x, color in enumerate(row):
+            if color is None:
+                image.transparency_set(x, y, True)
+
+
+def repaint_all(palette):
+    alive = []
+    for image in _IMAGES:
+        try:
+            repaint(image, palette)
+            alive.append(image)
+        except tk.TclError:
+            pass                       # its Tk interpreter has gone
+    _IMAGES[:] = alive
 
 
 # style name -> (normal, hover, disabled) base colours
@@ -106,6 +139,10 @@ BUTTONS = {
     "Go.TButton": ("#2b5a5b", "#386b67", "#1b3a3c"),
     "Big.Go.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
     "Blackout.TButton": ("#a8283f", "#bd3a54", "#4a2029"),
+    "Bar.TButton": ("#1b3146", "#26425d", "#121c27"),
+    "Mode.TButton": ("#14283a", "#21384f", "#121c27"),
+    "Active.Bar.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
+    "Active.Mode.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
 }
 
 

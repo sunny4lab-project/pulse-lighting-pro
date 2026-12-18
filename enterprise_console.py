@@ -1,3 +1,4 @@
+import sqlite3
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import json
@@ -65,7 +66,17 @@ class EnterpriseConsole(FullStudio):
         finally:
             self._quick_syncing=False
     def __init__(self, root):
+        # The design system goes in before any widget exists, so every page inherits the selected
+        # theme and type scale (design_system.py).
+        import design_system
+        from operator_preferences import load_preferences
+        saved=load_preferences()
+        self.design=design_system.install(root,saved.get("theme"),saved.get("ui_scale",100))
         self.operators=LocalOperators(preferences_path().with_name("operators.sqlite3"))
+        try:
+            self.operators.restore()         # trusted workstation: the remembered operator, no password
+        except (OSError,sqlite3.Error):
+            pass
         super().__init__(root)
         root.title("Pulse Lighting Pro | Enterprise")
         self.cues={}
@@ -393,12 +404,22 @@ class EnterpriseConsole(FullStudio):
         except (OSError,sqlite3.Error):
             allowed=False
         if not allowed and notify:
-            messagebox.showerror("Operator permission",
-                                 "Sign in with an account permitted to perform this action.",parent=self.r)
+            operators=self.operators
+            if operators.enabled and operators.session is not None and operators.needs_step_up(command) \
+                    and command in ROLE_PERMISSIONS.get(operators.session[1],()):
+                self.sign_in(reason="Enter an Administrator password for this change. It is not asked "
+                                    "again for five minutes.",step_up=True)
+            elif operators.enabled and not operators.signed_in:
+                self.sign_in(reason="Sign in to continue. Blackout and Output OFF work without signing in.")
+            else:
+                messagebox.showerror("Operator permission",
+                                     "This account is not permitted to perform this action.",parent=self.r)
         return allowed
-    def sign_in(self,on_success=None,reason="Sign in"):
+    def sign_in(self,on_success=None,reason="Sign in",step_up=False):
         """One small window (user name and password) instead of an error box and a trip to Hardware >
-        Local operator accounts. Signing in blacks out first, as switching operators always has."""
+        Local operator accounts. Signing in never blacks out or stops playback: a show running
+        through an operator change keeps running. ``step_up`` asks for an Administrator password
+        for a restricted change instead of switching the signed-in operator."""
         import sqlite3
         if not self.operators.enabled:
             messagebox.showerror("Operator accounts","No operator accounts exist yet. Create the first "
@@ -416,6 +437,8 @@ class EnterpriseConsole(FullStudio):
         frame=ttk.Frame(window,padding=14); frame.pack(fill="both",expand=True)
         ttk.Label(frame,text=reason,style="Muted.TLabel",wraplength=300).grid(row=0,column=0,columnspan=2,sticky="w",pady=(0,8))
         name,password,status=tk.StringVar(),tk.StringVar(),tk.StringVar()
+        name.set(self.operators.settings.get("remembered_name","") if not step_up else
+                 (self.operators.session[0] if self.operators.session else ""))
         ttk.Label(frame,text="User name").grid(row=1,column=0,sticky="w")
         name_entry=ttk.Entry(frame,textvariable=name,width=24); name_entry.grid(row=1,column=1,pady=2)
         ttk.Label(frame,text="Password").grid(row=2,column=0,sticky="w")
@@ -423,8 +446,8 @@ class EnterpriseConsole(FullStudio):
         ttk.Label(frame,textvariable=status,style="Muted.TLabel").grid(row=3,column=0,columnspan=2,sticky="w")
         def submit(_event=None):
             try:
-                self.set_black(True)
-                ok=self.operators.login(name.get(),password.get())
+                ok=(self.operators.step_up(name.get(),password.get()) if step_up
+                    else self.operators.login(name.get(),password.get()))
             except (OSError,sqlite3.Error) as exc:
                 status.set(f"Sign-in failed: {exc}"); return
             password.set("")
@@ -439,9 +462,36 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(buttons,text="Cancel",command=cancel).pack(side="right")
         ttk.Button(buttons,text="Sign in",style="Go.TButton",command=submit).pack(side="right",padx=6)
         window.bind("<Return>",submit); window.bind("<Escape>",lambda e:(self.set_black(True),cancel()))
+        if name.get():
+            window.after_idle(lambda: frame.grid_slaves(row=2,column=1)[0].focus_set())
         window.protocol("WM_DELETE_WINDOW",cancel)
-        name_entry.focus_set()
+        if not name.get():
+            name_entry.focus_set()
         return window
+    def session_text(self):
+        """Footer text for the operator session."""
+        operators=self.operators
+        if not operators.enabled:
+            return "No operator accounts"
+        place="Trusted workstation" if operators.trusted else "Shared console"
+        if operators.signed_in:
+            name,role,_=operators.session
+            return f"{place} · {name} ({role})"
+        return f"{place} · Locked: Blackout and Output OFF available"
+    def lock_console(self):
+        """Lock: ordinary controls need a password again. Playback, follow, the Timeline and DMX output
+        keep running; Blackout and Output OFF stay available."""
+        self.operators.lock()
+        self.paint_session()
+    def switch_operator(self):
+        self.operators.lock()
+        self.paint_session()
+        if self.operators.enabled:
+            self.sign_in(on_success=self.paint_session,reason="Switch operator. The show keeps running.")
+    def paint_session(self):
+        painter=getattr(self,"session_painter",None)
+        if painter is not None:
+            painter()
     def operator_activity(self,_event=None):
         # Clicks and keys keep the operator's session alive; an idle console still locks after 15 min.
         try:
@@ -457,8 +507,7 @@ class EnterpriseConsole(FullStudio):
             return
         choice=choice.strip().casefold()
         if choice=="lock":
-            self.set_black(True)
-            self.operators.lock()
+            self.lock_console()
             return
         if choice not in ("sign in","add user"):
             return
@@ -472,7 +521,6 @@ class EnterpriseConsole(FullStudio):
             return
         try:
             if choice=="sign in":
-                self.set_black(True)
                 if not self.operators.login(name,password):
                     raise ValueError("Sign-in failed. Wait briefly before retrying.")
             else:
@@ -1079,10 +1127,12 @@ class EnterpriseConsole(FullStudio):
         self.set_black(True)
         self.installation_fault=None
         return True
-    def go_cue(self,key,stack=None):
+    def go_cue(self,key,stack=None,scheduled=False):
         """Recall a cue: the one playback path for Show Control, the Live decks, the Timeline,
-        follow and remote GO. ``stack`` is the stack that fired it (default: the cue's bank)."""
-        if self.cue_advance_paused() or not self.command_allowed("play",notify=False):
+        follow and remote GO. ``stack`` is the stack that fired it (default: the cue's bank).
+        ``scheduled`` marks a cue the running show fires by itself (follow, Timeline, timecode): an
+        operator with permission started that playback, so a lock or an idle timeout never stops it."""
+        if self.cue_advance_paused() or not (scheduled or self.command_allowed("play",notify=False)):
             return
         target=self.cues.get(key)
         if target is None: return
@@ -1137,8 +1187,7 @@ class EnterpriseConsole(FullStudio):
             return
         patch,key,start=state
         config=patch.dynamic_cues.get(key)
-        if (patch is not self.patch or config is None or not patch.simulation_only or self.armed or self.bench_connected
-                or not self.command_allowed("play",notify=False,audit=False)):
+        if (patch is not self.patch or config is None or not patch.simulation_only or self.armed or self.bench_connected):
             self.dynamic_playback=None
             return
         if patch.blackout:
@@ -1161,7 +1210,7 @@ class EnterpriseConsole(FullStudio):
             bank,slot=self.active_cue
             later=sorted(key for key in self.cues if key[0]==bank and key[1]>slot)
             if later:
-                self.go_cue(later[0],stack=bank)
+                self.go_cue(later[0],stack=bank,scheduled=True)
             return
         if self.transition is None: return
         start,fade_in,fade_out,initial,target=self.transition

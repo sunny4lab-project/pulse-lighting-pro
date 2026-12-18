@@ -55,7 +55,7 @@ def configure_console_styles(root):
     style.map("Big.Go.TButton", background=[("active", ACCENT), ("disabled", "#20414a")])
     style.configure("Status.TLabel", foreground="#e9ba73")
     style.configure("Treeview", background=BACKGROUND, fieldbackground=BACKGROUND, rowheight=24)
-    style.map("Treeview", background=[("selected", "#245756")])
+    style.map("Treeview", background=[("selected", "#245756")], foreground=[("selected", "#c8f5eb")])
     style.configure("Treeview.Heading", background=CONTROL, foreground=SUBTLE,
                     bordercolor=PANEL, font=("Segoe UI", 9, "bold"), padding=(6, 4))
     style.map("Treeview.Heading", background=[("active", "#35536c")])
@@ -90,6 +90,32 @@ def configure_console_styles(root):
         style.configure(f"{orientation}.TScrollbar", background=CONTROL, troughcolor=BACKGROUND,
                         bordercolor=PANEL, lightcolor=CONTROL, darkcolor=CONTROL, arrowsize=11)
         style.map(f"{orientation}.TScrollbar", background=[("active", "#35536c")])
+    for kind in ("TRadiobutton", "TCheckbutton"):
+        style.configure(kind, indicatorbackground="#102131", indicatorforeground="#04222a",
+                        indicatorcolor="#102131", upperbordercolor="#35536c", lowerbordercolor="#35536c")
+        style.map(kind, indicatorcolor=[("selected", ACCENT), ("pressed", "#245756")],
+                  indicatorbackground=[("selected", ACCENT)])
+    # Navigation shell (Figma control bar, mode switch, sidebar). Colours are Midnight values; the
+    # design system maps them to the selected theme. Fonts are type-scale roles.
+    import design_system as ds
+    style.configure("Bar.TFrame", background="#0d1823")
+    style.configure("Modes.TFrame", background="#0a1119")
+    style.configure("Sidebar.TFrame", background="#0d1823")
+    style.configure("Brand.TLabel", background="#0d1823", foreground=ACCENT, font=str(ds.font("page")))
+    style.configure("BrandSub.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("label.bold")))
+    style.configure("BarMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("label")))
+    style.configure("SidebarTitle.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("section")))
+    style.configure("SidebarGroup.TLabel", background="#0d1823", foreground=SUBTLE,
+                    font=str(ds.font("secondary.bold")))
+    for name in ("Bar.TButton", "Active.Bar.TButton", "Mode.TButton", "Active.Mode.TButton"):
+        style.configure(name, font=str(ds.font("button")), padding=(12, 7))
+    style.configure("Nav.TButton", font=str(ds.font("label")), padding=(10, 3), anchor="w")
+    style.configure("Active.Nav.TButton", font=str(ds.font("label.bold")), anchor="w")
+    style.configure("Active.Bar.TButton", foreground="#c8f5eb")
+    style.configure("Active.Mode.TButton", foreground="#c8f5eb")
+    style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 7))
+    style.configure("Blackout.TButton", font=str(ds.font("button")), padding=(16, 7))
+    style.configure("Active.Compact.TButton", font=str(ds.font("label")), padding=(10, 6))
     root.option_add("*TCombobox*Listbox.background", PANEL)
     root.option_add("*TCombobox*Listbox.foreground", TEXT)
     root.option_add("*TCombobox*Listbox.selectBackground", "#245756")
@@ -299,8 +325,9 @@ def install_chrome(app, tabs, programmer, collapse):
     fit_window(root,app.operator_preferences.get("window"))
     native_scale=float(root.tk.call("tk","scaling"))
     dpi=window_dpi(root)
-    scale_pct=tk.IntVar(value=app.operator_preferences.get("ui_scale",100))
-    root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+    import design_system
+    design=design_system.SYSTEM
+    scale_pct=tk.IntVar(value=design_system.normalise_scale(app.operator_preferences.get("ui_scale",100)))
     last_window=app.operator_preferences.get("window")
     def remember(event):
         nonlocal last_window,native_scale,dpi
@@ -310,7 +337,8 @@ def install_chrome(app, tabs, programmer, collapse):
             if changed and dpi and changed!=dpi:
                 native_scale*=changed/dpi
                 dpi=changed
-                root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
+                root.tk.call("tk","scaling",native_scale)   # display DPI only; text size is the design scale
+                design.refresh_dpi()
     def close():
         try:
             if last_window and min(last_window[:2])>=240:
@@ -344,31 +372,28 @@ def install_chrome(app, tabs, programmer, collapse):
             theme_scales(child)
     theme_scales(tabs)
 
-    # Figma platform bar: brand mark on the left, live-output badge on the right.
-    header = ttk.Frame(root, padding=(10, 6))
+    # Figma persistent control bar (80:1036 / 80:1358 / 80:1485): brand, current show, then Master,
+    # Output and Blackout, which stay on screen whatever workspace or panel layout is shown.
+    header = ttk.Frame(root, padding=(16, 10), style="Bar.TFrame")
     header.pack(fill="x", before=tabs)
-    brand = ttk.Frame(header)
-    brand.pack(side="left", padx=(6, 0))
-    mark = tk.Canvas(brand, width=38, height=32, background=BACKGROUND, highlightthickness=0)
-    from depth_theme import bevel_canvas_box
-    bevel_canvas_box(mark, 1, 1, 37, 31, "#14323f", outline="#2a6a74")
-    mark.create_line(7, 17, 13, 17, 16, 9, 21, 25, 24, 14, 26, 17, 31, 17, fill=ACCENT, width=2)
-    mark.pack(side="left", padx=(0, 8))
-    names_box = ttk.Frame(brand)
-    names_box.pack(side="left")
-    ttk.Label(names_box, text="PULSE LIGHTING", style="Header.TLabel").pack(anchor="w")
-    ttk.Label(names_box, text="E N T E R P R I S E", style="Crumb.TLabel").pack(anchor="w")
-    output_badge = ttk.Label(header, style="Badge.Off.TLabel", padding=(12, 6))
-    output_badge.pack(side="right", padx=6)
-
-    transport = ttk.Frame(root, padding=(10, 4))
-    transport.pack(fill="x", before=tabs)
-    show_pill = ttk.Button(transport, textvariable=app.show_name, style="Compact.TButton",
+    brand = ttk.Frame(header, style="Bar.TFrame")
+    brand.pack(side="left")
+    ttk.Label(brand, text="PULSE", style="Brand.TLabel").pack(side="left")
+    ttk.Label(brand, text="LIGHTING PRO", style="BrandSub.TLabel").pack(side="left", padx=(10, 18), pady=(6, 0))
+    show_pill = ttk.Button(header, textvariable=app.show_name, style="Bar.TButton",
                            command=lambda: app.select_workspace("Show Manager", "Shows"))
     show_pill.pack(side="left")
-    cue_status = ttk.Button(transport, style="Active.Compact.TButton", width=22,
+    output_badge = ttk.Label(header, style="Badge.Off.TLabel", padding=(12, 6))
+    transport = header                    # Master, Output and Blackout live in the control bar
+
+    # Mode switch: Live, Program, Setup (the three operating modes), with the cue and the playback
+    # keys on the right so GO, Hold and Stop stay reachable when the sidebar is collapsed.
+    modes_row = ttk.Frame(root, padding=(16, 6), style="Modes.TFrame")
+    modes_row.pack(fill="x", before=tabs)
+    cue_status = ttk.Button(modes_row, style="Active.Compact.TButton",
                             command=lambda: app.select_workspace("Show Control"))
-    cue_status.pack(side="left", padx=6)
+    output_message = ttk.Label(modes_row, style="Muted.TLabel", anchor="e")
+    app.mode_row, app.mode_buttons = modes_row, {}
 
     # The legacy status line only repeats the output state, which the badge and status bar show.
     for child in root.winfo_children():
@@ -416,12 +441,10 @@ def install_chrome(app, tabs, programmer, collapse):
         app.set_black(not app.patch.blackout)
         paint_output()
 
-    blackout_button = ttk.Button(transport, text="BLACKOUT", style="Blackout.TButton", command=toggle_blackout)
+    blackout_button = ttk.Button(header, text="BLACKOUT", style="Blackout.TButton", command=toggle_blackout)
     blackout_button.pack(side="right")
-    output_button = ttk.Button(transport, text="Output: OFF", style="Compact.TButton", command=toggle_output)
-    output_button.pack(side="right", padx=(0, 6))
-    output_message = ttk.Label(transport, style="Muted.TLabel", width=46, anchor="e")
-    output_message.pack(side="right", padx=(0, 8))
+    output_button = ttk.Button(header, text="Output: OFF", style="Bar.TButton", command=toggle_output)
+    output_button.pack(side="right", padx=(0, 8))
 
     def paint_output():
         live = app.live_output
@@ -436,10 +459,10 @@ def install_chrome(app, tabs, programmer, collapse):
             app._painted_output = state
             output_button.configure(text="Output: ON" if live.running else
                                     "Output: RECONNECTING" if waiting else "Output: OFF",
-                                    style="Active.Compact.TButton" if live.running else "Compact.TButton")
-            blackout_button.configure(text="BLACKOUT ON · release" if app.patch.blackout else "BLACKOUT")
+                                    style="Active.Bar.TButton" if live.running else "Bar.TButton")
+            blackout_button.configure(text="BLACKOUT ACTIVE" if app.patch.blackout else "BLACKOUT")
             text = live.message
-            output_message.configure(text=text if len(text) <= 46 else text[:45] + "…")
+            output_message.configure(text=text if len(text) <= 60 else text[:59] + "…")
             app.output_message_full = text
         except tk.TclError:
             return
@@ -453,12 +476,19 @@ def install_chrome(app, tabs, programmer, collapse):
     output_loop()
     app.toggle_output, app.toggle_blackout = toggle_output, toggle_blackout
     app.output_button, app.blackout_button = output_button, blackout_button
-    ttk.Spinbox(transport, from_=0, to=100, textvariable=app.master, width=4,
-                state="readonly").pack(side="right", padx=4)
-    ttk.Label(transport, text="Master", style="Muted.TLabel").pack(side="right")
-    ttk.Button(transport, text="Next cue", style="Go.TButton", command=next_cue).pack(side="left", padx=2)
-    ttk.Button(transport, text="Stop playback", command=stop_playback).pack(side="left", padx=2)
-    ttk.Button(transport, text="Pause / resume", command=app.hold_cue).pack(side="left", padx=2)
+    ttk.Spinbox(header, from_=0, to=100, textvariable=app.master, width=4,
+                state="readonly").pack(side="right", padx=(6, 12))
+    ttk.Label(header, text="Master", style="BarMuted.TLabel").pack(side="right")
+    output_badge.pack(in_=header, side="right", padx=(0, 16))
+    for text, mode in (("LIVE", "Live"), ("PROGRAM", "Program"), ("SETUP", "Setup")):
+        button = ttk.Button(modes_row, text=text, style="Mode.TButton", command=lambda m=mode: app.select_mode(m))
+        button.pack(side="left", padx=(0, 8))
+        app.mode_buttons[mode] = button
+    ttk.Button(modes_row, text="STOP", style="Bar.TButton", command=stop_playback).pack(side="right")
+    ttk.Button(modes_row, text="HOLD", style="Bar.TButton", command=app.hold_cue).pack(side="right", padx=(0, 6))
+    ttk.Button(modes_row, text="GO · Next cue", style="Go.TButton", command=next_cue).pack(side="right", padx=(0, 6))
+    cue_status.pack(side="right", padx=(0, 12))
+    output_message.pack(in_=modes_row, side="right", padx=(0, 12))
 
     settings = scroll_workspace(tabs,"Settings")
     ttk.Label(settings, text="Preview settings", style="Header.TLabel").pack(anchor="w")
@@ -479,14 +509,9 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Checkbutton(settings, text="Snap fixture positions to grid", variable=app.stage_snap).pack(anchor="w")
     ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")
     ttk.Button(settings,text="Save operator preferences",command=app.save_operator_preferences).pack(anchor="w")
-    scaling=ttk.Combobox(settings,textvariable=scale_pct,values=(80,90,100,110,125,150),
-                         state="readonly",width=5)
-    ttk.Label(settings,text="Interface scale (%) · reopen for all fonts").pack(anchor="w")
-    scaling.pack(anchor="w")
-    def apply_scale(_event):
-        app.operator_preferences["ui_scale"]=scale_pct.get()
-        root.tk.call("tk","scaling",native_scale*scale_pct.get()/100)
-    scaling.bind("<<ComboboxSelected>>",apply_scale)
+    from interface_settings import build_interface_settings, build_workstation_settings
+    build_interface_settings(settings, app, scale_pct)
+    build_workstation_settings(settings, app)
     window_buttons=ttk.Frame(settings)
     window_buttons.pack(anchor="w",pady=6)
     def fit():
@@ -564,20 +589,85 @@ def install_chrome(app, tabs, programmer, collapse):
     root.bind("<F12>", lambda _event: app.open_stage_view())
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
-    menu = ttk.Frame(root, padding=(10, 4))
-    menu.pack(fill="x", before=transport)
-    names = [
-        ("Dashboard", "Dashboard", "⌂"),
-        ("Live", "Live Console", "▶"), ("Programmer", "Enterprise programmer", "⌘"),
-        ("Patch", "Patch Manager", "#"), ("Fixtures", "Fixtures", "◈"),
-        ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
-        ("Timeline", "Timeline", "▤"), ("Show Control", "Show Control", "▷"),
-        ("Visualizer", "Enterprise programmer", "◇"),
-        ("Shows", "Show Manager", "◉"), ("Settings", "Settings", "⚙"),
-        ("Hardware", "Network Center", "◎"),
-    ]
+    # Workspaces grouped by operating mode (Figma 80:1036 sidebar). Live = operate, Program, Setup.
+    groups = (
+        ("Live", "OPERATE", (("Dashboard", "Dashboard", "⌂"), ("Live", "Live Console", "▶"),
+                             ("Show Control", "Show Control", "▷"), ("Timeline", "Timeline", "▤"))),
+        ("Program", "PROGRAM", (("Programmer", "Enterprise programmer", "⌘"), ("Fixtures", "Fixtures", "◈"),
+                                ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
+                                ("Visualizer", "Enterprise programmer", "◇"))),
+        ("Setup", "SYSTEM", (("Patch", "Patch Manager", "#"), ("Hardware", "Network Center", "◎"),
+                             ("Shows", "Show Manager", "◉"), ("Settings", "Settings", "⚙"))),
+    )
+    names = [entry for _mode, _title, entries in groups for entry in entries]
+    mode_of = {label: mode for mode, _title, entries in groups for label, _c, _g in entries}
+    first_of = {mode: entries[0][0] for mode, _title, entries in groups}
+    first_of["Setup"] = "Hardware"           # Figma 80:1485: Setup opens on hardware setup
     buttons = {}
-    compact_requested = tk.BooleanVar(value=app.operator_preferences.get("compact_navigation", False))
+    current = ["Programmer"]
+    compact_requested = tk.BooleanVar(value=app.operator_preferences.get("sidebar_collapsed",
+                                      app.operator_preferences.get("compact_navigation", False)))
+    body = ttk.Frame(root, style="TFrame")
+    body.pack(fill="both", expand=True, before=tabs)
+    sidebar = ttk.Frame(root, style="Sidebar.TFrame", padding=(12, 12))
+    sidebar.pack(in_=body, side="left", fill="y")
+    tabs.pack_forget()
+    tabs.pack(in_=body, side="left", fill="both", expand=True, padx=10, pady=(6, 4))
+    tabs.lift(body)                         # the notebook is older than the body frame: keep it on top
+    side_head = ttk.Frame(sidebar, style="Sidebar.TFrame")
+    side_head.pack(fill="x", pady=(0, 6))
+    side_title = ttk.Label(side_head, text="Workspaces", style="SidebarTitle.TLabel")
+    side_title.pack(side="left")
+    collapse_button = ttk.Button(side_head, text="«", width=2, style="Bar.TButton",
+                                 command=lambda: compact_requested.set(not compact_requested.get()))
+    collapse_button.pack(side="right")
+    side_tail = ttk.Frame(sidebar, style="Sidebar.TFrame")
+    side_tail.pack(side="bottom", fill="x")
+    # The workspace list scrolls when the window is short (1280 x 720 at large text sizes); the lock
+    # buttons stay pinned at the bottom.
+    nav_canvas = tk.Canvas(sidebar, background="#0d1823", highlightthickness=0, borderwidth=0, width=10)
+    nav_canvas.pack(side="top", fill="both", expand=True)
+    side_nav = ttk.Frame(nav_canvas, style="Sidebar.TFrame")
+    nav_item = nav_canvas.create_window(0, 0, window=side_nav, anchor="nw")
+
+    def fit_nav(_event=None):
+        width = side_nav.winfo_reqwidth()
+        if int(float(nav_canvas.cget("width"))) != width:
+            nav_canvas.configure(width=width)
+        set_item_width(nav_canvas, nav_item, width)
+        set_scrollregion(nav_canvas, nav_canvas.bbox(nav_item))
+    side_nav.bind("<Configure>", fit_nav, add="+")
+    nav_canvas.bind("<Configure>", fit_nav, add="+")
+
+    def nav_wheel(event):
+        widget = event.widget
+        while widget is not None and widget is not sidebar:
+            widget = getattr(widget, "master", None)
+        if widget is not sidebar or nav_canvas.yview() == (0.0, 1.0):
+            return
+        delta = getattr(event, "delta", 0)
+        nav_canvas.yview_scroll((-1 if event.num == 4 or delta > 0 else 1) * max(1, abs(delta) // 120), "units")
+        return "break"
+    for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        root.bind(sequence, nav_wheel, add="+")
+    group_labels = []
+    for _mode, title, entries in groups:
+        heading = ttk.Label(side_nav, text=title, style="SidebarGroup.TLabel")
+        heading.pack(fill="x", pady=(8, 2))
+        group_labels.append(heading)
+        for label, caption, glyph in entries:
+            button = ttk.Button(side_nav, text=label, style="Nav.TButton",
+                                command=lambda a=label, b=by_caption[caption]: select(a, b))
+            button.pack(fill="x", pady=1)
+            buttons[label] = button
+            tooltip(button, label)
+    lock_button = ttk.Button(side_tail, text="Lock console", style="Bar.TButton",
+                             command=lambda: app.lock_console() if hasattr(app, "lock_console") else None)
+    lock_button.pack(fill="x", pady=(6, 0))
+    switch_button = ttk.Button(side_tail, text="Switch operator", style="Nav.TButton",
+                               command=lambda: app.switch_operator() if hasattr(app, "switch_operator") else None)
+    switch_button.pack(fill="x", pady=(4, 0))
+    app.sidebar, app.lock_button, app.switch_button = sidebar, lock_button, switch_button
 
     def select(label, tab):
         dashboard = getattr(app, "reference_dashboard", None)
@@ -585,33 +675,91 @@ def install_chrome(app, tabs, programmer, collapse):
             dashboard.place_forget()
         collapse(label == "Visualizer")
         tabs.select(tab)
+        current[0] = label
         # macOS (Aqua) leaves a scrolled workspace blank after a tab switch until the next scroll or
         # pointer event (seen on the installed Mac build); re-scroll it in place to force the redraw.
         root.after_idle(lambda: redraw_scrolled(root.nametowidget(tab) if isinstance(tab, str) else tab))
         for name, button in buttons.items():
-            button.configure(style="Active.Nav.TButton" if name == label else "Nav.TButton")
+            wanted = "Active.Nav.TButton" if name == label else "Nav.TButton"
+            if button.cget("style") != wanted:
+                button.configure(style=wanted)
+        try:                                 # keep the active workspace visible in a scrolled sidebar
+            button = buttons[label]
+            total = max(1, side_nav.winfo_height())
+            top, bottom = nav_canvas.yview()
+            y0, y1 = button.winfo_y() / total, (button.winfo_y() + button.winfo_height()) / total
+            if y0 < top or y1 > bottom:
+                nav_canvas.yview_moveto(max(0.0, y1 - (bottom - top)) if y1 > bottom else y0)
+        except (KeyError, tk.TclError):
+            pass
+        mode = mode_of.get(label)
+        for name, button in app.mode_buttons.items():
+            wanted = "Active.Mode.TButton" if name == mode else "Mode.TButton"
+            if button.cget("style") != wanted:
+                button.configure(style=wanted)
 
+    def select_mode(mode):
+        label = first_of[mode]
+        caption = next(c for l, c, _g in names if l == label)
+        select(label, by_caption[caption])
+
+    app.select_mode = select_mode
+    app.current_workspace = lambda: current[0]
     app.select_workspace = lambda caption, label=None: select(label or caption, by_caption[caption])
-    for index, (label, caption, glyph) in enumerate(names):
-        button = ttk.Button(menu, text=label, command=lambda a=label, b=by_caption[caption]: select(a, b))
-        button.grid(row=0, column=index, padx=1, pady=2, sticky="ew")
-        menu.columnconfigure(index, weight=1)
-        buttons[label] = button
-        tooltip(button, label)
     app.nav_buttons = buttons
 
-    ttk.Checkbutton(settings, text="Icon-only navigation", variable=compact_requested).pack(anchor="w")
-    def adapt(_event=None):
-        width = menu.winfo_width()
-        compact = compact_requested.get() or width < 1150
-        for name, _, glyph in names:
-            label = glyph if compact else f"{glyph}  {name}" if width >= 1500 else name
-            if buttons[name].cget("text") != label:
-                buttons[name].configure(text=label)
+    narrow = [False]
 
-    menu.bind("<Configure>",adapt)
-    compact_requested.trace_add("write",lambda *_:app.operator_preferences.update(
-        compact_navigation=compact_requested.get()))
+    def paint_sidebar(*_):
+        # Collapsed on request, and automatically on narrow windows (under 1400 px at 100 % text),
+        # so pages keep their room; the playback and Blackout controls are not in the sidebar.
+        collapsed = compact_requested.get() or narrow[0]
+        collapse_button.configure(text="»" if collapsed else "«")
+        if collapsed:
+            side_title.pack_forget()
+        elif not side_title.winfo_manager():
+            side_title.pack(side="left", before=collapse_button)
+        for heading in group_labels:
+            heading.configure(text="" if collapsed else heading._title)
+        width = 3 if collapsed else ""        # ttk buttons keep an 11-character minimum otherwise
+        for label, _caption, glyph in names:
+            text = glyph if collapsed else label
+            if buttons[label].cget("text") != text:
+                buttons[label].configure(text=text, width=width)
+        lock_button.configure(text="🔒" if collapsed else "Lock console", width=width)
+        switch_button.configure(width=width)
+        root.after_idle(fit_nav)
+        switch_button.configure(text="⇄" if collapsed else "Switch operator")
+        app.operator_preferences["sidebar_collapsed"] = compact_requested.get()
+        app.operator_preferences["compact_navigation"] = compact_requested.get()
+
+    for heading, (_mode, title, _entries) in zip(group_labels, groups):
+        heading._title = title
+    app.sidebar_requested = compact_requested
+    app.sidebar_collapsed = lambda: compact_requested.get() or narrow[0]
+    compact_requested.trace_add("write", paint_sidebar)
+    paint_sidebar()
+
+    def adapt_width(event=None):
+        if event is not None and event.widget is not root:
+            return
+        width = root.winfo_width() / max(.5, design.scale)
+        is_narrow = width < 1400
+        if is_narrow != narrow[0]:
+            narrow[0] = is_narrow
+            paint_sidebar()
+        # The output message repeats the footer; drop it from the mode row when space is short.
+        wide = width >= 1500
+        if bool(output_message.winfo_manager()) != wide:
+            if wide:
+                output_message.pack(in_=modes_row, side="right", padx=(0, 12), before=cue_status)
+            else:
+                output_message.pack_forget()
+    root.bind("<Configure>", adapt_width, add="+")
+    design.listeners.append(lambda _kind: adapt_width())
+    root.bind_all("<Control-backslash>", lambda _e: compact_requested.set(not compact_requested.get()), add="+")
+    ttk.Checkbutton(settings, text="Collapse the workspace sidebar to icons", variable=compact_requested).pack(anchor="w")
+
     def reset():
         compact_requested.set(False)
         select("Programmer",programmer)
@@ -661,6 +809,10 @@ def install_chrome(app, tabs, programmer, collapse):
             app.stage_rate.set(rate)
         set_segment("preview", "Live" if rate else "Off", rate or "Preview idle")
         mode = "Simulation · no physical output" if app.patch.simulation_only and not session else "Physical output session"
+        if hasattr(app, "session_text"):
+            # Narrow windows show only the operator session; the output state is already in the bar.
+            wide = root.winfo_width() / max(.5, design.scale) >= 1500
+            mode = f"{mode} · {app.session_text()}" if wide else app.session_text()
         if session_status.cget("text") != mode:
             session_status.configure(text=mode)
         root.after(300, update_status)
