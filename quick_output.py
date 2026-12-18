@@ -25,6 +25,7 @@ watchdog, safe frame on any fault). Blackout keeps the output running and sends 
 releasing blackout restores levels at once. Stop output closes the interface.
 """
 import re
+import time
 import tkinter as tk
 
 from installation_output import TRANSMITTABLE_ATTRIBUTES, Installation, InstallationOutput
@@ -276,6 +277,9 @@ def test_source(app):
     return SimpleNamespace(entries=entries, allowed={r["entry"]["name"]: r["ranges"] for r in config["fixtures"]})
 
 
+RECONNECT_MS = 1000
+
+
 class LiveOutput:
     """One click from patch to light. Runs on the Tk loop; the output worker does the timing."""
 
@@ -289,6 +293,10 @@ class LiveOutput:
         self._job = None
         self.pending_holds, self.unverified = [], []
         self.needs_sign_in = False
+        self.waiting = False             # output was interrupted: reopen in blackout when the routes return
+        self.interrupted = ""
+        self.reconnects = 0
+        self._watch_job = None
 
     @property
     def running(self):
@@ -442,16 +450,73 @@ class LiveOutput:
         self._job = app.r.after(self.interval_ms, self._tick)
 
     def restart(self):
-        self.stop("Patch changed")
+        self._stop_session("Patch changed")
         self.start()
 
     def fail(self, reason):
-        self.stop(reason)
+        """A route failed (interface unplugged, write error, node unreachable). Output stops with
+        blackout latched and then waits for the routes: when they are back it reopens in blackout,
+        so nothing lights up until the operator releases Blackout."""
+        self._stop_session(reason)
         self.app.installation_fault = reason
         self.app.patch.blackout = True
-        self.message = f"Output stopped: {reason}"
+        self.interrupted = reason
+        self.waiting = True
+        self.message = f"Output interrupted: {reason} · reconnecting, blackout held"
+        self._schedule_watch()
+
+    def _schedule_watch(self, delay_ms=RECONNECT_MS):
+        try:
+            self._watch_job = self.app.r.after(delay_ms, self._watch)
+        except (tk.TclError, AttributeError):
+            self._watch_job = None
+
+    def routes_ready(self):
+        """True when every patched universe has a usable route again."""
+        hardware = getattr(self.app, "hardware", None)
+        if hardware is None:
+            return True                  # reviewed routes only: try to reopen them
+        try:
+            routes, problems = hardware.routes()
+        except (OSError, ValueError, RuntimeError):
+            return False
+        needed = {str(f.universe) for f in self.app.patch.fixtures.values()}
+        return bool(routes) and needed <= set(routes) and not any(str(u) in needed for u in problems)
+
+    def _watch(self):
+        self._watch_job = None
+        if not self.waiting or self.running:
+            return
+        hardware = getattr(self.app, "hardware", None)
+        if hardware is not None and hasattr(hardware, "tick"):
+            try:
+                hardware.tick()          # rescans USB: the identity check is read-only
+            except (OSError, ValueError, RuntimeError):
+                pass
+        if self.routes_ready():
+            self.app.patch.blackout = True        # never reopen lit, whatever happened meanwhile
+            if self.start():
+                self.reconnects += 1
+                self.waiting = False
+                self.app.installation_fault = None
+                self.message = (f"Reconnected at {time.strftime('%H:%M:%S')} after: {self.interrupted} · "
+                                "BLACKOUT held, release it to resume")
+                return
+            self.message = f"Output interrupted: {self.interrupted} · reconnect failed ({self.message}), retrying"
+        self._schedule_watch()
 
     def stop(self, reason="Output off"):
+        """Operator stop: also ends any reconnection wait."""
+        self.waiting = False
+        if self._watch_job is not None:
+            try:
+                self.app.r.after_cancel(self._watch_job)
+            except (tk.TclError, AttributeError):
+                pass
+            self._watch_job = None
+        self._stop_session(reason)
+
+    def _stop_session(self, reason="Output off"):
         if self._job is not None:
             try:
                 self.app.r.after_cancel(self._job)

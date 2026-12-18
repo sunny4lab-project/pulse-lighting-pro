@@ -115,6 +115,8 @@ class SimulatedOutput:
         self._blackout_latched=True
         self.fault=None
         self.frames_sent=0
+        from output_stats import FrameTiming
+        self.timing=FrameTiming(self.interval,clock=clock)
 
     def arm(self,*,confirm_simulated=False):
         with self._lock:
@@ -154,6 +156,9 @@ class SimulatedOutput:
         self.frames_sent+=1
 
     def _run(self):
+        # Frames are paced against a fixed schedule (not "interval after the last write"), so time
+        # spent writing or waiting for the interpreter does not slow the refresh rate down.
+        next_at=self._clock()
         try:
             while not self._stop.is_set():
                 with self._lock:
@@ -165,7 +170,13 @@ class SimulatedOutput:
                 if self._clock()-stamp>self.watchdog:
                     raise TimeoutError("Simulation heartbeat expired")
                 self._emit(frames)
-                self._wake.wait(self.interval)
+                self.timing.record(routes=frames)
+                next_at+=self.interval
+                delay=next_at-self._clock()
+                if delay< -self.interval:
+                    next_at=self._clock()      # fell more than a frame behind: resynchronise, do not burst
+                    delay=0
+                self._wake.wait(max(0,delay))
         except (OSError,ValueError,TimeoutError) as exc:
             self.fault=str(exc)
         finally:

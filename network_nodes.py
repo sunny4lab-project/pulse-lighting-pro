@@ -4,6 +4,9 @@ Discovery sends one ArtPoll packet (a discovery request, never DMX) and lists th
 nodes that answer, with the app universes their output ports carry. App universe
 u is Art-Net port-address u-1 and sACN universe u (see network_dmx). sACN has no
 receiver discovery in E1.31, so sACN receivers are added by unicast IPv4 address.
+E1.31 universe discovery (``discover_sacn``) lists other sACN *sources* on the network
+and the universes they send, so the operator sees when another console already drives a
+universe; it only listens and never sends.
 """
 from dataclasses import dataclass
 import ipaddress
@@ -93,5 +96,78 @@ def discover_artnet(timeout=2.0, targets=("255.255.255.255",), sock_factory=None
             if node is not None:
                 nodes[node.host] = node
         return sorted(nodes.values(), key=lambda n: tuple(int(p) for p in n.host.split("."))), note
+    finally:
+        sock.close()
+
+
+# ----- sACN universe discovery (E1.31-2016 section 8, listen only) --------------
+SACN_PORT = 5568
+SACN_DISCOVERY_GROUP = "239.255.250.214"
+VECTOR_ROOT_E131_EXTENDED, VECTOR_E131_EXTENDED_DISCOVERY, VECTOR_UNIVERSE_DISCOVERY_LIST = 8, 2, 1
+ACN_ID = b"ASC-E1.17\0\0\0"
+
+
+def sacn_discovery_packet(cid, name, universes, page=0, last=0):
+    """A universe discovery packet (used by tests and loopback checks)."""
+    universes = sorted(universes)
+    listing = b"".join(struct.pack(">H", u) for u in universes)
+    layer = struct.pack(">HIBB", 0x7000 | (8 + len(listing)), VECTOR_UNIVERSE_DISCOVERY_LIST, page, last) + listing
+    framing = (struct.pack(">HI", 0x7000 | (74 + len(layer)), VECTOR_E131_EXTENDED_DISCOVERY)
+               + name.encode("utf-8")[:63].ljust(64, b"\0") + bytes(4) + layer)
+    return (struct.pack(">HH", 16, 0) + ACN_ID + struct.pack(">HI", 0x7000 | (22 + len(framing)),
+                                                             VECTOR_ROOT_E131_EXTENDED) + cid + framing)
+
+
+def parse_sacn_discovery(data, sender):
+    """(cid hex, source name, universes) from a universe discovery packet, or None."""
+    if len(data) < 120 or data[4:16] != ACN_ID:
+        return None
+    if struct.unpack_from(">I", data, 18)[0] != VECTOR_ROOT_E131_EXTENDED:
+        return None
+    if struct.unpack_from(">I", data, 40)[0] != VECTOR_E131_EXTENDED_DISCOVERY:
+        return None
+    if struct.unpack_from(">I", data, 114)[0] != VECTOR_UNIVERSE_DISCOVERY_LIST:
+        return None
+    cid = data[22:38].hex()
+    name = data[44:108].split(b"\0")[0].decode("utf-8", "replace").strip()
+    count = (len(data) - 120) // 2
+    universes = tuple(u for u in struct.unpack_from(f">{count}H", data, 120) if 1 <= u <= 63999)
+    return cid, name, universes
+
+
+def discover_sacn(timeout=3.0, sock_factory=None, clock=time.monotonic, own_cid=None):
+    """Listen for sACN universe discovery for `timeout` seconds (sources announce every 10 s).
+
+    Returns (nodes, note): one NetworkNode per other source, protocol "sACN source". Nothing is sent.
+    """
+    sock = sock_factory() if sock_factory else socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    note = ""
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("", SACN_PORT))
+            membership = socket.inet_aton(SACN_DISCOVERY_GROUP) + socket.inet_aton("0.0.0.0")
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+        except OSError as exc:
+            return [], f"sACN discovery unavailable: {exc}"
+        sock.settimeout(.2)
+        sources = {}
+        deadline = clock() + timeout
+        while clock() < deadline:
+            try:
+                data, sender = sock.recvfrom(1500)
+            except (socket.timeout, TimeoutError):
+                continue
+            parsed = parse_sacn_discovery(data, sender)
+            if parsed is None or (own_cid is not None and parsed[0] == own_cid.hex()):
+                continue
+            cid, name, universes = parsed
+            known = sources.get(cid)
+            merged = tuple(sorted(set(universes) | set(known.universes if known else ())))
+            sources[cid] = NetworkNode("sACN source", sender[0], name, f"CID {cid}", "", merged,
+                                       "sACN universe discovery")
+        if not sources:
+            note = "No other sACN sources announced themselves"
+        return sorted(sources.values(), key=lambda n: n.host), note
     finally:
         sock.close()

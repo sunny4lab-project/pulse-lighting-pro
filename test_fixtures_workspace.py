@@ -1142,6 +1142,121 @@ class ConsoleTests(unittest.TestCase):
             app.stop_playback()
             self.timeline_cleanup()
 
+    # -- Hardware and Diagnostics milestone ------------------------------------------------------
+    def test_hardware_page_monitor_diagnostics_and_advanced(self):
+        app = self.app
+        app.select_workspace("Network Center", "Hardware")
+        self.root.update()
+        monitor = app.dmx_monitor
+        monitor.update(force=True)
+        self.root.update()
+        self.assertTrue(monitor.stats.cget("text").startswith("PREVIEW"))
+        self.assertEqual(monitor.current_universe(), 1)
+        self.assertEqual((monitor.labels[30].fixture, monitor.labels[30].attribute), ("Par", "Dimmer"))
+        self.assertIsNone(monitor.labels[40])
+        app.set_black(False)
+        app.patch.levels["Par"]["Dimmer"] = 255
+        monitor.update(force=True)
+        self.assertEqual(monitor.values[30], 255)
+        self.assertEqual(self.root.call(monitor.canvas, "itemcget", monitor.texts[30], "-text"), "255")
+        monitor.percent.set(True)
+        monitor.update(force=True)
+        self.assertEqual(self.root.call(monitor.canvas, "itemcget", monitor.texts[30], "-text"), "100")
+        monitor.percent.set(False)
+        monitor.layout()
+        cell_w = (monitor.layout_width - 34) / 32
+        monitor.click(SimpleNamespace(x=34 + 30.5 * cell_w, y=8))
+        self.assertEqual(monitor.slot_name.cget("text"), "Par · Dimmer")
+        self.assertIn("Would send: 255", monitor.slot_facts.cget("text"))
+        self.assertIn("Not checked", monitor.confirm.cget("text"))
+        app.set_black(True)
+        # Advanced settings start collapsed and open on request.
+        advanced = next(w for w in self.walk(self.root) if isinstance(w, ttk.Button)
+                        and w.cget("text").endswith("Advanced settings"))
+        inspector = next(w for w in self.walk(self.root) if isinstance(w, ttk.LabelFrame)
+                         and w.cget("text") == "Interface inspector")
+        self.assertFalse(inspector.winfo_ismapped())
+        advanced.invoke()
+        self.root.update()
+        self.assertTrue(inspector.winfo_ismapped())
+        advanced.invoke()
+        self.root.update()
+        self.assertFalse(inspector.winfo_ismapped())
+
+    def test_output_reconnects_in_blackout_after_a_route_fault(self):
+        """Art-Net loopback to this machine only: the output stops on a fault, waits for its route and
+        reopens with blackout held, so nothing lights up until the operator releases Blackout."""
+        import socket
+        import threading
+        app = self.app
+        receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            receiver.bind(("127.0.0.1", 6454))
+        except OSError as exc:
+            self.skipTest(f"Art-Net loopback port busy: {exc}")
+        self.addCleanup(receiver.close)
+        receiver.settimeout(.05)
+
+        class Hardware:
+            lock, assignments, devices, connections = threading.RLock(), {}, {}, {}
+            plugged = True
+
+            def routes(self):
+                return (({"1": {"protocol": "Art-Net", "host": "127.0.0.1"}}, {}) if self.plugged
+                        else ({}, {1: "Assigned interface is not plugged in"}))
+
+            def tick(self):
+                pass
+
+            def scan(self):
+                pass
+
+            def release_for_output(self, ports):
+                pass
+
+            def refresh_routes(self, routes):
+                return routes
+
+        hardware, saved = Hardware(), app.hardware
+        app.hardware = hardware
+        live = app.live_output
+        allowed = app.command_allowed
+        app.command_allowed = lambda *a, **k: True
+        self.addCleanup(setattr, app, "hardware", saved)
+        self.addCleanup(setattr, app, "command_allowed", allowed)
+        self.addCleanup(live.stop)
+
+        def last_frame(seconds=.4):
+            end, data = time.monotonic() + seconds, None
+            while time.monotonic() < end:
+                self.root.update()
+                try:
+                    data = receiver.recvfrom(600)[0]
+                except (socket.timeout, TimeoutError):
+                    pass
+            return data
+
+        app.patch.levels["Par"]["Dimmer"] = 255
+        app.set_black(False)
+        self.assertTrue(live.start(), live.message)
+        self.assertEqual(last_frame()[18 + 30], 255)
+        hardware.plugged = False
+        live.session.fault = "Write failed: device removed"
+        last_frame(1.4)
+        self.assertEqual((live.running, live.waiting, app.patch.blackout), (False, True, True))
+        self.assertIn("reconnecting, blackout held", live.message)
+        app.set_black(False)                 # the operator presses Blackout meanwhile: still held on reconnect
+        hardware.plugged = True
+        frame = last_frame(1.6)
+        self.assertEqual((live.running, live.waiting, app.patch.blackout), (True, False, True))
+        self.assertIn("BLACKOUT held", live.message)
+        self.assertEqual(frame[18 + 30], 0)
+        self.assertIsNone(app.installation_fault)
+        app.set_black(False)
+        self.assertEqual(last_frame()[18 + 30], 255)
+        live.stop()
+        self.assertFalse(live.waiting)
+
     def test_keyboard_shortcuts_leave_text_fields_alone(self):
         app = self.app
         entry = ttk.Entry(self.root)

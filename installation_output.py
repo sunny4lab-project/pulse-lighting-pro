@@ -151,7 +151,9 @@ class InstallationOutput(SimulatedOutput):
             if routes:
                 self.sock=socket(AF_INET,SOCK_DGRAM)
                 self.sock.settimeout(.05)
-                self.network=RoutedOutput(self.sock,routes)
+                from network_dmx import persistent_cid
+                self.network=RoutedOutput(self.sock,routes,cid=persistent_cid() if any(
+                    protocol=="sACN" for protocol,_host in routes.values()) else None)
         except BaseException:
             try:
                 self.close()
@@ -161,11 +163,15 @@ class InstallationOutput(SimulatedOutput):
 
     def _emit(self,frames):
         errors=[]
-        for writer in [*self.usb.values(),*([self.network] if self.network else [])]:
+        writers=[(f"U{u}",w) for u,w in self.usb.items()]+([("Network",self.network)] if self.network else [])
+        for route,writer in writers:
             try:
                 writer.send(frames)
             except OSError as exc:
                 errors.append(str(exc))
+                timing=getattr(self,"timing",None)
+                if timing is not None:
+                    timing.error(route,str(exc))
         if errors:
             raise OSError(" | ".join(errors))
         self.last_written_frames = frames

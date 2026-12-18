@@ -91,6 +91,13 @@ This checklist is authoritative. Tick an item only with evidence.
 
 ## Recent changes
 
+- Hardware & Diagnostics milestone (Figma 68:3; mock USB widgets and 127.0.0.1 loopback only, nothing on physical output, no RDM sent):
+  - Interfaces: known interfaces without a driver (uDMX, Eurolite USB-DMX512 non-PRO, DMX4ALL, Sunlite/SIUDI, Chauvet) are listed as Unsupported with the reason and never opened; non-serial ones come from a read-only USB listing (pyusb, Linux sysfs, macOS IOUSB). Widget Pro compatibles such as the Eurolite USB-DMX512 PRO are still identified normally.
+  - Network: ArtPoll plus sACN universe discovery (listen only, shows other consoles and warns when one sends a universe this console sends by sACN); assigned Art-Net nodes get a unicast ArtPoll every 10 s while assigned; sACN source ID kept across restarts; sequence numbers per universe.
+  - Reliability: frames paced on a fixed schedule; rate, jitter, late, dropped and write errors per route recorded. A failing route stops output with blackout latched and reopens automatically once every patched universe has its route again, still in blackout. Output OFF ends the wait. Limitation: one failed interface stops every universe until it returns.
+  - Page: summary cards, Interfaces and universe routes (USB, network nodes, other sACN sources), Fixture diagnostics (patch conflicts, duplicate addresses, not responding, address and personality mismatches, unpatched responders with RDM profile matches, missing routes, conflicting sACN sources; plain guidance), DMX output monitor (512 slots per universe, fixture and attribute per slot, transmitted frames or a labelled preview, presence only from RDM), Output and Blackout on the page, Advanced settings collapsed.
+  - Results: docs/release/HARDWARE_DIAGNOSTICS_RESULTS.md.
+
 - Timeline milestone (Figma 53:1191; simulated and Art-Net loopback only, nothing on physical output):
   - The Timeline drives the Show Control cue engine (`go_cue`): no second playback path. Each cue's own fade in/out, delay and follow are drawn on a Fades track and edited in the Cue inspector (start, wait, fades, delay, follow; Apply timing, Update cue, GO this cue, Earlier/Later, Remove).
   - Recorded effect layers appear as editable bars on the Movement, Colour and Intensity tracks. Click a bar to change its rate/depth (applied live when that cue is on stage) or remove it from the cue.

@@ -27,8 +27,11 @@ SCAN_SECONDS = 3.0
 MAX_UNIVERSE = 256
 
 # Communication states shown to the operator.
-NOT_CONNECTED, CONNECTED, NO_RESPONSE, UNPLUGGED, BUSY, IN_OUTPUT, FAULT = (
-    "Not connected", "Connected", "No response", "Unplugged", "Busy", "In use by output", "Fault")
+NOT_CONNECTED, CONNECTED, NO_RESPONSE, UNPLUGGED, BUSY, IN_OUTPUT, FAULT, UNSUPPORTED = (
+    "Not connected", "Connected", "No response", "Unplugged", "Busy", "In use by output", "Fault", "Unsupported")
+NODE_CHECK_SECONDS = 10.0         # unicast ArtPoll to assigned Art-Net nodes
+NODE_SILENT_SECONDS = 25.0
+USB_LIST_EVERY = 5               # plain USB (non-serial) devices are listed every fifth scan
 
 
 @dataclass
@@ -60,6 +63,7 @@ class Device:
     auto_probe: bool = False
     candidate: bool = False
     present: bool = True
+    unsupported: bool = False        # a known DMX interface with no driver in this build: listed, never opened
     status: str = NOT_CONNECTED
     status_detail: str = ""
     latency_ms: float | None = None
@@ -109,6 +113,14 @@ def describe_port(info):
 
 def is_candidate(device):
     return device.candidate
+
+
+def describe_unsupported(port, known, *, vid=None, pid=None, serial="", manufacturer="", product="", description=""):
+    """A listed-only Device for a known interface this build cannot drive."""
+    return Device(port=port, vid=vid, pid=pid, usb_serial=serial or "", usb_manufacturer=manufacturer or "",
+                  usb_product=product or "", description=description or "", manufacturer=manufacturer or "",
+                  model=known.name, unsupported=True, status=UNSUPPORTED, status_detail=known.reason,
+                  probe_note=f"Not supported: {known.reason}", rdm="Not supported")
 
 
 def identify(device, port, *, manual=False):
@@ -175,10 +187,19 @@ class Assignment:
 class HardwareManager:
     """Device inventory, assignments and connections, worked by one background thread."""
 
-    def __init__(self, *, lister=list_serial_ports, opener=open_serial, store=None, clock=time.monotonic):
+    def __init__(self, *, lister=list_serial_ports, opener=open_serial, store=None, clock=time.monotonic,
+                 usb_lister=None):
         self.lister, self.opener, self.store, self.clock = lister, opener, store, clock
+        if usb_lister is None:
+            from usb_known_devices import usb_devices
+            usb_lister = usb_devices
+        self.usb_lister = usb_lister     # plain USB devices (non-serial interfaces such as uDMX)
+        self._scans = 0
+        self._usb_seen = []
+        self.usb_note = ""
         self.sleep = time.sleep          # short settling pauses on the worker thread (tests replace it)
         self.auto_rdm = True             # discover RDM fixtures once when an interface appears
+        self.check_nodes = True          # unicast ArtPoll to assigned Art-Net nodes (network only)
         self.lock = threading.RLock()
         self.devices = {}               # key -> Device
         self.connections = {}           # key -> open serial handle
@@ -186,6 +207,10 @@ class HardwareManager:
         self.output_ports = set()       # port names held by an armed output session
         self.network_nodes = {}        # key -> NetworkNode
         self.network_note = ""
+        self.sacn_sources = []          # other sACN sources found by universe discovery
+        self.node_seen = {}             # network node key -> last ArtPollReply time
+        self.node_checked = None
+        self._next_node_check = 0.0
         self.last_scan = None
         self.scan_error = ""
         self.version = 0
@@ -252,6 +277,10 @@ class HardwareManager:
             elif self.connections and now >= self._next_heartbeat:
                 self._next_heartbeat = now + HEARTBEAT_SECONDS
                 self._submit(self.heartbeat)
+            elif self.check_nodes and now >= self._next_node_check and any(
+                    a.key.startswith("net:Art-Net:") for a in list(self.assignments.values())):
+                self._next_node_check = now + NODE_CHECK_SECONDS
+                self._submit(self.check_network_nodes)
             elif self.auto_rdm:
                 key = self._auto_rdm_candidate()
                 if key is not None:
@@ -276,10 +305,26 @@ class HardwareManager:
             error = ""
         except (ImportError, OSError) as exc:
             infos, error = [], str(exc)
+        from usb_known_devices import unsupported_match
         found = {}
+        if self._scans % USB_LIST_EVERY == 0:
+            try:
+                self._usb_seen, self.usb_note = self.usb_lister()
+            except (OSError, ValueError, RuntimeError) as exc:
+                self._usb_seen, self.usb_note = [], f"USB device list unavailable: {exc}"
+        self._scans += 1
         for info in infos:
             fresh = describe_port(info)
-            if not is_candidate(fresh):
+            known = unsupported_match(info.vid, info.pid, info.manufacturer or "",
+                                      getattr(info, "product", None) or "", info.description or "")
+            if known is not None and any(mode == AUTO for _family, mode in matching_families(fresh)):
+                known = None             # a supported protocol family names it: identify it normally
+            if not is_candidate(fresh) or known is not None:
+                if known is not None:
+                    listed = describe_unsupported(info.device, known, vid=info.vid, pid=info.pid,
+                                                  serial=info.serial_number, manufacturer=info.manufacturer,
+                                                  product=getattr(info, "product", None), description=info.description)
+                    found[listed.key] = listed
                 continue
             with self.lock:
                 known = self._find(fresh)
@@ -298,9 +343,17 @@ class HardwareManager:
                     with self.lock:
                         self._rekey_assignments(before, device.key)
             found[device.key] = device
+        serial_ids = {(d.vid, d.pid, d.usb_serial) for d in found.values()}
+        for usb in self._usb_seen:
+            known = unsupported_match(usb.vid, usb.pid, usb.manufacturer, usb.product)
+            if known is None or (usb.vid, usb.pid, usb.serial) in serial_ids:
+                continue
+            listed = describe_unsupported(usb.location, known, vid=usb.vid, pid=usb.pid, serial=usb.serial,
+                                          manufacturer=usb.manufacturer, product=usb.product)
+            found.setdefault(listed.key, listed)
         with self.lock:
             for key, device in self.devices.items():
-                if key not in found:
+                if key not in found and not device.unsupported:
                     gone = replace(device, present=False, status=UNPLUGGED, status_detail="Not enumerated by the system")
                     handle = self.connections.pop(key, None)
                     if handle is not None:
@@ -336,7 +389,8 @@ class HardwareManager:
         """Operator-requested identity probe of a device that is not probed automatically."""
         with self.lock:
             device = self.devices.get(key)
-        if device is None or not device.present or key in self.connections or device.port in self.output_ports:
+        if device is None or device.unsupported or not device.present or key in self.connections \
+                or device.port in self.output_ports:
             return
         result = self._identify(device, manual=True)
         with self.lock:
@@ -392,7 +446,7 @@ class HardwareManager:
     def connect(self, key):
         with self.lock:
             device = self.devices.get(key)
-        if device is None or not device.present or key in self.connections:
+        if device is None or device.unsupported or not device.present or key in self.connections:
             return
         if device.port in self.output_ports:
             self._update(key, status=IN_OUTPUT, status_detail="Installation Output owns this port")
@@ -638,6 +692,8 @@ class HardwareManager:
             return self._assign_network(key, universe)
         with self.lock:
             device = self.devices.get(key)
+            if device is not None and device.unsupported:
+                raise ValueError(f"{device.title} is not supported: {device.status_detail}")
             if device is None or not device.identified:
                 raise ValueError("Identify the interface before assigning it")
             driver = driver or device.driver
@@ -684,24 +740,73 @@ class HardwareManager:
             self.version += 1
         return node.key
 
-    def discover_network(self, discover=None):
-        """ArtPoll discovery job: lists Art-Net nodes; keeps operator-added receivers."""
-        from network_nodes import discover_artnet
+    def discover_network(self, discover=None, discover_sources=None):
+        """Network discovery job: ArtPoll lists Art-Net nodes, sACN universe discovery lists other
+        sACN sources (listen only). Operator-added receivers are kept."""
+        from network_nodes import discover_artnet, discover_sacn
         try:
             nodes, note = (discover or discover_artnet)()
         except OSError as exc:
             nodes, note = [], f"Art-Net discovery failed: {exc}"
+        try:
+            if discover_sources is not None:
+                sources, source_note = discover_sources()
+            else:
+                from network_dmx import persistent_cid
+                sources, source_note = discover_sacn(own_cid=persistent_cid())
+        except OSError as exc:
+            sources, source_note = [], f"sACN discovery failed: {exc}"
+        stamp = time.strftime("%H:%M:%S")
+        now = self.clock()
         with self.lock:
             for node in nodes:
                 self.network_nodes[node.key] = node
-            stamp = time.strftime("%H:%M:%S")
-            self.network_note = note or f"{len(nodes)} Art-Net node{'s' if len(nodes) != 1 else ''} answered at {stamp}"
+                self.node_seen[node.key] = now
+            self.sacn_sources = list(sources)
+            parts = [note or f"{len(nodes)} Art-Net node{'s' if len(nodes) != 1 else ''} answered at {stamp}"]
+            parts.append(f"{len(sources)} other sACN source{'s' if len(sources) != 1 else ''}" if sources
+                         else source_note or "no other sACN sources")
+            self.network_note = " · ".join(parts)
             self.version += 1
 
     def request_network_discovery(self):
-        self.network_note = "Discovering Art-Net nodes…"
+        self.network_note = "Discovering Art-Net nodes and sACN sources…"
         self.version += 1
         self._submit(self.discover_network)
+
+    def check_network_nodes(self, discover=None):
+        """Liveness of assigned Art-Net nodes: a unicast ArtPoll to each (discovery only, never DMX).
+
+        Safe while output runs: it uses its own socket and asks the node, not the DMX line.
+        A node that stops answering is reported; output is not stopped, because the node may
+        still be passing DMX."""
+        from network_nodes import discover_artnet
+        with self.lock:
+            hosts = sorted({a.key.split(":", 2)[2] for a in self.assignments.values()
+                            if a.key.startswith("net:Art-Net:")})
+        if not hosts:
+            return
+        try:
+            nodes, _note = (discover or discover_artnet)(timeout=1.0, targets=tuple(hosts))
+        except OSError:
+            nodes = []
+        now = self.clock()
+        with self.lock:
+            for node in nodes:
+                self.network_nodes.setdefault(node.key, node)
+                self.node_seen[node.key] = now
+            self.node_checked = now
+            self.version += 1
+
+    def node_state(self, key, now=None):
+        """'Answering', 'Not answering' or 'Not checked' for a network node (Art-Net only)."""
+        if not key.startswith("net:Art-Net:"):
+            return "Not checked"
+        now = self.clock() if now is None else now
+        seen = self.node_seen.get(key)
+        if seen is not None and now - seen <= NODE_SILENT_SECONDS:
+            return "Answering"
+        return "Not answering" if self.node_checked is not None else "Not checked"
 
     def universes_of(self, key):
         return sorted(u for u, a in self.assignments.items() if a.key == key)
@@ -787,6 +892,9 @@ class HardwareManager:
             "network_nodes": [{"protocol": n.protocol, "host": n.host, "name": n.name, "long_name": n.long_name,
                                "oem": n.oem, "output_universes": list(n.universes), "source": n.source} for n in nodes],
             "network_note": note,
+            "sacn_sources": [{"host": n.host, "name": n.name, "cid": n.long_name, "universes": list(n.universes)}
+                             for n in self.sacn_sources],
+            "network_node_state": {n.key: self.node_state(n.key) for n in nodes},
             "assignments": {str(u): {"key": a.key, "driver": a.driver} for u, a in sorted(assignments.items())},
             "routes": routes,
             "route_problems": {str(u): text for u, text in problems.items()},

@@ -45,8 +45,8 @@ class UsbOutput:
                     "last_slots":list(self._slots) if self._slots is not None else None}
 
 class RoutedOutput:
-    def __init__(self, sock, routes):
-        self.network=NetworkOutput(sock)
+    def __init__(self, sock, routes, cid=None):
+        self.network=NetworkOutput(sock,cid)
         self.routes={}
         for universe,(protocol,host) in routes.items():
             if type(universe) is not int or not 1<=universe<=256: raise ValueError("Invalid universe")

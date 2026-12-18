@@ -12,11 +12,12 @@ from widget_updates import set_options
 from tkinter import messagebox, ttk
 
 from usb_dmx import (BUSY, CONNECTED, FAULT, IN_OUTPUT, MAX_UNIVERSE, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED,
-                     AssignmentStore, HardwareManager)
+                     UNSUPPORTED, AssignmentStore, HardwareManager)
 
 GOOD, WARN, BAD, MUTED, ACCENT = "#5de1a0", "#f0c36a", "#ff8a9a", "#8ba5bc", "#5ee0e6"
 STATUS_COLORS = {CONNECTED: GOOD, IN_OUTPUT: ACCENT, NOT_CONNECTED: MUTED, NO_RESPONSE: WARN, BUSY: WARN,
-                 UNPLUGGED: BAD, FAULT: BAD}
+                 UNPLUGGED: BAD, FAULT: BAD, UNSUPPORTED: MUTED, "Answering": GOOD, "Not answering": BAD,
+                 "Not checked": MUTED, "Other source": WARN}
 RDM_COLORS = {"Supported": GOOD, "Firmware update needed": WARN, "Device capable": WARN}
 
 
@@ -34,10 +35,11 @@ def build_hardware_manager(page, app, *, manager=None):
     header.pack(fill="x", padx=8, pady=(4, 6))
     titles = ttk.Frame(header)
     titles.pack(side="left")
-    ttk.Label(titles, text="SETUP / USB DMX HARDWARE", style="HwCrumb.TLabel").pack(anchor="w")
-    ttk.Label(titles, text="Hardware Manager", style="HwTitle.TLabel").pack(anchor="w")
-    intro = ttk.Label(titles, text="Plug in a USB DMX interface: it is found, identified and assigned to a "
-                                   "universe automatically. Press Output to control your fixtures.",
+    ttk.Label(titles, text="SETUP / DMX HARDWARE", style="HwCrumb.TLabel").pack(anchor="w")
+    ttk.Label(titles, text="Hardware & Diagnostics", style="HwTitle.TLabel").pack(anchor="w")
+    intro = ttk.Label(titles, text="Interfaces, universe routes, live DMX monitor and fixture diagnostics. "
+                                   "Interfaces are found and assigned automatically; physical output stays off "
+                                   "until Output is pressed.",
                       style="Muted.TLabel")
     intro.pack(anchor="w")
     actions = ttk.Frame(header)
@@ -47,18 +49,30 @@ def build_hardware_manager(page, app, *, manager=None):
         from installation_workspace import open_installation
         open_installation(app)
 
-    ttk.Button(actions, text="Advanced output review…", style="Compact.TButton",
-               command=open_output).pack(side="right", padx=(4, 0))
-    ttk.Button(actions, text="Output on / off", style="Active.Compact.TButton",
-               command=lambda: app.toggle_output() if hasattr(app, "toggle_output") else None
-               ).pack(side="right", padx=(4, 0))
-    ttk.Button(actions, text="Scan now", style="Compact.TButton",
+    def toggle_blackout():
+        if hasattr(app, "toggle_blackout"):
+            app.toggle_blackout()
+        else:
+            app.set_black(not getattr(app.patch, "blackout", True))
+        refresh(force=True)
+
+    def toggle_output():
+        if hasattr(app, "toggle_output"):
+            app.toggle_output()
+        refresh(force=True)
+
+    # Output and Blackout are the same commands as the header's: always one click away here too.
+    blackout_button = ttk.Button(actions, text="BLACKOUT", style="Blackout.TButton", command=toggle_blackout)
+    blackout_button.pack(side="right", padx=(4, 0))
+    output_button = ttk.Button(actions, text="Output: OFF", style="Compact.TButton", command=toggle_output)
+    output_button.pack(side="right", padx=(4, 0))
+    ttk.Button(actions, text="⟳ Scan now", style="Compact.TButton",
                command=manager.request_scan).pack(side="right")
 
     cards_row = ttk.Frame(page)
     cards_row.pack(fill="x", padx=8)
     cards = {}
-    for column, name in enumerate(("Interfaces found", "Universes assigned", "Communication", "Output")):
+    for column, name in enumerate(("Interfaces", "Universes", "Output", "Fixtures")):
         card = ttk.LabelFrame(cards_row, text=name, padding=8)
         card.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 6, 0))
         cards_row.columnconfigure(column, weight=1, uniform="hw cards")
@@ -69,20 +83,99 @@ def build_hardware_manager(page, app, *, manager=None):
         cards[name] = (value, detail)
 
     # ----- devices + inspector ------------------------------------------
+    from hardware_monitor import DiagnosticsPanel, OutputMonitor
     middle = ttk.Frame(page)
     middle.pack(fill="x", padx=8, pady=8)
-    inspector = ttk.LabelFrame(middle, text="Interface inspector", padding=10)
+    devices_box = ttk.LabelFrame(middle, text="Interfaces and universe routes", padding=6)
+    devices_box.pack(side="left", fill="both", expand=True)
+
+    def run_rdm_check():
+        """Discovery on every assigned RDM-capable line (operator-approved, never while output runs)."""
+        if getattr(app, "installation_active", False) or getattr(app, "live_output_active", False):
+            messagebox.showinfo("Run RDM check", "Output is on. RDM and DMX output never share an interface: "
+                                "turn Output off, run the check, then turn Output on again.", parent=app.r)
+            return
+        if not allowed():
+            return
+        _version, devices, assignments, _error = snapshot()
+        lines = [d for d in devices if d.present and d.rdm == "Supported" and d.key in {a.key for a in
+                                                                                       assignments.values()}]
+        if not lines:
+            lines = [d for d in devices if d.present and d.rdm == "Supported"]
+        if not lines:
+            messagebox.showinfo("Run RDM check", "No connected interface supports RDM discovery. Fixture "
+                                "presence cannot be checked; transmitted values are still shown.", parent=app.r)
+            return
+        names = ", ".join(d.title for d in lines)
+        if not messagebox.askyesno(
+                "Run RDM check",
+                f"Send RDM discovery and GET requests on the line of {names}?\n\nFixtures are only queried "
+                "(no settings change and no DMX levels are sent), but some older fixtures flicker while RDM "
+                "traffic is on the line. Run it before the show, not during it.", parent=app.r):
+            return
+        for device in lines:
+            manager.request("rdm_discover", device.key)
+        refresh(force=True)
+
+    diagnostics = DiagnosticsPanel(middle, run_rdm_check)
+    diagnostics.frame.pack(side="right", fill="both", padx=(8, 0))
+    diagnostics.frame.configure(width=480)
+
+    def universe_titles():
+        _version, devices, assignments, _error = snapshot()
+        by_key = {d.key: d for d in devices}
+        titles = {}
+        for universe, assignment in assignments.items():
+            if assignment.key.startswith("net:"):
+                _net, protocol, host = assignment.key.split(":", 2)
+                titles[universe] = f"{protocol} {host}"
+            else:
+                device = by_key.get(assignment.key)
+                titles[universe] = device.title if device else "interface not plugged in"
+        return titles
+
+    presence_cache = [{}]
+    monitor = OutputMonitor(page, app, universe_titles, lambda: presence_cache[0])
+    monitor.frame.pack(fill="x", padx=8, pady=(0, 8))
+    app.dmx_monitor = monitor
+
+    # ----- advanced settings (collapsed by default) -------------------------------
+    advanced = tk.Frame(page, background="#0d1823", highlightthickness=1, highlightbackground="#24394a",
+                        padx=10, pady=6)
+    advanced.pack(fill="x", padx=8, pady=(0, 8))
+    advanced_bar = tk.Frame(advanced, background="#0d1823")
+    advanced_bar.pack(fill="x")
+    advanced_open = tk.BooleanVar(page, value=False)
+    advanced_summary = tk.Label(advanced_bar, background="#0d1823", foreground="#a1b4c6", font=("Segoe UI", 9),
+                                anchor="w", justify="left", wraplength=620)
+    advanced_body = ttk.Frame(advanced)
+
+    def toggle_advanced():
+        advanced_open.set(not advanced_open.get())
+        if advanced_open.get():
+            advanced_body.pack(fill="x", pady=(8, 0))
+        else:
+            advanced_body.pack_forget()
+        advanced_button.configure(text=("▾  Advanced settings" if advanced_open.get() else "▸  Advanced settings"))
+
+    advanced_button = ttk.Button(advanced_bar, text="▸  Advanced settings", style="Compact.TButton",
+                                 command=toggle_advanced)
+    advanced_button.pack(side="left")
+    advanced_summary.pack(side="left", padx=(12, 0))
+    ttk.Button(advanced_bar, text="Advanced output review…", style="Compact.TButton",
+               command=open_output).pack(side="right")
+    app.toggle_hardware_advanced = toggle_advanced
+    advanced_top = ttk.Frame(advanced_body)
+    advanced_top.pack(fill="x")
+    inspector = ttk.LabelFrame(advanced_top, text="Interface inspector", padding=10)
     inspector.pack(side="right", fill="y", padx=(8, 0))
     ttk.Frame(inspector, width=300, height=1).pack()
-    devices_box = ttk.LabelFrame(middle, text="USB DMX interfaces", padding=6)
-    devices_box.pack(side="left", fill="both", expand=True)
-    columns = (("manufacturer", "Manufacturer", 100), ("port", "Port", 64), ("serial", "Serial", 80),
-               ("firmware", "Firmware", 62), ("driver", "Driver", 128), ("universe", "Universe", 62),
-               ("rdm", "RDM", 120), ("comms", "Communication", 150))
+    columns = (("identity", "Identity", 120), ("universe", "Universes", 64), ("route", "Route", 110),
+               ("comms", "Status", 140), ("link", "Link · RDM", 110))
     table = ttk.Treeview(devices_box, columns=[c[0] for c in columns], show="tree headings", height=6,
                          selectmode="browse", style="Hw.Treeview")
     table.heading("#0", text="Interface")
-    table.column("#0", width=190, minwidth=120)
+    table.column("#0", width=170, minwidth=120)
     for key, label, width in columns:
         table.heading(key, text=label)
         table.column(key, width=width, minwidth=50, anchor="w")
@@ -91,8 +184,8 @@ def build_hardware_manager(page, app, *, manager=None):
     table.pack(fill="both", expand=True)
     scan_note = ttk.Label(devices_box, style="Muted.TLabel")
     scan_note.pack(anchor="w", pady=(4, 0))
-    rdm_box = ttk.LabelFrame(devices_box, text="RDM devices on the selected interface's line", padding=6)
-    rdm_box.pack(fill="x", pady=(8, 0))
+    rdm_box = ttk.LabelFrame(advanced_top, text="RDM devices on the selected interface's line", padding=6)
+    rdm_box.pack(side="left", fill="both", expand=True)
     rdm_bar = ttk.Frame(rdm_box)
     rdm_bar.pack(fill="x")
     rdm_status = ttk.Label(rdm_bar, style="Muted.TLabel")
@@ -162,7 +255,7 @@ def build_hardware_manager(page, app, *, manager=None):
     hint.pack(anchor="w", pady=(8, 0))
 
     # ----- network nodes ------------------------------------------------
-    network_box = ttk.LabelFrame(page, text="Network DMX nodes (Art-Net · sACN)", padding=6)
+    network_box = ttk.LabelFrame(advanced_body, text="Network DMX nodes (Art-Net · sACN)", padding=6)
     network_box.pack(fill="x", padx=8, pady=(0, 8))
     network_bar = ttk.Frame(network_box)
     network_bar.pack(fill="x")
@@ -232,7 +325,7 @@ def build_hardware_manager(page, app, *, manager=None):
             manager.unassign(number)
         refresh(force=True)
 
-    for label, command in (("Discover Art-Net nodes", discover_nodes),
+    for label, command in (("Discover Art-Net / sACN", discover_nodes),
                            ("Add Art-Net node…", lambda: add_node("Art-Net")),
                            ("Add sACN receiver…", lambda: add_node("sACN"))):
         ttk.Button(network_bar, text=label, style="Compact.TButton", command=command).pack(side="left", padx=(0, 4))
@@ -254,8 +347,8 @@ def build_hardware_manager(page, app, *, manager=None):
         network_status.configure(text=note or "Discover Art-Net nodes, or add a receiver by its IP address")
 
     # ----- routing + engineering tools ----------------------------------
-    lower = ttk.Frame(page)
-    lower.pack(fill="x", padx=8, pady=(0, 8))
+    lower = ttk.Frame(advanced_body)
+    lower.pack(fill="x", pady=(0, 4))
     routing = ttk.LabelFrame(lower, text="Universe routing", padding=6)
     routing.pack(side="left", fill="both", expand=True)
     route_table = ttk.Treeview(routing, columns=("fixtures", "interface", "driver", "port", "state"),
@@ -392,7 +485,13 @@ def build_hardware_manager(page, app, *, manager=None):
         patched = {}
         for fixture in app.patch.fixtures.values():
             patched[fixture.universe] = patched.get(fixture.universe, 0) + 1
+        live_now = getattr(app, "live_output", None)
+        timing_now = monitor.source.timing()
         extra = (tuple(sorted(patched.items())), getattr(app, "installation_active", False),
+                 bool(live_now and live_now.running), bool(live_now and getattr(live_now, "waiting", False)),
+                 getattr(app.patch, "blackout", True), getattr(live_now, "message", ""),
+                 (timing_now or {}).get("frames", 0) // 25, tuple(manager.node_state(k) for k in sorted(
+                     a.key for a in manager.assignments.values() if a.key.startswith("net:"))),
                  tuple(sorted((p, s.get("packets_written"), s.get("write_errors")) for p, s in stats.items())))
         if not force and version == last_version[0] and extra == last_extra[0]:
             return
@@ -401,55 +500,128 @@ def build_hardware_manager(page, app, *, manager=None):
         universe_of = {a.key: u for u, a in assignments.items()}
 
         # cards
-        identified = [d for d in devices if d.identified and d.drivers]
-        attention = [d for d in devices if d.present and not (d.identified and d.drivers)]
-        set_options(cards["Interfaces found"][0], text=str(len([d for d in devices if d.present])))
-        set_options(cards["Interfaces found"][1], 
-            text=f"{len(identified)} ready · {len(attention)} need attention" if devices else "Plug in a USB DMX interface")
+        present = [d for d in devices if d.present and not d.unsupported]
+        identified = [d for d in present if d.identified and d.drivers]
+        unsupported = [d for d in devices if d.unsupported]
+        attention = [d for d in present if not (d.identified and d.drivers)]
+        nodes, _note = manager.network_snapshot()
+        node_keys = {a.key for a in assignments.values() if a.key.startswith("net:")}
+        faults = [d for d in devices if d.status in (FAULT, NO_RESPONSE, UNPLUGGED) and d.key in universe_of]
+        silent = [k for k in node_keys if manager.node_state(k) == "Not answering"]
+        value, detail = cards["Interfaces"]
+        if faults or silent:
+            set_options(value, text=f"{len(faults) + len(silent)} fault{'s' if len(faults) + len(silent) != 1 else ''}",
+                        foreground=BAD)
+            set_options(detail, text=(f"{faults[0].title}: {faults[0].status.lower()}" if faults
+                                      else f"Art-Net node {silent[0].split(':', 2)[2]} not answering ArtPoll"))
+        else:
+            set_options(value, text=f"{len(identified)} ready" if devices or node_keys else "0",
+                        foreground=GOOD if identified or node_keys else ACCENT)
+            set_options(detail, text=(f"{len(identified)} USB · {len(node_keys)} network"
+                                      + (f" · {len(attention)} need attention" if attention else "")
+                                      + (f" · {len(unsupported)} unsupported" if unsupported else ""))
+                        if devices or node_keys else "Plug in a USB DMX interface or add a network node")
         routes, problems = manager.routes()
         needed = sorted(patched)
         covered = [u for u in needed if str(u) in routes]
-        set_options(cards["Universes assigned"][0], text=f"{len(covered)} / {len(needed)}" if needed else str(len(routes)))
+        set_options(cards["Universes"][0], text=f"{len(covered)} / {len(needed)} routed" if needed
+                    else f"{len(routes)} routed")
         missing = [u for u in needed if str(u) not in routes]
-        set_options(cards["Universes assigned"][1], 
-            text=("Patched universes without a route: " + ", ".join(f"{u:02}" for u in missing[:6]))
+        set_options(cards["Universes"][1],
+            text=("Without a route: " + ", ".join(f"U{u}" for u in missing[:6]))
             if missing else "Every patched universe has a route" if needed else "No fixtures patched")
-        faults = [d for d in devices if d.status in (FAULT, NO_RESPONSE, UNPLUGGED) and d.key in universe_of]
-        live = [d for d in devices if d.status in (CONNECTED, IN_OUTPUT)]
-        value, detail = cards["Communication"]
-        if faults:
-            set_options(value, text=f"{len(faults)} fault{'s' if len(faults) != 1 else ''}", foreground=BAD)
-            set_options(detail, text=f"{faults[0].title}: {faults[0].status.lower()}")
-        else:
-            set_options(value, text="OK" if live else "Idle", foreground=GOOD if live else MUTED)
-            set_options(detail, text=f"{len(live)} interface{'s' if len(live) != 1 else ''} responding" if live
-                             else "Connect an interface to monitor it")
         armed = getattr(app, "installation_active", False)
         live_out = getattr(app, "live_output", None)
+        timing = monitor.source.timing()
         if live_out is not None and live_out.running:
-            set_options(cards["Output"][0], text="LIVE · BLACKOUT" if app.patch.blackout else "LIVE", foreground=ACCENT)
+            rate = f"{timing['rate_hz']} Hz" if timing and timing.get("rate_hz") else "Starting"
+            set_options(cards["Output"][0], text=rate + (" · BLACKOUT" if app.patch.blackout else ""),
+                        foreground=ACCENT)
+            set_options(cards["Output"][1], text=(f"{timing['dropped']} dropped · {timing['late']} late · "
+                                                  f"{timing['write_errors']} errors · {live_out.message}"
+                                                  if timing else live_out.message), wraplength=260)
+        elif live_out is not None and getattr(live_out, "waiting", False):
+            set_options(cards["Output"][0], text="Reconnecting", foreground=WARN)
             set_options(cards["Output"][1], text=live_out.message, wraplength=260)
         else:
             set_options(cards["Output"][0], text="ARMED" if armed else "Off", foreground=ACCENT if armed else WARN)
             set_options(cards["Output"][1], text="Installation Output owns the assigned ports" if armed
                                          else (live_out.message if live_out is not None and live_out.message != "Output off"
-                                               else "Press Output (header) to control your fixtures"),
+                                               else "Press Output to control your fixtures"),
                                          wraplength=260)
+        # Output and Blackout mirror the header controls.
+        running = live_out is not None and live_out.running
+        set_options(output_button, text="Output: ON" if running else "Output: RECONNECTING"
+                    if live_out is not None and getattr(live_out, "waiting", False) else "Output: OFF",
+                    style="Active.Compact.TButton" if running else "Compact.TButton")
+        set_options(blackout_button, text="BLACKOUT ON · release" if getattr(app.patch, "blackout", True)
+                    else "BLACKOUT")
 
-        # device table
+        # diagnostics
+        from fixture_diagnostics import diagnose, line_scans, presence
+        from rdm_import import rdm_records
+        records = rdm_records(app.patch)
+        scans = line_scans(devices, assignments)
+        findings = diagnose(app.patch, scans, routes, problems, records, diagnostics_catalog(),
+                            manager.sacn_sources)
+        presence_cache[0] = presence(app.patch, scans, records)
+        answered = sum(1 for state in presence_cache[0].values() if state == "RDM reply")
+        checked = sum(1 for state in presence_cache[0].values() if state != "Not checked")
+        fixtures_total = len(app.patch.fixtures)
+        set_options(cards["Fixtures"][0], text=(f"{answered} / {checked} responding" if checked
+                                                else f"{fixtures_total} patched"),
+                    foreground=GOOD if checked and answered == checked else WARN if checked else ACCENT)
+        serious = [f for f in findings if f.severity != "Info"]
+        set_options(cards["Fixtures"][1], text=(f"{len(serious)} need attention" if serious else "No problems found")
+                    + (" · RDM checked on " + ", ".join(f"U{u}" for u in sorted(scans)) if scans
+                       else " · no RDM check yet"))
+        scanning = any(d.rdm_scan.endswith("…") for d in devices)
+        output_on = armed or getattr(app, "live_output_active", False)
+        diagnostics.run.state(["disabled"] if scanning or output_on else ["!disabled"])
+        diagnostics.show(findings, ("RDM discovery running…" if scanning else
+                                    "Turn Output off to run an RDM check (RDM and output never share a port) · "
+                                    if output_on else "")
+                         + (f"{len(findings)} finding{'s' if len(findings) != 1 else ''}"
+                            + (f" · patch compared with RDM on {', '.join(f'U{u}' for u in sorted(scans))}"
+                               if scans else " · patch and routes checked; run an RDM check to compare fixtures")))
+
+        # interfaces and routes table: USB interfaces, network nodes, other sACN sources
         table.delete(*table.get_children())
-        order = sorted(devices, key=lambda d: (not d.present, not d.identified, d.port))
+        order = sorted(devices, key=lambda d: (d.unsupported, not d.present, not d.identified, d.port))
         for device in order:
-            number = universe_of.get(device.key)
+            numbers = sorted(u for u, a in assignments.items() if a.key == device.key)
+            identity = (" · ".join(part for part in (device.case_serial or device.usb_serial,
+                                                     f"fw {device.firmware}" if device.firmware else "") if part)
+                        or device.probe_note)
+            route = (f"USB · {device.driver}" if device.driver else "—") if not device.unsupported else "—"
+            link = (device.status_detail if device.unsupported else
+                    (f"RDM {device.rdm.lower()}" + (f" · {device.rdm_scan}" if device.rdm_scan else "")))
             table.insert("", "end", iid=device.key, text=device.title,
-                         values=(device.manufacturer or "—", device.port, device.case_serial or device.usb_serial or "—",
-                                 device.firmware or "—", device.driver or "No supported driver",
-                                 f"U{number:02}" if number else "—", device.rdm, comms_text(device, stats)),
+                         values=(identity, ", ".join(f"U{u}" for u in numbers) or "—", route,
+                                 comms_text(device, stats), link),
                          tags=(device.status,))
-        if selected[0] not in by_key:
+        for node in sorted(nodes, key=lambda n: (n.protocol, n.host)):
+            numbers = sorted(u for u, a in assignments.items() if a.key == node.key)
+            state = manager.node_state(node.key) if numbers else "Not checked"
+            table.insert("", "end", iid=node.key, text=node.name or node.long_name or f"{node.protocol} node {node.host}",
+                         values=(f"{node.host} · {node.source}", ", ".join(f"U{u}" for u in numbers) or "—",
+                                 f"{node.protocol} unicast",
+                                 ("Transmitting · " if output_on and numbers else "") + state,
+                                 "Outputs " + (", ".join(f"U{u}" for u in node.universes) or "—")),
+                         tags=(state,))
+        for index, source in enumerate(manager.sacn_sources):
+            table.insert("", "end", iid=f"sacn-source:{index}", text=source.name or "sACN source",
+                         values=(f"{source.host} · {source.long_name}",
+                                 ", ".join(f"U{u}" for u in source.universes[:8]) or "—", "Other sACN source",
+                                 "Other source", "Another console sending sACN"), tags=("Other source",))
+        if selected[0] not in by_key and not (selected[0] and table.exists(selected[0])):
             selected[0] = order[0].key if order else None
-        if selected[0]:
+        if selected[0] and table.exists(selected[0]):
             table.selection_set(selected[0])
+        set_options(advanced_summary, text=(
+            f"Refresh 25 Hz · sACN priority 100, fixed source ID · Art-Net and sACN unicast only · automatic RDM on "
+            f"new interfaces: {'on' if auto_rdm.get() else 'off'} (paused while output is on) · reconnect: "
+            "blackout held"))
         stamp = time.strftime("%H:%M:%S")
         set_options(scan_note, text=(f"Scan error: {error}" if error else
                                   f"Automatic discovery every few seconds · last update {stamp}"))
@@ -582,6 +754,10 @@ def build_hardware_manager(page, app, *, manager=None):
             manager.request_scan()
         if visible:
             refresh()
+            try:
+                monitor.update()
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                set_options(monitor.stats, text=f"Monitor paused: {exc}")
         page.after(400 if visible else 2000, tick)
 
     # Responsive layout: side by side on wide windows, stacked below 1250 px so every
@@ -600,12 +776,15 @@ def build_hardware_manager(page, app, *, manager=None):
         stacked = mode != "wide"
         devices_box.pack_forget()
         inspector.pack_forget()
+        rdm_box.pack_forget()
         if stacked:
             devices_box.pack(side="top", fill="both", expand=True)
+            rdm_box.pack(side="top", fill="x")
             inspector.pack(side="top", fill="x", pady=(8, 0))
         else:
-            inspector.pack(side="right", fill="y", padx=(8, 0))
             devices_box.pack(side="left", fill="both", expand=True)
+            inspector.pack(side="right", fill="y", padx=(8, 0))
+            rdm_box.pack(side="left", fill="both", expand=True)
         routing.pack_forget()
         tools.pack_forget()
         if stacked:
@@ -616,10 +795,15 @@ def build_hardware_manager(page, app, *, manager=None):
             routing.pack(side="left", fill="both", expand=True)
         all_columns = [c[0] for c in columns]
         table.configure(displaycolumns=all_columns if not stacked else
-                        [c for c in all_columns if c not in ("manufacturer", "serial")]
-                        if mode == "medium" else ["port", "driver", "universe", "comms"])
-        compact = {"#0": 165, "port": 58, "firmware": 56, "driver": 118, "universe": 58, "rdm": 108, "comms": 128}
-        table.column("#0", width=compact["#0"] if stacked else 190)
+                        [c for c in all_columns if c != "link"]
+                        if mode == "medium" else ["universe", "comms"])
+        diagnostics.frame.pack_forget()
+        if stacked:
+            diagnostics.frame.pack(in_=middle, side="bottom", fill="x", pady=(8, 0))
+        else:
+            diagnostics.frame.pack(in_=middle, side="right", fill="both", padx=(8, 0))
+        compact = {"#0": 165, "identity": 130, "universe": 60, "route": 110, "comms": 150, "link": 120}
+        table.column("#0", width=compact["#0"] if stacked else 170)
         for key, _label, wide in columns:
             table.column(key, width=compact.get(key, wide) if stacked else wide)
         for key, narrow_width, wide in (("fixtures", 96, 120), ("interface", 160, 200), ("driver", 110, 130),
@@ -640,17 +824,49 @@ def build_hardware_manager(page, app, *, manager=None):
             cards_row.columnconfigure(column, weight=1 if column < per_row else 0,
                                       uniform="hw cards" if column < per_row else "")
         wrap = 290 if not stacked else max(300, min(900, width - 80))
+        advanced_summary.configure(wraplength=max(300, width - 420))
+        monitor.stats.configure(wraplength=max(400, width - 120))
         for label in (title, subtitle, hint):
             label.configure(wraplength=wrap)
 
     page.master.bind("<Configure>", relayout, add="+")
     page.bind("<Map>", relayout, add="+")
 
+    def shown(_event=None):
+        # Opened: draw the current show at once instead of waiting for the next slow tick.
+        refresh(force=True)
+        try:
+            monitor.update(force=True)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+    page.bind("<Map>", shown, add="+")
+    ancestor = page.master
+    while ancestor is not None and not isinstance(ancestor, ttk.Notebook):
+        ancestor = ancestor.master
+    if ancestor is not None:
+        # A notebook tab switch does not send <Map> to widgets inside a scrolled page.
+        ancestor.bind("<<NotebookTabChanged>>",
+                      lambda _e: page.after(60, lambda: shown() if table.winfo_viewable() else None), add="+")
+
     build_bench_tools(tools, app, manager, selected_device)
     app.r.bind("<Destroy>", lambda e: manager.close() if e.widget is app.r else None, add="+")
     refresh(force=True)
     tick()
     return manager
+
+
+_CATALOG = [None]
+
+
+def diagnostics_catalog():
+    """Fixture profiles for RDM identity matching, loaded once (the library is not re-read each refresh)."""
+    if _CATALOG[0] is None:
+        try:
+            from fixture_catalog import load_catalog
+            _CATALOG[0], _problems = load_catalog(include_library=False)
+        except (OSError, ValueError, ImportError):
+            _CATALOG[0] = []
+    return _CATALOG[0]
 
 
 def time_stamp_name():

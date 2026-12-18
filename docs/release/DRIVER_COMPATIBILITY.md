@@ -16,7 +16,7 @@ USB DMX interfaces do not share one protocol. Hardware Manager recognises each i
 | Other DMXking models | DMXking widget | Automatic | None (identified, unsupported) | — | — | Emulated widget |
 | ENTTEC Open DMX USB | Raw FTDI | From USB descriptor (no identity protocol) | `Open DMX (FTDI)`: host-timed break/MAB, 250 kbaud 8N2, bound to the FTDI USB serial | 1 | Not supported | Unit tests of frame sequence |
 | Generic FTDI adapter wired for DMX | Raw FTDI | Operator probe only (no widget reply) | `Open DMX (FTDI)`, offered only after the probe | 1 | Not supported | Unit tests |
-| uDMX, DMX4ALL and other USB DMX | — | Listed if the descriptor mentions DMX | None: shown as unsupported | — | — | Descriptor tests |
+| uDMX (Anyma and clones), Eurolite USB-DMX512 (non-PRO), DMX4ALL, Sunlite/SIUDI, Chauvet | — | Recognised from the USB descriptor (`usb_known_devices.py`); non-serial ones from a read-only USB listing (pyusb, Linux sysfs, macOS IOUSB; serial only on Windows) | None: listed as **Unsupported** with the reason, never opened | — | — | Descriptor tests |
 
 Several interfaces can be used at the same time: each universe is assigned to one interface (or network node), and an interface's single DMX port carries one universe.
 
@@ -25,7 +25,9 @@ Several interfaces can be used at the same time: each universe is assigned to on
 | Protocol | Discovery | Route | Universes | Tested |
 |---|---|---|---|---|
 | Art-Net 4 | **ArtPoll** from Hardware Manager lists nodes, IPs and the app universes their output ports carry (app universe *u* = port-address *u*−1); nodes can also be added by IP | Unicast ArtDMX to the node | Several per node | Packet parsing and fake-socket discovery tests |
-| sACN (E1.31) | E1.31 has no receiver discovery: add receivers by unicast IPv4 | Unicast E1.31 to the receiver, universe *u* | Several per receiver | Unit tests of routes |
+| sACN (E1.31) | E1.31 has no receiver discovery: add receivers by unicast IPv4. Universe discovery (listen only) lists other sACN sources and their universes | Unicast E1.31 to the receiver, universe *u*, priority 100, source ID kept across restarts, sequence per universe | Several per receiver | Unit, fake-socket and loopback tests |
+
+Assigned Art-Net nodes are polled with a unicast ArtPoll every 10 s; one that stops answering is shown as *Not answering* (output keeps sending, because the node may still pass DMX).
 
 Broadcast and multicast DMX output stay disabled by design (explicit unicast receivers only).
 

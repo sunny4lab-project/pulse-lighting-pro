@@ -402,8 +402,8 @@ def install_chrome(app, tabs, programmer, collapse):
 
     def toggle_output():
         live = app.live_output
-        if live.running:
-            live.stop()                 # turning output off never needs a sign-in
+        if live.running or getattr(live, "waiting", False):
+            live.stop()                 # turning output off (or ending a reconnect wait) never needs a sign-in
         elif not live.start() and live.needs_sign_in and hasattr(app, "sign_in"):
             app.sign_in(on_success=toggle_output, reason="Output needs an account that can control hardware.")
         elif live.pending_holds and not live.running:
@@ -429,11 +429,13 @@ def install_chrome(app, tabs, programmer, collapse):
             if not live.running and live.message == SIGN_IN_MESSAGE and getattr(app, "operators", None) \
                     and app.operators.signed_in:
                 live.message = "Output off"     # the operator has signed in since
-            state = (live.running, app.patch.blackout, live.message)
+            waiting = getattr(live, "waiting", False)
+            state = (live.running, waiting, app.patch.blackout, live.message)
             if state == getattr(app, "_painted_output", None):
                 return                  # unchanged: no configure (each one repaints on macOS)
             app._painted_output = state
-            output_button.configure(text="Output: ON" if live.running else "Output: OFF",
+            output_button.configure(text="Output: ON" if live.running else
+                                    "Output: RECONNECTING" if waiting else "Output: OFF",
                                     style="Active.Compact.TButton" if live.running else "Compact.TButton")
             blackout_button.configure(text="BLACKOUT ON · release" if app.patch.blackout else "BLACKOUT")
             text = live.message
