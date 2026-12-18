@@ -91,6 +91,8 @@ This checklist is authoritative. Tick an item only with evidence.
 
 ## Recent changes
 
+- Redesign stage 1 on branch ui/workstation-redesign (simulated and loopback only): design system with the Figma type scale, 100–200 % scaling and five themes applied live; Live / Program / Setup shell with a persistent control bar and collapsible sidebar; Trusted Workstation Mode (remembered operator, configurable idle lock, Administrator step-up, Lock console / Switch operator); playback keeps running through a lock. Details, gaps and benchmarks: docs/REDESIGN_STAGE1.md.
+
 - Hardware & Diagnostics milestone (Figma 68:3; mock USB widgets and 127.0.0.1 loopback only, nothing on physical output, no RDM sent):
   - Interfaces: known interfaces without a driver (uDMX, Eurolite USB-DMX512 non-PRO, DMX4ALL, Sunlite/SIUDI, Chauvet) are listed as Unsupported with the reason and never opened; non-serial ones come from a read-only USB listing (pyusb, Linux sysfs, macOS IOUSB). Widget Pro compatibles such as the Eurolite USB-DMX512 PRO are still identified normally.
   - Network: ArtPoll plus sACN universe discovery (listen only, shows other consoles and warns when one sends a universe this console sends by sACN); assigned Art-Net nodes get a unicast ArtPoll every 10 s while assigned; sACN source ID kept across restarts; sequence numbers per universe.

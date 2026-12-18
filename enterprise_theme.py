@@ -403,11 +403,15 @@ def install_chrome(app, tabs, programmer, collapse):
     footer = ttk.Frame(root, padding=(12, 5))
     footer.pack(side="bottom", fill="x", before=tabs)
     status_segments = {}
+    footer_parts = {}
     for index, key in enumerate(("engine", "output", "routes", "universes", "fixtures", "preview")):
+        rule = None
         if index:
-            ttk.Separator(footer, orient="vertical").pack(side="left", fill="y", padx=10, pady=2)
+            rule = ttk.Separator(footer, orient="vertical")
+            rule.pack(side="left", fill="y", padx=10, pady=2)
         segment = ttk.Frame(footer)
         segment.pack(side="left")
+        footer_parts[key] = (rule, segment)
         dot = ttk.Label(segment, text="●", style="Dot.Off.TLabel")
         dot.pack(side="left", padx=(0, 5))
         text = ttk.Label(segment, style="Muted.TLabel")
@@ -478,7 +482,8 @@ def install_chrome(app, tabs, programmer, collapse):
     app.output_button, app.blackout_button = output_button, blackout_button
     ttk.Spinbox(header, from_=0, to=100, textvariable=app.master, width=4,
                 state="readonly").pack(side="right", padx=(6, 12))
-    ttk.Label(header, text="Master", style="BarMuted.TLabel").pack(side="right")
+    master_label = ttk.Label(header, text="Master", style="BarMuted.TLabel")
+    master_label.pack(side="right")
     output_badge.pack(in_=header, side="right", padx=(0, 16))
     for text, mode in (("LIVE", "Live"), ("PROGRAM", "Program"), ("SETUP", "Setup")):
         button = ttk.Button(modes_row, text=text, style="Mode.TButton", command=lambda m=mode: app.select_mode(m))
@@ -486,7 +491,8 @@ def install_chrome(app, tabs, programmer, collapse):
         app.mode_buttons[mode] = button
     ttk.Button(modes_row, text="STOP", style="Bar.TButton", command=stop_playback).pack(side="right")
     ttk.Button(modes_row, text="HOLD", style="Bar.TButton", command=app.hold_cue).pack(side="right", padx=(0, 6))
-    ttk.Button(modes_row, text="GO · Next cue", style="Go.TButton", command=next_cue).pack(side="right", padx=(0, 6))
+    go_button = ttk.Button(modes_row, text="GO · Next cue", style="Go.TButton", command=next_cue)
+    go_button.pack(side="right", padx=(0, 6))
     cue_status.pack(side="right", padx=(0, 12))
     output_message.pack(in_=modes_row, side="right", padx=(0, 12))
 
@@ -740,6 +746,8 @@ def install_chrome(app, tabs, programmer, collapse):
     compact_requested.trace_add("write", paint_sidebar)
     paint_sidebar()
 
+    bar_state = {}
+
     def adapt_width(event=None):
         if event is not None and event.widget is not root:
             return
@@ -748,11 +756,37 @@ def install_chrome(app, tabs, programmer, collapse):
         if is_narrow != narrow[0]:
             narrow[0] = is_narrow
             paint_sidebar()
+        # On narrow windows (or large text) the bar keeps Output, Blackout, Master, the modes and
+        # GO / HOLD / STOP, and drops what the footer already shows.
+        compact = width < 1250
+        if compact != bar_state.get("compact"):
+            bar_state["compact"] = compact
+            order = ("engine", "output", "routes", "universes", "fixtures", "preview")
+            for key in order:
+                rule, segment = footer_parts[key]
+                if rule is not None:
+                    rule.pack_forget()
+                segment.pack_forget()
+            for key in order:
+                if compact and key in ("routes", "universes", "preview"):
+                    continue
+                rule, segment = footer_parts[key]
+                if rule is not None:
+                    rule.pack(side="left", fill="y", padx=10, pady=2, before=session_status)
+                segment.pack(side="left", before=session_status)
+            if compact:
+                output_badge.pack_forget()
+                cue_status.pack_forget()
+            else:
+                output_badge.pack(in_=header, side="right", padx=(0, 16), after=master_label)
+                cue_status.pack(in_=modes_row, side="right", padx=(0, 12), after=go_button)
+            go_button.configure(text="GO" if compact else "GO · Next cue")
         # The output message repeats the footer; drop it from the mode row when space is short.
         wide = width >= 1500
         if bool(output_message.winfo_manager()) != wide:
             if wide:
-                output_message.pack(in_=modes_row, side="right", padx=(0, 12), before=cue_status)
+                output_message.pack(in_=modes_row, side="right", padx=(0, 12),
+                                    after=cue_status if cue_status.winfo_manager() else go_button)
             else:
                 output_message.pack_forget()
     root.bind("<Configure>", adapt_width, add="+")

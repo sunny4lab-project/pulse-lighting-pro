@@ -1,0 +1,143 @@
+{
+ "startup": {
+  "in_process_s": 0.51,
+  "process_wall_s": 0.85
+ },
+ "sizes": [
+  {
+   "fixtures": 8,
+   "universes": 1,
+   "idle_cpu_percent": 1.3,
+   "idle_rss_mb": 68.5,
+   "active_cpu_percent": 3.3,
+   "active_rss_mb": 69.4,
+   "workspace_switch_ms": {
+    "median": 42.3,
+    "max": 153.1
+   },
+   "programmer_edit_ms": {
+    "median": 0.5,
+    "max": 0.7
+   },
+   "show_save_ms": 1.1,
+   "show_load_ms": 5.1,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 0.17,
+   "dmx_max_interval_ms": 41.8,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": []
+  },
+  {
+   "fixtures": 32,
+   "universes": 1,
+   "idle_cpu_percent": 1.3,
+   "idle_rss_mb": 68.5,
+   "active_cpu_percent": 4.6,
+   "active_rss_mb": 70.5,
+   "workspace_switch_ms": {
+    "median": 39.2,
+    "max": 138.3
+   },
+   "programmer_edit_ms": {
+    "median": 0.9,
+    "max": 1.8
+   },
+   "show_save_ms": 1.6,
+   "show_load_ms": 7.1,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 0.27,
+   "dmx_max_interval_ms": 42.1,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": []
+  },
+  {
+   "fixtures": 128,
+   "universes": 2,
+   "idle_cpu_percent": 1.3,
+   "idle_rss_mb": 69.2,
+   "active_cpu_percent": 8.8,
+   "active_rss_mb": 73.3,
+   "workspace_switch_ms": {
+    "median": 37.1,
+    "max": 130.8
+   },
+   "programmer_edit_ms": {
+    "median": 1.4,
+    "max": 1.8
+   },
+   "show_save_ms": 3.5,
+   "show_load_ms": 20.2,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 0.45,
+   "dmx_max_interval_ms": 42.5,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": []
+  },
+  {
+   "fixtures": 512,
+   "universes": 8,
+   "idle_cpu_percent": 1.4,
+   "idle_rss_mb": 72.0,
+   "active_cpu_percent": 22.0,
+   "active_rss_mb": 81.5,
+   "workspace_switch_ms": {
+    "median": 36.0,
+    "max": 141.7
+   },
+   "programmer_edit_ms": {
+    "median": 0.0,
+    "max": 0.1
+   },
+   "show_save_ms": 11.2,
+   "show_load_ms": 23.7,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 39.97,
+   "dmx_jitter_ms": 3.7,
+   "dmx_max_interval_ms": 54.8,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": []
+  },
+  {
+   "fixtures": 1024,
+   "universes": 16,
+   "idle_cpu_percent": 1.5,
+   "idle_rss_mb": 76.0,
+   "active_cpu_percent": 35.9,
+   "active_rss_mb": 100.2,
+   "workspace_switch_ms": {
+    "median": 53.3,
+    "max": 188.6
+   },
+   "programmer_edit_ms": {
+    "median": 0.0,
+    "max": 0.0
+   },
+   "show_save_ms": 23.2,
+   "show_load_ms": 56.6,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 9.28,
+   "dmx_max_interval_ms": 76.3,
+   "dmx_late": 10,
+   "dmx_dropped": 10,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": []
+  }
+ ]
+}
