@@ -480,6 +480,7 @@ def install_chrome(app, tabs, programmer, collapse):
     output_loop()
     app.toggle_output, app.toggle_blackout = toggle_output, toggle_blackout
     design.keepalives.append(app.live_output.keepalive)     # theme and size changes never trip the watchdog
+    design.guards.append(app.live_output.redraw_guard)
     app.output_button, app.blackout_button = output_button, blackout_button
     ttk.Spinbox(header, from_=0, to=100, textvariable=app.master, width=4,
                 state="readonly").pack(side="right", padx=(6, 12))

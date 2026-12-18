@@ -260,6 +260,7 @@ class DesignSystem:
         self.maps = {}               # style -> {option: original state list}
         self.listeners = []
         self.keepalives = []          # called during long re-theming walks (the output watchdog)
+        self.guards = []              # guard(True) before a theme/size change, guard(False) once laid out
         self._walked = 0
         self._style_configure = None
         self._style_map = None
@@ -449,6 +450,7 @@ class DesignSystem:
         if root is not self.root:
             self.listeners = []
             self.keepalives = []
+            self.guards = []
         self.root = root
         if not self.installed:
             self._install_hooks()
@@ -476,10 +478,31 @@ class DesignSystem:
                                ("*Menu.background", t.panel), ("*Menu.foreground", t.text)):
             root.option_add(pattern, value)
 
+    def _guard(self):
+        """Tell the output a long redraw is coming (Tk then re-lays out every window on its next
+        idle pass, which this call cannot see), and release it once that pass has run."""
+        for guard in list(self.guards):
+            try:
+                guard(True)
+            except (RuntimeError, tk.TclError, AttributeError):
+                pass
+
+        def release():
+            for guard in list(self.guards):
+                try:
+                    guard(False)
+                except (RuntimeError, tk.TclError, AttributeError):
+                    pass
+        try:
+            self.root.after_idle(lambda: self.root.after(500, release))
+        except (tk.TclError, AttributeError):
+            release()
+
     def set_theme(self, name):
         """Re-theme every open window in place. Returns the time taken in ms."""
         if name not in THEMES or THEMES[name] is self.theme:
             return 0.0
+        self._guard()
         import time
         began = time.perf_counter()
         self._beat(150)
@@ -504,6 +527,7 @@ class DesignSystem:
     def set_scale(self, percent):
         import time
         began = time.perf_counter()
+        self._guard()
         self.scale = normalise_scale(percent) / 100
         self._resize_fonts()
         self._reapply_styles()
