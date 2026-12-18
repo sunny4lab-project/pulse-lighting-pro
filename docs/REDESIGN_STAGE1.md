@@ -58,6 +58,17 @@ Startup 0.50 → 0.51 s in process (0.84 → 0.85 s wall). Show save / load at 1
 
 GitHub Actions "Pulse Lighting build" (unit tests and installers on Windows, macOS and Ubuntu) passes on this branch. The universal macOS DMG workflow ("macOS distribution") only runs for `initial-v0.1-prototype` or on manual dispatch, so this branch has the per-platform installers, not the DMG.
 
+Installers verified at commit `b38cdad` (run 50258023228), artifact digests:
+
+| Artifact | SHA-256 |
+|---|---|
+| installer-macos-latest | `b92cd730cbc45647b15078a2e042f07543a4df6b4a179547bc1b80cdc39a38a5` |
+| installer-windows-latest | `96c659afe974a9ba1cfcd64c2db893d00ce0a1d38e706c1475bb7f55febc77f0` |
+| Commissioning-Portable-Windows-x64 | `d6a23341a4e855c37539592c2bc9b94c1253a484ecff3b5ff54c0285de24265f` |
+| installer-ubuntu-latest | `72f7044cd827be8d90f49c55fad03d6c6c4e9a48f01650d05ae6835117aabe9e` |
+
+This page was updated after that run with `[skip ci]`; the code is the same as `b38cdad`.
+
 ## Reproduce
 
 ```
