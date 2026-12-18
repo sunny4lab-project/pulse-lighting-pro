@@ -475,6 +475,10 @@ class DesignSystem:
             self.guards = []
             self.interps = {}          # earlier roots may be destroyed: never call into them again
         self.root = root
+        try:
+            root.bind("<Destroy>", lambda event, r=root: self.release(r) if event.widget is r else None, add="+")
+        except (tk.TclError, AttributeError):
+            pass
         if not self.installed:
             self._install_hooks()
             self.installed = True
@@ -490,9 +494,25 @@ class DesignSystem:
         self._option_defaults()
         return self
 
+    def release(self, root):
+        """Forget a destroyed root. Holding its interpreter alive (fonts, images, callbacks) made Tk
+        on macOS crash when the next Tk root drew, so nothing of it is kept."""
+        tk_app = getattr(root, "tk", None)
+        self.interps.pop(tk_app, None)
+        if root is self.root:
+            self.root = None
+            self.listeners, self.keepalives, self.guards = [], [], []
+        try:
+            import depth_theme
+            depth_theme._IMAGES[:] = [image for image in depth_theme._IMAGES if image.tk is not tk_app]
+        except ImportError:
+            pass
+
     def _option_defaults(self):
         t = self.theme
         root = self.root
+        if root is None:
+            return
         for pattern, value in (("*TCombobox*Listbox.background", t.panel), ("*TCombobox*Listbox.foreground", t.text),
                                ("*TCombobox*Listbox.selectBackground", t.accent_soft),
                                ("*TCombobox*Listbox.selectForeground", t.accent_soft_text),
@@ -565,6 +585,8 @@ class DesignSystem:
         self._reapply_styles()
 
     def _reapply_styles(self):
+        if self.root is None:
+            return
         style = ttk.Style(self.root)
         for name, options in self.styles.items():
             try:
@@ -588,6 +610,8 @@ class DesignSystem:
                     pass
 
     def _recolour(self, widget, old):
+        if widget is None:
+            return
         self._beat()
         new = self.palette
         try:

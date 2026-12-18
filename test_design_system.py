@@ -22,6 +22,7 @@ class DesignSystemTests(unittest.TestCase):
         self.system.set_theme("Midnight")
         self.system.set_scale(100)
         self.root.destroy()
+        del self.root, self.system            # keep no destroyed interpreter alive (macOS Tk)
 
     def size(self, font):
         return abs(tkfont.Font(root=self.root, font=font).actual("size"))
