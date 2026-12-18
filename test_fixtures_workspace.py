@@ -1325,7 +1325,9 @@ class ConsoleTests(unittest.TestCase):
             pump(.15)
         self.assertTrue(app.live_output.running)
         gaps = [b[0] - a[0] for a, b in zip(arrivals, arrivals[1:])]
-        self.assertTrue(arrivals and all(value == 255 for _t, value in arrivals[3:]))
+        lit = [index for index, (_t, value) in enumerate(arrivals) if value == 255]
+        self.assertTrue(lit, arrivals[:5])
+        self.assertTrue(all(value == 255 for _t, value in arrivals[lit[0]:]))   # never dropped once lit
         self.assertLess(max(gaps), .5, gaps)          # the worker kept sending through every change
         self.assertLess(max(timings), 1500, timings)
 

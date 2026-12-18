@@ -10,7 +10,10 @@ from operator_preferences import validate_preferences
 
 class DesignSystemTests(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
+        try:
+            self.root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f"Tk is not available: {exc}")
         self.root.withdraw()
         self.system = ds.install(self.root, "Midnight", 100)
         self.addCleanup(self.cleanup)

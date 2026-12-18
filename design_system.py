@@ -358,6 +358,7 @@ class DesignSystem:
         original_options = tk.Misc._options
 
         def _options(widget, cnf, kw=None):
+            system._follow(widget)
             if kw:
                 cnf = tk._cnfmerge((cnf, kw))
             elif cnf and not isinstance(cnf, dict):
@@ -372,6 +373,7 @@ class DesignSystem:
         original_map = ttk.Style.map
 
         def configure(style, name, query_opt=None, **kw):
+            system._follow(style.master)
             if query_opt is not None or not kw:
                 return original_configure(style, name, query_opt, **kw)
             record = system.styles.setdefault(name, {})
@@ -379,6 +381,7 @@ class DesignSystem:
             return original_configure(style, name, **system._style_values(kw))
 
         def map_(style, name, query_opt=None, **kw):
+            system._follow(style.master)
             if query_opt is not None or not kw:
                 return original_map(style, name, query_opt, **kw)
             system.maps.setdefault(name, {}).update(kw)
@@ -386,6 +389,19 @@ class DesignSystem:
         ttk.Style.configure = configure
         ttk.Style.map = map_
         self._style_configure, self._style_map = original_configure, original_map
+
+    def _follow(self, widget):
+        """Named fonts belong to one Tk interpreter. A widget of another (a second Tk root, as in
+        tests, or after the first root was destroyed) moves the design system to that root, so a
+        font of a dead interpreter is never used (that crashes Tk on macOS)."""
+        tk_app = getattr(widget, "tk", None)
+        if tk_app is None or (self.root is not None and tk_app is self.root.tk):
+            return
+        try:
+            root = widget._root()
+        except AttributeError:
+            return
+        self.install(root)
 
     def _scaled_padding(self, value):
         legacy = 1.33 * self.scale * (1.0 if sys.platform == "darwin" else self.px_factor())

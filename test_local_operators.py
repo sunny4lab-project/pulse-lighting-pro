@@ -80,7 +80,8 @@ class TrustedWorkstationTests(unittest.TestCase):
             first.configure_workstation(trusted=True)
             self.assertEqual(first.timeout, 0)                       # no idle lock on a trusted workstation
             token_file = Path(directory) / "secrets" / "operator-session.secret"
-            self.assertEqual(os.stat(token_file).st_mode & 0o777, 0o600)
+            if os.name != "nt":                                      # Windows has no POSIX modes
+                self.assertEqual(os.stat(token_file).st_mode & 0o777, 0o600)
             token = token_file.read_bytes()
             with closing(sqlite3.connect(Path(directory) / "operators.sqlite3")) as database:
                 stored = database.execute("SELECT token_hash FROM remembered").fetchall()
