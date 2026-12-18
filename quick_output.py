@@ -427,6 +427,11 @@ class LiveOutput:
         if self.session is not None:
             self.session.blackout()
 
+    def keepalive(self):
+        session = self.session
+        if session is not None and hasattr(session, "keepalive"):
+            session.keepalive()
+
     def _tick(self):
         self._job = None
         if self.session is None:

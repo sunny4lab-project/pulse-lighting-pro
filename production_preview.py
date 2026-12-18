@@ -133,6 +133,13 @@ class SimulatedOutput:
                 raise RuntimeError("Simulation is not armed")
             self._last=self._clock(),self.plan.safe_frames() if self._blackout_latched else frames
 
+    def keepalive(self):
+        """The Tk thread is busy but alive (a long redraw such as a theme change): refresh the
+        heartbeat with the frame already being sent, so the watchdog does not black the rig out."""
+        with self._lock:
+            if self._thread is not None and not self._stop.is_set() and not self.fault:
+                self._last=self._clock(),self._last[1]
+
     def blackout(self):
         with self._lock:
             if self._last is not None:

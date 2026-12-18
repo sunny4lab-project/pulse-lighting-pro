@@ -255,11 +255,12 @@ class DesignSystem:
         self.palette = Palette(self.theme)
         self.scale = DEFAULT_SCALE / 100
         self.family = None
-        self.fonts = {}
-        self.legacy_fonts = {}
+        self.interps = {}             # Tk interpreter -> its root, where the named fonts exist
         self.styles = {}             # style -> {option: original value}
         self.maps = {}               # style -> {option: original state list}
         self.listeners = []
+        self.keepalives = []          # called during long re-theming walks (the output watchdog)
+        self._walked = 0
         self._style_configure = None
         self._style_map = None
         self._options = None
@@ -289,17 +290,47 @@ class DesignSystem:
                 return name
         return tkfont.nametofont("TkDefaultFont", root=self.root).actual("family")
 
-    def font(self, role):
-        """Named font for a type role ('body', 'section.bold' …)."""
-        font = self.fonts.get(role)
-        if font is None:
-            size, weight = TYPE.get(role, TYPE["body"])
-            font = tkfont.Font(root=self.root, name=f"Pulse.{role}", family=self.family,
-                               size=-self.px(size), weight=weight, exists=False)
-            self.fonts[role] = font
-        return font
+    # Fonts are created with plain Tcl commands, never as tkinter Font objects: a Font object's
+    # destructor calls into its interpreter, and an interpreter that is already destroyed (a second
+    # Tk root, as in tests) crashes Tk on macOS. Each interpreter gets the fonts once.
+    def _ensure_fonts(self, root):
+        tk_app = getattr(root, "tk", None)
+        if tk_app is None or tk_app in self.interps:
+            return tk_app is not None
+        try:
+            existing = set(tk_app.splitlist(tk_app.call("font", "names")))
+            for role, (size, weight) in TYPE.items():
+                name = f"Pulse.{role}"
+                options = ("-family", self.family or "TkDefaultFont", "-size", -self.px(size), "-weight", weight)
+                tk_app.call("font", "configure" if name in existing else "create", name, *options)
+        except tk.TclError:
+            return False
+        self.interps[tk_app] = root
+        self._configure_defaults(tk_app)
+        return True
 
-    def legacy_font(self, value):
+    def _configure_defaults(self, tk_app):
+        for name, role in (("TkDefaultFont", "body"), ("TkTextFont", "body"), ("TkMenuFont", "body"),
+                           ("TkHeadingFont", "body.bold"), ("TkCaptionFont", "label.bold"),
+                           ("TkSmallCaptionFont", "secondary"), ("TkTooltipFont", "secondary"),
+                           ("TkIconFont", "body")):
+            size, weight = TYPE[role]
+            try:
+                tk_app.call("font", "configure", name, "-family", self.family or "TkDefaultFont",
+                            "-size", -self.px(size), "-weight", weight)
+            except tk.TclError:
+                pass
+        try:
+            tk_app.call("font", "configure", "TkFixedFont", "-size", -self.px(15))
+        except tk.TclError:
+            pass
+
+    def font(self, role, root=None):
+        """Name of the named font for a type role ('body', 'section.bold' …)."""
+        self._ensure_fonts(root or self.root)
+        return f"Pulse.{role if role in TYPE else 'body'}"
+
+    def legacy_font(self, value, root=None):
         """Named font for a page font tuple, or the value unchanged."""
         if not isinstance(value, tuple) or len(value) < 2 or value[0] not in LEGACY_FAMILIES:
             return value
@@ -311,30 +342,23 @@ class DesignSystem:
         role = LEGACY_SIZE_ROLE.get(size, "display" if size > 22 else "secondary")
         if bold and not role.endswith(".bold") and role in ("secondary", "body", "label"):
             role += ".bold"
-        return str(self.font(role))
+        if not self._ensure_fonts(root or self.root):
+            return value
+        return f"Pulse.{role}"
 
     def _resize_fonts(self):
-        for role, font in self.fonts.items():
-            size, weight = TYPE.get(role, TYPE["body"])
-            font.configure(family=self.family, size=-self.px(size), weight=weight)
-        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
-                     "TkSmallCaptionFont", "TkTooltipFont", "TkIconFont"):
+        for tk_app in list(self.interps):
             try:
-                role = {"TkHeadingFont": "body.bold", "TkCaptionFont": "label.bold",
-                        "TkSmallCaptionFont": "secondary", "TkTooltipFont": "secondary"}.get(name, "body")
-                size, weight = TYPE[role]
-                tkfont.nametofont(name, root=self.root).configure(family=self.family, size=-self.px(size),
-                                                                  weight=weight)
+                for role, (size, weight) in TYPE.items():
+                    tk_app.call("font", "configure", f"Pulse.{role}", "-family", self.family or "TkDefaultFont",
+                                "-size", -self.px(size), "-weight", weight)
             except tk.TclError:
-                pass
-        try:
-            fixed = tkfont.nametofont("TkFixedFont", root=self.root)
-            fixed.configure(size=-self.px(15))
-        except tk.TclError:
-            pass
+                del self.interps[tk_app]          # that interpreter has gone
+                continue
+            self._configure_defaults(tk_app)
 
     # ---- hooks
-    def _translate(self, cnf):
+    def _translate(self, cnf, root=None):
         if not cnf:
             return cnf
         changed = None
@@ -344,7 +368,7 @@ class DesignSystem:
             if name in COLOR_OPTIONS and isinstance(value, str) and value[:1] == "#":
                 new = palette(value)
             elif name == "font" and isinstance(value, tuple):
-                new = self.legacy_font(value)
+                new = self.legacy_font(value, root)
             else:
                 continue
             if new is not value:
@@ -358,13 +382,12 @@ class DesignSystem:
         original_options = tk.Misc._options
 
         def _options(widget, cnf, kw=None):
-            system._follow(widget)
             if kw:
                 cnf = tk._cnfmerge((cnf, kw))
             elif cnf and not isinstance(cnf, dict):
                 cnf = tk._cnfmerge(cnf)
             if isinstance(cnf, dict):
-                cnf = system._translate(cnf)
+                cnf = system._translate(cnf, widget)
             return original_options(widget, cnf)
         tk.Misc._options = _options
         self._options = original_options
@@ -373,35 +396,20 @@ class DesignSystem:
         original_map = ttk.Style.map
 
         def configure(style, name, query_opt=None, **kw):
-            system._follow(style.master)
             if query_opt is not None or not kw:
                 return original_configure(style, name, query_opt, **kw)
             record = system.styles.setdefault(name, {})
             record.update(kw)
-            return original_configure(style, name, **system._style_values(kw))
+            return original_configure(style, name, **system._style_values(kw, style.master))
 
         def map_(style, name, query_opt=None, **kw):
-            system._follow(style.master)
             if query_opt is not None or not kw:
                 return original_map(style, name, query_opt, **kw)
             system.maps.setdefault(name, {}).update(kw)
-            return original_map(style, name, **system._map_values(kw))
+            return original_map(style, name, **system._map_values(kw, style.master))
         ttk.Style.configure = configure
         ttk.Style.map = map_
         self._style_configure, self._style_map = original_configure, original_map
-
-    def _follow(self, widget):
-        """Named fonts belong to one Tk interpreter. A widget of another (a second Tk root, as in
-        tests, or after the first root was destroyed) moves the design system to that root, so a
-        font of a dead interpreter is never used (that crashes Tk on macOS)."""
-        tk_app = getattr(widget, "tk", None)
-        if tk_app is None or (self.root is not None and tk_app is self.root.tk):
-            return
-        try:
-            root = widget._root()
-        except AttributeError:
-            return
-        self.install(root)
 
     def _scaled_padding(self, value):
         legacy = 1.33 * self.scale * (1.0 if sys.platform == "darwin" else self.px_factor())
@@ -411,26 +419,27 @@ class DesignSystem:
             return round(value * legacy)
         return value
 
-    def _style_values(self, kw):
+    def _style_values(self, kw, root=None):
         out = {}
         for key, value in kw.items():
             if key in COLOR_OPTIONS and isinstance(value, str) and value[:1] == "#":
                 value = self.palette(value)
             elif key == "font":
-                value = self.legacy_font(value) if isinstance(value, tuple) else value
+                value = self.legacy_font(value, root) if isinstance(value, tuple) else value
             elif key in ("padding", "arrowsize", "sliderlength", "thickness", "rowheight"):
                 value = self._scaled_padding(value)
             out[key] = value
         return out
 
-    def _map_values(self, kw):
+    def _map_values(self, kw, root=None):
         out = {}
         for key, states in kw.items():
             if key in COLOR_OPTIONS:
                 states = [tuple(part if i < len(item) - 1 else self.palette(part) for i, part in enumerate(item))
                           for item in states]
             elif key == "font":
-                states = [tuple(part if i < len(item) - 1 else self.legacy_font(part) for i, part in enumerate(item))
+                states = [tuple(part if i < len(item) - 1 else self.legacy_font(part, root)
+                                for i, part in enumerate(item))
                           for item in states]
             out[key] = states
         return out
@@ -438,8 +447,8 @@ class DesignSystem:
     # ---- install and change
     def install(self, root, theme=None, scale=None):
         if root is not self.root:
-            self.fonts = {}            # named fonts belong to one Tk interpreter
             self.listeners = []
+            self.keepalives = []
         self.root = root
         if not self.installed:
             self._install_hooks()
@@ -450,9 +459,9 @@ class DesignSystem:
             self.palette = Palette(self.theme)
         if scale is not None:
             self.scale = normalise_scale(scale) / 100
+        self.interps.pop(getattr(root, "tk", None), None)
+        self._ensure_fonts(root)
         self._resize_fonts()
-        for role in TYPE:
-            self.font(role)
         self._option_defaults()
         return self
 
@@ -473,6 +482,7 @@ class DesignSystem:
             return 0.0
         import time
         began = time.perf_counter()
+        self._beat(150)
         old = self.palette
         self.theme = THEMES[name]
         self.palette = Palette(self.theme)
@@ -521,7 +531,18 @@ class DesignSystem:
             except tk.TclError:
                 pass
 
+    def _beat(self, amount=1):
+        self._walked += amount
+        if self._walked >= 150:
+            self._walked = 0
+            for keepalive in list(self.keepalives):
+                try:
+                    keepalive()
+                except (RuntimeError, tk.TclError, AttributeError):
+                    pass
+
     def _recolour(self, widget, old):
+        self._beat()
         new = self.palette
         try:
             keys = widget.keys()
@@ -557,6 +578,7 @@ class DesignSystem:
         new = self.palette
         call = canvas.tk.call
         for item in call(canvas._w, "find", "all"):
+            self._beat()
             try:
                 config = call(canvas._w, "itemconfigure", item)
             except tk.TclError:
