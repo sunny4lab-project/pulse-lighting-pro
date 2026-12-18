@@ -14,7 +14,7 @@ mock USB widgets). Nothing in this stage was tested on physical hardware or on a
 | Type scale | Figma sizes at 100 %: secondary 14, body 16, labels 17, values/sections 21, subheadings 24, page 28, display 32 px. Every existing page font is mapped to a role; nothing renders below 14 px. | `design_system.py` (`TYPE`, `LEGACY_SIZE_ROLE`) |
 | Interface scaling | 100 / 125 / 150 / 175 / 200 %, applied in place (named fonts and ttk paddings), no restart. Display DPI is handled separately (Windows/Linux pixels-per-point; macOS logical points, Retina doubling by the OS). Older 80–150 % settings map to the nearest step. | `design_system.py`, `interface_settings.py`, `operator_preferences.py` |
 | Themes | Midnight (navy/cyan, the existing palette), Graphite (charcoal/lime, from 80:1036), Performance (plum/amber, 80:1358), Studio Light (ivory/forest, 80:1485), High Contrast (black/white). Every page inherits: page colours are mapped by role (surface ramp, accent, good, warning, fault); fixture, beam and effect colours are left alone. Switching re-themes open windows, canvases, table tags, ttk styles and the bevel images in place. | `design_system.py`, `depth_theme.repaint_all` |
-| Live theme/scale changes | 137–215 ms per change on the full console; the output worker keeps sending (loopback test: no gap over 0.5 s, levels unchanged). | `test_fixtures_workspace.test_theme_and_scale_changes_do_not_interrupt_output` |
+| Live theme/scale changes | Including Tk's re-layout of every window: theme 0.3–0.4 s, text size 0.9–1.4 s on the test machine. During a change the output watchdog allows 10 s instead of 2 s and the frame being sent stays the same, so the rig is never blacked out by a slow redraw (loopback test: no gap over 0.5 s, levels unchanged). | `test_fixtures_workspace.test_theme_and_scale_changes_do_not_interrupt_output`, `LiveOutput.redraw_guard` |
 | Persistent control bar | PULSE · LIGHTING PRO, current show, output state, Master, Output ON/OFF, Blackout, on every workspace. | `enterprise_theme.install_chrome` |
 | Operating modes | LIVE / PROGRAM / SETUP switch; GO, HOLD and STOP beside it so they stay reachable with the sidebar collapsed. | same |
 | Sidebar | Workspaces grouped OPERATE / PROGRAM / SYSTEM, collapsible to icons (button, Ctrl+\, Settings), auto-collapsed on narrow windows, scrolls on short windows, Lock console and Switch operator pinned at the bottom; state remembered. | same |
@@ -35,7 +35,8 @@ mock USB widgets). Nothing in this stage was tested on physical hardware or on a
 
 ## Known limitations
 
-- A theme change walks every widget: 137–215 ms on the Tk thread with the whole console open. The output worker is unaffected; a fade on screen pauses for that time.
+- A theme change walks every widget and a text-size change re-lays out every workspace (all are built at start-up): up to 1.4 s on the Tk thread here, more on slow machines. Output keeps sending the current frame; fades and the screen pause for that time, so change the text size before the show, not during a fade.
+- On macOS the console keeps the system UI font family and only changes sizes (Inter is used on Windows and Linux when installed).
 - The colour mapping is one-to-one by nudging near-identical results by one RGB step; colours are role-accurate, not a hand-tuned per-page palette.
 - The token file backend (Linux) relies on OS file permissions; anyone with access to this OS account can restore the session, as intended for a trusted workstation.
 

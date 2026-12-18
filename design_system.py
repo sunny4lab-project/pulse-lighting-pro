@@ -285,6 +285,10 @@ class DesignSystem:
 
     # ---- fonts
     def _pick_family(self):
+        if sys.platform == "darwin":
+            # Aqua's standard fonts stay the system UI family (re-familying them is not safe across
+            # several Tk interpreters on macOS); the type scale changes their size only.
+            return None
         families = set(tkfont.families(self.root))
         for name in ("Inter", "Segoe UI", "SF Pro Text", "Helvetica Neue"):
             if name in families:
@@ -302,13 +306,21 @@ class DesignSystem:
             existing = set(tk_app.splitlist(tk_app.call("font", "names")))
             for role, (size, weight) in TYPE.items():
                 name = f"Pulse.{role}"
-                options = ("-family", self.family or "TkDefaultFont", "-size", -self.px(size), "-weight", weight)
+                options = ("-family", self._family_for(tk_app), "-size", -self.px(size), "-weight", weight)
                 tk_app.call("font", "configure" if name in existing else "create", name, *options)
         except tk.TclError:
             return False
         self.interps[tk_app] = root
         self._configure_defaults(tk_app)
         return True
+
+    def _family_for(self, tk_app):
+        if self.family:
+            return self.family
+        try:
+            return str(tk_app.call("font", "actual", "TkDefaultFont", "-family"))
+        except tk.TclError:
+            return "Helvetica"
 
     def _configure_defaults(self, tk_app):
         for name, role in (("TkDefaultFont", "body"), ("TkTextFont", "body"), ("TkMenuFont", "body"),
@@ -317,8 +329,8 @@ class DesignSystem:
                            ("TkIconFont", "body")):
             size, weight = TYPE[role]
             try:
-                tk_app.call("font", "configure", name, "-family", self.family or "TkDefaultFont",
-                            "-size", -self.px(size), "-weight", weight)
+                family = ("-family", self.family) if self.family else ()
+                tk_app.call("font", "configure", name, *family, "-size", -self.px(size), "-weight", weight)
             except tk.TclError:
                 pass
         try:
@@ -351,7 +363,7 @@ class DesignSystem:
         for tk_app in list(self.interps):
             try:
                 for role, (size, weight) in TYPE.items():
-                    tk_app.call("font", "configure", f"Pulse.{role}", "-family", self.family or "TkDefaultFont",
+                    tk_app.call("font", "configure", f"Pulse.{role}", "-family", self._family_for(tk_app),
                                 "-size", -self.px(size), "-weight", weight)
             except tk.TclError:
                 del self.interps[tk_app]          # that interpreter has gone
@@ -489,31 +501,28 @@ class DesignSystem:
                                ("*Menu.background", t.panel), ("*Menu.foreground", t.text)):
             root.option_add(pattern, value)
 
-    def _guard(self):
-        """Tell the output a long redraw is coming (Tk then re-lays out every window on its next
-        idle pass, which this call cannot see), and release it once that pass has run."""
+    def _guard(self, active):
+        """Tell the output a long redraw is in progress (10 s watchdog allowance), or that it is over."""
         for guard in list(self.guards):
             try:
-                guard(True)
+                guard(active)
             except (RuntimeError, tk.TclError, AttributeError):
                 pass
 
-        def release():
-            for guard in list(self.guards):
-                try:
-                    guard(False)
-                except (RuntimeError, tk.TclError, AttributeError):
-                    pass
+    def _settle(self):
+        """Run Tk's re-layout and redraw now, inside the guarded window, then release the guard."""
         try:
-            self.root.after_idle(lambda: self.root.after(500, release))
+            self.root.update_idletasks()
         except (tk.TclError, AttributeError):
-            release()
+            pass
+        self._beat(150)
+        self._guard(False)
 
     def set_theme(self, name):
         """Re-theme every open window in place. Returns the time taken in ms."""
         if name not in THEMES or THEMES[name] is self.theme:
             return 0.0
-        self._guard()
+        self._guard(True)
         import time
         began = time.perf_counter()
         self._beat(150)
@@ -533,12 +542,13 @@ class DesignSystem:
                 listener("theme")
             except tk.TclError:
                 pass
+        self._settle()
         return (time.perf_counter() - began) * 1000
 
     def set_scale(self, percent):
         import time
         began = time.perf_counter()
-        self._guard()
+        self._guard(True)
         self.scale = normalise_scale(percent) / 100
         self._resize_fonts()
         self._reapply_styles()
@@ -547,6 +557,7 @@ class DesignSystem:
                 listener("scale")
             except tk.TclError:
                 pass
+        self._settle()
         return (time.perf_counter() - began) * 1000
 
     def refresh_dpi(self):
