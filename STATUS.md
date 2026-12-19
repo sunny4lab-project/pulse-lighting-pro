@@ -92,6 +92,7 @@ This checklist is authoritative. Tick an item only with evidence.
 ## Recent changes
 
 - Redesign stage 1 on branch ui/workstation-redesign (simulated and loopback only): design system with the Figma type scale, 100–200 % scaling and five themes applied live; Live / Program / Setup shell with a persistent control bar and collapsible sidebar; Trusted Workstation Mode (remembered operator, configurable idle lock, Administrator step-up, Lock console / Switch operator); playback keeps running through a lock. Details, gaps and benchmarks: docs/REDESIGN_STAGE1.md.
+- Redesign phases 3–8 on ui/workstation-redesign (simulated and loopback only): Live Performance Deck (Figma 80:1358), Program Studio Workbench shell and Hardware & Diagnostics (80:1036), Setup Guided Setup (80:1485), workspace layout settings and persistence, Integration Center, text-size change 0.8–1.4 s → 0.2–0.5 s locally. Missing Figma frames for the other Program pages are listed in docs/REDESIGN_PHASE3.md with benchmarks, regression results and limitations.
 
 - Hardware & Diagnostics milestone (Figma 68:3; mock USB widgets and 127.0.0.1 loopback only, nothing on physical output, no RDM sent):
   - Interfaces: known interfaces without a driver (uDMX, Eurolite USB-DMX512 non-PRO, DMX4ALL, Sunlite/SIUDI, Chauvet) are listed as Unsupported with the reason and never opened; non-serial ones come from a read-only USB listing (pyusb, Linux sysfs, macOS IOUSB). Widget Pro compatibles such as the Eurolite USB-DMX512 PRO are still identified normally.
