@@ -83,7 +83,7 @@ def verify():
         "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Timeline",
         "Show Control":"Show Control",
         "Effects":"Effects Engine","Hardware":"Network Center","Scenes":"Scenes and Cues",
-        "Shows":"Show Manager","Settings":"Settings",
+        "Shows":"Show Manager","Settings":"Settings","Integrations":"Integration Center",
     }
     def internal_workspace(caption):
         notebook.select(next(tab for tab in notebook.tabs() if notebook.tab(tab, "text") == caption))
@@ -107,7 +107,8 @@ def verify():
             require(notebook.tab(notebook.select(),"text")==tab, f"Navigation failed for {name}")
             require(bool(app.executor_shell.winfo_manager())==(name!="Visualizer"), "Visualizer panels did not toggle")
             require(not app.legacy_header.winfo_ismapped(), "Legacy controls leaked into enterprise")
-        assert not {"Legacy", "Director", "Remote", "Integrations", "Discovery", "Groups"}.intersection(controls)
+        # The Integration Center is the one entry to external control; the raw pages stay internal.
+        assert not {"Legacy", "Director", "Remote", "Discovery", "Groups"}.intersection(controls)
         internal_workspace("Individual / Groups")
         app.fields["Offsets"].set("Dimmer:1,Pan:2,Tilt:3,Red:4,Green:5,Blue:6")
         controls["Add fixture"].invoke()

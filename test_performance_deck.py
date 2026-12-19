@@ -209,6 +209,28 @@ class PerformanceDeckTests(unittest.TestCase):
         self.assertEqual(app.current_workspace(), "Programmer")
         app.select_mode("Live")
 
+    def test_integration_center_reports_live_state_only(self):
+        app = self.app
+        app.select_workspace("Integration Center", "Integrations")
+        self.root.update()
+        center = app.integration_center
+        center.refresh(force=True)
+        names = list(center.cards)
+        self.assertEqual(names[:2], ["OSC", "Companion and Stream Deck"])
+        self.assertIn("Browser remote", names)
+        self.assertEqual(center.cards["OSC"]["value"].cget("text"), "Stopped")
+        port = app.osc_input.start(0)
+        try:
+            center.refresh(force=True)
+            self.assertEqual(center.cards["OSC"]["value"].cget("text"), "Listening")
+            self.assertIn(f"127.0.0.1:{port}", center.cards["OSC"]["text"].cget("text"))
+        finally:
+            app.osc_input.stop()
+        from integration_center import midi_backend
+        midi = center.cards["MIDI"]["value"].cget("text")
+        self.assertEqual(midi, "Closed" if midi_backend() else "Not available")
+        app.select_mode("Live")
+
     def test_guided_setup_next_step_follows_the_rig(self):
         app = self.app
         app.select_mode("Setup")

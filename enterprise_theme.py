@@ -711,6 +711,10 @@ def install_chrome(app, tabs, programmer, collapse):
     tabs.add(setup_page, text="Guided Setup")
     build_guided_setup(setup_page, app)
 
+    from integration_center import build_integration_center
+    build_integration_center(scroll_workspace(tabs, "Integration Center"), app,
+                             lambda caption: app.select_workspace(caption, "Integrations"))
+
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     # Program sidebar (Figma 80:1036 "Workspaces"): every workspace, grouped. "Live" opens the Live
     # mode (Performance Deck). "Executors" keeps the executor fader bank of the former Live page
