@@ -195,6 +195,34 @@ class PerformanceDeckTests(unittest.TestCase):
             self.assertTrue(app.output_button.winfo_manager() and app.blackout_button.winfo_manager(), mode)
         app.select_mode("Live")
 
+    def test_playback_and_quick_looks_fit_1280x720_and_1366x768(self):
+        """GO, PREVIOUS, HOLD, STOP, Release, Cue stack settings and all quick looks are on screen
+        without scrolling on the two common small screens (100 % text)."""
+        app, deck, root = self.app, self.deck, self.root
+        import design_system as ds
+        if round(ds.SYSTEM.scale * 100) != 100:
+            self.skipTest("measured at 100 % text")
+        root.deiconify()
+        self.addCleanup(root.withdraw)
+        for size in ("1280x720", "1366x768"):
+            root.geometry(size + "+0+0")
+            end = time.monotonic() + 1.5
+            while time.monotonic() < end:
+                root.update()
+                time.sleep(.02)
+            view = deck.scroll.canvas
+            top, bottom = view.winfo_rooty(), view.winfo_rooty() + view.winfo_height()
+            left, right = view.winfo_rootx(), view.winfo_rootx() + view.winfo_width()
+            keys = [deck.previous_button, deck.go_button, deck.hold_button, deck.stop_button,
+                    deck.release_button, deck.settings_button, *deck.look_buttons.values()]
+            for key in keys:
+                self.assertTrue(key.winfo_ismapped(), (size, key.cget("text")))
+                self.assertGreaterEqual(key.winfo_rooty(), top, (size, key.cget("text")))
+                self.assertLessEqual(key.winfo_rooty() + key.winfo_height(), bottom, (size, key.cget("text")))
+                self.assertGreaterEqual(key.winfo_rootx(), left, (size, key.cget("text")))
+                self.assertLessEqual(key.winfo_rootx() + key.winfo_width(), right, (size, key.cget("text")))
+            self.assertEqual(deck.scroll.canvas.yview(), (0.0, 1.0), size)
+
     def test_live_panels_can_be_hidden_and_are_remembered(self):
         app, deck = self.app, self.deck
         deck.set_panels(preview=False, looks=False)

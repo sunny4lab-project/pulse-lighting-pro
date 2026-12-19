@@ -277,6 +277,17 @@ class PerformanceDeck:
             else:
                 cues.grid()
             self.controls.rowconfigure(0, minsize=px(70 if short else 96))
+            tight = "Tight." if short else ""
+            self.previous_button.configure(style=tight + "Deck.TButton")
+            self.go_button.configure(style=tight + "Deck.Big.Go.TButton" if not short else "Tight.Big.Go.TButton")
+            for button in (self.stop_button, self.release_button, self.settings_button):
+                button.configure(style=tight + "Bar.TButton")
+            for button in self.look_buttons.values():
+                button.configure(style=tight + "Look.TButton")
+            for column, size in ((0, 130), (1, 260), (2, 150)):
+                self.controls.columnconfigure(column, minsize=px(size * (.8 if short else 1)))
+            self.wide = None
+            self.page.after_idle(self.adapt)          # again once the new key sizes are known
             self.stage.configure(height=px(90 if short else 160))
             self.looks_grid.rowconfigure(0, minsize=px(52 if short else 69))
             self.looks_grid.rowconfigure(1, minsize=px(52 if short else 69))
@@ -474,7 +485,8 @@ class PerformanceDeck:
         self.go_button.state(["disabled"] if paused or not rows else ["!disabled"])
         self.previous_button.state(["!disabled"] if current is not None and current[0] > 1 else ["disabled"])
         set_text(self.hold_button, "RESUME" if held else "HOLD")
-        self.hold_button.configure(style="Active.Deck.TButton" if held else "Deck.TButton")
+        tight = "Tight." if self.short else ""
+        self.hold_button.configure(style=tight + ("Active.Deck.TButton" if held else "Deck.TButton"))
         set_text(self.looks_target, "Live output" if output_on else "Preview")
         set_text(self.stage_tag, "LIVE OUTPUT" if output_on else "SIMULATED PREVIEW")
         if output_on:

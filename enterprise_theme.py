@@ -121,6 +121,14 @@ def configure_console_styles(root):
     style.configure("Active.Deck.TButton", font=str(ds.font("section")), padding=(12, 10), foreground="#c8f5eb")
     style.configure("Deck.Big.Go.TButton", font=str(ds.font("page")), padding=(16, 12))
     style.configure("Look.TButton", font=str(ds.font("label.bold")), padding=(10, 10))
+    # The same keys on a short window (1280 × 720, 1366 × 768): smaller type and padding, so the
+    # playback keys and the quick looks fit side by side with nothing scrolled away.
+    style.configure("Tight.Deck.TButton", font=str(ds.font("label.bold")), padding=(8, 6))
+    style.configure("Tight.Active.Deck.TButton", font=str(ds.font("label.bold")), padding=(8, 6),
+                    foreground="#c8f5eb")
+    style.configure("Tight.Big.Go.TButton", font=str(ds.font("subheading")), padding=(10, 8))
+    style.configure("Tight.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6))
+    style.configure("Tight.Look.TButton", font=str(ds.font("body.bold")), padding=(6, 6))
     # Guided Setup (Figma 80:1485): primary actions, the step tabs.
     style.configure("Primary.TButton", font=str(ds.font("button")), padding=(22, 8), foreground="#04222a")
     style.configure("Primary.Big.TButton", font=str(ds.font("subheading")), padding=(16, 10), foreground="#04222a")
