@@ -1935,6 +1935,20 @@ if __name__=="__main__":
     enable_windows_dpi()
     root=tk.Tk()
     app=EnterpriseConsole(root)
+    if len(sys.argv)==3 and sys.argv[1]=="--measure-interface":
+        # Acceptance on the real installed application (Windows, macOS, Linux): time text-size and
+        # theme changes on five pages and write them as JSON. Simulated output only; the operator's
+        # settings are restored afterwards.
+        import json as _json, platform as _platform
+        from interface_measure import measure_interface
+        _result=measure_interface(app,root)
+        _result["platform"]={"system":_platform.platform(),"python":_platform.python_version(),
+                             "frozen":bool(getattr(sys,"frozen",False)),"tk":root.tk.call("info","patchlevel"),
+                             "windowing":root.tk.call("tk","windowingsystem")}
+        Path(sys.argv[2]).write_text(_json.dumps(_result,indent=2))
+        print(_json.dumps(_result))
+        app.quit()
+        raise SystemExit(0)
     _preferences=app.operator_preferences
     if sys.argv[1:]==["--smoke-test"] or ("workspace_mode" not in _preferences
                                            and _preferences.get("start_mode","Last used")=="Last used"):

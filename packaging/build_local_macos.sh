@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Local macOS acceptance build (no hosted runner). Run from the repository root on a Mac with
+# Python 3.12 (python.org or Homebrew):  bash packaging/build_local_macos.sh
+# Produces installers/PulseLightingPro-macOS-local.dmg (ad-hoc signed, this Mac's architecture),
+# runs the packaged smoke test and writes installers/interface-timing-macos.json measured on the
+# packaged app. Nothing is sent to any DMX interface.
+set -euo pipefail
+python=${PYTHON:-python3.12}
+"$python" -m venv .build-venv
+. .build-venv/bin/activate
+python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18'
+rm -rf build dist staging
+python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro \
+  --add-data reference_artwork:reference_artwork --add-data fonts:fonts --hidden-import serial enterprise_console.py
+plist=dist/PulseLightingPro.app/Contents/Info.plist
+/usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || true
+codesign --force --deep --sign - dist/PulseLightingPro.app
+mkdir -p installers staging
+ditto dist/PulseLightingPro.app staging/PulseLightingPro.app
+ln -s /Applications staging/Applications
+rm -f installers/PulseLightingPro-macOS-local.dmg
+hdiutil create -volname "Pulse Lighting Pro" -srcfolder staging -format UDZO installers/PulseLightingPro-macOS-local.dmg
+app=dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
+settings=$(mktemp -d)
+XDG_CONFIG_HOME="$settings" "$app" --smoke-test
+XDG_CONFIG_HOME="$settings" "$app" --measure-interface installers/interface-timing-macos.json
+shasum -a 256 installers/PulseLightingPro-macOS-local.dmg | tee installers/SHA256SUMS-macos-local.txt
+echo "Built installers/PulseLightingPro-macOS-local.dmg; timing in installers/interface-timing-macos.json"
