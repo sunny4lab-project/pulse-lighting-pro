@@ -422,7 +422,11 @@ def install_chrome(app, tabs, programmer, collapse):
         if live is not None and live.running:
             live.stop("Pulse closed")    # home frame, then the interface is released
         app.quit()
-    root.bind("<Configure>",remember,add="+")
+    # Window-level <Configure> handlers go on a tag only the main window carries: a binding on the
+    # window itself also runs for every child widget's Configure (thousands during a text-size change).
+    if "PulseWindow" not in root.bindtags():
+        root.bindtags(("PulseWindow",)+root.bindtags())
+    root.bind_class("PulseWindow","<Configure>",remember,add="+")
     root.protocol("WM_DELETE_WINDOW",close)
     if root.tk.call("tk","windowingsystem")=="aqua":
         root.createcommand("tk::mac::Quit",close)          # Cmd-Q and the app menu go through close() too
@@ -975,7 +979,7 @@ def install_chrome(app, tabs, programmer, collapse):
                                     after=cue_status if cue_status.winfo_manager() else go_button)
             else:
                 output_message.pack_forget()
-    root.bind("<Configure>", adapt_width, add="+")
+    root.bind_class("PulseWindow", "<Configure>", adapt_width, add="+")
     design.listeners.append(lambda _kind: adapt_width())
     tabs.bind("<<NotebookTabChanged>>", lambda _e: root.after_idle(lambda: hide_hidden_pages(root)), add="+")
     design.guards.insert(0, lambda active: hide_hidden_pages(root) if active else None)
