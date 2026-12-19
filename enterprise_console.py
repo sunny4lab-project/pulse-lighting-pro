@@ -649,10 +649,10 @@ class EnterpriseConsole(FullStudio):
             self.refresh_programmer_widgets()
     def apply_attribute(self,k):
         self.program_attributes({k:self.attributes[k].get()})
-    def program_attributes(self,values):
+    def program_attributes(self,values,names=None):
         if not self.command_allowed("play"):
             return
-        names=self.programmer_targets()
+        names=self.programmer_targets() if names is None else tuple(names)
         if not any(key in self.patch.levels[name] for name in names for key in values):
             return
         before=self.programmer_state()
@@ -1395,12 +1395,12 @@ class EnterpriseConsole(FullStudio):
         self.process_preview_commands()
         dashboard=getattr(self,"reference_dashboard",None)
         dashboard_visible=dashboard is not None and dashboard.winfo_ismapped()
-        dashboard_stage = getattr(self, "dashboard_stage", None)
         # winfo_viewable checks every ancestor. A canvas on a hidden notebook page can still
         # report winfo_ismapped, which sent every frame to the hidden Dashboard preview and
-        # left the Visualizer blank until the operator switched tabs.
-        target = (dashboard_stage if dashboard_stage is not None and dashboard_stage.winfo_viewable()
-                  else self.stage)
+        # left the Visualizer blank until the operator switched tabs. The Live deck's preview and
+        # the Dashboard's draw when shown; otherwise the Visualizer's stage.
+        target = next((canvas for canvas in (getattr(self, "deck_stage", None), getattr(self, "dashboard_stage", None))
+                       if canvas is not None and canvas.winfo_viewable()), self.stage)
         window_shown = self.window_shown()
         visible=window_shown and not dashboard_visible and target.winfo_viewable()
         cap=self.preview_fps_cap()

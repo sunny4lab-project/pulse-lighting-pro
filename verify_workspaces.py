@@ -78,7 +78,8 @@ def verify():
               if isinstance(widget,(ttk.Button,ttk.Checkbutton))}
     workspaces={
         "Dashboard":"Dashboard",
-        "Programmer":"Enterprise programmer","Live":"Live Console","Patch":"Patch Manager",
+        "Programmer":"Enterprise programmer","Live":"Performance Deck","Executors":"Live Console",
+        "Patch":"Patch Manager",
         "Fixtures":"Fixtures","Visualizer":"Enterprise programmer","Timeline":"Timeline",
         "Show Control":"Show Control",
         "Effects":"Effects Engine","Hardware":"Network Center","Scenes":"Scenes and Cues",
@@ -193,7 +194,7 @@ def verify():
         controls["Stack GO"].invoke()
         app.advance_transition()
         require(app.patch.levels[fixture]["Dimmer"]==180,"Cue playback did not update fixture")
-        controls["Live"].invoke()
+        controls["Executors"].invoke()
         root.update()
         live_panel=notebook.nametowidget(notebook.select())
         faders=app.live_faders

@@ -30,20 +30,20 @@ def build_hardware_manager(page, app, *, manager=None):
     style.configure("HwDevice.TLabel", font=("Segoe UI", 15, "bold"))
     style.configure("Hw.Treeview", rowheight=24)
 
-    # ----- header -------------------------------------------------------
-    header = ttk.Frame(page)
-    header.pack(fill="x", padx=8, pady=(4, 6))
-    titles = ttk.Frame(header)
-    titles.pack(side="left")
-    ttk.Label(titles, text="SETUP / DMX HARDWARE", style="HwCrumb.TLabel").pack(anchor="w")
-    ttk.Label(titles, text="Hardware & Diagnostics", style="HwTitle.TLabel").pack(anchor="w")
-    intro = ttk.Label(titles, text="Interfaces, universe routes, live DMX monitor and fixture diagnostics. "
-                                   "Interfaces are found and assigned automatically; physical output stays off "
-                                   "until Output is pressed.",
-                      style="Muted.TLabel")
+    # ----- Figma 80:1036 "D · Studio Workbench / Hardware" ------------------------------------
+    import design_system as ds
+    from workspace_layout import M, card as wl_card, label as wl_label, menu_button, px, set_colours
+    # header: title and subtitle, Discover network, Scan interfaces
+    header = tk.Frame(page, background=M.panel)
+    header.pack(fill="x")
+    titles = tk.Frame(header, background=M.panel)
+    titles.pack(side="left", fill="x", expand=True)
+    wl_label(titles, "Hardware & Diagnostics", role="display").pack(anchor="w")
+    intro = wl_label(titles, "Select an interface to view its route and connection details.", role="label",
+                     fg=M.muted)
     intro.pack(anchor="w")
-    actions = ttk.Frame(header)
-    actions.pack(side="right", anchor="s")
+    actions = tk.Frame(header, background=M.panel)
+    actions.pack(side="right", anchor="n")
 
     def open_output():
         from installation_workspace import open_installation
@@ -61,33 +61,106 @@ def build_hardware_manager(page, app, *, manager=None):
             app.toggle_output()
         refresh(force=True)
 
-    # Output and Blackout are the same commands as the header's: always one click away here too.
+    # Output and Blackout are in the persistent control bar (Figma 80:1036); these mirrors are kept
+    # for the page's own state (not shown).
     blackout_button = ttk.Button(actions, text="BLACKOUT", style="Blackout.TButton", command=toggle_blackout)
-    blackout_button.pack(side="right", padx=(4, 0))
     output_button = ttk.Button(actions, text="Output: OFF", style="Compact.TButton", command=toggle_output)
-    output_button.pack(side="right", padx=(4, 0))
-    ttk.Button(actions, text="⟳ Scan now", style="Compact.TButton",
-               command=manager.request_scan).pack(side="right")
+    scan_button = ttk.Button(actions, text="Scan interfaces", style="Primary.TButton", command=manager.request_scan)
+    scan_button.pack(side="right")
+    discover_button = ttk.Button(actions, text="Discover network", style="Bar.TButton",
+                                 command=lambda: discover_nodes())
+    discover_button.pack(side="right", padx=(0, 12))
 
-    cards_row = ttk.Frame(page)
-    cards_row.pack(fill="x", padx=8)
+    # route summary: Interfaces, Universes, Output, Fixtures
+    cards_row = tk.Frame(page, background=M.panel)
+    cards_row.pack(fill="x")
     cards = {}
     for column, name in enumerate(("Interfaces", "Universes", "Output", "Fixtures")):
-        card = ttk.LabelFrame(cards_row, text=name, padding=8)
-        card.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 6, 0))
+        box = wl_card(cards_row, background=M.panel)
+        box.grid(row=0, column=column, sticky="nsew")
         cards_row.columnconfigure(column, weight=1, uniform="hw cards")
-        value = ttk.Label(card, style="Metric.TLabel")
+        wl_label(box, name, role="body", fg=M.muted).pack(anchor="w")
+        value = wl_label(box, role="page")
         value.pack(anchor="w")
-        detail = ttk.Label(card, style="Muted.TLabel")
+        detail = wl_label(box, role="body", fg=M.muted, wraplength=px(250))
         detail.pack(anchor="w")
         cards[name] = (value, detail)
 
-    # ----- devices + inspector ------------------------------------------
+    # device workbench: interfaces list + interface inspector with tabs
     from hardware_monitor import DiagnosticsPanel, OutputMonitor
-    middle = ttk.Frame(page)
-    middle.pack(fill="x", padx=8, pady=8)
-    devices_box = ttk.LabelFrame(middle, text="Interfaces and universe routes", padding=6)
-    devices_box.pack(side="left", fill="both", expand=True)
+    middle = tk.Frame(page, background=M.panel)
+    middle.pack(fill="x")
+    middle.columnconfigure(1, weight=1)
+    list_card = wl_card(middle)
+    list_card.grid(row=0, column=0, sticky="nsew")
+    list_head = tk.Frame(list_card, background=M.panel)
+    list_head.pack(fill="x")
+    wl_label(list_head, "Interfaces", role="section").pack(side="left")
+    detected_label = wl_label(list_head, role="body", fg=M.muted)
+    detected_label.pack(side="right")
+    device_list = tk.Frame(list_card, background=M.panel)
+    device_list.pack(fill="x")
+    device_cards = {}
+    node_menu = menu_button(list_card, "+ Add network node", lambda: [
+        ("Discover Art-Net / sACN nodes", lambda: discover_nodes()),
+        ("Add Art-Net node…", lambda: add_node("Art-Net")),
+        ("Add sACN receiver…", lambda: add_node("sACN"))])
+    node_menu.configure(text="+ Add network node")
+    node_menu.pack(fill="x")
+    inspector_card = wl_card(middle)
+    inspector_card.grid(row=0, column=1, sticky="nsew")
+    inspector_head = tk.Frame(inspector_card, background=M.panel)
+    inspector_head.pack(fill="x")
+    device_title = wl_label(inspector_head, "No interface selected", role="subheading")
+    device_title.pack(side="left")
+    tab_row = tk.Frame(inspector_card, background=M.panel)
+    tab_row.pack(fill="x")
+    tab_body = tk.Frame(inspector_card, background=M.panel)
+    tab_body.pack(fill="both", expand=True)
+    tabs = {name: tk.Frame(tab_body, background=M.panel) for name in ("Overview", "Routes", "Diagnostics", "Advanced")}
+    tab_buttons = {}
+    current_tab = tk.StringVar(page, value="Overview")
+
+    def show_tab(name):
+        current_tab.set(name)
+        for other, frame in tabs.items():
+            if other == name:
+                if not frame.winfo_manager():
+                    frame.pack(fill="both", expand=True)
+            elif frame.winfo_manager():
+                frame.pack_forget()
+        for other, button in tab_buttons.items():
+            wanted = "Active.Step.TButton" if other == name else "Step.TButton"
+            if button.cget("style") != wanted:
+                button.configure(style=wanted)
+        advanced_open.set(name == "Advanced")
+        if name == "Advanced":
+            advanced_button.configure(text="▾  Advanced settings")
+        else:
+            advanced_button.configure(text="▸  Advanced settings")
+    for name in tabs:
+        button = ttk.Button(tab_row, text=name, style="Step.TButton", command=lambda n=name: show_tab(n))
+        button.pack(side="left", padx=(0, 10))
+        tab_buttons[name] = button
+    app.hardware_tab = show_tab
+
+    # Overview: identity and diagnostics facts (Figma "Interface facts")
+    overview = tabs["Overview"]
+    overview.columnconfigure(0, weight=1, uniform="hw facts")
+    overview.columnconfigure(1, weight=1, uniform="hw facts")
+    overview_facts = {}
+    for column, names in enumerate((("Serial number", "Firmware", "Route"),
+                                    ("Interface", "Fixture RDM check", "Patched fixtures"))):
+        block = tk.Frame(overview, background=M.panel)
+        block.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 16, 0))
+        block.columnconfigure(1, weight=1)
+        for row, name in enumerate(names):
+            wl_label(block, name, role="label", fg=M.muted).grid(row=row, column=0, sticky="w", pady=4)
+            value = wl_label(block, role="label", anchor="e")
+            value.grid(row=row, column=1, sticky="e", pady=4)
+            overview_facts[name] = value
+    overview_note = wl_label(overview, role="label", fg=M.warn)
+    overview_note.grid(row=1, column=0, columnspan=2, sticky="w", pady=(18, 0))
 
     def run_rdm_check():
         """Discovery on every assigned RDM-capable line (operator-approved, never while output runs)."""
@@ -117,9 +190,13 @@ def build_hardware_manager(page, app, *, manager=None):
             manager.request("rdm_discover", device.key)
         refresh(force=True)
 
-    diagnostics = DiagnosticsPanel(middle, run_rdm_check)
-    diagnostics.frame.pack(side="right", fill="both", padx=(8, 0))
-    diagnostics.frame.configure(width=480)
+    rdm_check_button = ttk.Button(inspector_head, text="Run RDM check", style="Bar.TButton", command=run_rdm_check)
+    rdm_check_button.pack(side="right")
+
+    # Diagnostics tab
+    diagnostics = DiagnosticsPanel(tabs["Diagnostics"], run_rdm_check)
+    diagnostics.frame.pack(fill="both", expand=True)
+    diagnostics.frame.configure(highlightthickness=0, padx=0, pady=0)
 
     def universe_titles():
         _version, devices, assignments, _error = snapshot()
@@ -131,40 +208,35 @@ def build_hardware_manager(page, app, *, manager=None):
                 titles[universe] = f"{protocol} {host}"
             else:
                 device = by_key.get(assignment.key)
-                titles[universe] = device.title if device else "interface not plugged in"
+                titles[universe] = (device.manufacturer.split()[0] if device and device.manufacturer else
+                                    device.title if device else "interface not plugged in")
         return titles
 
     presence_cache = [{}]
     monitor = OutputMonitor(page, app, universe_titles, lambda: presence_cache[0])
-    monitor.frame.pack(fill="x", padx=8, pady=(0, 8))
+    monitor.frame.pack(fill="x")
     app.dmx_monitor = monitor
 
-    # ----- advanced settings (collapsed by default) -------------------------------
-    advanced = tk.Frame(page, background="#0d1823", highlightthickness=1, highlightbackground="#24394a",
-                        padx=10, pady=6)
-    advanced.pack(fill="x", padx=8, pady=(0, 8))
-    advanced_bar = tk.Frame(advanced, background="#0d1823")
+    # ----- Advanced tab: every interface and source, the full inspector, RDM, network, tools -------
+    advanced = tabs["Advanced"]
+    advanced_bar = tk.Frame(advanced, background=M.panel)
     advanced_bar.pack(fill="x")
     advanced_open = tk.BooleanVar(page, value=False)
-    advanced_summary = tk.Label(advanced_bar, background="#0d1823", foreground="#a1b4c6", font=("Segoe UI", 9),
-                                anchor="w", justify="left", wraplength=620)
-    advanced_body = ttk.Frame(advanced)
+    advanced_summary = wl_label(advanced_bar, role="secondary", fg=M.muted, wraplength=620)
+    advanced_body = tk.Frame(advanced, background=M.panel)
+    advanced_body.pack(fill="x", pady=(8, 0))
 
     def toggle_advanced():
-        advanced_open.set(not advanced_open.get())
-        if advanced_open.get():
-            advanced_body.pack(fill="x", pady=(8, 0))
-        else:
-            advanced_body.pack_forget()
-        advanced_button.configure(text=("▾  Advanced settings" if advanced_open.get() else "▸  Advanced settings"))
+        show_tab("Overview" if advanced_open.get() else "Advanced")
 
     advanced_button = ttk.Button(advanced_bar, text="▸  Advanced settings", style="Compact.TButton",
                                  command=toggle_advanced)
-    advanced_button.pack(side="left")
-    advanced_summary.pack(side="left", padx=(12, 0))
+    advanced_summary.pack(side="left")
     ttk.Button(advanced_bar, text="Advanced output review…", style="Compact.TButton",
                command=open_output).pack(side="right")
     app.toggle_hardware_advanced = toggle_advanced
+    devices_box = ttk.LabelFrame(advanced_body, text="Interfaces and universe routes", padding=6)
+    devices_box.pack(fill="x", pady=(0, 8))
     advanced_top = ttk.Frame(advanced_body)
     advanced_top.pack(fill="x")
     inspector = ttk.LabelFrame(advanced_top, text="Interface inspector", padding=10)
@@ -172,7 +244,7 @@ def build_hardware_manager(page, app, *, manager=None):
     ttk.Frame(inspector, width=300, height=1).pack()
     columns = (("identity", "Identity", 120), ("universe", "Universes", 64), ("route", "Route", 110),
                ("comms", "Status", 140), ("link", "Link · RDM", 110))
-    table = ttk.Treeview(devices_box, columns=[c[0] for c in columns], show="tree headings", height=6,
+    table = ttk.Treeview(devices_box, columns=[c[0] for c in columns], show="tree headings", height=4,
                          selectmode="browse", style="Hw.Treeview")
     table.heading("#0", text="Interface")
     table.column("#0", width=170, minwidth=120)
@@ -236,7 +308,9 @@ def build_hardware_manager(page, app, *, manager=None):
         fact_labels[label] = value
     facts.columnconfigure(1, weight=1)
 
-    config = ttk.Frame(inspector)
+    # Routes tab: universe routing, then the selected interface's driver, universe and connection.
+    routes_tab = tabs["Routes"]
+    config = ttk.Frame(routes_tab)
     config.pack(fill="x", pady=(10, 0))
     ttk.Label(config, text="Driver", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
     driver_var = tk.StringVar(page)
@@ -247,11 +321,11 @@ def build_hardware_manager(page, app, *, manager=None):
     ttk.Spinbox(config, from_=1, to=MAX_UNIVERSE, textvariable=universe_var, width=6).grid(
         row=1, column=1, sticky="w", pady=2)
     config.columnconfigure(2, weight=1)
-    assign_row = ttk.Frame(inspector)
+    assign_row = ttk.Frame(routes_tab)
     assign_row.pack(fill="x", pady=(4, 0))
-    connect_row = ttk.Frame(inspector)
+    connect_row = ttk.Frame(routes_tab)
     connect_row.pack(fill="x", pady=(6, 0))
-    hint = ttk.Label(inspector, style="Muted.TLabel", wraplength=290, justify="left")
+    hint = ttk.Label(routes_tab, style="Muted.TLabel", wraplength=290, justify="left")
     hint.pack(anchor="w", pady=(8, 0))
 
     # ----- network nodes ------------------------------------------------
@@ -349,8 +423,8 @@ def build_hardware_manager(page, app, *, manager=None):
     # ----- routing + engineering tools ----------------------------------
     lower = ttk.Frame(advanced_body)
     lower.pack(fill="x", pady=(0, 4))
-    routing = ttk.LabelFrame(lower, text="Universe routing", padding=6)
-    routing.pack(side="left", fill="both", expand=True)
+    routing = ttk.LabelFrame(routes_tab, text="Universe routing", padding=6)
+    routing.pack(fill="both", expand=True, before=config)
     route_table = ttk.Treeview(routing, columns=("fixtures", "interface", "driver", "port", "state"),
                                show="headings", height=5, style="Hw.Treeview")
     for key, label, width in (("fixtures", "Universe · fixtures", 120), ("interface", "Interface", 200),
@@ -361,7 +435,7 @@ def build_hardware_manager(page, app, *, manager=None):
     route_table.tag_configure("problem", foreground=WARN)
     route_table.pack(fill="both", expand=True)
     tools = ttk.LabelFrame(lower, text="Engineering tools", padding=8)
-    tools.pack(side="right", fill="y", padx=(8, 0))
+    tools.pack(fill="x")
     ttk.Frame(tools, width=300, height=1).pack()
 
     selected = [None]
@@ -539,16 +613,15 @@ def build_hardware_manager(page, app, *, manager=None):
                         foreground=ACCENT)
             set_options(cards["Output"][1], text=(f"{timing['dropped']} dropped · {timing['late']} late · "
                                                   f"{timing['write_errors']} errors · {live_out.message}"
-                                                  if timing else live_out.message), wraplength=260)
+                                                  if timing else live_out.message))
         elif live_out is not None and getattr(live_out, "waiting", False):
             set_options(cards["Output"][0], text="Reconnecting", foreground=WARN)
-            set_options(cards["Output"][1], text=live_out.message, wraplength=260)
+            set_options(cards["Output"][1], text=live_out.message)
         else:
             set_options(cards["Output"][0], text="ARMED" if armed else "Off", foreground=ACCENT if armed else WARN)
             set_options(cards["Output"][1], text="Installation Output owns the assigned ports" if armed
                                          else (live_out.message if live_out is not None and live_out.message != "Output off"
-                                               else "Press Output to control your fixtures"),
-                                         wraplength=260)
+                                               else "Press Output to control your fixtures"))
         # Output and Blackout mirror the header controls.
         running = live_out is not None and live_out.running
         set_options(output_button, text="Output: ON" if running else "Output: RECONNECTING"
@@ -648,6 +721,108 @@ def build_hardware_manager(page, app, *, manager=None):
                                                    device.port if device else "—", state), tags=(tag,))
         draw_nodes(assignments)
         show_inspector(by_key.get(selected[0]), universe_of, stats)
+        paint_workbench(order, nodes, assignments, universe_of, stats, patched, presence_cache[0])
+
+    def paint_workbench(order, nodes, assignments, universe_of, stats, patched, presence):
+        """Figma 80:1036 interface cards and the inspector's Overview facts."""
+        entries = [(d.key, d.title, (("USB · " + " · ".join(part for part in (
+                        d.case_serial or d.usb_serial, f"firmware {d.firmware}" if d.firmware else "") if part))
+                                     if not d.key.startswith("net:") else d.port),
+                    d) for d in order if d.present or universe_of.get(d.key)]
+        entries += [(n.key, n.name or n.long_name or f"{n.protocol} node {n.host}", f"{n.protocol} · {n.host}", None)
+                    for n in nodes]
+        set_options(detected_label, text=f"{len(entries)} detected")
+        keys = [e[0] for e in entries]
+        for key in list(device_cards):
+            if key not in keys:
+                device_cards.pop(key)["frame"].destroy()
+        for key, name, line, device in entries:
+            entry = device_cards.get(key)
+            if entry is None:
+                frame = tk.Frame(device_list, background=M.raised, highlightthickness=1, highlightbackground=M.border,
+                                 padx=px(14), pady=px(12), cursor="hand2", takefocus=1)
+                frame.pack(fill="x", pady=(0, px(10)))
+                title_label = wl_label(frame, role="section", bg=M.raised)
+                title_label.pack(anchor="w")
+                line_label = wl_label(frame, role="body", fg=M.muted, bg=M.raised)
+                line_label.pack(anchor="w", pady=(px(4), 0))
+                state_label = wl_label(frame, role="body", fg=M.good, bg=M.raised)
+                state_label.pack(anchor="w", pady=(px(4), 0))
+                entry = device_cards[key] = {"frame": frame, "title": title_label, "line": line_label,
+                                             "state": state_label}
+                for widget in (frame, title_label, line_label, state_label):
+                    widget.bind("<Button-1>", lambda _e, k=key: choose(k))
+                frame.bind("<Return>", lambda _e, k=key: choose(k))
+            numbers = sorted(u for u, a in assignments.items() if a.key == key)
+            if device is None:
+                state_text = manager.node_state(key) if numbers else "Not assigned"
+                good = state_text == "Answering"
+            elif device.unsupported:
+                state_text, good = "Not supported in this build", False
+            elif not device.present:
+                state_text, good = "Unplugged", False
+            else:
+                state_text = ("Detected" if device.status in (NOT_CONNECTED, CONNECTED) else comms_text(device, stats))
+                good = device.identified
+            state_text += (" · " + ", ".join(f"Universe {u}" for u in numbers)) if numbers else " · no universe"
+            chosen = key == selected[0]
+            background = M.accent_soft if chosen else M.raised
+            for widget in ("frame", "title", "line", "state"):
+                set_colours(entry[widget], background=background)
+            set_colours(entry["frame"], highlightbackground=M.accent if chosen else M.border)
+            set_colours(entry["title"], foreground=M.accent_soft_text if chosen else M.text)
+            set_colours(entry["state"], foreground=M.good if good and numbers else M.warn)
+            set_options(entry["title"], text=name)
+            set_options(entry["line"], text=line)
+            set_options(entry["state"], text=state_text)
+        device = next((d for d in order if d.key == selected[0]), None)
+        node = next((n for n in nodes if n.key == selected[0]), None)
+        set_options(device_title, text=device.title if device else (node.name or node.host) if node
+                    else "No interface selected")
+        numbers = sorted(u for u, a in assignments.items() if a.key == selected[0])
+        if device is not None:
+            facts = {"Serial number": device.case_serial or device.usb_serial or "—",
+                     "Firmware": device.firmware or "—",
+                     "Route": (f"USB / Universe {', '.join(str(u) for u in numbers)}" if numbers else "Not assigned"),
+                     "Interface": ("Unplugged" if not device.present else "Not supported" if device.unsupported
+                                   else "Detected" if device.status == NOT_CONNECTED else device.status),
+                     "Fixture RDM check": (f"{len(device.rdm_responders)} answered" if device.rdm_responders
+                                           else "Running…" if device.rdm_scan.endswith("…")
+                                           else "Not run" if device.rdm == "Supported" else "Not supported"),
+                     "Patched fixtures": str(sum(patched.get(u, 0) for u in numbers))}
+        elif node is not None:
+            facts = {"Serial number": "—", "Firmware": "—",
+                     "Route": f"{node.protocol} / Universe {', '.join(str(u) for u in numbers)}" if numbers
+                     else "Not assigned", "Interface": manager.node_state(node.key) if numbers else "Not checked",
+                     "Fixture RDM check": "Not available on network nodes",
+                     "Patched fixtures": str(sum(patched.get(u, 0) for u in numbers))}
+        else:
+            facts = {name: "—" for name in overview_facts}
+        for name, value in facts.items():
+            set_options(overview_facts[name], text=value)
+        live_out = getattr(app, "live_output", None)
+        running = bool(live_out is not None and live_out.running)
+        names = [f.name for f in app.patch.fixtures.values() if f.universe in numbers]
+        confirmed = [n for n in names if presence.get(n) == "RDM reply"]
+        if not names:
+            note = "No fixtures are patched on this interface's universe."
+        elif len(confirmed) == len(names):
+            note = "Every patched fixture on this line answered RDM."
+        else:
+            note = "Fixture presence is not confirmed." + (" Output is on." if running else " Output remains off.")
+        set_options(overview_note, text=note)
+        set_colours(overview_note, foreground=M.good if names and len(confirmed) == len(names) else M.warn)
+        rdm_check_button.state(["!disabled"] if device is not None and device.rdm == "Supported"
+                               and not running else ["disabled"])
+
+    def choose(key):
+        if table.exists(key):
+            table.selection_set(key)
+        if key != selected[0]:
+            selected[0] = key
+            number = manager.universe_of(key)
+            universe_var.set(str(number) if number else universe_var.get())
+            refresh(force=True)
 
     def show_inspector(device, universe_of, stats):
         if device is None:
@@ -737,7 +912,7 @@ def build_hardware_manager(page, app, *, manager=None):
 
     def tick():
         try:
-            visible = table.winfo_viewable()
+            visible = page.winfo_viewable()
         except tk.TclError:
             return
         # Automatic RDM discovery runs once per interface, never alongside physical output.
@@ -760,75 +935,66 @@ def build_hardware_manager(page, app, *, manager=None):
                 set_options(monitor.stats, text=f"Monitor paused: {exc}")
         page.after(400 if visible else 2000, tick)
 
-    # Responsive layout: side by side on wide windows, stacked below 1250 px so every
-    # control stays reachable without horizontal scrolling (down to 800 x 600).
+    # Layout (Figma 80:1036): spacing at the current text size; the workbench stacks the interface
+    # list above the inspector and the summary cards go two by two on narrow pages.
     layout_mode = [None]
 
-    def relayout(_event=None):
+    def relayout(_event=None, force=False):
         try:
             width = page.master.winfo_width() if page.master.winfo_width() > 1 else page.winfo_width()
         except tk.TclError:
             return
-        mode = ("wide" if width >= 1250 else "medium" if width >= 900 else "narrow")
-        if mode == layout_mode[0]:
+        mode = "wide" if width >= px(1100) else "narrow"
+        if mode == layout_mode[0] and not force:
             return
         layout_mode[0] = mode
-        stacked = mode != "wide"
-        devices_box.pack_forget()
-        inspector.pack_forget()
-        rdm_box.pack_forget()
-        if stacked:
-            devices_box.pack(side="top", fill="both", expand=True)
-            rdm_box.pack(side="top", fill="x")
-            inspector.pack(side="top", fill="x", pady=(8, 0))
-        else:
-            devices_box.pack(side="left", fill="both", expand=True)
-            inspector.pack(side="right", fill="y", padx=(8, 0))
-            rdm_box.pack(side="left", fill="both", expand=True)
-        routing.pack_forget()
-        tools.pack_forget()
-        if stacked:
-            routing.pack(side="top", fill="both", expand=True)
-            tools.pack(side="top", fill="x", pady=(8, 0))
-        else:
-            tools.pack(side="right", fill="y", padx=(8, 0))
-            routing.pack(side="left", fill="both", expand=True)
-        all_columns = [c[0] for c in columns]
-        table.configure(displaycolumns=all_columns if not stacked else
-                        [c for c in all_columns if c != "link"]
-                        if mode == "medium" else ["universe", "comms"])
-        diagnostics.frame.pack_forget()
-        if stacked:
-            diagnostics.frame.pack(in_=middle, side="bottom", fill="x", pady=(8, 0))
-        else:
-            diagnostics.frame.pack(in_=middle, side="right", fill="both", padx=(8, 0))
-        compact = {"#0": 165, "identity": 130, "universe": 60, "route": 110, "comms": 150, "link": 120}
-        table.column("#0", width=compact["#0"] if stacked else 170)
-        for key, _label, wide in columns:
-            table.column(key, width=compact.get(key, wide) if stacked else wide)
-        for key, narrow_width, wide in (("fixtures", 96, 120), ("interface", 160, 200), ("driver", 110, 130),
-                                        ("port", 58, 70), ("state", 220, 300)):
-            route_table.column(key, width=narrow_width if stacked else wide)
-        actions.pack_forget()
-        if stacked:
-            actions.pack(in_=titles, anchor="w", pady=(6, 0))
-        else:
-            actions.pack(in_=header, side="right", anchor="s")
-        intro.configure(wraplength=0 if not stacked else max(300, width - 80))
-        per_row = 4 if mode == "wide" else 2
-        for index, name in enumerate(cards):
-            card = cards[name][0].master
-            card.grid_configure(row=index // per_row, column=index % per_row,
-                                padx=(0 if index % per_row == 0 else 6, 0), pady=(0, 6 if per_row == 2 else 0))
+        gap = px(14)
+        page.configure(padding=(px(20), px(20)))
+        header.pack_configure(pady=(0, px(14)))
+        for column, (value, detail) in enumerate(cards.values()):
+            detail.configure(wraplength=px(250))
+            box = value.master
+            box.configure(padx=px(17), pady=px(12))
+            per_row = 4 if mode == "wide" else 2
+            box.grid_configure(row=column // per_row, column=column % per_row,
+                               padx=(0 if column % per_row == 0 else px(12), 0), pady=(0, 0 if per_row == 4 else gap))
         for column in range(4):
+            per_row = 4 if mode == "wide" else 2
             cards_row.columnconfigure(column, weight=1 if column < per_row else 0,
                                       uniform="hw cards" if column < per_row else "")
-        wrap = 290 if not stacked else max(300, min(900, width - 80))
-        advanced_summary.configure(wraplength=max(300, width - 420))
-        monitor.stats.configure(wraplength=max(400, width - 120))
+        cards_row.pack_configure(pady=(0, gap))
+        for widget in (list_card, inspector_card):
+            widget.configure(padx=px(18), pady=px(18))
+        if mode == "wide":
+            list_card.grid_configure(row=0, column=0, padx=(0, gap), pady=0, sticky="nsew")
+            inspector_card.grid_configure(row=0, column=1, padx=0, pady=0, sticky="nsew")
+            middle.columnconfigure(0, weight=0, minsize=px(394))
+            middle.columnconfigure(1, weight=1)
+        else:
+            list_card.grid_configure(row=0, column=0, columnspan=2, padx=0, pady=(0, gap), sticky="nsew")
+            inspector_card.grid_configure(row=1, column=0, columnspan=2, padx=0, pady=0, sticky="nsew")
+            middle.columnconfigure(0, weight=1, minsize=0)
+        middle.pack_configure(pady=(0, gap))
+        list_head.pack_configure(pady=(0, px(12)))
+        node_menu.pack_configure(pady=(px(12), 0), ipady=px(4))
+        inspector_head.pack_configure(pady=(0, px(10)))
+        tab_row.pack_configure(pady=(0, px(14)))
+        for entry in device_cards.values():
+            entry["frame"].configure(padx=px(14), pady=px(12))
+        wrap = max(px(300), min(px(900), width - px(500)))
+        advanced_summary.configure(wraplength=wrap)
         for label in (title, subtitle, hint):
-            label.configure(wraplength=wrap)
+            label.configure(wraplength=px(290))
+        inspector.pack_forget()
+        rdm_box.pack_forget()
+        if mode == "wide":
+            inspector.pack(side="right", fill="y", padx=(8, 0))
+            rdm_box.pack(side="left", fill="both", expand=True)
+        else:
+            rdm_box.pack(side="top", fill="x")
+            inspector.pack(side="top", fill="x", pady=(8, 0))
 
+    ds.SYSTEM.listeners.append(lambda kind: relayout(force=True) if kind == "scale" else None)
     page.master.bind("<Configure>", relayout, add="+")
     page.bind("<Map>", relayout, add="+")
 
@@ -846,9 +1012,40 @@ def build_hardware_manager(page, app, *, manager=None):
     if ancestor is not None:
         # A notebook tab switch does not send <Map> to widgets inside a scrolled page.
         ancestor.bind("<<NotebookTabChanged>>",
-                      lambda _e: page.after(60, lambda: shown() if table.winfo_viewable() else None), add="+")
+                      lambda _e: page.after(60, lambda: shown() if page.winfo_viewable() else None), add="+")
 
+    def select_device(key, advanced=False):
+        """Select an interface (Setup › Configure route) and open its route settings."""
+        choose(key)
+        if advanced:
+            show_tab("Routes")
+            scroll_to(inspector_card)
+
+    def show_monitor():
+        """Setup › DMX monitor: scroll the page to the live monitor."""
+        scroll_to(monitor.frame)
+
+    def scroll_to(widget):
+        canvas = page.master
+        if not isinstance(canvas, tk.Canvas):
+            return
+        def move():
+            try:
+                total = max(1, page.winfo_height())
+                canvas.yview_moveto(max(0.0, widget.winfo_y() / total))
+            except tk.TclError:
+                pass
+        page.after(80, move)
+
+    app.hardware_select, app.hardware_show_monitor = select_device, show_monitor
+    app.hardware_scroll_to = scroll_to
+    def show_advanced():
+        show_tab("Advanced")
+        scroll_to(inspector_card)
+    app.hardware_show_advanced = show_advanced
+    app.run_rdm_check, app.discover_network_nodes, app.add_network_node = run_rdm_check, discover_nodes, add_node
     build_bench_tools(tools, app, manager, selected_device)
+    show_tab("Overview")
     app.r.bind("<Destroy>", lambda e: manager.close() if e.widget is app.r else None, add="+")
     refresh(force=True)
     tick()

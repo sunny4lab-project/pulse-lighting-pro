@@ -1158,28 +1158,40 @@ class ConsoleTests(unittest.TestCase):
         app.patch.levels["Par"]["Dimmer"] = 255
         monitor.update(force=True)
         self.assertEqual(monitor.values[30], 255)
-        self.assertEqual(self.root.call(monitor.canvas, "itemcget", monitor.texts[30], "-text"), "255")
+        self.assertEqual(monitor.cell_text(31), "255")
         monitor.percent.set(True)
         monitor.update(force=True)
-        self.assertEqual(self.root.call(monitor.canvas, "itemcget", monitor.texts[30], "-text"), "100")
+        self.assertEqual(monitor.cell_text(31), "100")
         monitor.percent.set(False)
+        monitor.page = 0
         monitor.layout()
-        cell_w = (monitor.layout_width - 34) / 32
-        monitor.click(SimpleNamespace(x=34 + 30.5 * cell_w, y=8))
+        _width, gap, cell_w, cell_h = monitor.geometry()
+        # Figma 80:1036: 12 channels a row, 48 a page; channel 31 is row 3, column 7.
+        monitor.click(SimpleNamespace(x=6.5 * (cell_w + gap), y=2.5 * (cell_h + gap)))
+        self.assertEqual(monitor.selected, 31)
         self.assertEqual(monitor.slot_name.cget("text"), "Par · Dimmer")
+        monitor.turn(1)
+        self.assertEqual(monitor.page_label.cget("text"), "49–96 of 512")
+        monitor.turn(-2)
+        self.assertEqual(monitor.page_label.cget("text"), "481–512 of 512")
+        monitor.turn(1)
         self.assertIn("Would send: 255", monitor.slot_facts.cget("text"))
         self.assertIn("Not checked", monitor.confirm.cget("text"))
         app.set_black(True)
-        # Advanced settings start collapsed and open on request.
-        advanced = next(w for w in self.walk(self.root) if isinstance(w, ttk.Button)
-                        and w.cget("text").endswith("Advanced settings"))
+        # The inspector opens on Overview; Advanced (the full interface inspector, RDM, network and
+        # engineering tools) opens on request.
+        hardware_page = monitor.frame.master
+        advanced = next(w for w in self.walk(hardware_page) if isinstance(w, ttk.Button)
+                        and w.cget("text") == "Advanced" and w.cget("style").endswith("Step.TButton"))
+        overview = next(w for w in self.walk(hardware_page) if isinstance(w, ttk.Button)
+                        and w.cget("text") == "Overview" and w.cget("style").endswith("Step.TButton"))
         inspector = next(w for w in self.walk(self.root) if isinstance(w, ttk.LabelFrame)
                          and w.cget("text") == "Interface inspector")
         self.assertFalse(inspector.winfo_ismapped())
         advanced.invoke()
         self.root.update()
         self.assertTrue(inspector.winfo_ismapped())
-        advanced.invoke()
+        overview.invoke()
         self.root.update()
         self.assertFalse(inspector.winfo_ismapped())
 
@@ -1340,18 +1352,36 @@ class ConsoleTests(unittest.TestCase):
 
     def test_navigation_modes_sidebar_and_persistent_controls(self):
         app = self.app
+        # Figma 80:1485: Setup opens on the Connections step, without the sidebar; its steps open
+        # the Patch and Hardware pages under the same header.
         app.select_mode("Setup")
         self.root.update()
-        self.assertEqual(app.current_workspace(), "Hardware")
+        self.assertEqual((app.current_mode(), app.current_workspace()), ("Setup", "Guided Setup"))
         self.assertEqual(app.mode_buttons["Setup"].cget("style"), "Active.Mode.TButton")
+        self.assertFalse(app.sidebar.winfo_manager())
+        app.select_setup_step("Fixture patch")
+        self.assertEqual((app.current_mode(), app.current_workspace()), ("Setup", "Patch"))
+        self.assertEqual(app.setup_step_buttons["Fixture patch"].cget("style"), "Active.Step.TButton")
+        app.select_setup_step("Connections")
+        # Figma 80:1358: Live is the Performance Deck, no sidebar.
         app.select_mode("Live")
-        self.assertEqual(app.current_workspace(), "Dashboard")
+        self.assertEqual((app.current_mode(), app.current_workspace()), ("Live", "Live"))
+        self.assertFalse(app.sidebar.winfo_manager())
+        # Figma 80:1036: Program has the Workspaces sidebar; it reopens the last Program page.
+        app.nav_buttons["Effects"].invoke()
+        app.select_mode("Live")
         app.select_mode("Program")
+        self.assertEqual(app.current_workspace(), "Effects")
+        app.nav_buttons["Programmer"].invoke()
         self.assertEqual(app.current_workspace(), "Programmer")
+        self.assertTrue(app.sidebar.winfo_manager())
         self.assertEqual(app.nav_buttons["Programmer"].cget("style"), "Active.Nav.TButton")
-        self.assertEqual(set(app.nav_buttons), {"Dashboard", "Live", "Show Control", "Timeline", "Programmer",
-                                                "Fixtures", "Scenes", "Effects", "Visualizer", "Patch",
-                                                "Hardware", "Shows", "Settings"})
+        self.assertEqual(set(app.nav_buttons) - {"Integrations"},
+                         {"Dashboard", "Live", "Executors", "Show Control", "Timeline", "Programmer",
+                          "Fixtures", "Scenes", "Effects", "Visualizer", "Patch", "Hardware", "Shows", "Settings"})
+        app.nav_buttons["Live"].invoke()
+        self.assertEqual(app.current_mode(), "Live")
+        app.select_mode("Program")
         app.sidebar_requested.set(True)
         self.root.update()
         self.assertTrue(app.sidebar_collapsed())

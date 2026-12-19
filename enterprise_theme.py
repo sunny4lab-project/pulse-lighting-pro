@@ -116,6 +116,27 @@ def configure_console_styles(root):
     style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 7))
     style.configure("Blackout.TButton", font=str(ds.font("button")), padding=(16, 7))
     style.configure("Active.Compact.TButton", font=str(ds.font("label")), padding=(10, 6))
+    # Performance Deck (Figma 80:1358): large playback keys and quick-look tiles.
+    style.configure("Deck.TButton", font=str(ds.font("section")), padding=(12, 10))
+    style.configure("Active.Deck.TButton", font=str(ds.font("section")), padding=(12, 10), foreground="#c8f5eb")
+    style.configure("Deck.Big.Go.TButton", font=str(ds.font("page")), padding=(16, 12))
+    style.configure("Look.TButton", font=str(ds.font("label.bold")), padding=(10, 10))
+    # Guided Setup (Figma 80:1485): primary actions, the step tabs.
+    style.configure("Primary.TButton", font=str(ds.font("button")), padding=(22, 8), foreground="#04222a")
+    style.configure("Primary.Big.TButton", font=str(ds.font("subheading")), padding=(16, 10), foreground="#04222a")
+    style.configure("Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10))
+    style.configure("Active.Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10), foreground="#c8f5eb")
+    # Page surface, footer (engine status) and the Live rehearsal note.
+    style.configure("Page.TFrame", background=BACKGROUND)
+    style.configure("Footer.TFrame", background="#0d1823")
+    style.configure("Footer.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("body")))
+    style.configure("FooterMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("body")))
+    for tone, colour in {"Live": "#5de1a0", "Armed": "#e9ba73", "Fault": "#ff8a9a", "Off": "#e9ba73"}.items():
+        style.configure(f"Footer.{tone}.TLabel", background="#0d1823", foreground=colour,
+                        font=str(ds.font("body.bold")))
+    style.configure("Rehearsal.TLabel", background=BACKGROUND, foreground="#e9ba73", font=str(ds.font("label.bold")))
+    style.configure("Live.Rehearsal.TLabel", background=BACKGROUND, foreground="#5de1a0",
+                    font=str(ds.font("label.bold")))
     root.option_add("*TCombobox*Listbox.background", PANEL)
     root.option_add("*TCombobox*Listbox.foreground", TEXT)
     root.option_add("*TCombobox*Listbox.selectBackground", "#245756")
@@ -142,6 +163,53 @@ def set_scrollregion(canvas,region):
         canvas.configure(scrollregion=region)
 
 
+_EMBEDDED=[]
+
+
+def hide_while_unmapped(canvas,item):
+    """Unmap a canvas-embedded page while its canvas is hidden (another notebook tab is shown).
+
+    Tk keeps a canvas's embedded windows mapped even when the canvas itself is not on screen, so
+    every hidden scrolled workspace was re-laid out and redrawn after a text-size change: 4–11 s on
+    Windows for the whole console. Hidden, the embedded page costs nothing until it is shown.
+    Only pages of a window that is on screen are hidden (a withdrawn window keeps its layout)."""
+    def show(_event=None):
+        try:
+            if canvas.itemcget(item,"state")!="normal":
+                canvas.itemconfigure(item,state="normal")
+        except tk.TclError:
+            pass
+    def hide(_event=None):
+        try:
+            if canvas.winfo_toplevel().winfo_viewable() and canvas.itemcget(item,"state")!="hidden":
+                canvas.itemconfigure(item,state="hidden")
+        except tk.TclError:
+            pass
+    canvas.bind("<Map>",show,add="+")
+    canvas.bind("<Unmap>",hide,add="+")
+    _EMBEDDED.append((canvas,item,hide))
+
+
+def hide_hidden_pages(root):
+    """Hide the embedded pages of every scrolled workspace that is not on screen now."""
+    try:
+        if not root.winfo_viewable():
+            return
+    except tk.TclError:
+        return
+    alive=[]
+    for canvas,item,hide in _EMBEDDED:
+        try:
+            if not canvas.winfo_exists():
+                continue
+        except tk.TclError:
+            continue
+        alive.append((canvas,item,hide))
+        if not canvas.winfo_viewable():
+            hide()
+    _EMBEDDED[:]=alive
+
+
 def scroll_column(parent,side,width,*,allow_horizontal=False):
     shell=ttk.Frame(parent)
     shell.pack(side=side,fill="y",padx=4)
@@ -152,6 +220,7 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
     canvas.pack(side="left",fill="both",expand=True)
     content=ttk.Frame(canvas)
     item=canvas.create_window(0,0,window=content,anchor="nw")
+    hide_while_unmapped(canvas,item)
     horizontal=None
     if allow_horizontal:
         horizontal=ttk.Scrollbar(parent,orient="horizontal",command=canvas.xview)
@@ -267,6 +336,7 @@ def horizontal_strip(parent):
     canvas.pack(fill="both",expand=True)
     content=ttk.Frame(canvas)
     item=canvas.create_window(0,0,window=content,anchor="nw")
+    hide_while_unmapped(canvas,item)
     def layout(_event=None):
         natural=content.winfo_reqwidth()
         width=max(natural,canvas.winfo_width())
@@ -380,44 +450,71 @@ def install_chrome(app, tabs, programmer, collapse):
     brand.pack(side="left")
     ttk.Label(brand, text="PULSE", style="Brand.TLabel").pack(side="left")
     ttk.Label(brand, text="LIGHTING PRO", style="BrandSub.TLabel").pack(side="left", padx=(10, 18), pady=(6, 0))
-    show_pill = ttk.Button(header, textvariable=app.show_name, style="Bar.TButton",
-                           command=lambda: app.select_workspace("Show Manager", "Shows"))
+    from workspace_layout import menu_button
+
+    def show_items():
+        name = app.show_name.get()
+        items = [(name or "Unsaved show", lambda: None, "disabled"), None,
+                 ("Open show…", app.open_project), ("Save show", app.save_project)]
+        if hasattr(app, "recover_project"):
+            items.append(("Recover an autosave…", app.recover_project))
+        items += [None, ("Show manager", lambda: app.select_workspace("Show Manager", "Shows"))]
+        return items
+    show_pill = menu_button(header, "Current show", show_items)
     show_pill.pack(side="left")
     output_badge = ttk.Label(header, style="Badge.Off.TLabel", padding=(12, 6))
     transport = header                    # Master, Output and Blackout live in the control bar
 
-    # Mode switch: Live, Program, Setup (the three operating modes), with the cue and the playback
-    # keys on the right so GO, Hold and Stop stay reachable when the sidebar is collapsed.
+    # Mode switch (Figma 80:1358 / 80:1485): LIVE, PROGRAM, SETUP on the left; the right side
+    # belongs to the mode: the rehearsal state and the show in Live, GO / HOLD / STOP in Program
+    # (its pages have no playback keys of their own), Settings and Help in Setup.
     modes_row = ttk.Frame(root, padding=(16, 6), style="Modes.TFrame")
     modes_row.pack(fill="x", before=tabs)
-    cue_status = ttk.Button(modes_row, style="Active.Compact.TButton",
+    mode_sides = {mode: ttk.Frame(modes_row, style="Modes.TFrame") for mode in ("Live", "Program", "Setup")}
+    program_right = mode_sides["Program"]
+    cue_status = ttk.Button(program_right, style="Active.Compact.TButton",
                             command=lambda: app.select_workspace("Show Control"))
-    output_message = ttk.Label(modes_row, style="Muted.TLabel", anchor="e")
+    output_message = ttk.Label(program_right, style="Muted.TLabel", anchor="e")
+    live_right = mode_sides["Live"]
+    rehearsal = ttk.Label(live_right, style="Rehearsal.TLabel")
+    live_show = menu_button(live_right, "Show", show_items)
+    live_show.pack(side="right")
+    rehearsal.pack(side="right", padx=(0, 12))
+    setup_right = mode_sides["Setup"]
+    ttk.Button(setup_right, text="Help", style="Bar.TButton",
+               command=lambda: __import__("guided_setup").help_window(app)).pack(side="right")
+    ttk.Button(setup_right, text="Settings", style="Bar.TButton",
+               command=lambda: app.select_workspace("Settings")).pack(side="right", padx=(0, 10))
+
+    def paint_show(*_):
+        name = app.show_name.get() or "Unsaved show"
+        short = name if len(name) <= 28 else name[:27] + "…"
+        show_pill.configure(text=f"{short}  ▾")
+        live_show.configure(text=f"Show: {short}  ▾")
+    app.show_name.trace_add("write", paint_show)
+    paint_show()
     app.mode_row, app.mode_buttons = modes_row, {}
 
     # The legacy status line only repeats the output state, which the badge and status bar show.
     for child in root.winfo_children():
         if isinstance(child, ttk.Label) and str(child.cget("textvariable")) == str(app.status):
             child.pack_forget()
-    # Figma engine status bar: dotted segments separated by thin rules, all from live state.
-    footer = ttk.Frame(root, padding=(12, 5))
+    # Figma engine status bar (80:1358 / 80:1485): output, blackout and interface state on the left,
+    # the operator session on the right. All from live state.
+    footer = ttk.Frame(root, padding=(25, 8), style="Footer.TFrame")
     footer.pack(side="bottom", fill="x", before=tabs)
     status_segments = {}
     footer_parts = {}
-    for index, key in enumerate(("engine", "output", "routes", "universes", "fixtures", "preview")):
-        rule = None
-        if index:
-            rule = ttk.Separator(footer, orient="vertical")
-            rule.pack(side="left", fill="y", padx=10, pady=2)
-        segment = ttk.Frame(footer)
-        segment.pack(side="left")
-        footer_parts[key] = (rule, segment)
-        dot = ttk.Label(segment, text="●", style="Dot.Off.TLabel")
-        dot.pack(side="left", padx=(0, 5))
-        text = ttk.Label(segment, style="Muted.TLabel")
+    for key in ("output", "blackout", "interface", "engine", "routes", "universes", "fixtures", "preview"):
+        segment = ttk.Frame(footer, style="Footer.TFrame")
+        if key in ("output", "blackout", "interface"):
+            segment.pack(side="left", padx=(0, 24))
+        footer_parts[key] = (None, segment)
+        dot = ttk.Label(segment, text="●", style="Dot.Off.TLabel")      # state kept for tools and tests
+        text = ttk.Label(segment, style="Footer.TLabel")
         text.pack(side="left")
         status_segments[key] = (dot, text)
-    session_status = ttk.Label(footer, style="Muted.TLabel")
+    session_status = ttk.Label(footer, style="FooterMuted.TLabel")
     session_status.pack(side="right")
     app.output_badge, app.status_segments = output_badge, status_segments
 
@@ -468,6 +565,9 @@ def install_chrome(app, tabs, programmer, collapse):
             text = live.message
             output_message.configure(text=text if len(text) <= 60 else text[:59] + "…")
             app.output_message_full = text
+            rehearsal.configure(text="Live output" if live.running else
+                                "Reconnecting…" if waiting else "Rehearsal preview",
+                                style="Live.Rehearsal.TLabel" if live.running else "Rehearsal.TLabel")
         except tk.TclError:
             return
 
@@ -486,17 +586,18 @@ def install_chrome(app, tabs, programmer, collapse):
                 state="readonly").pack(side="right", padx=(6, 12))
     master_label = ttk.Label(header, text="Master", style="BarMuted.TLabel")
     master_label.pack(side="right")
-    output_badge.pack(in_=header, side="right", padx=(0, 16))
+    # The Figma control bar has no separate output badge: the Output button and the footer show the
+    # output state. The badge is kept (unpacked) for its state text.
     for text, mode in (("LIVE", "Live"), ("PROGRAM", "Program"), ("SETUP", "Setup")):
         button = ttk.Button(modes_row, text=text, style="Mode.TButton", command=lambda m=mode: app.select_mode(m))
-        button.pack(side="left", padx=(0, 8))
+        button.pack(side="left", padx=(0, 10))
         app.mode_buttons[mode] = button
-    ttk.Button(modes_row, text="STOP", style="Bar.TButton", command=stop_playback).pack(side="right")
-    ttk.Button(modes_row, text="HOLD", style="Bar.TButton", command=app.hold_cue).pack(side="right", padx=(0, 6))
-    go_button = ttk.Button(modes_row, text="GO · Next cue", style="Go.TButton", command=next_cue)
+    ttk.Button(program_right, text="STOP", style="Bar.TButton", command=stop_playback).pack(side="right")
+    ttk.Button(program_right, text="HOLD", style="Bar.TButton", command=app.hold_cue).pack(side="right", padx=(0, 6))
+    go_button = ttk.Button(program_right, text="GO · Next cue", style="Go.TButton", command=next_cue)
     go_button.pack(side="right", padx=(0, 6))
     cue_status.pack(side="right", padx=(0, 12))
-    output_message.pack(in_=modes_row, side="right", padx=(0, 12))
+    output_message.pack(side="right", padx=(0, 12))
 
     settings = scroll_workspace(tabs,"Settings")
     ttk.Label(settings, text="Preview settings", style="Header.TLabel").pack(anchor="w")
@@ -596,32 +697,54 @@ def install_chrome(app, tabs, programmer, collapse):
     build_show_control(scroll_workspace(tabs, "Show Control"), app)
     root.bind("<F12>", lambda _event: app.open_stage_view())
 
+    # Live: the Performance Deck (Figma 80:1358). Setup: Guided Setup (Figma 80:1485).
+    from performance_deck import build_performance_deck
+    deck_page = ttk.Frame(tabs, padding=0, style="Page.TFrame")
+    tabs.add(deck_page, text="Performance Deck")
+    build_performance_deck(deck_page, app)
+    from guided_setup import STEPS, build_guided_setup, build_setup_header
+    setup_page = ttk.Frame(tabs, padding=0, style="Page.TFrame")
+    tabs.add(setup_page, text="Guided Setup")
+    build_guided_setup(setup_page, app)
+
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
-    # Workspaces grouped by operating mode (Figma 80:1036 sidebar). Live = operate, Program, Setup.
+    # Program sidebar (Figma 80:1036 "Workspaces"): every workspace, grouped. "Live" opens the Live
+    # mode (Performance Deck). "Executors" keeps the executor fader bank of the former Live page
+    # (no Figma frame draws it; it is kept so no playback feature is lost).
     groups = (
-        ("Live", "OPERATE", (("Dashboard", "Dashboard", "⌂"), ("Live", "Live Console", "▶"),
-                             ("Show Control", "Show Control", "▷"), ("Timeline", "Timeline", "▤"))),
-        ("Program", "PROGRAM", (("Programmer", "Enterprise programmer", "⌘"), ("Fixtures", "Fixtures", "◈"),
-                                ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
-                                ("Visualizer", "Enterprise programmer", "◇"))),
-        ("Setup", "SYSTEM", (("Patch", "Patch Manager", "#"), ("Hardware", "Network Center", "◎"),
-                             ("Shows", "Show Manager", "◉"), ("Settings", "Settings", "⚙"))),
+        ("OPERATE", (("Dashboard", "Dashboard", "⌂"), ("Live", "Performance Deck", "▶"),
+                     ("Executors", "Live Console", "≡"), ("Show Control", "Show Control", "▷"),
+                     ("Timeline", "Timeline", "▤"))),
+        ("PROGRAM", (("Programmer", "Enterprise programmer", "⌘"), ("Fixtures", "Fixtures", "◈"),
+                     ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
+                     ("Visualizer", "Enterprise programmer", "◇"))),
+        ("SYSTEM", (("Patch", "Patch Manager", "#"), ("Hardware", "Network Center", "◎"),
+                    ("Integrations", "Integration Center", "⇆"), ("Shows", "Show Manager", "◉"),
+                    ("Settings", "Settings", "⚙"))),
     )
-    names = [entry for _mode, _title, entries in groups for entry in entries]
-    mode_of = {label: mode for mode, _title, entries in groups for label, _c, _g in entries}
-    first_of = {mode: entries[0][0] for mode, _title, entries in groups}
-    first_of["Setup"] = "Hardware"           # Figma 80:1485: Setup opens on hardware setup
+    groups = tuple((title, tuple(e for e in entries if e[1] in by_caption)) for title, entries in groups)
+    names = [entry for _title, entries in groups for entry in entries]
+    caption_of = {label: caption for label, caption, _g in names}
     buttons = {}
     current = ["Programmer"]
+    shell = {"mode": None, "step": "Connections"}
     compact_requested = tk.BooleanVar(value=app.operator_preferences.get("sidebar_collapsed",
                                       app.operator_preferences.get("compact_navigation", False)))
-    body = ttk.Frame(root, style="TFrame")
+    body = ttk.Frame(root, style="Page.TFrame")
     body.pack(fill="both", expand=True, before=tabs)
     sidebar = ttk.Frame(root, style="Sidebar.TFrame", padding=(12, 12))
-    sidebar.pack(in_=body, side="left", fill="y")
+    main = ttk.Frame(body, style="Page.TFrame")
+    main.pack(side="right", fill="both", expand=True)
     tabs.pack_forget()
-    tabs.pack(in_=body, side="left", fill="both", expand=True, padx=10, pady=(6, 4))
+    tabs.pack(in_=main, side="bottom", fill="both", expand=True)
     tabs.lift(body)                         # the notebook is older than the body frame: keep it on top
+    sidebar.lift(body)
+    setup_bar = ttk.Frame(main, style="Page.TFrame")
+
+    def select_step(name):
+        app.select_setup_step(name)
+    _header, _steps, step_buttons, paint_steps = build_setup_header(setup_bar, app, select_step)
+    app.setup_step_buttons = step_buttons
     side_head = ttk.Frame(sidebar, style="Sidebar.TFrame")
     side_head.pack(fill="x", pady=(0, 6))
     side_title = ttk.Label(side_head, text="Workspaces", style="SidebarTitle.TLabel")
@@ -659,13 +782,14 @@ def install_chrome(app, tabs, programmer, collapse):
     for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
         root.bind(sequence, nav_wheel, add="+")
     group_labels = []
-    for _mode, title, entries in groups:
+    for title, entries in groups:
         heading = ttk.Label(side_nav, text=title, style="SidebarGroup.TLabel")
         heading.pack(fill="x", pady=(8, 2))
+        heading._title = title
         group_labels.append(heading)
         for label, caption, glyph in entries:
             button = ttk.Button(side_nav, text=label, style="Nav.TButton",
-                                command=lambda a=label, b=by_caption[caption]: select(a, b))
+                                command=lambda a=label: app.select_workspace(caption_of[a], a))
             button.pack(fill="x", pady=1)
             buttons[label] = button
             tooltip(button, label)
@@ -677,13 +801,48 @@ def install_chrome(app, tabs, programmer, collapse):
     switch_button.pack(fill="x", pady=(4, 0))
     app.sidebar, app.lock_button, app.switch_button = sidebar, lock_button, switch_button
 
-    def select(label, tab):
+    def apply_shell(mode):
+        """Figma shell per mode: Live (80:1358) and Setup (80:1485) have no sidebar; Program
+        (80:1036) has the Workspaces sidebar. Blackout, Output and Master never move."""
+        if mode == shell["mode"]:
+            return
+        shell["mode"] = mode
+        for name, side in mode_sides.items():
+            if name == mode:
+                side.pack(side="right", fill="y")
+            elif side.winfo_manager():
+                side.pack_forget()
+        if mode == "Program":
+            if not sidebar.winfo_manager():
+                sidebar.pack(in_=body, side="left", fill="y", before=main)
+            tabs.pack_configure(padx=10, pady=(6, 4))
+        else:
+            if sidebar.winfo_manager():
+                sidebar.pack_forget()
+            tabs.pack_configure(padx=0, pady=0)
+        if mode == "Setup":
+            if not setup_bar.winfo_manager():
+                setup_bar.pack(side="top", fill="x", before=tabs)
+        elif setup_bar.winfo_manager():
+            setup_bar.pack_forget()
+        for name, button in app.mode_buttons.items():
+            wanted = "Active.Mode.TButton" if name == mode else "Mode.TButton"
+            if button.cget("style") != wanted:
+                button.configure(style=wanted)
+        app.operator_preferences["workspace_mode"] = mode
+
+    def select(label, tab, mode=None):
         dashboard = getattr(app, "reference_dashboard", None)
         if dashboard is not None:
             dashboard.place_forget()
+        if mode is None:
+            mode = "Live" if label == "Live" else "Setup" if label == "Guided Setup" else "Program"
+        apply_shell(mode)
         collapse(label == "Visualizer")
         tabs.select(tab)
         current[0] = label
+        if mode == "Program":
+            app.operator_preferences["workspace_page"] = label
         # macOS (Aqua) leaves a scrolled workspace blank after a tab switch until the next scroll or
         # pointer event (seen on the installed Mac build); re-scroll it in place to force the redraw.
         root.after_idle(lambda: redraw_scrolled(root.nametowidget(tab) if isinstance(tab, str) else tab))
@@ -700,20 +859,42 @@ def install_chrome(app, tabs, programmer, collapse):
                 nav_canvas.yview_moveto(max(0.0, y1 - (bottom - top)) if y1 > bottom else y0)
         except (KeyError, tk.TclError):
             pass
-        mode = mode_of.get(label)
-        for name, button in app.mode_buttons.items():
-            wanted = "Active.Mode.TButton" if name == mode else "Mode.TButton"
-            if button.cget("style") != wanted:
-                button.configure(style=wanted)
+
+    def select_setup_step(name):
+        caption = dict(STEPS)[name]
+        shell["step"] = name
+        app.operator_preferences["setup_step"] = name
+        select({"Guided Setup": "Guided Setup", "Patch Manager": "Patch",
+                "Network Center": "Hardware"}[caption], by_caption[caption], mode="Setup")
+        paint_steps(name)
+        if name == "DMX monitor" and hasattr(app, "hardware_show_monitor"):
+            app.hardware_show_monitor()
+        elif name == "Advanced" and hasattr(app, "hardware_show_advanced"):
+            app.hardware_show_advanced()
 
     def select_mode(mode):
-        label = first_of[mode]
-        caption = next(c for l, c, _g in names if l == label)
-        select(label, by_caption[caption])
+        if mode == "Live":
+            select("Live", by_caption["Performance Deck"], mode="Live")
+        elif mode == "Setup":
+            select_setup_step(shell["step"])
+        else:
+            label = app.operator_preferences.get("workspace_page", "Programmer")
+            if label not in caption_of or label == "Live":
+                label = "Programmer"
+            select(label, by_caption[caption_of[label]], mode="Program")
 
     app.select_mode = select_mode
+    app.select_setup_step = select_setup_step
+    app.current_mode = lambda: shell["mode"]
     app.current_workspace = lambda: current[0]
-    app.select_workspace = lambda caption, label=None: select(label or caption, by_caption[caption])
+
+    def select_workspace(caption, label=None):
+        if caption == "Performance Deck":
+            label = "Live"
+        label = label or next((l for l, c, _g in names if c == caption), caption)
+        mode = "Live" if label == "Live" else "Setup" if caption == "Guided Setup" else None
+        select(label, by_caption[caption], mode=mode or "Program")
+    app.select_workspace = select_workspace
     app.nav_buttons = buttons
 
     narrow = [False]
@@ -741,8 +922,6 @@ def install_chrome(app, tabs, programmer, collapse):
         app.operator_preferences["sidebar_collapsed"] = compact_requested.get()
         app.operator_preferences["compact_navigation"] = compact_requested.get()
 
-    for heading, (_mode, title, _entries) in zip(group_labels, groups):
-        heading._title = title
     app.sidebar_requested = compact_requested
     app.sidebar_collapsed = lambda: compact_requested.get() or narrow[0]
     compact_requested.trace_add("write", paint_sidebar)
@@ -758,41 +937,27 @@ def install_chrome(app, tabs, programmer, collapse):
         if is_narrow != narrow[0]:
             narrow[0] = is_narrow
             paint_sidebar()
-        # On narrow windows (or large text) the bar keeps Output, Blackout, Master, the modes and
-        # GO / HOLD / STOP, and drops what the footer already shows.
+        # On narrow windows (or large text) the Program row keeps GO / HOLD / STOP and drops the
+        # cue name and the output message, which the Live deck and the footer show.
         compact = width < 1250
         if compact != bar_state.get("compact"):
             bar_state["compact"] = compact
-            order = ("engine", "output", "routes", "universes", "fixtures", "preview")
-            for key in order:
-                rule, segment = footer_parts[key]
-                if rule is not None:
-                    rule.pack_forget()
-                segment.pack_forget()
-            for key in order:
-                if compact and key in ("routes", "universes", "preview"):
-                    continue
-                rule, segment = footer_parts[key]
-                if rule is not None:
-                    rule.pack(side="left", fill="y", padx=10, pady=2, before=session_status)
-                segment.pack(side="left", before=session_status)
             if compact:
-                output_badge.pack_forget()
                 cue_status.pack_forget()
             else:
-                output_badge.pack(in_=header, side="right", padx=(0, 16), after=master_label)
-                cue_status.pack(in_=modes_row, side="right", padx=(0, 12), after=go_button)
+                cue_status.pack(side="right", padx=(0, 12), after=go_button)
             go_button.configure(text="GO" if compact else "GO · Next cue")
-        # The output message repeats the footer; drop it from the mode row when space is short.
         wide = width >= 1500
         if bool(output_message.winfo_manager()) != wide:
             if wide:
-                output_message.pack(in_=modes_row, side="right", padx=(0, 12),
+                output_message.pack(side="right", padx=(0, 12),
                                     after=cue_status if cue_status.winfo_manager() else go_button)
             else:
                 output_message.pack_forget()
     root.bind("<Configure>", adapt_width, add="+")
     design.listeners.append(lambda _kind: adapt_width())
+    tabs.bind("<<NotebookTabChanged>>", lambda _e: root.after_idle(lambda: hide_hidden_pages(root)), add="+")
+    design.guards.insert(0, lambda active: hide_hidden_pages(root) if active else None)
     root.bind_all("<Control-backslash>", lambda _e: compact_requested.set(not compact_requested.get()), add="+")
     ttk.Checkbutton(settings, text="Collapse the workspace sidebar to icons", variable=compact_requested).pack(anchor="w")
 
@@ -801,14 +966,34 @@ def install_chrome(app, tabs, programmer, collapse):
         select("Programmer",programmer)
         fit()
     ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
+    app.reset_workspace_layout = reset
 
     def set_segment(key, tone, text):
         dot, label = status_segments[key]
         style = f"Dot.{tone}.TLabel"
         if dot.cget("style") != style:
             dot.configure(style=style)
+        wanted = f"Footer.{tone}.TLabel" if key == "output" else "Footer.TLabel"
+        if label.cget("style") != wanted:
+            label.configure(style=wanted)
         if label.cget("text") != text:
             label.configure(text=text)
+
+    def interface_text():
+        hardware = getattr(app, "hardware", None)
+        if hardware is None:
+            return "Off", "No interface"
+        try:
+            _version, devices, _assignments, _error = hardware.snapshot()
+        except (AttributeError, ValueError):
+            return "Off", "No interface"
+        present = [d for d in devices if d.present and not d.unsupported]
+        if not present:
+            return "Off", "No interface"
+        first = present[0]
+        name = first.manufacturer.split()[0] if first.manufacturer else first.title
+        more = f" +{len(present) - 1}" if len(present) > 1 else ""
+        return "Live", f"{name} detected{more}"
 
     def update_status():
         if dashboard.winfo_ismapped():
@@ -829,8 +1014,13 @@ def install_chrome(app, tabs, programmer, collapse):
         session = getattr(app, "installation_session", None)
         live = len(set(getattr(session, "last_written_frames", {})) & set(counts)) if session else 0
         protocols = " · ".join(getattr(session, "route_protocols", [])) if session else ""
+        running = bool(getattr(app.live_output, "running", False))
         set_segment("engine", "Live", "Engine online")
-        set_segment("output", tone, f"DMX · {state.title()}")
+        set_segment("output", tone, "Output fault" if tone == "Fault" else "Output on" if running or tone == "Live"
+                    else f"DMX · {state.title()}" if tone == "Armed" else "Output off")
+        set_segment("blackout", "Fault" if app.patch.blackout else "Off",
+                    "Blackout active" if app.patch.blackout else "Blackout off")
+        set_segment("interface", *interface_text())
         hardware = getattr(app, "hardware", None)
         assigned = len(hardware.routes()[0]) if hardware is not None and not protocols else 0
         set_segment("routes", "Live" if protocols else "Off",
@@ -840,7 +1030,8 @@ def install_chrome(app, tabs, programmer, collapse):
         set_segment("fixtures", "Live" if counts else "Off", f"Fixtures {len(app.patch.fixtures)}")
         now=time.perf_counter()
         frames=sum(now-stamp<=1 for stamp in app.stage_frames)
-        rate=f"Stage {frames} FPS" if frames>1 and (app.stage.winfo_ismapped() or dashboard.winfo_ismapped()) else ""
+        drawn = any(c is not None and c.winfo_ismapped() for c in (app.stage, dashboard, getattr(app, "deck_stage", None)))
+        rate=f"Stage {frames} FPS" if frames>1 and drawn else ""
         if app.stage_rate.get()!=rate:
             app.stage_rate.set(rate)
         set_segment("preview", "Live" if rate else "Off", rate or "Preview idle")
@@ -853,5 +1044,13 @@ def install_chrome(app, tabs, programmer, collapse):
             session_status.configure(text=mode)
         root.after(300, update_status)
 
-    select("Programmer", programmer)
+    start = app.operator_preferences.get("workspace_mode", "Program")
+    shell["step"] = app.operator_preferences.get("setup_step", "Connections")
+    if shell["step"] not in dict(STEPS):
+        shell["step"] = "Connections"
+    select("Programmer", programmer, mode="Program")
+    if start in ("Live", "Setup"):
+        select_mode(start)
+    elif app.operator_preferences.get("workspace_page") in caption_of:
+        select_mode("Program")
     update_status()
