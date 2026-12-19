@@ -285,11 +285,18 @@ class DesignSystem:
 
     # ---- fonts
     def _pick_family(self):
-        if sys.platform == "darwin":
-            # Aqua's standard fonts stay the system UI family (re-familying them is not safe across
-            # several Tk interpreters on macOS); the type scale changes their size only.
-            return None
+        # The Figma typeface, Inter, is bundled (font_assets) and registered for this process.
+        try:
+            import font_assets
+            font_assets.register_fonts()
+        except ImportError:
+            pass
         families = set(tkfont.families(self.root))
+        if sys.platform == "darwin":
+            # The console's named fonts use Inter; Aqua's standard fonts (TkDefaultFont and the other
+            # Tk* fonts) keep the system UI family (re-familying them is not safe across several Tk
+            # interpreters on macOS) and only follow the type scale.
+            return "Inter" if "Inter" in families else None
         for name in ("Inter", "Segoe UI", "SF Pro Text", "Helvetica Neue"):
             if name in families:
                 return name
@@ -329,7 +336,7 @@ class DesignSystem:
                            ("TkIconFont", "body")):
             size, weight = TYPE[role]
             try:
-                family = ("-family", self.family) if self.family else ()
+                family = ("-family", self.family) if self.family and sys.platform != "darwin" else ()
                 tk_app.call("font", "configure", name, *family, "-size", -self.px(size), "-weight", weight)
             except tk.TclError:
                 pass
