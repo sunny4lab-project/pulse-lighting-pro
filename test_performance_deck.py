@@ -259,6 +259,76 @@ class PerformanceDeckTests(unittest.TestCase):
         self.assertEqual(midi, "Closed" if midi_backend() else "Not available")
         app.select_mode("Live")
 
+    def test_every_integration_card_opens_working_controls(self):
+        """Each Integration Center card opens the page that holds its controls, and the controls
+        there act on the live objects the card reports."""
+        import socket
+        import struct
+        from tkinter import ttk
+        app, root = self.app, self.root
+        app.select_workspace("Integration Center", "Integrations")
+        root.update()
+        center = app.integration_center
+        center.refresh(force=True)
+        wanted = {"OSC": ("Start local OSC", "Stop OSC"), "Companion and Stream Deck": ("Start local OSC",),
+                  "MIDI": ("Find MIDI", "Open MIDI", "Close MIDI"), "Control mappings": ("Mapping activity",),
+                  "Tempo and sync": ("Apply sync", "Tap tempo"), "Timecode": ("Apply LTC",),
+                  "Browser remote": ("Start HTTPS", "Start WebSocket", "Revoke all pairings"),
+                  "Audio input": ("Detect inputs", "Start audio input")}
+        self.assertEqual(set(center.cards), set(wanted))
+
+        def buttons(page):
+            stack, found = [page], {}
+            while stack:
+                widget = stack.pop()
+                if isinstance(widget, ttk.Button):
+                    found[widget.cget("text")] = widget
+                stack.extend(widget.winfo_children())
+            return found
+        pages = {}
+        for name, labels in wanted.items():
+            center.cards[name]["settings"].invoke()
+            root.update()
+            page = root.nametowidget(app.tabs.select()) if hasattr(app, "tabs") else None
+            notebook = next(w for w in root.winfo_children() if isinstance(w, ttk.Notebook))
+            page = root.nametowidget(notebook.select())
+            self.assertEqual(notebook.tab(page, "text"), center.cards[name]["settings"].page, name)
+            found = buttons(page)
+            for label in labels:
+                self.assertIn(label, found, name)
+            pages[name] = found
+            self.assertEqual(app.current_mode(), "Program")
+        # OSC: the page's Start button opens the listener the card reports; a /pulse/master message
+        # reaches the console's master.
+        pages["OSC"]["Start local OSC"].invoke()
+        self.addCleanup(app.osc_input.stop)
+        port = app.osc_input.socket.getsockname()[1]
+        center.refresh(force=True)
+        self.assertEqual(center.cards["OSC"]["value"].cget("text"), "Listening")
+        raw = b"/pulse/master\0\0\0" + b",i\0\0" + struct.pack(">i", 37)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            sender.sendto(raw, ("127.0.0.1", port))
+        end = time.monotonic() + 2
+        while time.monotonic() < end and app.master.get() != 37:
+            root.update()
+            app.process_preview_commands()
+            time.sleep(.02)
+        self.assertEqual(app.master.get(), 37)
+        app.master.set(100)
+        pages["OSC"]["Stop OSC"].invoke()
+        center.refresh(force=True)
+        self.assertEqual(center.cards["OSC"]["value"].cget("text"), "Stopped")
+        # Tempo: Tap tempo twice half a second apart gives 120 BPM on the card.
+        source = app.sync.source
+        self.addCleanup(app.sync.configure, source, 120, 0)
+        app.sync.configure("Tap", 120, 0)
+        now = app.sync.clock()
+        app.sync.tap(now - .5)
+        app.sync.tap(now)
+        center.refresh(force=True)
+        self.assertEqual(center.cards["Tempo and sync"]["value"].cget("text"), "120.0 BPM")
+        app.select_mode("Live")
+
     def test_guided_setup_next_step_follows_the_rig(self):
         app = self.app
         app.select_mode("Setup")

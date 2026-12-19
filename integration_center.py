@@ -77,7 +77,8 @@ def integration_states(app):
     mtc = midi.fresh_timecode() if midi is not None and hasattr(midi, "fresh_timecode") else None
     ltc = audio.ltc_timecode() if audio is not None and hasattr(audio, "ltc_timecode") else None
     rows.append(("Timecode", str(mtc or ltc) if (mtc or ltc) else "No signal", "good" if (mtc or ltc) else "muted",
-                 "MIDI Timecode from the MIDI port · SMPTE LTC from the audio input", "Integrations"))
+                 "SMPTE LTC from the audio input (settings here) · MIDI Timecode from the MIDI port",
+                 "AI Director"))
     remote = getattr(app, "preview_remote", None)
     if remote is not None:
         running = remote.server is not None
@@ -174,9 +175,10 @@ class IntegrationCenter:
                 text.grid(row=2, column=0, sticky="w", pady=(px(4), 0))
                 button = ttk.Button(box, text="Settings", style="Bar.TButton",
                                     command=lambda p=page_name: self.open_page(p))
+                button.page = page_name
                 button.grid(row=0, column=1, rowspan=2, sticky="ne")
                 box.columnconfigure(0, weight=1)
-                entry = self.cards[name] = {"value": value, "text": text, "box": box}
+                entry = self.cards[name] = {"value": value, "text": text, "box": box, "settings": button}
                 self._dirty = True
             set_text(entry["value"], state)
             set_colours(entry["value"], foreground=self.TONES[tone])
