@@ -932,7 +932,9 @@ def install_chrome(app, tabs, programmer, collapse):
         if caption == "Performance Deck":
             label = "Live"
         label = label or next((l for l, c, _g in names if c == caption), caption)
-        mode = "Live" if label == "Live" else "Setup" if caption == "Guided Setup" else None
+        mode = "Live" if caption == "Performance Deck" else "Setup" if caption == "Guided Setup" else None
+        if label == "Live" and caption != "Performance Deck":
+            label = next((l for l, c, _g in names if c == caption), caption)
         select(label, by_caption[caption], mode=mode or "Program")
     app.select_workspace = select_workspace
     app.nav_buttons = buttons

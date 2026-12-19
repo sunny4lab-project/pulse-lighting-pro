@@ -268,3 +268,20 @@ class LiveOutputTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OutputMemoryTests(unittest.TestCase):
+    def test_output_freezes_the_show_and_restores_the_collector(self):
+        import gc
+        import quick_output
+        before = gc.get_threshold()
+        self.addCleanup(gc.unfreeze)
+        quick_output.settle_memory()
+        try:
+            self.assertGreater(gc.get_freeze_count(), 0)
+            self.assertEqual(gc.get_threshold()[2], 100)
+            quick_output.settle_memory()                 # a restart while live keeps the saved values
+        finally:
+            quick_output.release_memory()
+        self.assertEqual(gc.get_freeze_count(), 0)
+        self.assertEqual(gc.get_threshold(), before)

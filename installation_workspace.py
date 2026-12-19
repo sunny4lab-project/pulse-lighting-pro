@@ -58,6 +58,8 @@ def open_installation(app):
                 reason=f"{reason} · close error: {exc}"
         app.installation_active=False
         app.installation_session=None
+        from quick_output import release_memory
+        release_memory()
         status.set(reason)
 
     def unreviewed_note(current):
@@ -184,6 +186,8 @@ def open_installation(app):
             app.installation_fault=None
             app.installation_session=session
             app.installation_active=True
+            from quick_output import settle_memory
+            settle_memory()                    # no full garbage collections over the show while armed
             status.set("Armed at safe frames. Enable levels explicitly to send programmer and playback state.")
         except (OSError,ValueError,KeyError,RuntimeError,ImportError) as exc:
             stop(str(exc))

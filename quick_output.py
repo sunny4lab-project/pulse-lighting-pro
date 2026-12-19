@@ -406,6 +406,7 @@ class LiveOutput:
                         + (f" · UNVERIFIED hold on {len(unverified)} service slot(s)" if unverified else "")
                         + (f" · {len(zero)} head(s) stored at pan/tilt 0" if zero else ""))
         self.unverified = unverified
+        settle_memory()
         self._tick()
         return True
 
@@ -548,7 +549,37 @@ class LiveOutput:
         self.app.live_output_active = False
         if getattr(self.app, "installation_session", None) is session or session is None:
             self.app.installation_active, self.app.installation_session = False, None
+        release_memory()
         self.message = reason
+
+
+def settle_memory():
+    """While output runs, keep Python's cyclic garbage collector off the show's long-lived objects.
+
+    A full collection walks every object of a large show (1 024 fixtures: tens of milliseconds with
+    the interpreter lock held), which made the output thread miss frames about once a second
+    (benchmark: 11–21 late frames in 15 s at 1 024 fixtures). The show is collected once and its
+    objects frozen when output starts; new garbage is still collected as usual. Unfrozen at stop."""
+    import gc
+    global _THRESHOLDS
+    gc.collect()
+    gc.freeze()
+    if _THRESHOLDS is None:
+        _THRESHOLDS = gc.get_threshold()
+        first, second, _third = _THRESHOLDS
+        gc.set_threshold(first, second, 100)    # full collections ten times less often while live
+
+
+def release_memory():
+    import gc
+    global _THRESHOLDS
+    gc.unfreeze()
+    if _THRESHOLDS is not None:
+        gc.set_threshold(*_THRESHOLDS)
+        _THRESHOLDS = None
+
+
+_THRESHOLDS = None
 
 
 SIGN_IN_MESSAGE = "Sign in with an account that can control hardware"
