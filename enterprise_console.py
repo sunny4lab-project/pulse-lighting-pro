@@ -1935,7 +1935,10 @@ if __name__=="__main__":
     enable_windows_dpi()
     root=tk.Tk()
     app=EnterpriseConsole(root)
-    app.select_workspace("Fixtures", "Fixtures")
+    _preferences=app.operator_preferences
+    if sys.argv[1:]==["--smoke-test"] or ("workspace_mode" not in _preferences
+                                           and _preferences.get("start_mode","Last used")=="Last used"):
+        app.select_workspace("Fixtures", "Fixtures")   # first start: patch fixtures; later starts reopen the last mode
     if sys.argv[1:]==["--smoke-test"]:
         import faulthandler as _faulthandler, os as _os, time as _time
         _started=_time.monotonic()
@@ -1963,6 +1966,22 @@ if __name__=="__main__":
                 if isinstance(widget, ttk.Menubutton) and widget.winfo_ismapped() and widget.cget("text") == "Legacy":
                     app.quit()
                     raise RuntimeError("Legacy selector is visible on startup")
+        # The redesigned workstation is this application: the three Figma shells and their pages.
+        for attribute in ("performance_deck", "guided_setup", "integration_center", "select_mode"):
+            if not hasattr(app, attribute):
+                app.quit()
+                raise RuntimeError(f"Redesigned interface missing: {attribute}")
+        for mode, page in (("Live", "Performance Deck"), ("Setup", "Guided Setup"), ("Program", None)):
+            app.select_mode(mode)
+            root.update_idletasks()
+            if app.current_mode() != mode or (page and tabs.tab(tabs.select(), "text") != page):
+                app.quit()
+                raise RuntimeError(f"{mode} mode did not open its workspace")
+        app.select_workspace("Fixtures", "Fixtures")
+        import font_assets
+        if getattr(sys, "frozen", False) and font_assets.register_fonts() != len(font_assets.FILES):
+            app.quit()
+            raise RuntimeError("Bundled Inter font did not register")
         if getattr(sys,"frozen",False):
             import serial
             from websockets.asyncio.server import serve
