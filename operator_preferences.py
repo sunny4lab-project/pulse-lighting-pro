@@ -41,6 +41,27 @@ def validate_preferences(values):
         result["compact_navigation"]=values["compact_navigation"]
     if type(values.get("auto_rdm_discovery")) is bool:
         result["auto_rdm_discovery"]=values["auto_rdm_discovery"]
+    # Workspace layout (Figma 80:1358 / 80:1036 / 80:1485 shells): last mode, page and setup step,
+    # what the Live deck shows, and which mode opens at start.
+    if values.get("workspace_mode") in ("Live","Program","Setup"):
+        result["workspace_mode"]=values["workspace_mode"]
+    page=values.get("workspace_page")
+    if isinstance(page,str) and 0<len(page)<=40 and page.isprintable():
+        result["workspace_page"]=page
+    if values.get("setup_step") in ("Connections","Fixture patch","DMX monitor","Advanced"):
+        result["setup_step"]=values["setup_step"]
+    if values.get("start_mode") in ("Last used","Live","Program","Setup"):
+        result["start_mode"]=values["start_mode"]
+    deck=values.get("live_layout")
+    if isinstance(deck,dict):
+        checked={}
+        if deck.get("view") in ("3D","Top","Front"):
+            checked["view"]=deck["view"]
+        for key in ("preview","looks","cue_cards"):
+            if type(deck.get(key)) is bool:
+                checked[key]=deck[key]
+        if checked:
+            result["live_layout"]=checked
     return result
 
 def preferences_path():

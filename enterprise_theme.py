@@ -449,7 +449,8 @@ def install_chrome(app, tabs, programmer, collapse):
     brand = ttk.Frame(header, style="Bar.TFrame")
     brand.pack(side="left")
     ttk.Label(brand, text="PULSE", style="Brand.TLabel").pack(side="left")
-    ttk.Label(brand, text="LIGHTING PRO", style="BrandSub.TLabel").pack(side="left", padx=(10, 18), pady=(6, 0))
+    brand_sub = ttk.Label(brand, text="LIGHTING PRO", style="BrandSub.TLabel")
+    brand_sub.pack(side="left", padx=(10, 18), pady=(6, 0))
     from workspace_layout import menu_button
 
     def show_items():
@@ -486,9 +487,12 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Button(setup_right, text="Settings", style="Bar.TButton",
                command=lambda: app.select_workspace("Settings")).pack(side="right", padx=(0, 10))
 
+    show_limit = [28]
+
     def paint_show(*_):
         name = app.show_name.get() or "Unsaved show"
-        short = name if len(name) <= 28 else name[:27] + "…"
+        limit = show_limit[0]
+        short = name if len(name) <= limit else name[:limit - 1] + "…"
         show_pill.configure(text=f"{short}  ▾")
         live_show.configure(text=f"Show: {short}  ▾")
     app.show_name.trace_add("write", paint_show)
@@ -947,6 +951,19 @@ def install_chrome(app, tabs, programmer, collapse):
             else:
                 cue_status.pack(side="right", padx=(0, 12), after=go_button)
             go_button.configure(text="GO" if compact else "GO · Next cue")
+        # Large text on a small screen (200 % on 1920 × 1080 is 960 Figma px): the bar keeps PULSE,
+        # the show, Master, Output and Blackout; the sub-brand and the rehearsal note step aside.
+        tight = width < 1150
+        if tight != bar_state.get("tight"):
+            bar_state["tight"] = tight
+            if tight:
+                brand_sub.pack_forget()
+                rehearsal.pack_forget()
+            else:
+                brand_sub.pack(side="left", padx=(10, 18), pady=(6, 0))
+                rehearsal.pack(side="right", padx=(0, 12), after=live_show)
+            show_limit[0] = 16 if tight else 28
+            paint_show()
         wide = width >= 1500
         if bool(output_message.winfo_manager()) != wide:
             if wide:
@@ -959,13 +976,55 @@ def install_chrome(app, tabs, programmer, collapse):
     tabs.bind("<<NotebookTabChanged>>", lambda _e: root.after_idle(lambda: hide_hidden_pages(root)), add="+")
     design.guards.insert(0, lambda active: hide_hidden_pages(root) if active else None)
     root.bind_all("<Control-backslash>", lambda _e: compact_requested.set(not compact_requested.get()), add="+")
-    ttk.Checkbutton(settings, text="Collapse the workspace sidebar to icons", variable=compact_requested).pack(anchor="w")
+
+    # Settings › Workspace layout: what each mode shows and which mode opens at start (remembered on
+    # this workstation; shows are not changed).
+    layout_box = ttk.LabelFrame(settings, text="Workspace layout", padding=12)
+    layout_box.pack(anchor="w", fill="x", pady=(6, 6))
+    deck = app.performance_deck
+    panel_vars = {}
+    for row, (key, text) in enumerate((("preview", "Live: show the main stage preview"),
+                                       ("looks", "Live: show quick looks"),
+                                       ("cue_cards", "Live: show the current and next cue cards"))):
+        var = tk.BooleanVar(layout_box, value=deck.shown_panels[key])
+        ttk.Checkbutton(layout_box, text=text, variable=var,
+                        command=lambda k=key, v=var: (deck.set_panels(**{k: v.get()}), save_layout())
+                        ).grid(row=row, column=0, columnspan=2, sticky="w")
+        panel_vars[key] = var
+    ttk.Checkbutton(layout_box, text="Program: collapse the workspace sidebar to icons",
+                    variable=compact_requested).grid(row=3, column=0, columnspan=2, sticky="w")
+    ttk.Label(layout_box, text="Open at start").grid(row=4, column=0, sticky="w", pady=(8, 0))
+    start_var = tk.StringVar(layout_box, value=app.operator_preferences.get("start_mode", "Last used"))
+    start_box = ttk.Combobox(layout_box, textvariable=start_var, state="readonly", width=14,
+                             values=("Last used", "Live", "Program", "Setup"))
+    start_box.grid(row=4, column=1, sticky="w", padx=(10, 0), pady=(8, 0))
+
+    def save_layout(*_):
+        app.operator_preferences["start_mode"] = start_var.get()
+        try:
+            save_preferences(app.operator_preferences)
+        except OSError:
+            pass
+    start_box.bind("<<ComboboxSelected>>", save_layout)
+    compact_requested.trace_add("write", save_layout)
 
     def reset():
+        """Reset workspace layout: Figma defaults (every panel shown, sidebar expanded, Program
+        opens on the Programmer, Setup on Connections). Shows, hardware routes and accounts stay."""
         compact_requested.set(False)
-        select("Programmer",programmer)
+        for var in panel_vars.values():
+            var.set(True)
+        deck.set_panels(preview=True, looks=True, cue_cards=True)
+        deck.set_view("3D")
+        deck.fit_stage()
+        start_var.set("Last used")
+        shell["step"] = "Connections"
+        app.operator_preferences.pop("workspace_page", None)
+        select("Programmer",programmer, mode="Program")
         fit()
-    ttk.Button(settings,text="Reset Workspace Layout",command=reset).pack(anchor="w")
+        save_layout()
+    ttk.Button(layout_box, text="Reset workspace layout", command=reset).grid(row=5, column=0, sticky="w",
+                                                                               pady=(10, 0))
     app.reset_workspace_layout = reset
 
     def set_segment(key, tone, text):
@@ -1044,7 +1103,9 @@ def install_chrome(app, tabs, programmer, collapse):
             session_status.configure(text=mode)
         root.after(300, update_status)
 
-    start = app.operator_preferences.get("workspace_mode", "Program")
+    start = app.operator_preferences.get("start_mode", "Last used")
+    if start == "Last used":
+        start = app.operator_preferences.get("workspace_mode", "Program")
     shell["step"] = app.operator_preferences.get("setup_step", "Connections")
     if shell["step"] not in dict(STEPS):
         shell["step"] = "Connections"

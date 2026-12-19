@@ -47,6 +47,21 @@ class FitScroll:
         root = self.shell.winfo_toplevel()
         for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>", "<Shift-MouseWheel>"):
             root.bind(sequence, self.wheel, add="+")
+        self._requested = None
+        self.shell.after(300, self.watch)
+
+    def watch(self):
+        """The content's requested size can shrink without a <Configure> (the canvas item keeps its
+        size): follow it while the page is shown."""
+        try:
+            if self.canvas.winfo_viewable():
+                requested = (self.content.winfo_reqwidth(), self.content.winfo_reqheight())
+                if requested != self._requested:
+                    self._requested = requested
+                    self.layout()
+            self.shell.after(250, self.watch)
+        except tk.TclError:
+            pass
 
     def layout(self, _event=None):
         canvas, content = self.canvas, self.content

@@ -23,13 +23,14 @@ from workspace_layout import FitScroll, M, ScrollList, card, font, label, menu_b
 # Figma 80:1358 geometry (px at 100 %): page padding 20, gaps 14, cue stack 472 wide, stage area
 # 1010, transport 906 + 576, cue rows 75 high, GO 446 × 96.
 PAD, GAP, INNER = 20, 14, 17
-MIN_W, MIN_H = 1000, 700         # below this the page scrolls rather than clipping controls
+MIN_W, MIN_H = 940, 430          # below this the page scrolls rather than clipping controls
+SHORT = 640                      # viewport height (Figma px) below which the deck tightens (1280 × 720)
 
 VIEWS = (("3D", "Perspective"), ("Top", "Top"), ("Front", "Front"))
 
 # Quick looks (Figma: Warm wash, Blue wash, White, Slow circle, Color chase, Clear look). Colour looks
 # set intensity and colour on every fixture that has them; movement and colour effects run as effect
-# layers marked "quicklook" so Clear look removes exactly those.
+# layers named "Quick look · …" so Clear look removes exactly those.
 QUICK_LOOKS = (
     ("Warm wash", {"Dimmer": 255, "Red": 255, "Green": 150, "Blue": 60, "White": 90}, None),
     ("Blue wash", {"Dimmer": 255, "Red": 0, "Green": 70, "Blue": 255, "White": 0}, None),
@@ -38,7 +39,7 @@ QUICK_LOOKS = (
     ("Color chase", {}, ("Color Chase", {"rate": .5, "depth": 100})),
     ("Clear look", None, None),
 )
-QUICK_SOURCE = "quicklook"
+QUICK_PREFIX = "Quick look · "      # effect layers a quick look started (plain layers: shows stay compatible)
 
 
 def fixtures_with(app, keys):
@@ -56,7 +57,7 @@ def apply_quick_look(app, name):
         return "Quick looks need an operator who can run playback."
     if values is None:                                  # Clear look
         before = app.programmer_state()
-        removed = [layer.id for layer in app.effects.layers if layer.source == QUICK_SOURCE]
+        removed = [layer.id for layer in app.effects.layers if layer.name.startswith(QUICK_PREFIX)]
         for layer_id in removed:
             app.effects.remove(layer_id)
         if removed:
@@ -70,9 +71,9 @@ def apply_quick_look(app, name):
         if not names:
             return f"No patched fixture can run {name.lower()}."
         before = app.programmer_state()
-        for layer in [l for l in app.effects.layers if l.source == QUICK_SOURCE and l.shape == shape]:
+        for layer in [l for l in app.effects.layers if l.name.startswith(QUICK_PREFIX) and l.shape == shape]:
             app.effects.remove(layer.id)
-        app.effects.add(shape, names, name=name, source=QUICK_SOURCE, **settings)
+        app.effects.add(shape, names, name=QUICK_PREFIX + name, **settings)
         app.history.record(before, app.programmer_state())
         return f"{name} running on {len(names)} fixture{'s' if len(names) != 1 else ''}"
     names = fixtures_with(app, values)
@@ -87,7 +88,9 @@ class PerformanceDeck:
         self.app, self.page = app, page
         self.signature = self.row_signature = None
         self.rows = []
-        self.view = tk.StringVar(page, value="3D")
+        layout = getattr(app, "operator_preferences", {}).get("live_layout", {})
+        self.view = tk.StringVar(page, value=layout.get("view", "3D"))
+        self.shown_panels = {key: layout.get(key, True) for key in ("preview", "looks", "cue_cards")}
         self.camera = None                      # None: the default audience view (Fit stage)
         self.message = ""
         self.scroll = FitScroll(page, min_width=MIN_W, min_height=MIN_H)
@@ -172,7 +175,7 @@ class PerformanceDeck:
         actions.grid(row=2, column=0, sticky="ew")
         self.actions = actions
         for column in range(3):
-            actions.columnconfigure(column, weight=1, uniform="deck actions")
+            actions.columnconfigure(column, weight=1)
         self.stop_button = ttk.Button(actions, text="STOP PLAYBACK", style="Bar.TButton", command=self.stop)
         self.release_button = ttk.Button(actions, text="Release programmer", style="Bar.TButton",
                                          command=self.release)
@@ -197,7 +200,7 @@ class PerformanceDeck:
             button.grid(row=index // 3, column=index % 3, sticky="nsew")
             self.look_buttons[name] = button
         for column in range(3):
-            grid.columnconfigure(column, weight=1, uniform="deck looks")
+            grid.columnconfigure(column, weight=1)
 
         status = tk.Frame(body, background=M.bg)
         status.grid(row=2, column=0, sticky="ew")
@@ -207,8 +210,10 @@ class PerformanceDeck:
         self.status_note.pack(side="right")
         self.status = status
 
-        self.wide = None
+        self.wide = self.short = None
         self.relayout()
+        self.set_panels()
+        self.scroll.canvas.bind("<Configure>", lambda _e: self.adapt(), add="+")
         ds.SYSTEM.listeners.append(lambda kind: self.relayout() if kind == "scale" else None)
         body.bind("<Configure>", lambda _e: self.adapt(), add="+")
         page.bind("<Map>", lambda _e: self.refresh(force=True), add="+")
@@ -223,8 +228,7 @@ class PerformanceDeck:
         self.body.configure(padx=pad, pady=pad)
         self.top.grid_configure(pady=(0, gap))
         self.stack_card.grid_configure(padx=(0, gap))
-        self.top.columnconfigure(0, weight=0, minsize=px(472))
-        self.stack_card.grid_propagate(True)
+
         for widget in (self.stack_card, self.preview_card, self.playback_card, self.looks_card):
             widget.configure(padx=inner, pady=inner)
         for child in (self.stack_card.grid_slaves(row=0)[0], self.preview_card.grid_slaves(row=0)[0]):
@@ -235,7 +239,7 @@ class PerformanceDeck:
             box.configure(padx=px(13), pady=px(11))
         self.playback_card.grid_slaves(row=0)[0].grid_configure(pady=(0, px(12)))
         self.controls.rowconfigure(0, minsize=px(96))
-        for column, size in ((0, 150), (1, 300), (2, 170)):
+        for column, size in ((0, 130), (1, 260), (2, 150)):
             self.controls.columnconfigure(column, minsize=px(size))
         for button, column in ((self.previous_button, 0), (self.go_button, 1), (self.hold_button, 2)):
             button.grid_configure(padx=(0 if column == 0 else px(12), 0))
@@ -251,27 +255,76 @@ class PerformanceDeck:
         self.status.grid_configure(pady=(px(14), 0))
         for row in self.rows:
             self.paint_row_geometry(row)
-        self.wide = None
+        self.wide = self.short = None
         self.adapt()
         self.scroll.layout()
 
     def adapt(self):
-        """Figma layout side by side; on a narrow page the quick looks go under the playback keys."""
+        """Figma layout side by side; on a narrow page the quick looks go under the playback keys.
+        On a short window (1280 × 720) the current / next cards fold into the cue list, the keys are
+        lower and the stage preview gives up height, so GO, HOLD and the quick looks stay on screen."""
         try:
-            width = self.body.winfo_width()
+            width = self.scroll.canvas.winfo_width()
+            height = self.scroll.canvas.winfo_height()
         except tk.TclError:
             return
-        wide = width >= px(1300) or width <= 1
+        short = 1 < height < px(SHORT)
+        if short != self.short:
+            self.short = short
+            cues = self.current_box.master
+            if short or not self.shown_panels["cue_cards"]:
+                cues.grid_remove()
+            else:
+                cues.grid()
+            self.controls.rowconfigure(0, minsize=px(70 if short else 96))
+            self.stage.configure(height=px(90 if short else 160))
+            self.looks_grid.rowconfigure(0, minsize=px(52 if short else 69))
+            self.looks_grid.rowconfigure(1, minsize=px(52 if short else 69))
+            pad = px(12 if short else PAD)
+            self.body.configure(padx=pad, pady=pad)
+            for widget in (self.stack_card, self.preview_card, self.playback_card, self.looks_card):
+                widget.configure(padx=px(12 if short else INNER), pady=px(10 if short else INNER))
+            self.top.grid_configure(pady=(0, px(10 if short else GAP)))
+            self.status.grid_configure(pady=(px(8 if short else 14), 0))
+            self.scroll.layout()
+        self.top.columnconfigure(0, weight=0, minsize=px(472) if width >= px(1300) or width <= 1 else px(380))
+        pad = int(str(self.body.cget("padx")).split()[0])
+        need = self.playback_card.winfo_reqwidth() + self.looks_card.winfo_reqwidth() + px(GAP) + 2 * pad
+        wide = (width >= need or width <= 1) and self.shown_panels["looks"]
         if wide == self.wide:
             return
         self.wide = wide
         gap = px(GAP)
         transport = self.transport
         transport.columnconfigure(0, weight=1)
-        transport.columnconfigure(1, weight=0, minsize=px(576) if wide else 0)
+        transport.columnconfigure(1, weight=576 if wide else 0, minsize=px(460) if wide else 0)
+        transport.columnconfigure(0, weight=906 if wide else 1)
         self.playback_card.grid(row=0, column=0, sticky="nsew", padx=(0, gap if wide else 0))
-        self.looks_card.grid(row=0 if wide else 1, column=1 if wide else 0, sticky="nsew",
-                             pady=(0 if wide else gap, 0))
+        if self.shown_panels["looks"]:
+            self.looks_card.grid(row=0 if wide else 1, column=1 if wide else 0, sticky="nsew",
+                                 pady=(0 if wide else gap, 0))
+        else:
+            self.looks_card.grid_remove()
+
+    def set_panels(self, **shown):
+        """Workspace layout (Settings › Workspace layout): show or hide the stage preview, the quick
+        looks and the current / next cards. Remembered per workstation."""
+        self.shown_panels.update({key: bool(value) for key, value in shown.items() if key in self.shown_panels})
+        if self.shown_panels["preview"]:
+            self.preview_card.grid()
+            self.stack_card.grid_configure(columnspan=1)
+        else:
+            self.preview_card.grid_remove()
+            self.stack_card.grid_configure(columnspan=2)
+        self.remember()
+        self.wide = self.short = None
+        self.adapt()
+        self.scroll.layout()
+
+    def remember(self):
+        preferences = getattr(self.app, "operator_preferences", None)
+        if preferences is not None:
+            preferences["live_layout"] = {"view": self.view.get(), **self.shown_panels}
 
     def paint_row_geometry(self, row):
         frame = row["frame"]
@@ -305,6 +358,7 @@ class PerformanceDeck:
     def set_view(self, value):
         self.view.set(value)
         self.paint_view()
+        self.remember()
 
     def fit_stage(self):
         self.camera = None

@@ -1,0 +1,251 @@
+"""Live Performance Deck (Figma 80:1358) and Guided Setup (Figma 80:1485) on the real console.
+
+Simulation only: no interface is opened, nothing is sent. The console window is withdrawn.
+"""
+import os
+import sys
+import tempfile
+import time
+import tkinter as tk
+import unittest
+from unittest import mock
+
+from enterprise_pool import EnterprisePatch
+from patch_engine import Fixture
+
+PAR = {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}
+HEAD = {"Dimmer": 1, "Pan": 2, "Tilt": 3, "Red": 4, "Green": 5, "Blue": 6}
+
+
+@unittest.skipIf(sys.platform == "darwin", "Console tests run on Linux and Windows (macOS runners stall)")
+class PerformanceDeckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.config = tempfile.TemporaryDirectory()
+        cls.environment = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": cls.config.name,
+                                                       "LOCALAPPDATA": cls.config.name})
+        cls.environment.start()
+        try:
+            cls.root = tk.Tk()
+        except tk.TclError as exc:  # pragma: no cover
+            cls.environment.stop()
+            raise unittest.SkipTest(f"No display: {exc}")
+        cls.root.withdraw()
+        from enterprise_console import EnterpriseConsole
+        cls.app = EnterpriseConsole(cls.root)
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.app.quit()
+        except Exception:
+            pass
+        try:
+            cls.root.destroy()
+        except tk.TclError:
+            pass
+        cls.environment.stop()
+        cls.config.cleanup()
+
+    def setUp(self):
+        app = self.app
+        app.patch = EnterprisePatch()
+        app.patch.add(Fixture("Par 1", 1, 1, 4, dict(PAR), "Front"))
+        app.patch.add(Fixture("Par 2", 1, 5, 4, dict(PAR), "Front"))
+        app.patch.add(Fixture("Head 1", 1, 9, 6, dict(HEAD), "Rear"))
+        app.cues, app.cue_names, app.cue_timing, app.cue_effects = {}, {}, {}, {}
+        app.cue_stack, app.stack_positions, app.active_cue = [], {}, None
+        app.effects.layers = []
+        app.manual_overrides, app.cue_baseline = {}, None
+        app.transition = app.hold_started = app.follow_at = app.pending_effects = None
+        app.playback_stack = 0
+        app.fade_seconds.set(0)
+        app.fade_out_seconds.set(0)
+        app.set_black(False)
+        for slot, (name, level) in enumerate((("Opening", 40), ("Verse", 120), ("Chorus", 255))):
+            app.cues[(1, slot)] = {fixture: {"Dimmer": level} for fixture in app.patch.fixtures}
+            app.cue_names[(1, slot)] = name
+        app.select_mode("Live")
+        self.root.update()
+        self.deck = app.performance_deck
+
+    def tearDown(self):
+        self.app.set_black(True)
+
+    def settle(self):
+        for _ in range(3):
+            self.app.advance_transition()
+            self.root.update()
+
+    def test_cue_stack_shows_every_cue_with_its_fade(self):
+        deck = self.deck
+        deck.refresh(force=True)
+        self.assertEqual([row["detail"].cget("text") for row in deck.rows][:1], ["Fade 0.0 s  ·  Next"])
+        self.assertEqual(len(deck.rows), 3)
+        self.assertEqual(deck.next_name.cget("text"), "Opening")
+        self.assertEqual(deck.current_name.cget("text"), "No cue running")
+        self.assertTrue(deck.previous_button.instate(["disabled"]))
+
+    def test_go_previous_hold_stop_use_the_console_playback(self):
+        app, deck = self.app, self.deck
+        deck.go_button.invoke()
+        self.settle()
+        self.assertEqual(app.active_cue, (1, 0))
+        self.assertEqual(app.patch.levels["Par 1"]["Dimmer"], 40)
+        deck.refresh(force=True)
+        self.assertEqual((deck.current_caption.cget("text"), deck.current_name.cget("text")), ("CURRENT · 01", "Opening"))
+        self.assertEqual(deck.next_name.cget("text"), "Verse")
+        self.assertIn("Current", deck.rows[0]["detail"].cget("text"))
+        deck.go_button.invoke()
+        self.settle()
+        self.assertEqual(app.active_cue, (1, 1))
+        deck.previous_button.invoke()
+        self.settle()
+        self.assertEqual(app.active_cue, (1, 0))
+        app.fade_seconds.set(5)
+        app.fade_out_seconds.set(5)
+        deck.go_button.invoke()
+        deck.hold_button.invoke()
+        self.assertIsNotNone(app.hold_started)
+        self.assertEqual(deck.hold_button.cget("text"), "RESUME")
+        deck.hold_button.invoke()
+        self.assertIsNone(app.hold_started)
+        deck.stop_button.invoke()
+        deck.refresh(force=True)
+        self.assertEqual(deck.hold_button.cget("text"), "HOLD")
+
+    def test_clicking_a_cue_jumps_to_it(self):
+        app, deck = self.app, self.deck
+        deck.refresh(force=True)
+        self.assertTrue(deck.rows[2]["frame"].bind("<Return>") and deck.rows[2]["number"].bind("<Button-1>"))
+        deck.jump(2)
+        self.settle()
+        self.assertEqual(app.active_cue, (1, 2))
+        self.assertEqual(app.patch.levels["Head 1"]["Dimmer"], 255)
+
+    def test_select_stack_and_settings(self):
+        app, deck = self.app, self.deck
+        app.cues[(2, 0)] = {"Par 1": {"Dimmer": 10}}
+        items = dict((entry[0], entry[1]) for entry in deck.stack_items() if entry)
+        self.assertIn("Stack 2 · 1 cue", items)
+        items["Stack 2 · 1 cue"]()
+        self.assertEqual(app.playback_stack, 2)
+        self.assertEqual(len(deck.rows), 1)
+        self.assertEqual(deck.stack_title.cget("text"), "Cue stack 2")
+        items["All cues"]()
+        self.assertEqual(len(deck.rows), 4)
+        app.cues.pop((2, 0))
+        deck.settings_button.invoke()
+        self.assertEqual((app.current_mode(), app.current_workspace()), ("Program", "Show Control"))
+        app.select_mode("Live")
+
+    def test_quick_looks_program_all_fixtures_and_clear(self):
+        app, deck = self.app, self.deck
+        deck.look_buttons["Blue wash"].invoke()
+        self.assertEqual({name: (levels["Red"], levels["Blue"]) for name, levels in app.patch.levels.items()},
+                         {"Par 1": (0, 255), "Par 2": (0, 255), "Head 1": (0, 255)})
+        self.assertIn("Blue wash on 3 fixtures", deck.status_note.cget("text"))
+        deck.look_buttons["Slow circle"].invoke()
+        circles = [layer for layer in app.effects.layers if layer.name.startswith("Quick look")]
+        self.assertEqual([(layer.shape, layer.targets) for layer in circles], [("Circle", ("Head 1",))])
+        deck.look_buttons["Color chase"].invoke()
+        self.assertEqual(sorted(l.shape for l in app.effects.layers if l.name.startswith("Quick look")),
+                         ["Circle", "Color Chase"])
+        deck.look_buttons["Clear look"].invoke()
+        self.assertFalse([layer for layer in app.effects.layers if layer.name.startswith("Quick look")])
+        app.undo_programming()                     # quick looks are undoable programmer steps
+        self.assertEqual(len([l for l in app.effects.layers if l.name.startswith("Quick look")]), 2)
+
+    def test_quick_looks_follow_permissions(self):
+        app, deck = self.app, self.deck
+        with mock.patch.object(app, "command_allowed", return_value=False):
+            deck.look_buttons["White"].invoke()
+        self.assertEqual(app.patch.levels["Par 1"]["Red"], 0)
+        self.assertIn("need an operator", deck.status_note.cget("text"))
+
+    def test_preview_views_and_status_line(self):
+        app, deck = self.app, self.deck
+        deck.set_view("Top")
+        self.assertEqual(app.stage_canvas_override[deck.stage][0], "Top")
+        self.assertTrue(deck.view_button.cget("text").startswith("Top"))
+        deck.fit_stage()
+        deck.set_view("3D")
+        deck.refresh(force=True)
+        self.assertEqual(deck.status_line.cget("text"), "Preview only — physical output is OFF.")
+        self.assertEqual(deck.looks_target.cget("text"), "Preview")
+        self.assertEqual(deck.stage_tag.cget("text"), "SIMULATED PREVIEW")
+
+    def test_go_is_paused_by_an_output_fault(self):
+        app, deck = self.app, self.deck
+        app.installation_fault = "Route lost"
+        try:
+            deck.refresh(force=True)
+            self.assertTrue(deck.go_button.instate(["disabled"]))
+            self.assertIn("PAUSED", deck.go_button.cget("text"))
+        finally:
+            app.installation_fault = None
+        deck.refresh(force=True)
+        self.assertFalse(deck.go_button.instate(["disabled"]))
+
+    def test_blackout_output_master_stay_in_the_bar_in_every_mode(self):
+        app = self.app
+        for mode in ("Live", "Program", "Setup"):
+            app.select_mode(mode)
+            self.root.update()
+            self.assertTrue(app.output_button.winfo_manager() and app.blackout_button.winfo_manager(), mode)
+        app.select_mode("Live")
+
+    def test_live_panels_can_be_hidden_and_are_remembered(self):
+        app, deck = self.app, self.deck
+        deck.set_panels(preview=False, looks=False)
+        self.root.update()
+        self.assertFalse(deck.preview_card.winfo_manager() or deck.looks_card.winfo_manager())
+        self.assertEqual(app.operator_preferences["live_layout"],
+                         {"view": deck.view.get(), "preview": False, "looks": False, "cue_cards": True})
+        self.assertEqual(int(deck.stack_card.grid_info()["columnspan"]), 2)
+        app.reset_workspace_layout()
+        self.root.update()
+        self.assertTrue(deck.preview_card.winfo_manager() and deck.looks_card.winfo_manager())
+        self.assertEqual(app.current_workspace(), "Programmer")
+        app.select_mode("Live")
+
+    def test_guided_setup_next_step_follows_the_rig(self):
+        app = self.app
+        app.select_mode("Setup")
+        app.select_setup_step("Connections")
+        setup = app.guided_setup
+        setup.refresh(force=True)
+        self.assertEqual(setup.stat_cards["Patched fixtures"][1].cget("text"), "3")
+        self.assertEqual(setup.stat_cards["Physical output"][1].cget("text"), "OFF")
+        self.assertIn(setup.found_title.cget("text"), ("No interface found",) + tuple(
+            f"{n} interface{'s' if n != 1 else ''} found" for n in range(1, 9)))
+        saved = app.patch.fixtures
+        try:
+            app.patch.fixtures = {}
+            setup.refresh(force=True)
+            if setup.found_title.cget("text") != "No interface found":
+                self.assertEqual(setup.step_title.cget("text"), "Next: patch fixtures")
+                setup.step_primary.invoke()
+                self.assertEqual((app.current_mode(), app.current_workspace()), ("Setup", "Patch"))
+        finally:
+            app.patch.fixtures = saved
+        app.select_setup_step("Connections")
+        app.select_mode("Live")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class WorkspaceLayoutPreferenceTests(unittest.TestCase):
+    def test_layout_preferences_are_validated(self):
+        from operator_preferences import validate_preferences
+        values = validate_preferences({"workspace_mode": "Live", "workspace_page": "Effects", "setup_step": "Advanced",
+                                       "start_mode": "Setup",
+                                       "live_layout": {"view": "Top", "preview": False, "looks": True, "x": 1}})
+        self.assertEqual((values["workspace_mode"], values["workspace_page"], values["setup_step"], values["start_mode"]),
+                         ("Live", "Effects", "Advanced", "Setup"))
+        self.assertEqual(values["live_layout"], {"view": "Top", "preview": False, "looks": True})
+        bad = validate_preferences({"workspace_mode": "Debug", "workspace_page": "x" * 80, "setup_step": "Wiring",
+                                    "live_layout": {"view": "Fisheye", "preview": "no"}, "start_mode": 3})
+        self.assertFalse({"workspace_mode", "workspace_page", "setup_step", "live_layout", "start_mode"} & set(bad))
