@@ -181,33 +181,53 @@ def hide_while_unmapped(canvas,item):
             pass
     def hide(_event=None):
         try:
-            if canvas.winfo_toplevel().winfo_viewable() and canvas.itemcget(item,"state")!="hidden":
+            if (canvas.winfo_toplevel().winfo_viewable() and not _on_shown_tab(canvas)
+                    and canvas.itemcget(item,"state")!="hidden"):
                 canvas.itemconfigure(item,state="hidden")
         except tk.TclError:
             pass
     canvas.bind("<Map>",show,add="+")
     canvas.bind("<Unmap>",hide,add="+")
-    _EMBEDDED.append((canvas,item,hide))
+    _EMBEDDED.append((canvas,item,hide,show))
 
 
 def hide_hidden_pages(root):
-    """Hide the embedded pages of every scrolled workspace that is not on screen now."""
+    """Hide the embedded pages of every scrolled workspace that is not on screen now, and show the
+    ones on the selected tab."""
     try:
         if not root.winfo_viewable():
             return
     except tk.TclError:
         return
     alive=[]
-    for canvas,item,hide in _EMBEDDED:
+    for entry in _EMBEDDED:
+        canvas,item,hide,show=entry
         try:
             if not canvas.winfo_exists():
                 continue
         except tk.TclError:
             continue
-        alive.append((canvas,item,hide))
-        if not canvas.winfo_viewable():
+        alive.append(entry)
+        if _on_shown_tab(canvas):
+            show()
+        else:
             hide()
     _EMBEDDED[:]=alive
+
+
+def _on_shown_tab(widget):
+    """True when the widget's notebook page is the selected one (or it is in no notebook). Decided
+    from the notebook, not from mapping, which lags behind a tab change."""
+    child,parent=widget,getattr(widget,"master",None)
+    while parent is not None:
+        if isinstance(parent,ttk.Notebook):
+            try:
+                if str(parent.select())!=str(child):
+                    return False
+            except tk.TclError:
+                return True
+        child,parent=parent,getattr(parent,"master",None)
+    return True
 
 
 def scroll_column(parent,side,width,*,allow_horizontal=False):
@@ -981,7 +1001,7 @@ def install_chrome(app, tabs, programmer, collapse):
                 output_message.pack_forget()
     root.bind_class("PulseWindow", "<Configure>", adapt_width, add="+")
     design.listeners.append(lambda _kind: adapt_width())
-    tabs.bind("<<NotebookTabChanged>>", lambda _e: root.after_idle(lambda: hide_hidden_pages(root)), add="+")
+    tabs.bind("<<NotebookTabChanged>>", lambda _e: root.after(50, lambda: hide_hidden_pages(root)), add="+")
     design.guards.insert(0, lambda active: hide_hidden_pages(root) if active else None)
     root.bind_all("<Control-backslash>", lambda _e: compact_requested.set(not compact_requested.get()), add="+")
 

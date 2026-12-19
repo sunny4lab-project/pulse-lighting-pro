@@ -966,8 +966,8 @@ def build_hardware_manager(page, app, *, manager=None):
         for widget in (list_card, inspector_card):
             widget.configure(padx=px(18), pady=px(18))
         if mode == "wide":
-            list_card.grid_configure(row=0, column=0, padx=(0, gap), pady=0, sticky="nsew")
-            inspector_card.grid_configure(row=0, column=1, padx=0, pady=0, sticky="nsew")
+            list_card.grid_configure(row=0, column=0, columnspan=1, padx=(0, gap), pady=0, sticky="nsew")
+            inspector_card.grid_configure(row=0, column=1, columnspan=1, padx=0, pady=0, sticky="nsew")
             middle.columnconfigure(0, weight=0, minsize=px(394))
             middle.columnconfigure(1, weight=1)
         else:
