@@ -95,14 +95,25 @@ def short_label(name):
     return f"{base[:8]} {int(number)}"
 
 
-def place_label(canvas,placed,x,y,text):
-    """Draw a marker label unless it would overlap one already drawn."""
-    w,h=len(text)*5.2,10
-    box=(x,y-h/2,x+w,y+h/2)
-    if any(box[0]<b[2] and b[0]<box[2] and box[1]<b[3] and b[1]<box[3] for b in placed):
+def place_label(canvas,placed,x,y,text,gap=2):
+    """Draw a marker label unless it would overlap one already drawn.
+
+    The label is measured as drawn (the design system sets the real font and size, which grows with
+    the interface text size), so labels never overlap whatever the scale. Labels that would collide
+    are left out; the markers stay, and the fixture name is still shown on hover and selection."""
+    item=canvas.create_text(x,y,text=text,anchor="w",fill="#a9bed5",font=("Segoe UI",7),tags="preview-marker")
+    box=canvas.bbox(item)
+    if box is None:
+        return True
+    # Tk's text box includes a pixel of slack left and the line leading above and below the letters.
+    inset=max(1,(box[3]-box[1])//6)
+    box=(box[0]+2,box[1]+inset,box[2]+gap,box[3]-inset)
+    width=int(float(canvas.winfo_width() or 0))
+    if (any(box[0]<b[2] and b[0]<box[2] and box[1]<b[3] and b[1]<box[3] for b in placed)
+            or (width>1 and box[2]>width)):
+        canvas.delete(item)
         return False
     placed.append(box)
-    canvas.create_text(x,y,text=text,anchor="w",fill="#a9bed5",font=("Segoe UI",7),tags="preview-marker")
     return True
 
 

@@ -1672,7 +1672,7 @@ class EnterpriseConsole(FullStudio):
                           fill="#a9bed5",tags=layout)
         self.stage_hits=[]
         self.stage_markers={}
-        labels=[]
+        labels,pending=[],[]
         rows=max(1,(len(placements)+7)//8)
         colors=GROUP_COLORS
         for index,(name,group,position,mount) in enumerate(placements):
@@ -1683,10 +1683,13 @@ class EnterpriseConsole(FullStudio):
             color=colors[sum(group.encode())%len(colors)]
             r=2.5 if compact else 7
             marker=c.create_oval(x-r,y-r,x+r,y+r,fill="#263648",outline=color,tags="preview-marker")
+            labels.append((x-r,y-r,x+r,y+r))
             if not compact:
-                stage3d.place_label(c,labels,x+9,y,stage3d.short_label(name))
+                pending.append((x+9,y,stage3d.short_label(name)))
             self.stage_hits.append((name,x,y))
             self.stage_markers[name]=(marker,color,False)
+        for x,y,text in pending:            # labels last, clear of every marker and of each other
+            stage3d.place_label(c,labels,x,y,text)
 
     def rebuild_stage_3d(self,w,h,grid,placements,c,camera,room=True,gpu=False):
         """Perspective scene: room, back screen, floor grid, fixtures at mounting height.
@@ -1745,7 +1748,7 @@ class EnterpriseConsole(FullStudio):
             self.stage_world[index]=(px,py,elevation)
             point=cam.project(stage3d.world_point(px,py,elevation,self.stage_dims))
             projected.append((point[2] if point else -1,index,name,group,point))
-        labels=[]
+        labels,pending=[],[]
         for depth,index,name,group,point in sorted(projected,reverse=True):
             color=GROUP_COLORS[sum(group.encode())%len(GROUP_COLORS)]
             if point is None:
@@ -1761,10 +1764,13 @@ class EnterpriseConsole(FullStudio):
             radius=2 if compact else max(3,min(8,cam.scale_at(depth)*.13))
             marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="" if gpu else "#263648",
                                  outline=color,width=1 if compact else 1.5,tags="preview-marker")
+            labels.append((x-radius,y-radius,x+radius,y+radius))
             if not compact:
-                stage3d.place_label(c,labels,x+radius+2,y,stage3d.short_label(name))
+                pending.append((x+radius+2,y,stage3d.short_label(name)))
             self.stage_hits[index]=(name,x,y)
             self.stage_markers[name]=(marker,color,False)
+        for x,y,text in pending:            # labels last, clear of every marker and of each other
+            stage3d.place_label(c,labels,x,y,text)
 
     def gpu_renderer(self):
         """The GPU renderer to use, or None for the vector renderer.

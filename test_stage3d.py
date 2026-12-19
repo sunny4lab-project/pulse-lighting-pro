@@ -8,11 +8,25 @@ DIMS = (12.0, 8.0, 5.0)
 
 
 class FakeCanvas:
-    def __init__(self):
-        self.texts = []
+    """Text 7 px a character, 12 px high (as drawn), like a measured Tk canvas."""
+
+    def __init__(self, width=0):
+        self.texts, self.boxes, self.width = [], {}, width
 
     def create_text(self, x, y, **options):
         self.texts.append((x, y, options["text"]))
+        item = len(self.texts)
+        self.boxes[item] = (x, y - 6, x + 7 * len(options["text"]), y + 6)
+        return item
+
+    def bbox(self, item):
+        return self.boxes.get(item)
+
+    def delete(self, item):
+        self.texts[item - 1] = None
+
+    def winfo_width(self):
+        return self.width
 
 
 class CameraTest(unittest.TestCase):
@@ -85,7 +99,37 @@ class LabelTest(unittest.TestCase):
         self.assertTrue(stage3d.place_label(canvas, placed, 10, 10, "Front 1"))
         self.assertFalse(stage3d.place_label(canvas, placed, 14, 12, "Front 2"))
         self.assertTrue(stage3d.place_label(canvas, placed, 10, 30, "Front 3"))
-        self.assertEqual([text for _, _, text in canvas.texts], ["Front 1", "Front 3"])
+        self.assertEqual([entry[2] for entry in canvas.texts if entry], ["Front 1", "Front 3"])
+
+    def test_labels_are_measured_as_drawn_and_kept_inside_the_canvas(self):
+        canvas, placed = FakeCanvas(width=120), []
+        self.assertTrue(stage3d.place_label(canvas, placed, 10, 10, "Front 1"))
+        # 7 px a character: "Front 1" ends at x 59, so a label at x 55 overlaps although an estimate
+        # of 5 px a character would have let it through.
+        self.assertFalse(stage3d.place_label(canvas, placed, 55, 10, "Rear 2"))
+        self.assertFalse(stage3d.place_label(canvas, placed, 80, 40, "Right 8 long"))   # past the edge
+        self.assertTrue(stage3d.place_label(canvas, placed, 70, 10, "Rear 2"))
+
+    def test_real_stage_labels_never_overlap_at_any_text_size(self):
+        import tkinter as tk
+        import design_system as ds
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f"No display: {exc}")
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        ds.install(root, scale=200)
+        self.addCleanup(lambda: ds.SYSTEM.set_scale(100))
+        canvas = tk.Canvas(root, width=400, height=200)
+        canvas.pack()
+        placed = []
+        drawn = [stage3d.place_label(canvas, placed, 20 + 12 * i, 50 + (i % 3) * 4, f"Front {i}") for i in range(30)]
+        self.assertTrue(any(drawn))
+        boxes = [canvas.bbox(item) for item in canvas.find_all()]
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3], (a, b))
 
 
 if __name__ == "__main__":
