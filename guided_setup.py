@@ -217,11 +217,19 @@ class Connections:
             return [], {}, {}
         _version, devices, assignments, _error = hardware.snapshot()
         routes, problems = hardware.routes()
-        return [d for d in devices if d.present], assignments, routes
+        return [d for d in devices if getattr(d, "present", True)], assignments, routes
+
+    @staticmethod
+    def facts(device):
+        """A device record with every field this page reads (tools may pass partial records)."""
+        from types import SimpleNamespace
+        defaults = {"case_serial": "", "usb_serial": "", "firmware": "", "rdm": "Unknown", "unsupported": False,
+                    "rdm_responders": (), "status": "", "description": "", "port": "", "title": "Interface"}
+        return SimpleNamespace(**{**defaults, **{k: getattr(device, k) for k in dir(device) if not k.startswith("_")}})
 
     def chosen_device(self):
         devices, _assignments, _routes = self.snapshot()
-        usable = [d for d in devices if not d.unsupported]
+        usable = [d for d in devices if not getattr(d, "unsupported", False)]
         return usable[0] if usable else (devices[0] if devices else None)
 
     def refresh(self, force=False):
@@ -233,6 +241,7 @@ class Connections:
             return
         devices, assignments, routes = self.snapshot()
         universe_of = {a.key: u for u, a in assignments.items()}
+        devices = [self.facts(d) for d in devices]
         rows = tuple((d.key, d.title, d.case_serial or d.usb_serial, d.firmware, d.rdm, d.unsupported,
                       universe_of.get(d.key), len(d.rdm_responders), d.status) for d in devices)
         live = getattr(app, "live_output", None)

@@ -1054,11 +1054,12 @@ def install_chrome(app, tabs, programmer, collapse):
             _version, devices, _assignments, _error = hardware.snapshot()
         except (AttributeError, ValueError):
             return "Off", "No interface"
-        present = [d for d in devices if d.present and not d.unsupported]
+        present = [d for d in devices if getattr(d, "present", True) and not getattr(d, "unsupported", False)]
         if not present:
             return "Off", "No interface"
         first = present[0]
-        name = first.manufacturer.split()[0] if first.manufacturer else first.title
+        maker = getattr(first, "manufacturer", "")
+        name = maker.split()[0] if maker else getattr(first, "title", "Interface")
         more = f" +{len(present) - 1}" if len(present) > 1 else ""
         return "Live", f"{name} detected{more}"
 
