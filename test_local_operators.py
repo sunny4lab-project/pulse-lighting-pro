@@ -63,6 +63,40 @@ class ActivityTests(unittest.TestCase):
             self.assertFalse(service.allows("hardware",audit=False))
 
 
+class ShowKeepsSessionTests(unittest.TestCase):
+    def test_idle_lock_waits_while_a_show_is_running(self):
+        from types import SimpleNamespace
+        from enterprise_console import EnterpriseConsole
+        with TemporaryDirectory() as directory:
+            now=[0]
+            service=LocalOperators(Path(directory)/"operators.sqlite3",clock=lambda:now[0],timeout=10)
+            service.add("admin","administrator-pass","Administrator")
+            self.assertTrue(service.login("admin","administrator-pass"))
+            running=[True]
+            console=SimpleNamespace(operators=service, show_in_progress=lambda: running[0])
+            for second in range(1, 40):                 # a 40 s stretch with nobody touching the console
+                now[0]=second
+                EnterpriseConsole.keep_session_during_show(console)
+            self.assertTrue(service.signed_in)          # GO still works without a sign-in prompt
+            running[0]=False                            # show over: the idle timer applies again
+            now[0]+=11
+            EnterpriseConsole.keep_session_during_show(console)
+            self.assertFalse(service.signed_in)
+
+    def test_a_locked_console_is_not_unlocked_by_a_running_show(self):
+        from types import SimpleNamespace
+        from enterprise_console import EnterpriseConsole
+        with TemporaryDirectory() as directory:
+            now=[0]
+            service=LocalOperators(Path(directory)/"operators.sqlite3",clock=lambda:now[0],timeout=10)
+            service.add("admin","administrator-pass","Administrator")
+            service.login("admin","administrator-pass")
+            service.lock()
+            console=SimpleNamespace(operators=service, show_in_progress=lambda: True)
+            self.assertFalse(EnterpriseConsole.keep_session_during_show(console))
+            self.assertIsNone(service.session)
+
+
 class TrustedWorkstationTests(unittest.TestCase):
     def make(self, directory, now, wall=None):
         from secret_store import SecretStore

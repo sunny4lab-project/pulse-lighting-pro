@@ -101,7 +101,8 @@ def build_workstation_settings(parent, app):
                 detail.configure(text=("Trusted workstation: this operator stays signed in across restarts "
                                        "until Lock console or Switch operator." if operators.trusted else
                                        "Shared console: sign in again after a restart.")
-                                 + " Locking never stops playback or output.")
+                                 + " Locking never stops playback or output, and the idle lock waits "
+                                   "while output is live or the timeline runs.")
             else:
                 status.configure(text="Console locked")
                 detail.configure(text="Sign in to change looks or cues. The show keeps running; Blackout and "
