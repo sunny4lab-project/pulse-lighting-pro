@@ -40,6 +40,7 @@ def startup_seconds(runs=3):
 
 
 CONCURRENT = False
+STALL_SECONDS = int(os.environ.get("PULSE_BENCH_STALL_SECONDS", "300"))
 
 
 def concurrent_load(rig, seconds):
@@ -184,16 +185,25 @@ def main():
     global CONCURRENT
     CONCURRENT = args.concurrent
     if args.one is not None:
+        # If a size stalls (seen on macOS: the 8-fixture run never finished), print where every thread
+        # is before the parent gives up, instead of failing with only a timeout.
+        import faulthandler
+        faulthandler.dump_traceback_later(STALL_SECONDS, exit=True)
         print(json.dumps(one_size(args.one, args.seconds)), flush=True)
         return
     report = {"startup": startup_seconds(), "sizes": []}
     for size in args.sizes:
-        result = subprocess.run([sys.executable, os.path.abspath(__file__), "--one", str(size),
-                                 "--seconds", str(args.seconds)] + (["--concurrent"] if args.concurrent else []),
-                                capture_output=True, text=True, timeout=1200)
+        try:
+            result = subprocess.run([sys.executable, os.path.abspath(__file__), "--one", str(size),
+                                     "--seconds", str(args.seconds)] + (["--concurrent"] if args.concurrent else []),
+                                    capture_output=True, text=True, timeout=STALL_SECONDS + 60)
+        except subprocess.TimeoutExpired as stalled:
+            raise SystemExit(f"{size} fixtures: no result after {STALL_SECONDS + 60} s\n"
+                             + (stalled.stderr or b"")[-6000:].decode(errors="replace")
+                             if isinstance(stalled.stderr, bytes) else str(stalled.stderr)[-6000:])
         line = [l for l in result.stdout.splitlines() if l.startswith("{")]
         if not line:
-            raise SystemExit(result.stderr[-3000:])
+            raise SystemExit(f"{size} fixtures: no result (exit {result.returncode})\n" + result.stderr[-6000:])
         report["sizes"].append(json.loads(line[-1]))
         print(line[-1], flush=True)
     print(json.dumps({"startup": report["startup"]}))
