@@ -1,0 +1,216 @@
+"""Continuous simulated service rehearsal (Phase 4): output on for longer than a service.
+
+    verify_service_rehearsal.py [--minutes 150] [--fixtures 32] [--json out.json]
+
+The rig is the isolated one of verify_hardware_output.py: USB universes go to mock widgets in this
+process and network universes to 127.0.0.1. Nothing reaches a physical interface; no RDM is sent.
+
+A scripted service runs in a loop for the whole time, on the real Tk main loop:
+  the twelve service segments as cues (GO, Previous, HOLD / Resume), quick looks from the service
+  template, effect layers added and stopped, group masters, blackout on and off (output must keep
+  running), Save show with a backup every minute plus autosave snapshots, and remote commands over
+  OSC on 127.0.0.1 (cue, master, blackout).
+Every minute it records DMX timing (late, dropped, longest interval, jitter, write errors), CPU,
+memory, the longest Tk stall and the number of Tk widgets, so growth over time is visible.
+The watchdog keeps its normal setting; nothing is relaxed. A fault is reported, never hidden.
+"""
+import argparse
+import json
+import os
+import socket
+import struct
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+
+def osc(address, tags="", *values):
+    def text(value):
+        data = value.encode() + b"\0"
+        return data + b"\0" * (-len(data) % 4)
+    packet = text(address) + text("," + tags)
+    for kind, value in zip(tags, values):
+        packet += struct.pack(">i" if kind == "i" else ">f", value)
+    return packet
+
+
+def widget_count(root):
+    count, stack = 0, [root]
+    while stack:
+        widget = stack.pop()
+        count += 1
+        stack.extend(widget.winfo_children())
+    return count
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--minutes", type=float, default=150)
+    parser.add_argument("--fixtures", type=int, default=32)
+    parser.add_argument("--json")
+    args = parser.parse_args()
+
+    import verify_hardware_output as vho
+    import service_template as st
+    from show_recovery import save_snapshot
+
+    rig = vho.Rig(args.fixtures)
+    app, root = rig.app, rig.root
+    folder = tempfile.mkdtemp(prefix="pulse-rehearsal-")
+    show = os.path.join(folder, "Rehearsal.json")
+    names = list(app.patch.fixtures)
+    template = st.defaults()
+    keys = st.cue_slots(len(template["segments"]))
+    # The service order as cues (recorded in this temporary rig only).
+    for key, look in zip(keys, template["segments"]):
+        for name in names:
+            app.patch.levels[name].update(st.look_values(look, app.patch.levels[name]))
+        app._record_cue(*key)
+        app.cue_names[key] = look["name"]
+        app.cue_timing[key] = {"fade_in": min(look["fade"], 2.0), "fade_out": min(look["fade"], 2.0)}
+    app.write_project(show)
+    app.autosave_project = show
+    app.groups.configure(values=["All", "Front", "Rear"])
+    port = app.osc_input.start(0)
+    sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    rig.start()
+    live = app.live_output
+    session = live.session
+    session.timing = type(session.timing)(session.interval)
+    looks = template["looks"]
+    state = {"step": 0, "last": time.perf_counter(), "stall": 0.0, "stall_minute": 0.0, "errors": [],
+             "counts": {}, "blackout_checks": 0, "blackout_failures": 0, "faults": []}
+    samples = []
+    began = time.monotonic()
+    end = began + args.minutes * 60
+
+    def pulse():
+        now = time.perf_counter()
+        gap = now - state["last"]
+        state["stall"] = max(state["stall"], gap)
+        state["stall_minute"] = max(state["stall_minute"], gap)
+        state["last"] = now
+        root.after(10, pulse)
+
+    actions = ("go", "look", "go", "effect", "group", "go", "remote", "blackout", "go", "hold",
+               "look", "previous", "remote_cue", "stop_effects", "go", "master")
+
+    def act():
+        step = state["step"]
+        state["step"] += 1
+        kind = actions[step % len(actions)]
+        try:
+            if not live.running:
+                state["faults"].append({"at_s": round(time.monotonic() - began), "message": live.message})
+                if not live.start():                      # an operator would press Output again
+                    raise RuntimeError(f"output did not restart: {live.message}")
+            if kind == "go":
+                app.go_next_cue()
+            elif kind == "previous":
+                app.go_previous_cue()
+            elif kind == "hold":
+                app.hold_cue()
+                root.after(700, app.hold_cue)            # resume
+            elif kind == "look":
+                st.apply_look(app, looks[step % len(looks)] if looks[step % len(looks)]["name"] != "Blackout"
+                              else looks[0])
+            elif kind == "effect":
+                app.effects.add(("Circle", "Wave", "Color Chase")[step % 3], names[: max(1, len(names) // 2)])
+                while len(app.effects.layers) > 4:
+                    app.effects.remove(app.effects.layers[0].id)
+            elif kind == "stop_effects":
+                st.apply_look(app, next(l for l in looks if l["name"] == "Static look"))
+            elif kind == "group":
+                app.group_masters["Front"] = (0, 50, 100)[step % 3]
+            elif kind == "master":
+                app.master.set((100, 80, 100, 60)[step % 4])
+            elif kind == "blackout":
+                app.set_black(True)
+                state["blackout_checks"] += 1
+
+                def check_and_restore():
+                    try:
+                        if not (live.running and app.patch.blackout):
+                            state["blackout_failures"] += 1
+                    finally:
+                        app.set_black(False)
+                root.after(1500, check_and_restore)
+            elif kind == "remote":
+                sender.sendto(osc("/pulse/master/90"), ("127.0.0.1", port))
+            elif kind == "remote_cue":
+                sender.sendto(osc("/pulse/cue", "ii", 1, 1 + step % 10), ("127.0.0.1", port))
+        except Exception as exc:
+            state["errors"].append(f"{kind}: {exc}")
+        state["counts"][kind] = state["counts"].get(kind, 0) + 1
+        if time.monotonic() < end:
+            root.after(2500, act)
+
+    def save():
+        try:
+            app.save_show()
+            save_snapshot(show, app.write_project, 5)
+            state["counts"]["save"] = state["counts"].get("save", 0) + 1
+        except Exception as exc:
+            state["errors"].append(f"save: {exc}")
+        if time.monotonic() < end:
+            root.after(60000, save)
+
+    def sample():
+        timing = session.timing.summary() if live.session is session else live.session.timing.summary()
+        samples.append({"minute": round((time.monotonic() - began) / 60, 1), "rss_mb": round(vho.rss_mb(), 1),
+                        "cpu_percent": None, "widgets": widget_count(root),
+                        "late": timing["late"], "dropped": timing["dropped"],
+                        "max_interval_ms": timing["max_interval_ms"], "jitter_ms": timing["jitter_ms"],
+                        "write_errors": timing["write_errors"], "rate_hz": timing["rate_hz"],
+                        "tk_stall_ms": round(state["stall_minute"] * 1000, 1), "output_running": live.running,
+                        "effects": len(app.effects.layers)})
+        state["stall_minute"] = 0.0
+        print(json.dumps(samples[-1]), flush=True)
+        if time.monotonic() < end:
+            root.after(60000, sample)
+
+    root.after(10, pulse)
+    root.after(500, act)
+    root.after(60000, save)
+    root.after(1000, sample)
+    cpu = rig.run(args.minutes * 60 + 2)
+    timing = live.session.timing.summary() if live.session is not None else session.timing.summary()
+    first, last = samples[0], samples[-1]
+    result = {
+        "minutes": args.minutes, "fixtures": args.fixtures, "universes": len(rig.universes),
+        "cpu_percent_mean": cpu, "frames": timing["frames"], "dmx_late": timing["late"],
+        "dmx_dropped": timing["dropped"], "dmx_max_interval_ms": timing["max_interval_ms"],
+        "dmx_jitter_ms": timing["jitter_ms"], "dmx_rate_hz": timing["rate_hz"],
+        "write_errors": timing["write_errors"], "output_faults": state["faults"],
+        "output_running_at_end": live.running, "tk_longest_stall_ms": round(state["stall"] * 1000, 1),
+        "rss_mb_start": first["rss_mb"], "rss_mb_end": last["rss_mb"],
+        "rss_growth_mb": round(last["rss_mb"] - first["rss_mb"], 1),
+        "widgets_start": first["widgets"], "widgets_end": last["widgets"],
+        "blackout_checks": state["blackout_checks"], "blackout_failures": state["blackout_failures"],
+        "actions": state["counts"], "errors": state["errors"][:50], "error_count": len(state["errors"]),
+        "loopback_sequence_errors": rig.receivers.sequence_errors, "timing_clean": timing["late"] == 0
+        and timing["dropped"] == 0, "samples": samples,
+        "isolation": "mock USB widgets in-process and Art-Net/sACN to 127.0.0.1; no physical output",
+    }
+    rig.close()
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as out:
+            json.dump(result, out, indent=1)
+    summary = {k: v for k, v in result.items() if k != "samples"}
+    print(json.dumps(summary, indent=1))
+    ok = (not state["faults"] and state["blackout_failures"] == 0 and timing["write_errors"] == 0
+          and not state["errors"])
+    clean = timing["late"] == 0 and timing["dropped"] == 0
+    print("Service rehearsal " + ("passed" if ok else "FAILED")
+          + ("" if clean else f" with {timing['late']} late / {timing['dropped']} dropped frames "
+                             f"(longest interval {timing['max_interval_ms']} ms)")
+          + " (simulated; mock USB and loopback only)")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
