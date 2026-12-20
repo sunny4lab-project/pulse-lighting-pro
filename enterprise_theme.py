@@ -482,8 +482,9 @@ def install_chrome(app, tabs, programmer, collapse):
                 design.refresh_dpi()
     def close():
         try:
-            if last_window and min(last_window[:2])>=240:
-                save_preferences({**app.operator_preferences,"window":last_window})
+            # Always saved on close (mode, page, layout, theme), with the window only when known.
+            window={"window":last_window} if last_window and min(last_window[:2])>=240 else {}
+            save_preferences({**app.operator_preferences,**window})
         except OSError:
             pass
         saver=getattr(app,"save_unsaved_session",None)

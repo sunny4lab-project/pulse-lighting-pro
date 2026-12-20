@@ -340,37 +340,43 @@ def follow(content, available):
     return fit_width(content, available) or changed
 
 
-def short_texts(container, pairs):
+def short_texts(container, pairs, *more):
     """Switch buttons to shorter captions while ``container`` is narrower than the full captions
-    need, and back when there is room. ``pairs`` maps each widget to its short caption."""
-    full = {widget: str(widget.cget("text")) for widget in pairs}
+    need, and back when there is room. ``pairs`` maps each widget to its short caption; further
+    mappings are applied in turn, only while the row still does not fit."""
+    levels = [pairs, *more]
+    widgets = [w for level in levels for w in level]
+    full = {widget: str(widget.cget("text")) for widget in widgets}
     widths = {}
-    for widget in pairs:
+    for widget in widgets:
         try:
             widths[widget] = widget.cget("width")
         except tk.TclError:
             pass
-    state = {"short": False, "need": 0}
+    state = {"level": 0, "need": [], "short": False}
+
+    def apply(level):
+        for index, mapping in enumerate(levels):
+            for widget, text in mapping.items():
+                short = index < level
+                widget.configure(text=text if short else full[widget])
+                if widget in widths:
+                    widget.configure(width=0 if short else widths[widget])
+        state["level"], state["short"] = level, level > 0
 
     def fit(event=None):
         try:
             width = container.winfo_width()
             if width <= 1:
                 return
-            if not state["short"]:
-                state["need"] = container.winfo_reqwidth()
-                if state["need"] > width + 1:
-                    state["short"] = True
-                    for widget, text in pairs.items():
-                        widget.configure(text=text)
-                        if widget in widths:
-                            widget.configure(width=0)        # no character minimum while short
-            elif width >= state["need"]:
-                state["short"] = False
-                for widget, text in full.items():
-                    widget.configure(text=text)
-                    if widget in widths:
-                        widget.configure(width=widths[widget])
+            while state["level"] < len(levels) and container.winfo_reqwidth() > width + 1:
+                state["need"].append(container.winfo_reqwidth())
+                apply(state["level"] + 1)
+                container.update_idletasks()
+            while state["level"] > 0 and width >= state["need"][-1]:
+                state["need"].pop()
+                apply(state["level"] - 1)
+                container.update_idletasks()
         except tk.TclError:
             pass
     container.bind("<Configure>", fit, add="+")

@@ -1356,7 +1356,10 @@ class EnterpriseConsole(FullStudio):
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
         caption.pack(side="left",padx=8)
         # a narrow stage pane (Programmer at 1366 px) keeps every control with shorter captions
-        fluid_text.short_texts(toolbar,{fit:"Fit",grid:"Grid"})
+        titles=[w for w in toolbar.winfo_children() if isinstance(w,(ttk.Label,tk.Label))
+                and str(w.cget("text")).strip().upper()=="STAGE VISUALIZER"]
+        fluid_text.short_texts(toolbar,{fit:"Fit",grid:"Grid"},{buttons["3D"]:"3D"},
+                               {title:"STAGE" for title in titles})
         captions={"3D":"Perspective camera · drag to orbit · Shift-drag to pan · scroll to zoom",
                   "Top":"Top plan · drag fixtures to position · Shift-drag to pan",
                   "Front":"Front elevation · height from fixture mounting"}
@@ -1983,8 +1986,10 @@ if __name__=="__main__":
         app.quit()
         raise SystemExit(0)
     _preferences=app.operator_preferences
-    if sys.argv[1:]==["--smoke-test"] or ("workspace_mode" not in _preferences
-                                           and _preferences.get("start_mode","Last used")=="Last used"):
+    # The shell records a mode as soon as it is built, so "first start" is read from the saved file.
+    _saved=load_preferences()
+    if sys.argv[1:]==["--smoke-test"] or ("workspace_mode" not in _saved
+                                           and _saved.get("start_mode","Last used")=="Last used"):
         app.select_workspace("Fixtures", "Fixtures")   # first start: patch fixtures; later starts reopen the last mode
     if sys.argv[1:]==["--smoke-test"]:
         import faulthandler as _faulthandler, os as _os, time as _time

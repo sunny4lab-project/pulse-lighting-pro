@@ -269,8 +269,9 @@ def verify():
         app.render_stage()
         require(app.stage_hits and getattr(app,"stage_camera",None) is not None,"3D stage did not render")
         stage_buttons={w.cget("text"):w for w in all_widgets(app.stage.master) if isinstance(w,ttk.Button)}
-        if "Fit" in stage_buttons and "Fit stage" not in stage_buttons:
-            stage_buttons["Fit stage"]=stage_buttons["Fit"]     # the short caption on a narrow stage pane
+        for full,short in (("Fit stage","Fit"),("Perspective","3D")):
+            if short in stage_buttons and full not in stage_buttons:
+                stage_buttons[full]=stage_buttons[short]       # the short caption on a narrow stage pane
         require({"Perspective","Top","Front","Grid","Fit stage","−","+"}<=set(stage_buttons),
                 "Visualizer is missing Figma view controls")
         with patch.object(app,"draw_beam_3d") as beam3d:

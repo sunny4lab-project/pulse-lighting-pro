@@ -15,6 +15,7 @@ Every control calls the console's existing playback and programmer methods; noth
 the output worker. Blackout, Output and Master stay in the persistent control bar above.
 """
 import tkinter as tk
+from widget_updates import set_options
 from tkinter import ttk
 
 import design_system as ds
@@ -118,7 +119,10 @@ class PerformanceDeck:
         self.cue_list = ScrollList(stack, M.panel)
         self.cue_list.frame.grid(row=1, column=0, sticky="nsew")
         self.empty = label(self.cue_list.body, "No cues in this stack yet. Record cues in Program › Scenes.",
-                           role="body", fg=M.muted)
+                           role="body", fg=M.muted, justify="left", wraplength=px(360))
+        # the hint wraps to the stack's width (it was cut off at the card edge)
+        self.cue_list.frame.bind("<Configure>", lambda e: set_options(self.empty, wraplength=max(px(160), e.width - px(24))),
+                                 add="+")
 
         preview = self.preview_card = card(top)
         preview.grid(row=0, column=1, sticky="nsew")
