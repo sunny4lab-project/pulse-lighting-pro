@@ -168,6 +168,7 @@ class SimulatedOutput:
         import output_scheduling
         self.thread_priority=output_scheduling.boost_output_thread()
         next_at=self._clock()
+        early=False
         try:
             while not self._stop.is_set():
                 with self._lock:
@@ -180,12 +181,16 @@ class SimulatedOutput:
                     raise TimeoutError("Simulation heartbeat expired")
                 self._emit(frames)
                 self.timing.record(routes=frames)
-                next_at+=self.interval
+                # A blackout wakes the loop to send the safe frame at once. That extra frame must not
+                # use up the next scheduled slot: the schedule stays where it was, so the frame after
+                # it is not ~75 ms late (found by the service rehearsal: one late frame per blackout).
+                if not early:
+                    next_at+=self.interval
                 delay=next_at-self._clock()
                 if delay< -self.interval:
                     next_at=self._clock()      # fell more than a frame behind: resynchronise, do not burst
                     delay=0
-                self._wake.wait(max(0,delay))
+                early=self._wake.wait(max(0,delay))
         except (OSError,ValueError,TimeoutError) as exc:
             self.fault=str(exc)
         finally:

@@ -122,3 +122,32 @@ class ProductionPreviewTests(unittest.TestCase):
                 self.assertEqual(session.fault,"mock unplug")
             finally:
                 session.close()
+
+
+class BlackoutKeepsTheScheduleTests(unittest.TestCase):
+    def test_a_blackout_frame_does_not_make_the_next_frame_late(self):
+        """Blackout sends the safe frame at once; the regular frame after it stays on schedule
+        (before the fix each blackout left a ~75 ms gap, counted as one late frame)."""
+        session=SimulatedOutput(OutputPlan([ENTRY]),refresh_hz=25,watchdog=2)
+        gaps=[]
+        last=[None]
+        original=session.timing.record
+        def record(now=None,routes=()):
+            stamp=time.monotonic()
+            if last[0] is not None:
+                gaps.append(stamp-last[0])
+            last[0]=stamp
+            original(now,routes)
+        session.timing.record=record
+        session.arm(confirm_simulated=True)
+        try:
+            for _ in range(6):
+                time.sleep(.05)
+                with session._lock:
+                    session._last=time.monotonic(),session._last[1]     # keep the heartbeat fresh
+                session.blackout()
+            time.sleep(.2)
+        finally:
+            session.close()
+        self.assertEqual(session.timing.late,0)
+        self.assertLess(max(gaps),.06)

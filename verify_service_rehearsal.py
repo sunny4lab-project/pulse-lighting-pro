@@ -51,6 +51,8 @@ def main():
     parser.add_argument("--minutes", type=float, default=150)
     parser.add_argument("--fixtures", type=int, default=32)
     parser.add_argument("--json")
+    parser.add_argument("--trace", action="store_true",
+                        help="log each late frame and each operator action with its time, to find what lines up")
     args = parser.parse_args()
 
     import verify_hardware_output as vho
@@ -82,6 +84,17 @@ def main():
     session = live.session
     session.timing = type(session.timing)(session.interval)
     looks = template["looks"]
+    trace = []
+    if args.trace:
+        timing = session.timing
+        original = timing.record
+
+        def record(now=None, routes=()):
+            before = timing._last
+            original(now, routes)
+            if before is not None and timing._last - before > 1.5 * timing.target:
+                trace.append((round(time.monotonic() - began, 3), "LATE", round((timing._last - before) * 1000, 1)))
+        timing.record = record
     state = {"step": 0, "last": time.perf_counter(), "stall": 0.0, "stall_minute": 0.0, "errors": [],
              "counts": {}, "blackout_checks": 0, "blackout_failures": 0, "faults": []}
     samples = []
@@ -103,6 +116,7 @@ def main():
         step = state["step"]
         state["step"] += 1
         kind = actions[step % len(actions)]
+        started = time.perf_counter()
         try:
             if not live.running:
                 state["faults"].append({"at_s": round(time.monotonic() - began), "message": live.message})
@@ -146,20 +160,27 @@ def main():
         except Exception as exc:
             state["errors"].append(f"{kind}: {exc}")
         state["counts"][kind] = state["counts"].get(kind, 0) + 1
+        if args.trace:
+            trace.append((round(time.monotonic() - began, 3), kind, round((time.perf_counter() - started) * 1000, 1)))
         if time.monotonic() < end:
             root.after(2500, act)
 
     def save():
+        started = time.perf_counter()
         try:
             app.save_show()
             save_snapshot(show, app.write_project, 5)
             state["counts"]["save"] = state["counts"].get("save", 0) + 1
         except Exception as exc:
             state["errors"].append(f"save: {exc}")
+        if args.trace:
+            trace.append((round(time.monotonic() - began, 3), "save", round((time.perf_counter() - started) * 1000, 1)))
         if time.monotonic() < end:
             root.after(60000, save)
 
     def sample():
+        if args.trace:
+            trace.append((round(time.monotonic() - began, 3), "sample", 0))
         timing = session.timing.summary() if live.session is session else live.session.timing.summary()
         samples.append({"minute": round((time.monotonic() - began) / 60, 1), "rss_mb": round(vho.rss_mb(), 1),
                         "cpu_percent": None, "widgets": widget_count(root),
@@ -192,7 +213,7 @@ def main():
         "widgets_start": first["widgets"], "widgets_end": last["widgets"],
         "blackout_checks": state["blackout_checks"], "blackout_failures": state["blackout_failures"],
         "actions": state["counts"], "errors": state["errors"][:50], "error_count": len(state["errors"]),
-        "loopback_sequence_errors": rig.receivers.sequence_errors, "timing_clean": timing["late"] == 0
+        "trace": trace, "loopback_sequence_errors": rig.receivers.sequence_errors, "timing_clean": timing["late"] == 0
         and timing["dropped"] == 0, "samples": samples,
         "isolation": "mock USB widgets in-process and Art-Net/sACN to 127.0.0.1; no physical output",
     }
