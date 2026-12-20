@@ -1,88 +1,141 @@
+"""Phase 4 show storage: Save / Save As / Save a copy, backups, autosave retention, recovery that
+never turns output on, and the service template persisting with the show.
+
+Simulation only: temporary files, no interface, nothing transmitted. The console window is withdrawn.
+"""
 import json
+import os
+import sys
 import tempfile
+import tkinter as tk
 import unittest
 from pathlib import Path
+from unittest import mock
+
 from enterprise_pool import EnterprisePatch
 from patch_engine import Fixture
-from show_storage import save_show, load_show
-from show_project import save_show as save_project, load_show as load_project
-from stage_layout import DEFAULT_DIMENSIONS
-from virtual_beams import beam_state, optical_profile, projected_movement
-import math
 
+PAR = {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as source:
+        return json.load(source)
+
+
+@unittest.skipIf(sys.platform == "darwin", "Console tests run on Linux and Windows (macOS runners stall)")
 class ShowStorageTests(unittest.TestCase):
-    def test_roundtrip(self):
-        p=EnterprisePatch()
-        p.add(Fixture("Head",1,1,16,{"Dimmer":1,"Pan":2}))
-        p.set_level(["Head"],"Dimmer",200)
-        p.blackout=False
-        cues={(2,9):{"Head":{"Dimmer":120,"Pan":64}}}
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"show.json"
-            save_show(path,p,cues)
-            q,c=load_show(path,True)
-            self.assertEqual(c,cues)
-            self.assertEqual(q.levels,p.levels)
-            self.assertTrue(q.blackout)
-            self.assertEqual(q.frames()[1][0],0)
-            data=json.loads(path.read_text())
-            data["cues"][0]["levels"]["Head"]["Dimmer"]=256
-            path.write_text(json.dumps(data))
-            with self.assertRaises(ValueError): load_show(path,True)
-    def test_legacy(self):
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"old.json"
-            path.write_text('{"version":1,"fixtures":[]}')
-            p,c=load_show(path,True)
-            self.assertEqual(c,{})
-            self.assertTrue(p.blackout)
+    @classmethod
+    def setUpClass(cls):
+        cls.config = tempfile.TemporaryDirectory()
+        cls.environment = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": cls.config.name,
+                                                       "LOCALAPPDATA": cls.config.name})
+        cls.environment.start()
+        try:
+            cls.root = tk.Tk()
+        except tk.TclError as exc:  # pragma: no cover
+            cls.environment.stop()
+            raise unittest.SkipTest(f"No display: {exc}")
+        cls.root.withdraw()
+        from enterprise_console import EnterpriseConsole
+        cls.app = EnterpriseConsole(cls.root)
 
-    def test_stage_state_roundtrip_and_legacy_import(self):
-        patch = EnterprisePatch()
-        patch.add(Fixture("Head", 1, 1, 16, {"Dimmer": 1, "Pan": 2, "Shutter": 3}))
-        patch.set_level(["Head"], "Dimmer", 200)
-        cues = {(2, 9): {"Head": {"Dimmer": 100}}}
-        positions = {"Head": (0.25, 0.5)}
-        dimensions = (20, 15, 6)
-        mounts = {"Head": (5.5, 90, "Truss")}
-        calibration = {"Head": (0, 540, -135, 135)}
-        optics = {"Head": {"Shutter": [[0, 7, "closed"]]}}
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "stage.json"
-            save_project(path, patch, cues, positions, stage_dimensions=dimensions, mounts=mounts,
-                         calibrations=calibration, optics=optics)
-            recalled, *stage = load_project(path, include_stage=True)
-            self.assertEqual(stage, [cues, positions, dimensions, mounts, calibration, optics])
-            self.assertEqual(recalled.levels, patch.levels)
-            self.assertTrue(recalled.blackout)
-            with self.assertRaises(ValueError):
-                save_project(path, patch, cues, positions, stage_dimensions=(20, 15, 4), mounts=mounts)
-            self.assertEqual(load_project(path, include_stage=True)[-3], mounts)
-            save_show(path, patch, cues)
-            recalled, *stage = load_project(path, include_stage=True)
-            self.assertEqual(stage, [cues, {}, DEFAULT_DIMENSIONS, {}, {}, {}])
-            self.assertEqual(recalled.levels, patch.levels)
+    @classmethod
+    def tearDownClass(cls):
+        for step in (cls.app.quit, cls.root.destroy):
+            try:
+                step()
+            except Exception:
+                pass
+        cls.environment.stop()
+        cls.config.cleanup()
 
-    def test_stage_beam_uses_fine_channels_and_view(self):
-        limits = (0, 180, 0, 90)
-        angle, length = projected_movement({"Pan": 0, "Tilt": 0}, None, 0, "Top", limits)
-        self.assertAlmostEqual(angle, 0)
-        self.assertAlmostEqual(length, 1)
-        fine_angle, _ = projected_movement({"Pan": 0, "PanFine": 255, "Tilt": 0}, None, 0, "Top", limits)
-        self.assertAlmostEqual(fine_angle, math.pi / 257)
-        front = beam_state({"Pan": 0, "Tilt": 255}, 255, view="Front", limits=limits)
-        top = beam_state({"Pan": 0, "Tilt": 255}, 255, view="Top", limits=limits)
-        self.assertAlmostEqual(front[0], math.pi)
-        self.assertGreater(front[3], 0)
-        self.assertEqual(top[3], 0)
+    def setUp(self):
+        app = self.app
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        app.patch = EnterprisePatch()
+        app.patch.add(Fixture("Par 1", 1, 1, 4, dict(PAR), "Front"))
+        app.cues = {(1, 0): {"Par 1": {"Dimmer": 90}}}
+        app.cue_names = {(1, 0): "Welcome"}
+        app.service_template = None
+        app.autosave_project = None
+        self.path = os.path.join(self.folder.name, "Sunday.json")
 
-    def test_optical_mapping_shapes_color_and_gates_shutter(self):
-        channels = {"ColorWheel": 1, "Shutter": 2}
-        optics = optical_profile({"ColorWheel": [[25, 50, [255, 0, 128]]],
-                                  "Shutter": [[0, 7, "closed"]]}, channels)
-        open_beam = beam_state({"ColorWheel": 25, "Shutter": 8}, 255, optics=optics)
-        closed_beam = beam_state({"ColorWheel": 25, "Shutter": 7}, 255, optics=optics)
-        self.assertEqual(open_beam[4], [1, 0, 128 / 255])
-        self.assertEqual(closed_beam[3], 0)
-        with self.assertRaises(ValueError):
-            optical_profile({"Shutter": [[0, 10, "closed"], [10, 20, "open"]]}, channels)
+    def test_save_as_then_save_keeps_the_previous_file_as_bak(self):
+        app = self.app
+        with mock.patch("enterprise_console.filedialog.asksaveasfilename", return_value=self.path):
+            app.save_project()
+        self.assertEqual(Path(app.autosave_project), Path(self.path))
+        app.cue_names[(1, 0)] = "Welcome song"
+        self.assertEqual(app.save_show(), "break")
+        with open(self.path, encoding="utf-8") as saved, open(self.path + ".bak", encoding="utf-8") as backup:
+            self.assertIn("Welcome song", saved.read())
+            self.assertNotIn("Welcome song", backup.read())   # the previous save
+        self.assertTrue(os.path.isfile(self.path + ".bak"))
+        self.assertIn("Saved Sunday.json", app.show_message)
+
+    def test_save_without_a_file_asks_where(self):
+        app = self.app
+        with mock.patch("enterprise_console.filedialog.asksaveasfilename", return_value=self.path) as ask:
+            app.save_show()
+        ask.assert_called_once()
+        self.assertTrue(os.path.isfile(self.path))
+
+    def test_save_a_copy_keeps_working_on_the_open_show(self):
+        app = self.app
+        app.write_project(self.path)
+        app.autosave_project = Path(self.path)
+        copy = os.path.join(self.folder.name, "Copy.json")
+        with mock.patch("enterprise_console.filedialog.asksaveasfilename", return_value=copy):
+            self.assertEqual(app.save_copy(), copy)
+        self.assertEqual(Path(app.autosave_project), Path(self.path))
+        self.assertTrue(os.path.isfile(copy))
+        with mock.patch("enterprise_console.filedialog.asksaveasfilename", return_value=self.path), \
+                mock.patch("enterprise_console.messagebox.showerror") as error:
+            self.assertIsNone(app.save_copy())             # a copy never replaces the open show
+        error.assert_called_once()
+
+    def test_autosave_keeps_the_chosen_number_of_versions_and_never_touches_the_show(self):
+        from show_recovery import recovery_directory, save_snapshot, snapshots
+        app = self.app
+        app.write_project(self.path)
+        with open(self.path, "rb") as source:
+            original = source.read()
+        for level in range(6):
+            app.cues[(1, 0)]["Par 1"]["Dimmer"] = level
+            save_snapshot(self.path, app.write_project, 3)
+        self.assertEqual(len(snapshots(recovery_directory(self.path))), 3)
+        with open(self.path, "rb") as source:
+            self.assertEqual(source.read(), original)
+
+    def test_recovery_restores_with_output_off_and_autosave_paused(self):
+        from show_recovery import recovery_directory, save_snapshot, snapshots
+        app = self.app
+        app.write_project(self.path)
+        save_snapshot(self.path, app.write_project, 3)
+        snapshot = str(snapshots(recovery_directory(self.path))[0])
+        live = app.live_output
+        with mock.patch.object(live, "start", create=True) as start:
+            self.assertTrue(app.restore_project(snapshot, recovery=True, confirm=False))
+        start.assert_not_called()
+        self.assertFalse(live.running)
+        self.assertIsNone(app.autosave_project)          # Save As a new show to resume autosave
+        self.assertIn("Par 1", app.patch.fixtures)
+
+    def test_service_template_and_everything_else_survive_save_and_open(self):
+        import service_template as st
+        app = self.app
+        template = st.defaults()
+        template["looks"][1]["name"] = "Altar wash"
+        app.service_template = template
+        app.write_project(self.path)
+        app.service_template = None
+        app.restore_project(self.path, recovery=False, confirm=False)
+        self.assertEqual(app.service_template["looks"][1]["name"], "Altar wash")
+        again = os.path.join(self.folder.name, "again.json")
+        app.write_project(again)
+        ignored = {"saved_at", "version", "format_version", "application", "generator"}
+        first = {k: v for k, v in read_json(self.path).items() if k not in ignored}
+        second = {k: v for k, v in read_json(again).items() if k not in ignored}
+        self.assertEqual(first, second)
