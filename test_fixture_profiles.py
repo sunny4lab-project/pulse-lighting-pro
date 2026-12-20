@@ -238,3 +238,42 @@ class EditorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProfileNeverOverwrittenSilentlyTests(unittest.TestCase):
+    def test_a_changed_profile_of_the_same_name_keeps_the_previous_one(self):
+        import tempfile
+        from pathlib import Path
+        from profile_library import save_profile
+        base = {"manufacturer": "Acme", "model": "Wash 4", "footprint": 4,
+                "channels": {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}}
+        with tempfile.TemporaryDirectory() as folder:
+            first = save_profile(dict(base), folder)
+            replaced = []
+            again = save_profile(dict(base), folder, replaced=replaced)       # identical: nothing kept
+            self.assertEqual((again, replaced), (first, []))
+            changed = dict(base, channels={"Dimmer": 1, "Red": 3, "Green": 4, "Blue": 2})
+            save_profile(changed, folder, replaced=replaced)
+            self.assertEqual(len(replaced), 1)
+            kept = json.loads(Path(replaced[0]).read_text())
+            self.assertEqual(kept["channels"]["Red"], 2)                       # the working mapping survives
+            self.assertEqual(json.loads(first.read_text())["channels"]["Red"], 3)
+
+
+class ShowMappingDifferenceTests(unittest.TestCase):
+    def test_the_owners_corrected_rig_mapping_is_detected_against_the_library_profile(self):
+        from types import SimpleNamespace
+        from profile_library import show_mapping_differences
+        library = {"footprint": 19, "channels": {"Pan": 1, "PanFine": 2, "Tilt": 3, "TiltFine": 4, "MovementSpeed": 5,
+                   "Zoom": 6, "Dimmer": 7, "Red": 8, "Green": 9, "Blue": 10, "White": 11, "Linear CTO": 12,
+                   "Static Effect": 13, "Dynamic Effect": 14, "Effect Speed": 15, "Background R": 16,
+                   "Background G": 17, "Background B": 18, "Reset Zoom / Reset": 19}}
+        corrected = dict(library["channels"], Red=9, Green=10, Blue=11, White=12)
+        corrected.pop("Linear CTO")
+        corrected["Unassigned ch 8"] = 8
+        patch = SimpleNamespace(fixtures={"MH25": SimpleNamespace(footprint=19, channels=corrected)})
+        [(name, moved)] = show_mapping_differences(patch, library)
+        self.assertEqual(name, "MH25")
+        self.assertEqual(moved, {"Blue": (11, 10), "Green": (10, 9), "Red": (9, 8), "White": (12, 11)})
+        patch.fixtures["MH25"].channels = dict(library["channels"])
+        self.assertEqual(show_mapping_differences(patch, library), [])

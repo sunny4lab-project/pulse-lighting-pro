@@ -16,7 +16,10 @@ Prints one JSON line per run (and a short summary).
 import argparse
 import json
 import os
-import resource
+try:
+    import resource                       # not on Windows
+except ImportError:
+    resource = None
 import socket
 import struct
 import sys
@@ -199,7 +202,12 @@ def rss_mb():
                     return round(int(line.split()[1]) / 1024, 1)
     except OSError:
         pass
-    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    if resource is None:
+        from benchmark_preview import windows_working_set
+        return windows_working_set()                 # MB, current working set
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # macOS reports bytes, Linux kilobytes (only reached where /proc is missing: macOS). Peak, not current.
+    return round(peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024, 1)
 
 
 class Rig:
@@ -229,12 +237,10 @@ class Rig:
 
     def run(self, seconds):
         """Run the real Tk main loop for `seconds`; returns CPU % of one core over that window."""
-        start = resource.getrusage(resource.RUSAGE_SELF)
-        cpu0, wall0 = start.ru_utime + start.ru_stime, time.monotonic()
+        cpu0, wall0 = time.process_time(), time.monotonic()        # all threads, every platform
         self.root.after(int(seconds * 1000), self.root.quit)
         self.root.mainloop()
-        end = resource.getrusage(resource.RUSAGE_SELF)
-        return round((end.ru_utime + end.ru_stime - cpu0) / (time.monotonic() - wall0) * 100, 1)
+        return round((time.process_time() - cpu0) / (time.monotonic() - wall0) * 100, 1)
 
     def start(self):
         self.app.select_workspace(self.page, "Hardware")

@@ -39,6 +39,75 @@ def startup_seconds(runs=3):
             "process_wall_s": round(statistics.median(w for _, w in times), 2)}
 
 
+CONCURRENT = False
+
+
+def concurrent_load(rig, seconds):
+    """Output stays on while the operator works: workspace switches, cue GOs, effect changes, show
+    saves, a window resize and a theme change, one action every 0.4 s. Measures the output timing, the
+    longest stall of the Tk thread (which feeds the output its frames) and whether the heartbeat
+    watchdog tripped. Nothing is relaxed for this run: the watchdog keeps its normal 2 s."""
+    app, root = rig.app, rig.root
+    session = app.live_output.session
+    session.timing = type(session.timing)(session.interval)
+    folder = tempfile.mkdtemp()
+    pages = (("Dashboard", "Dashboard"), ("Programmer", "Enterprise programmer"), ("Fixtures", "Fixtures"),
+             ("Effects", "Effects Engine"), ("Timeline", "Timeline"), ("Show Control", "Show Control"),
+             ("Hardware", "Network Center"), ("Live", "Live Console"), ("Patch", "Patch Manager"))
+    names = list(app.patch.fixtures)
+    state = {"step": 0, "last": time.perf_counter(), "stall": 0.0, "actions": {}}
+
+    def pulse():
+        now = time.perf_counter()
+        state["stall"] = max(state["stall"], now - state["last"])
+        state["last"] = now
+        root.after(10, pulse)
+
+    def act():
+        step = state["step"]
+        state["step"] += 1
+        kind = ("switch", "go", "switch", "effect", "switch", "save", "switch", "levels", "resize",
+                "switch", "go", "theme")[step % 12]
+        began = time.perf_counter()
+        try:
+            if kind == "switch":
+                label, caption = pages[step % len(pages)]
+                app.select_workspace(caption, label)
+            elif kind == "go":
+                app.store(step % 8) if not app.cues else app.go_next_cue()
+            elif kind == "effect":
+                app.effects.add("Wave", names[: max(1, len(names) // 2)])
+                if len(app.effects.layers) > 4:
+                    app.effects.remove(app.effects.layers[2].id)
+            elif kind == "save":
+                app.write_project(os.path.join(folder, "load.json"))
+            elif kind == "levels":
+                for name in names[:64]:
+                    app.patch.levels[name]["Dimmer"] = (step * 37) % 256
+            elif kind == "resize":
+                root.geometry("1366x768" if step % 24 < 12 else "1536x960")
+            elif kind == "theme":
+                theme = "Graphite" if step % 24 < 12 else "Midnight"
+                import interface_settings
+                interface_settings.apply_theme(app, theme)
+        except Exception as exc:                          # a failure is a result, not a crash
+            state["actions"].setdefault("errors", []).append(f"{kind}: {exc}")
+        state["actions"].setdefault(kind, []).append((time.perf_counter() - began) * 1000)
+        root.after(400, act)
+
+    root.after(10, pulse)
+    root.after(400, act)
+    cpu = rig.run(seconds)
+    timing = session.timing.summary()
+    return {"seconds": seconds, "cpu_percent": cpu, "dmx_late": timing["late"], "dmx_dropped": timing["dropped"],
+            "dmx_max_interval_ms": timing["max_interval_ms"], "dmx_jitter_ms": timing["jitter_ms"],
+            "dmx_rate_hz": timing["rate_hz"], "write_errors": timing["write_errors"],
+            "heartbeat_fault": session.fault or app.live_output.message if not app.live_output.running else None,
+            "output_running": app.live_output.running,
+            "tk_longest_stall_ms": round(state["stall"] * 1000, 1),
+            "actions": {k: (round(max(v), 1) if k != "errors" else v) for k, v in state["actions"].items()}}
+
+
 def one_size(count, seconds):
     sys.path.insert(0, HERE)
     import verify_hardware_output as vho
@@ -86,6 +155,7 @@ def one_size(count, seconds):
         session.timing = type(session.timing)(session.interval)
         active_cpu = rig.run(seconds)
         timing = session.timing.summary()
+        concurrent = concurrent_load(rig, seconds) if CONCURRENT else None
         return {"fixtures": count, "universes": len(rig.universes),
                 "idle_cpu_percent": idle_cpu, "idle_rss_mb": idle_rss,
                 "active_cpu_percent": active_cpu, "active_rss_mb": vho.rss_mb(),
@@ -96,7 +166,8 @@ def one_size(count, seconds):
                 "dmx_rate_hz": timing["rate_hz"], "dmx_interval_ms": timing["interval_ms"],
                 "dmx_jitter_ms": timing["jitter_ms"], "dmx_max_interval_ms": timing["max_interval_ms"],
                 "dmx_late": timing["late"], "dmx_dropped": timing["dropped"], "dmx_write_errors": timing["write_errors"],
-                "loopback_sequence_errors": rig.receivers.sequence_errors, "problems": vho.check_frames(rig)}
+                "loopback_sequence_errors": rig.receivers.sequence_errors, "problems": vho.check_frames(rig),
+                **({"concurrent": concurrent} if concurrent else {})}
     finally:
         rig.close()
 
@@ -107,14 +178,19 @@ def main():
     parser.add_argument("--seconds", type=float, default=15)
     parser.add_argument("--json")
     parser.add_argument("--one", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--concurrent", action="store_true",
+                        help="also measure output timing while the operator works (switches, saves, GO, theme)")
     args = parser.parse_args()
+    global CONCURRENT
+    CONCURRENT = args.concurrent
     if args.one is not None:
         print(json.dumps(one_size(args.one, args.seconds)), flush=True)
         return
     report = {"startup": startup_seconds(), "sizes": []}
     for size in args.sizes:
         result = subprocess.run([sys.executable, os.path.abspath(__file__), "--one", str(size),
-                                 "--seconds", str(args.seconds)], capture_output=True, text=True, timeout=900)
+                                 "--seconds", str(args.seconds)] + (["--concurrent"] if args.concurrent else []),
+                                capture_output=True, text=True, timeout=1200)
         line = [l for l in result.stdout.splitlines() if l.startswith("{")]
         if not line:
             raise SystemExit(result.stderr[-3000:])

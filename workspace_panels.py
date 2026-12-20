@@ -141,6 +141,23 @@ def install_workspaces(app,tabs):
         if simulated and app.patch.fixtures and not app.patch.simulation_only:
             messagebox.showerror("Add Lights","Use an empty show or a simulation-only show for virtual fixtures.",parent=app.r)
             return
+        from profile_library import show_mapping_differences
+        differences=show_mapping_differences(app.patch,verified)
+        channels=dict(verified["channels"])
+        if differences:
+            # The show already holds this model with other offsets (for example a mapping corrected on
+            # the rig). Nothing is changed without the operator's choice.
+            sample,moved=differences[0]
+            lines=", ".join(f"{key} {show} (profile {prof})" for key,(show,prof) in list(moved.items())[:6])
+            choice=messagebox.askyesnocancel("Channel mapping differs",
+                f"{len(differences)} fixture(s) in this show already use this model with different channels, "
+                f"for example {sample}: {lines}.\n\nYes: patch the new fixtures with the show's mapping "
+                "(the one used on your rig).\nNo: use the library profile as it is.\nCancel: add nothing.",
+                parent=app.r)
+            if choice is None:
+                return
+            if choice:
+                channels=dict(app.patch.fixtures[sample].channels)
         if not messagebox.askyesno("Verify fixture personality",
                 f"Confirm that all fixtures use the documented {model} personality with "
                 f"{verified['footprint']} channels and the displayed channel offsets."
@@ -157,7 +174,7 @@ def install_workspaces(app,tabs):
         if universe is None:
             return
         try:
-            names=app.patch.bulk_add(model,count,verified["footprint"],verified["channels"],
+            names=app.patch.bulk_add(model,count,verified["footprint"],channels,
                                       group.strip(),start_universe=universe)
             if simulated:
                 app.patch.simulation_only=True

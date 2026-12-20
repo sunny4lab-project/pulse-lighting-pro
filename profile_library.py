@@ -64,8 +64,12 @@ def profile_for_rdm(profile, responder):
                                                "personality": personality}))
 
 
-def save_profile(profile, directory=None):
-    """Write a verified profile into the operator's library and return its path."""
+def save_profile(profile, directory=None, replaced=None):
+    """Write a verified profile into the operator's library and return its path.
+
+    A working profile is never overwritten silently: when a file of the same name already holds a
+    different profile, it is moved to ``superseded/`` (kept, with its time stamp) and its new path is
+    appended to ``replaced`` so the caller can tell the operator."""
     profile = validate_profile(profile)
     directory = Path(directory) if directory is not None else user_directory()
     directory.mkdir(parents=True, exist_ok=True)
@@ -87,7 +91,22 @@ def save_profile(profile, directory=None):
             if existing.get("rdm") == profile["rdm"]:
                 retired = directory / "superseded"
                 retired.mkdir(exist_ok=True)
-                os.replace(other, retired / f"{other.stem}-{int(os.path.getmtime(other))}.json")
+                kept = retired / f"{other.stem}-{int(os.path.getmtime(other))}.json"
+                os.replace(other, kept)
+                if replaced is not None:
+                    replaced.append(kept)
+    if target.exists():
+        try:
+            same = _read(target) == profile
+        except (OSError, ValueError, TypeError, KeyError):
+            same = False
+        if not same:
+            retired = directory / "superseded"
+            retired.mkdir(exist_ok=True)
+            kept = retired / f"{target.stem}-{int(os.path.getmtime(target))}.json"
+            os.replace(target, kept)
+            if replaced is not None:
+                replaced.append(kept)
     fd, temporary = tempfile.mkstemp(dir=directory, prefix=".profile-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
@@ -134,3 +153,23 @@ def collect_profile(manufacturer, model, mode, reference, functions):
     documentation = f"{reference.strip()} · {mode.strip()}" if mode.strip() else reference.strip()
     return validate_profile({"manufacturer": manufacturer.strip(), "model": model.strip(),
                              "footprint": len(functions), "channels": channels, "documentation": documentation[:256]})
+
+
+def show_mapping_differences(patch, profile):
+    """Fixtures already in the show that look like this profile (same footprint, mostly the same
+    channel names) but whose channels sit on different offsets: a sign that one of the two was
+    corrected on the rig (the show's mapping is the one that was tested). Returns
+    [(fixture name, {channel: (show offset, profile offset)})]."""
+    wanted = profile.get("channels", {})
+    found = []
+    for name, fixture in getattr(patch, "fixtures", {}).items():
+        if fixture.footprint != profile.get("footprint"):
+            continue
+        shared = set(fixture.channels) & set(wanted)
+        if len(shared) < max(3, int(.7 * len(wanted))):
+            continue
+        moved = {key: (fixture.channels[key], wanted[key]) for key in sorted(shared)
+                 if fixture.channels[key] != wanted[key]}
+        if moved:
+            found.append((name, moved))
+    return found

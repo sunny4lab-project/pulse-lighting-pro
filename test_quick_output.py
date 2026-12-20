@@ -285,3 +285,28 @@ class OutputMemoryTests(unittest.TestCase):
             quick_output.release_memory()
         self.assertEqual(gc.get_freeze_count(), 0)
         self.assertEqual(gc.get_threshold(), before)
+
+
+class DialogGuardTests(unittest.TestCase):
+    def test_a_native_dialog_extends_the_watchdog_only_while_it_is_open(self):
+        import quick_output
+        calls = []
+        live = mock.Mock()
+        live.redraw_guard.side_effect = lambda active: calls.append(("guard", active))
+        live.keepalive.side_effect = lambda: calls.append(("keepalive",))
+        with mock.patch.object(quick_output, "_GUARD_APP", [mock.Mock(live_output=live)]):
+            dialog = quick_output.guard_dialog(lambda **kw: calls.append(("dialog", kw)) or "/tmp/show.json")
+            self.assertEqual(dialog(title="Open"), "/tmp/show.json")
+            failing = quick_output.guard_dialog(mock.Mock(side_effect=RuntimeError("closed")))
+            with self.assertRaises(RuntimeError):
+                failing()
+        self.assertEqual(calls[:5], [("keepalive",), ("guard", True), ("dialog", {"title": "Open"}),
+                                     ("keepalive",), ("guard", False)])
+        self.assertEqual(calls[-1], ("guard", False))              # restored even when the dialog fails
+
+    def test_the_console_installs_the_guard_on_tk_dialogs(self):
+        import quick_output
+        from tkinter import filedialog, messagebox
+        quick_output.install_dialog_guard(mock.Mock())
+        self.assertTrue(hasattr(filedialog.askopenfilename, "__wrapped__"))
+        self.assertTrue(hasattr(messagebox.askyesno, "__wrapped__"))

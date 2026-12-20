@@ -15,6 +15,8 @@ python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --osx-bundl
   --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --hidden-import mido.backends.rtmidi enterprise_console.py
 plist=dist/PulseLightingPro.app/Contents/Info.plist
 /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || true
+# App Nap would throttle DMX timing when the window is covered during a service.
+/usr/libexec/PlistBuddy -c "Add :NSAppSleepDisabled bool true" "$plist" || /usr/libexec/PlistBuddy -c "Set :NSAppSleepDisabled true" "$plist"
 codesign --force --deep --sign - dist/PulseLightingPro.app
 mkdir -p installers staging
 ditto dist/PulseLightingPro.app staging/PulseLightingPro.app
@@ -25,5 +27,9 @@ app=dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
 settings=$(mktemp -d)
 XDG_CONFIG_HOME="$settings" "$app" --smoke-test
 XDG_CONFIG_HOME="$settings" "$app" --measure-interface installers/interface-timing-macos.json
+# DMX timing on this Mac (simulated show, mock USB and loopback only: nothing is sent to the rig),
+# quiet and under concurrent operator load.
+python -m pip install --quiet mido python-rtmidi
+python benchmark_console.py --concurrent --seconds 15 --json installers/benchmark-macos.json
 shasum -a 256 installers/PulseLightingPro-macOS-local.dmg | tee installers/SHA256SUMS-macos-local.txt
 echo "Built installers/PulseLightingPro-macOS-local.dmg; timing in installers/interface-timing-macos.json"

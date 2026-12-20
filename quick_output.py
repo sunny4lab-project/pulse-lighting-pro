@@ -553,6 +553,45 @@ class LiveOutput:
         self.message = reason
 
 
+_GUARD_APP = [None]
+
+
+def guard_dialog(function):
+    """``function`` (a dialog) runs with the output watchdog extended; see install_dialog_guard."""
+    def call(*args, **kwargs):
+        live = getattr(_GUARD_APP[0], "live_output", None)
+        if live is not None:
+            live.keepalive()
+            live.redraw_guard(True)
+        try:
+            return function(*args, **kwargs)
+        finally:
+            if live is not None:
+                live.keepalive()
+                live.redraw_guard(False)
+    call.__wrapped__ = function
+    return call
+
+
+def install_dialog_guard(app):
+    """Native file pickers and alerts (macOS NSOpenPanel / NSAlert, Windows common dialogs) can stop
+    the Tk event loop while they are open, so the console stops feeding the output worker and the
+    heartbeat watchdog would black the rig out after 2 s - in the middle of a service, because
+    someone opened a show or answered a question. While such a dialog is open the watchdog allows
+    60 s (``redraw_guard``) and the frame on stage stays as it was; when the dialog closes the normal
+    2 s limit is back. A real freeze outside a dialog still trips the watchdog."""
+    from tkinter import filedialog, messagebox
+    _GUARD_APP[0] = app                    # the latest console (tests build several)
+    if getattr(filedialog, "_pulse_guarded", False):
+        return
+
+    for module in (filedialog, messagebox):
+        for name in dir(module):
+            if name.startswith(("ask", "show")) and callable(getattr(module, name)):
+                setattr(module, name, guard_dialog(getattr(module, name)))
+    filedialog._pulse_guarded = True
+
+
 def settle_memory():
     """While output runs, keep Python's cyclic garbage collector off the show's long-lived objects.
 
@@ -561,7 +600,9 @@ def settle_memory():
     (benchmark: 11–21 late frames in 15 s at 1 024 fixtures). The show is collected once and its
     objects frozen when output starts; new garbage is still collected as usual. Unfrozen at stop."""
     import gc
+    import output_scheduling
     global _THRESHOLDS
+    output_scheduling.begin_output()        # interpreter switch interval, timers, App Nap (see module)
     gc.collect()
     gc.freeze()
     if _THRESHOLDS is None:
@@ -572,7 +613,9 @@ def settle_memory():
 
 def release_memory():
     import gc
+    import output_scheduling
     global _THRESHOLDS
+    output_scheduling.end_output()
     gc.unfreeze()
     if _THRESHOLDS is not None:
         gc.set_threshold(*_THRESHOLDS)

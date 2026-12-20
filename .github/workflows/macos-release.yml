@@ -41,6 +41,19 @@ jobs:
           "$python" -m venv "$RUNNER_TEMP/pulse-python"
           echo "$RUNNER_TEMP/pulse-python/bin" >> "$GITHUB_PATH"
       - run: python -m pip install pyinstaller pyserial cryptography
+      - name: MIDI backend as a universal2 wheel
+        # python-rtmidi publishes arm64 and x86_64 wheels but no universal2 one, which is why earlier
+        # universal builds had no MIDI. delocate-merge fuses the two into one universal2 wheel.
+        run: |
+          set -euo pipefail
+          python -m pip install delocate mido
+          mkdir -p "$RUNNER_TEMP/rtmidi"
+          cd "$RUNNER_TEMP/rtmidi"
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_11_0_arm64 --python-version 3.12 python-rtmidi
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_10_9_x86_64 --python-version 3.12 python-rtmidi
+          delocate-merge python_rtmidi-*arm64.whl python_rtmidi-*x86_64.whl -w merged
+          python -m pip install merged/python_rtmidi-*.whl
+          lipo -info "$(python -c 'import rtmidi, os; print(os.path.dirname(rtmidi.__file__))')"/*.so
       - run: python -m pip install --no-binary websockets 'websockets>=15,<18'
         env:
           WEBSOCKETS_NO_EXTENSIONS: '1'
@@ -65,13 +78,16 @@ jobs:
           # Machine-trusted engineering permits are Windows-only. Keep their
           # native verification dependencies out of the universal macOS bundle.
           python build_info.py write "$GITHUB_SHA" "$GITHUB_REF_NAME" "GitHub Actions macOS universal"
-          args=(--noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --target-arch universal2 --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
+          args=(--noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --target-arch universal2 --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --hidden-import mido.backends.rtmidi --exclude-module cryptography --exclude-module _cffi_backend --exclude-module moderngl --exclude-module numpy)
           python -m PyInstaller "${args[@]}" enterprise_console.py
           # Local network reason for both signed and unsigned builds: add it before signing.
           plist=dist/PulseLightingPro.app/Contents/Info.plist
           reason='Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'
           /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string '$reason'" "$plist" \
             || /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription '$reason'" "$plist"
+          # App Nap would throttle DMX timing when the window is covered during a service.
+          /usr/libexec/PlistBuddy -c "Add :NSAppSleepDisabled bool true" "$plist" \
+            || /usr/libexec/PlistBuddy -c "Set :NSAppSleepDisabled true" "$plist"
           if [ -n "$CERTIFICATE" ]; then
             codesign --force --deep --options runtime --timestamp \
               --entitlements packaging/macos-entitlements.plist --sign "$SIGN_IDENTITY" dist/PulseLightingPro.app

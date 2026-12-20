@@ -605,6 +605,8 @@ def install_chrome(app, tabs, programmer, collapse):
     # automatic setup (no prompts); Blackout toggles; Esc always blacks out.
     from quick_output import LiveOutput, SIGN_IN_MESSAGE
     app.live_output = LiveOutput(app)
+    from quick_output import install_dialog_guard
+    install_dialog_guard(app)
 
     def toggle_output():
         live = app.live_output

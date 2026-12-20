@@ -165,6 +165,8 @@ class SimulatedOutput:
     def _run(self):
         # Frames are paced against a fixed schedule (not "interval after the last write"), so time
         # spent writing or waiting for the interpreter does not slow the refresh rate down.
+        import output_scheduling
+        self.thread_priority=output_scheduling.boost_output_thread()
         next_at=self._clock()
         try:
             while not self._stop.is_set():

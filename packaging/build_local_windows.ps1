@@ -25,5 +25,8 @@ if ($smoke.ExitCode) { throw "Smoke test failed: $($smoke.ExitCode)" }
 $measure = Start-Process -FilePath $exe -ArgumentList '--measure-interface', (Join-Path $PWD 'installers\interface-timing-windows.json') -PassThru -Wait
 $env:LOCALAPPDATA = $env:LOCALAPPDATA_SAVED
 if ($measure.ExitCode) { throw "Measurement failed: $($measure.ExitCode)" }
+# DMX timing on this PC (simulated show, mock USB and loopback only), quiet and under concurrent load.
+python benchmark_console.py --concurrent --seconds 15 --json installers\benchmark-windows.json
+if ($LASTEXITCODE) { throw "Benchmark failed: $LASTEXITCODE" }
 Get-ChildItem installers -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
 Write-Host 'Timing written to installers\interface-timing-windows.json'

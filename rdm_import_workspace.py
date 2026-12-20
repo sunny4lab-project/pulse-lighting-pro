@@ -260,16 +260,18 @@ def open_rdm_import(app, manager=None, device_key=None):
             return False
         if not app.command_allowed("patch"):
             return False
+        replaced = []
         try:
-            save_profile(bound)
+            save_profile(bound, replaced=replaced)
         except (OSError, ValueError) as exc:
             messagebox.showerror("Save profile", f"Could not save to the profile library: {exc}", parent=parent)
             return False
         reload_profiles()
         state["assigned"][row.rdm_key()] = bound
         refresh()
+        kept = (f" The profile it replaces was kept as superseded/{replaced[0].name}." if replaced else "")
         status.configure(text=f"{bound['manufacturer']} {bound['model']} applied to {len(identical)} identical "
-                              "fixture(s) and saved to your profile library.", foreground=GOOD)
+                              f"fixture(s) and saved to your profile library.{kept}", foreground=GOOD)
         return True
 
     def open_editor(row, initial):
@@ -593,16 +595,18 @@ def open_mapping_review(app, focus=()):
             except ValueError as exc:
                 messagebox.showerror("Correct channel mapping", str(exc), parent=dialog)
                 return False
+            replaced = []
             try:
-                save_profile(bound)
+                save_profile(bound, replaced=replaced)
             except (OSError, ValueError) as exc:
                 messagebox.showwarning("Correct channel mapping", f"Applied to the patch, but not saved to the "
                                        f"profile library: {exc}", parent=dialog)
             _after_patch_change(app, [])
             table.selection_set([target for target in targets if table.exists(target)])
             refresh()
+            kept = (f" The previous library profile was kept as superseded/{replaced[0].name}." if replaced else "")
             summary.configure(text=f"Channel chart corrected on {len(targets)} fixture(s). Confirm the mapping "
-                                   "again, then review Installation Output.")
+                                   f"again, then review Installation Output.{kept}")
             return True
 
         return open_profile_editor(window, app, responder, save, initial)

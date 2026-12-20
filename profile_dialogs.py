@@ -278,14 +278,17 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
         allowed = getattr(app, "command_allowed", None)
         if allowed is not None and not allowed("patch"):
             return
+        replaced = []
         try:
-            target = save_profile(entry.profile)
+            target = save_profile(entry.profile, replaced=replaced)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             status.configure(text=f"Could not save this profile: {exc}", foreground=BAD)
             return
+        note = (f" The previous profile of that name was kept as superseded/{replaced[0].name}."
+                if replaced else "")
         status.configure(text=f"Saved {entry.profile['manufacturer']} {entry.profile['model']} "
-                              f"({entry.mode}, {entry.footprint} ch) to your profiles as {target.name}.",
-                         foreground=GOOD)
+                              f"({entry.mode}, {entry.footprint} ch) to your profiles as {target.name}.{note}",
+                         foreground=WARN if replaced else GOOD)
 
     buttons = ttk.Frame(frame)
     buttons.pack(side="bottom", fill="x", pady=(8, 0), before=status)
