@@ -380,6 +380,25 @@ def scroll_workspace(tabs,caption):
     return content
 
 
+def wrap_in(label, container, margin=0):
+    """Let a one-line hint wrap to its container's width instead of clipping at large text sizes
+    (175-200 %) or widening the page. Width changes only when it differs, so no resize loop."""
+    import design_system as ds
+    label.configure(wraplength=round(560 * ds.SYSTEM.scale))
+
+    def fit(_event=None):
+        try:
+            if not label.winfo_exists():
+                return
+            width = container.winfo_width() - margin
+        except tk.TclError:
+            return
+        if width > 40 and str(label.cget("wraplength")) != str(width):
+            label.configure(wraplength=width)
+    container.bind("<Configure>", fit, add="+")
+    return label
+
+
 def workspace_header(parent, crumb, title, subtitle):
     """Figma workspace heading: breadcrumb, large title, subtitle and a right-hand action area."""
     header = ttk.Frame(parent, padding=(8, 4, 8, 8))
@@ -388,7 +407,7 @@ def workspace_header(parent, crumb, title, subtitle):
     text.pack(side="left", fill="x", expand=True)
     ttk.Label(text, text=crumb.upper(), style="Crumb.TLabel").pack(anchor="w")
     ttk.Label(text, text=title, style="PageTitle.TLabel").pack(anchor="w")
-    ttk.Label(text, text=subtitle, style="Muted.TLabel").pack(anchor="w")
+    wrap_in(ttk.Label(text, text=subtitle, style="Muted.TLabel", justify="left"), text).pack(anchor="w")
     actions = ttk.Frame(header)
     actions.pack(side="right", anchor="s")
 

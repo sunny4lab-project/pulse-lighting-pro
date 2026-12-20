@@ -337,7 +337,8 @@ def install_programming(app, tabs):
                            ("Up", lambda: move_cue(-1)), ("Down", lambda: move_cue(1)),
                            ("Stack GO", manual_go), ("Play timeline", play), ("Reset", stop)):
         ttk.Button(row, text=label, command=command).pack(side="left")
-    ttk.Label(panel,text="Timeline clock · external playback waits for valid timecode").pack(anchor="w")
+    from enterprise_theme import wrap_in
+    wrap_in(ttk.Label(panel,text="Timeline clock · external playback waits for valid timecode",justify="left"),panel).pack(anchor="w")
     selector=ttk.Combobox(panel,textvariable=clock_source,state="readonly",
                           values=("Internal","MIDI Timecode","SMPTE LTC"),width=18)
     selector.pack(anchor="w")

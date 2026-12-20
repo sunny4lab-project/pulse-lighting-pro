@@ -67,7 +67,10 @@ class VisualizerPanels:
         self.thumbnail_due = 0.0
         self.thumbnail_look = None
 
-        self.tools = ttk.Frame(body, width=300)
+        import design_system as ds
+        self.tools = ttk.Frame(body, width=round(300 * ds.SYSTEM.scale))
+        ds.SYSTEM.listeners.append(lambda kind: kind == "scale" and self.tools.winfo_exists()
+                                   and self.tools.configure(width=round(300 * ds.SYSTEM.scale)))
         self.tools.pack_propagate(False)
         # Layers and the inspector scroll together when the window is short (1280 x 720): the
         # inspector rows were cut off below the window before.
@@ -354,8 +357,10 @@ class VisualizerPanels:
         self.thumbnails = []
         self.card_widgets = []
         if not views:
+            import design_system as ds
             ttk.Label(self.cards, text="Set up a camera and choose Save view to keep it with the show.",
-                      style="Muted.TLabel").pack(anchor="w", pady=6)
+                      style="Muted.TLabel", justify="left",
+                      wraplength=round(420 * ds.SYSTEM.scale)).pack(anchor="w", pady=6)
             return
         for index, view in enumerate(views):
             card = ttk.Frame(self.cards, padding=4)

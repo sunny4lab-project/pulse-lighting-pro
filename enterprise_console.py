@@ -288,8 +288,9 @@ class EnterpriseConsole(FullStudio):
         self.executor_blackout=ttk.Button(bar,text="BLACKOUT",style="Blackout.TButton",
                                           command=lambda:self.set_black(True))
         self.executor_blackout.pack(side="left")
-        ttk.Label(body,text="Executor assignments follow the selected cue bank. Double-click a name to rename the cue.",
-                  style="Muted.TLabel").pack(side="bottom",anchor="w",pady=(8,0))
+        from enterprise_theme import wrap_in
+        wrap_in(ttk.Label(body,text="Executor assignments follow the selected cue bank. Double-click a name to rename the cue.",
+                          style="Muted.TLabel",justify="left"),body).pack(side="bottom",anchor="w",pady=(8,0))
         strip=ttk.Frame(body)
         strip.pack(fill="both",expand=True)
         from enterprise_controls import build_bank

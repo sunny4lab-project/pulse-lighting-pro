@@ -363,22 +363,24 @@ def build_bank(parent,app):
         status.bind("<Double-Button-1>",lambda _,i=index:app.rename_cue(i))
         status.bind("<Return>",lambda _,i=index:app.rename_cue(i))
         app.executor_labels[index].append(status)
-        fader=Fader(card,variable,120)
-        fader.configure(width=1)
-        fader.pack(fill="both",expand=True,pady=(4,4))
-        faders.append(fader)
-        percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel",anchor="center")
-        percent.pack(fill="x")
-        variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
-        ttk.Button(card,text="GO",style="Go.TButton",width=1,command=lambda i=index:app.go(i)).pack(fill="x",pady=(4,0))
+        # The keys are packed from the bottom first, so on a short window the fader gives up height,
+        # never GO, FLASH or Store.
+        store=ttk.Button(card,text="Store",style="Compact.TButton",width=1,command=lambda i=index:app.store(i))
+        store.pack(side="bottom",fill="x",pady=(4,0))
         flash=ttk.Button(card,text="FLASH",style="Compact.TButton",width=1)
-        flash.pack(fill="x",pady=(4,0))
+        flash.pack(side="bottom",fill="x",pady=(4,0))
         for press,release in (("<ButtonPress-1>","<ButtonRelease-1>"),("<KeyPress-space>","<KeyRelease-space>")):
             flash.bind(press,lambda _,i=index:app.flash_on(i))
             flash.bind(release,lambda _:app.flashes.clear())
         flash.bind("<Leave>",lambda _:app.flashes.clear())
-        ttk.Button(card,text="Store",style="Compact.TButton",width=1,
-                   command=lambda i=index:app.store(i)).pack(fill="x",pady=(4,0))
+        ttk.Button(card,text="GO",style="Go.TButton",width=1,command=lambda i=index:app.go(i)).pack(side="bottom",fill="x",pady=(4,0))
+        percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel",anchor="center")
+        percent.pack(side="bottom",fill="x")
+        variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
+        fader=Fader(card,variable,40)
+        fader.configure(width=1)
+        fader.pack(fill="both",expand=True,pady=(4,4))
+        faders.append(fader)
     parent.rowconfigure(0,weight=1)
     return faders
 
