@@ -1,0 +1,77 @@
+{
+  "pages": {
+    "Live": {
+      "scale_ms": [
+        379,
+        331,
+        645
+      ],
+      "theme_ms": [
+        153,
+        145,
+        119
+      ]
+    },
+    "Programmer": {
+      "scale_ms": [
+        276,
+        293,
+        276
+      ],
+      "theme_ms": [
+        156,
+        149,
+        159
+      ]
+    },
+    "Hardware": {
+      "scale_ms": [
+        339,
+        669,
+        210
+      ],
+      "theme_ms": [
+        138,
+        154,
+        142
+      ]
+    },
+    "Fixtures": {
+      "scale_ms": [
+        435,
+        411,
+        268
+      ],
+      "theme_ms": [
+        153,
+        154,
+        145
+      ]
+    },
+    "Setup": {
+      "scale_ms": [
+        232,
+        330,
+        169
+      ],
+      "theme_ms": [
+        158,
+        150,
+        136
+      ]
+    }
+  },
+  "window": [
+    1536,
+    1024
+  ],
+  "scale_ms_max": 669,
+  "theme_ms_max": 159,
+  "platform": {
+    "system": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "frozen": true,
+    "tk": "8.6.14",
+    "windowing": "x11"
+  }
+}

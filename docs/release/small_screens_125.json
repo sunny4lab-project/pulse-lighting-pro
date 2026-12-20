@@ -1,0 +1,411 @@
+{
+ "1280x720": {
+  "pages": 17,
+  "problems": [
+   [
+    "mode:Setup",
+    "truncated",
+    "Label .!frame5.!frame.!frame.!frame.!frame.!label2 'Connect your interface, patch your fixtu'",
+    [
+     738,
+     32,
+     759,
+     26
+    ]
+   ],
+   [
+    "ws:Dashboard",
+    "truncated",
+    "TLabel k.!frame19.!frame.!canvas.!frame.!frame2.!labelframe4.!label 'Output Disarmed'",
+    [
+     253,
+     48,
+     302,
+     42
+    ]
+   ],
+   [
+    "ws:Executors",
+    "truncated",
+    "TButton .!notebook.!frame8.!frame.!button3 'Restore preview'",
+    [
+     63,
+     51,
+     164,
+     25
+    ]
+   ],
+   [
+    "ws:Show Control",
+    "h-overflow",
+    "Canvas .!notebook.!frame21.!frame.!canvas",
+    [
+     0.826,
+     1094
+    ]
+   ],
+   [
+    "ws:Timeline",
+    "h-overflow",
+    "Canvas .!notebook.!frame20.!frame.!canvas",
+    [
+     0.93,
+     1094
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TButton ebook.!frame7.!frame.!frame4.!canvas.!frame.!frame2.!button2 'Restore preview'",
+    [
+     128,
+     35,
+     145,
+     21
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TButton .!notebook.!frame7.!frame.!frame2.!frame.!button5 'Grid'",
+    [
+     6,
+     54,
+     48,
+     26
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TLabel .!notebook.!frame7.!frame.!frame.!canvas.!frame.!label7 'Stage page (64 fixtures)'",
+    [
+     232,
+     31,
+     246,
+     25
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TCheckbutton !notebook.!frame7.!frame.!frame.!canvas.!frame.!checkbutton2 'Animate slow strobe preview'",
+    [
+     232,
+     33,
+     292,
+     25
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TLabel .!notebook.!frame7.!frame.!frame.!canvas.!frame.!label6 '32 fixtures | 1 universes'",
+    [
+     232,
+     31,
+     241,
+     25
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TLabel .!notebook.!frame7.!frame.!frame.!canvas.!frame.!label 'GROUPS / FIXTURE POOL'",
+    [
+     232,
+     31,
+     261,
+     25
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "TButton 18.!frame.!canvas.!frame.!panedwindow2.!frame.!frame.!button 'Highlight'",
+    [
+     49,
+     35,
+     80,
+     21
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "Label e18.!frame.!canvas.!frame.!panedwindow.!frame2.!frame.!label 'Fixture preview'",
+    [
+     144,
+     32,
+     170,
+     26
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "Label e.!canvas.!frame.!panedwindow.!frame.!frame2.!frame3.!label3 'Colour wash'",
+    [
+     95,
+     31,
+     128,
+     25
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "Label e.!canvas.!frame.!panedwindow.!frame.!frame2.!frame2.!label3 'Moving head'",
+    [
+     97,
+     31,
+     133,
+     25
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "Label me18.!frame.!canvas.!frame.!panedwindow.!frame.!frame.!label 'Fixture library'",
+    [
+     137,
+     32,
+     153,
+     26
+    ]
+   ],
+   [
+    "ws:Effects",
+    "h-overflow",
+    "Canvas .!notebook.!frame11.!frame.!canvas",
+    [
+     0.973,
+     1094
+    ]
+   ],
+   [
+    "ws:Visualizer",
+    "truncated",
+    "TLabel .!notebook.!frame7.!frame.!frame2.!frame2.!label2 'Perspective camera \u00b7 drag to orbit \u00b7 Shi'",
+    [
+     523,
+     27,
+     596,
+     21
+    ]
+   ],
+   [
+    "ws:Patch",
+    "truncated",
+    "TLabel !notebook.!frame9.!frame3.!frame.!labelframe2.!frame2.!label 'Output node'",
+    [
+     39,
+     3,
+     110,
+     21
+    ]
+   ],
+   [
+    "ws:Patch",
+    "truncated",
+    "TLabel .!notebook.!frame9.!frame3.!frame.!labelframe2.!frame.!label 'Protocol'",
+    [
+     39,
+     27,
+     75,
+     21
+    ]
+   ],
+   [
+    "ws:Patch",
+    "truncated",
+    "TLabel ook.!frame9.!frame3.!frame.!labelframe.!frame.!frame4.!label '32 fixtures \u00b7 Patched'",
+    [
+     41,
+     27,
+     182,
+     21
+    ]
+   ]
+  ]
+ },
+ "1366x768": {
+  "pages": 17,
+  "problems": [
+   [
+    "ws:Dashboard",
+    "truncated",
+    "TLabel k.!frame19.!frame.!canvas.!frame.!frame2.!labelframe4.!label 'Output Disarmed'",
+    [
+     275,
+     48,
+     302,
+     42
+    ]
+   ],
+   [
+    "ws:Executors",
+    "truncated",
+    "TButton .!notebook.!frame8.!frame.!button3 'Restore preview'",
+    [
+     149,
+     51,
+     164,
+     25
+    ]
+   ],
+   [
+    "ws:Show Control",
+    "h-overflow",
+    "Canvas .!notebook.!frame21.!frame.!canvas",
+    [
+     0.891,
+     1180
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TButton ebook.!frame7.!frame.!frame4.!canvas.!frame.!frame2.!button2 'Restore preview'",
+    [
+     128,
+     35,
+     145,
+     21
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TLabel .!notebook.!frame7.!frame.!frame.!canvas.!frame.!label7 'Stage page (64 fixtures)'",
+    [
+     232,
+     31,
+     246,
+     25
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TCheckbutton !notebook.!frame7.!frame.!frame.!canvas.!frame.!checkbutton2 'Animate slow strobe preview'",
+    [
+     232,
+     33,
+     292,
+     25
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TLabel .!notebook.!frame7.!frame.!frame.!canvas.!frame.!label6 '32 fixtures | 1 universes'",
+    [
+     232,
+     31,
+     241,
+     25
+    ]
+   ],
+   [
+    "ws:Programmer",
+    "truncated",
+    "TLabel .!notebook.!frame7.!frame.!frame.!canvas.!frame.!label 'GROUPS / FIXTURE POOL'",
+    [
+     232,
+     31,
+     261,
+     25
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "TButton 8.!frame.!canvas.!frame.!panedwindow2.!frame.!frame.!button2 'Copy'",
+    [
+     31,
+     35,
+     47,
+     21
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "Label e18.!frame.!canvas.!frame.!panedwindow.!frame2.!frame.!label 'Fixture preview'",
+    [
+     157,
+     32,
+     170,
+     26
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "Label e.!canvas.!frame.!panedwindow.!frame.!frame2.!frame3.!label3 'Colour wash'",
+    [
+     109,
+     31,
+     128,
+     25
+    ]
+   ],
+   [
+    "ws:Fixtures",
+    "truncated",
+    "Label e.!canvas.!frame.!panedwindow.!frame.!frame2.!frame2.!label3 'Moving head'",
+    [
+     111,
+     31,
+     133,
+     25
+    ]
+   ],
+   [
+    "ws:Patch",
+    "truncated",
+    "TLabel notebook.!frame9.!frame3.!frame.!labelframe2.!frame3.!label2 'U01'",
+    [
+     43,
+     14,
+     39,
+     25
+    ]
+   ],
+   [
+    "ws:Patch",
+    "truncated",
+    "TLabel !notebook.!frame9.!frame3.!frame.!labelframe2.!frame3.!label 'Universe'",
+    [
+     82,
+     14,
+     80,
+     21
+    ]
+   ],
+   [
+    "ws:Patch",
+    "truncated",
+    "TLabel notebook.!frame9.!frame3.!frame.!labelframe2.!frame2.!label2 '\u2014'",
+    [
+     13,
+     31,
+     23,
+     25
+    ]
+   ],
+   [
+    "ws:Patch",
+    "truncated",
+    "TLabel ook.!frame9.!frame3.!frame.!labelframe.!frame.!frame4.!label '32 fixtures \u00b7 Patched'",
+    [
+     127,
+     27,
+     182,
+     21
+    ]
+   ]
+  ]
+ }
+}
