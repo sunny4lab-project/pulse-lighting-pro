@@ -39,10 +39,10 @@ How each result was obtained is tagged in every table:
 | 4.1 | Simultaneous effect layers, crossfades, release, undo/redo | PASS (simulated) | Existing suite plus quick looks as undoable steps |
 | 4.2 | Tap tempo | PASS (simulated / loopback) | OSC tempo and MIDI clock in verify_integrations |
 | 4.3 | Blackout overrides everything | PASS (simulated, loopback) | verify_live_show (loopback): every dimmer 0 while output keeps running |
-| 5.1 | DMX timing defect (late frames, 63 ms, heartbeat expiry) | PARTIAL | Fixed and measured on Linux: 0 late frames quiet and under operator load. Windows and macOS paths are written but **not measured on those systems**. See §4. |
+| 5.1 | DMX timing defect (late frames, 63 ms, heartbeat expiry) | PARTIAL | Two causes fixed and measured on Linux: interpreter contention, and a late frame after every blackout, which the rehearsal found. Up to 512 fixtures: 0 late frames, quiet and under load. Windows and macOS are **not measured on those systems**. See §4. |
 | 5.2 | Rapid switching, resize, theme, saves, remote while output runs | PASS (simulated, Linux) | `benchmark_console --concurrent`; service rehearsal |
 | 5.3 | Disconnect / reconnect returns in blackout, no auto-enable | PASS (simulated) | test_fixtures_workspace (reconnect reopens in blackout); physical unplug **not tested** |
-| 5.4 | Long playback | PASS / PARTIAL (simulated) | 110-minute rehearsal, §4. Late frames under shared-CPU load are reported, not hidden. |
+| 5.4 | Long playback | PASS (simulated, Linux) | 110 minutes: no faults or errors, +2 MB RAM; 82 late frames led to the blackout fix. After the fix, 30 minutes with 0 late frames. §4.3 |
 | 6.1 | Trusted workstation, no idle lock during playback | PASS (simulated) | test_local_operators (idle lock waits while a show runs) |
 | 6.2 | Offline operation | PASS (simulated) | verify_offline_acceptance |
 | 6.3 | Blackout and Output OFF without signing in | PASS (simulated) | Sign-in prompt states it; tests in test_fixtures_workspace |
@@ -63,7 +63,7 @@ How each result was obtained is tagged in every table:
 | 9.6 | ProPresenter, Ableton Link | Unsupported (shown as such) | Listed under "Not available in this version"; no control claims a connection |
 | 9.7 | Missing macOS MIDI | PARTIAL | Root cause: python-rtmidi ships no universal2 wheel. The hosted workflow now merges the arm64 and x86_64 wheels. The local Mac build is arm64-only and installs the native wheel, so MIDI is included. **Not yet checked on the Mac.** |
 | 10.1 | Benchmarks at 8 / 32 / 128 / 512 / 1024 fixtures | PASS (Linux, simulated) | §4 and `docs/release/benchmark_phase4_*.json` |
-| 10.2 | Rehearsal longer than a service | PASS / PARTIAL (simulated, Linux) | §4 |
+| 10.2 | Rehearsal longer than a service | PASS (simulated, Linux) | 110 minutes before the fix, 30 minutes after; §4.3 |
 | 10.3 | Windows and macOS compared separately | **NOT TESTED** | The local build scripts write `installers/benchmark-windows.json` and `benchmark-macos.json` on those machines |
 | 11.1 | macOS Apple Silicon installer | NOT TESTED | Owner builds locally: `bash packaging/build_local_macos.sh` |
 | 11.2 | Windows installer | NOT TESTED | Owner builds locally: `packaging\build_local_windows.ps1` |
@@ -142,17 +142,88 @@ Windows or macOS.**
 
 ### 4.2 Benchmarks by rig size
 
-{{BENCH_TABLE}}
+Startup to the first idle main loop: 1.02 s (fresh process).
+
+| Fixtures (universes) | Idle CPU | Output-on CPU | Under operator load CPU | RAM idle → output on | Workspace switch median / max | Late / dropped (quiet) | Longest interval (quiet) | Late / dropped (load) | Longest interval (load) | Write errors | Longest Tk stall (load) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8 (1) | 1.9 % | 4.1 % | 16.7 % | 69.8 → 72.5 MB | 37.0 / 127.6 ms | 0 / 0 | 41.7 ms | 0 / 0 | 40.8 ms | 0 | 366.1 ms |
+| 32 (1) | 1.9 % | 5.3 % | 20.8 % | 70.2 → 72.8 MB | 45.7 / 186.5 ms | 0 / 0 | 41.3 ms | 0 / 0 | 42.3 ms | 0 | 419.2 ms |
+| 128 (2) | 2.0 % | 10.6 % | 23.6 % | 71.2 → 74.2 MB | 49.9 / 143.6 ms | 0 / 0 | 41.9 ms | 0 / 0 | 41.9 ms | 0 | 353.5 ms |
+| 512 (8) | 2.0 % | 23.9 % | 36.9 % | 74.0 → 87.3 MB | 39.3 / 286.5 ms | 0 / 0 | 50.8 ms | 0 / 0 | 49.5 ms | 0 | 435.1 ms |
+| 1024 (16) | 2.1 % | 39.3 % | 56.4 % | 75.6 → 99.1 MB | 88.1 / 322.6 ms | 2 / 2 | 68.0 ms | 0 / 0 | 58.8 ms | 0 | 343.1 ms |
+
+Data: `docs/release/benchmark_phase4_e334177.json` (15 s per size). The machine is idle apart from
+the benchmark, which runs output and the operator-load script in the same process.
+
+- Up to 512 fixtures (8 universes): no late frames, with or without operator load.
+- At 1024 fixtures (16 universes) on this 2-core VM: 2 late frames (68 ms) in the quiet run and 0
+  under load. The earlier three runs had 0. 1024 fixtures is at the edge of this machine; the service
+  rig has 8 heads on 1 universe.
+- RAM stays at 70–100 MB. The longest Tk stall (about 0.35–0.44 s) is a theme change; output
+  continues during it.
 
 ### 4.3 Service rehearsal
 
-{{REHEARSAL}}
+A 110-minute rehearsal (longer than a service) ran with output on throughout: 32 fixtures, mock
+ENTTEC plus Art-Net / sACN loopback, the normal watchdog, and `verify_service_rehearsal.py`. Every
+2.5 s it did one of the following, in a fixed rotation:
+
+- GO, Previous, or HOLD then Resume;
+- a quick look;
+- add an effect, or stop effects;
+- a group master change, or a grand master change;
+- blackout on, check, then off;
+- an OSC remote command (master, or a cue).
+
+It also saved the show (.bak) and an autosave snapshot every minute.
+
+| Result | Value |
+|---|---|
+| Frames sent | 165,050 at 25.0 Hz, jitter 0.08 ms |
+| Output faults, heartbeat expiries, write errors | 0, 0, 0 |
+| Blackouts (165): output kept running and dark every time | 165 / 165 |
+| Errors in any operator action (go 825, look 330, saves 110, remote 330, …) | 0 |
+| Memory | 68.1 → 70.1 MB (+2.0 MB over 110 min); Tk widget count unchanged (1973) |
+| Longest Tk stall | 25.7 ms |
+| CPU (mean, one core) | 5.6 % |
+| **Late frames** | **82 (0.05 %), each one interval (≤ 79 ms)** |
+
+**Defect found and fixed.** The 82 late frames were not caused by the GUI: the Tk thread never stalled
+more than 26 ms. A traced 8-minute run put every late frame within 80 ms after a blackout. Blackout
+wakes the output loop so the safe frame goes out at once. That extra frame used up the next
+scheduled slot, so the following frame came up to ~79 ms later.
+
+The same loop drives physical output (`InstallationOutput`), so the rig had the same gap after each
+blackout. Fixed in `production_preview.py` (commit `e334177`): the schedule stays where it was after
+an early wake. A regression test fails on the old code and passes on the new.
+
+After the fix: a 30-minute rehearsal with the same script had **0 late and 0 dropped frames** in
+45,095 frames. The longest interval was 45.0 ms, with 45 blackouts, 0 faults, 0 errors and RAM
+67.7 → 69.5 MB. The 110-minute run has not yet been repeated on the fixed code, so that is the first
+Codex check.
+
+Data: `docs/release/rehearsal_110min_53b0b2f.json` (revision `53b0b2f`, before the fix) and
+`docs/release/rehearsal_30min_e334177.json` (after).
+
+### 4.4 Test runs on the final code (`e334177`)
+
+- Unit tests: 545 passed (`python3.12 -m unittest discover -p 'test_*.py'`, Xvfb).
+- Verify scripts, all passed:
+  - workspaces, priority_controls, rdm_rig, show_restart, saturday_preview, virtual_church,
+    offline_acceptance, reference_dashboard, stage_visualizer, preview_websocket, integrations (16/16);
+  - hardware_output recover (mock USB and loopback);
+  - live_show on a copy of the owner's corrected show and profiles (Art-Net loopback);
+  - show_compatibility on copies of both owner shows;
+  - config_persistence on a copy of the owner's settings folder;
+  - remote_browser (Chrome);
+  - small_screens at all five sizes (0 problems);
+  - service_rehearsal.
 
 ## 5. Builds
 
 | Platform | Built here | Status |
 |---|---|---|
-| Linux .deb | yes | {{LINUX_BUILD}} |
+| Linux .deb | yes | Built from `e334177` (the final code revision; later commits are documents only). `--version` from the extracted package reports `e33417781bce…`; the packaged smoke test (start, every mode, quit) passed. SHA-256 `36f033a6…8f7e772d8f`. Not attached to the repository. |
 | macOS (Apple Silicon) | no: needs a Mac | Owner runs `bash packaging/build_local_macos.sh` on the Mac mini. It writes the .dmg, runs the packaged smoke test and writes `installers/benchmark-macos.json`. No hosted runner is used. |
 | Windows x64 | no: needs Windows | Owner runs `powershell -ExecutionPolicy Bypass -File packaging\build_local_windows.ps1`. It writes the installer, smoke test and `installers\benchmark-windows.json`. |
 
@@ -166,7 +237,7 @@ The apps are not code-signed (deferred). On the Mac, first launch needs right-cl
 |---|---|---|---|
 | D1 | Review frames not yet implemented: Dashboard 85:1186, Programmer 85:1348 / 85:1684, Fixtures 85:1875 / 85:2149, Effects 85:2365, Scenes 86:1186, Patch conflict 86:1401, Visualizer preview 86:2084, Timeline 86:2426, Shows recovery 87:1399, Settings 87:1531, Integration Center 87:1677, Guided Setup 87:1807 / 87:1904 / 87:2143, Visualizer stage design 88:1186; component states 88:1411 only partly applied | Low (Program and Setup pages) | Pages work in their earlier approved layouts. Fixtures at 1280×720 keeps its inventory below the fold. |
 | D2 | Windows and macOS timing not measured | **High until measured** | Run the local build scripts; compare `benchmark-*.json` with §4 |
-| D3 | Late frames under heavy shared-CPU load (Linux VM) | Medium | §4.3: the Tk thread was not stalled, so the cause was CPU starvation from other processes on 2 cores. Close other apps on the service computer. |
+| D3 | One late frame (≤ 79 ms) after a blackout | Fixed in `e334177` | §4.3. At 1024 fixtures on a 2-core VM, 2 late frames remain in one of four quiet runs. |
 | D4 | Library profiles keep the original RGB map | Medium | §3; prompt at patch time |
 | D5 | Physical unplug / replug, blackout during a fade and cue fades not tested on the rig | **High until tested** | §7.4 |
 | D6 | At 175–200 % two hint lines clip by a few pixels (Effects layer legend, Shows file path) | Low | Text only; controls unaffected |

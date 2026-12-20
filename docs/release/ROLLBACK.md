@@ -27,3 +27,8 @@ The release candidate entered `initial-v0.1-prototype` with merge commit `3d4654
 ## Packages
 
 CI artifacts are kept for the repository's artifact retention period (90 days by default). Download and archive the installers you deploy, together with their `SHA256SUMS.txt`.
+
+## Phase 4 service candidate
+
+For Sundays (backups, the Lightkey fallback, one program on the DMX interface, rolling back
+mid-service) see `docs/PHASE4_SERVICE_READINESS.md` §7.
