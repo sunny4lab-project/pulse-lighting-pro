@@ -189,10 +189,10 @@ def build_fixture_console(page, app, open_patch):
         row.pack(fill="x", pady=2)
         icon = tk.Label(row, text=icons[name], background=PANEL, foreground=SUBTLE, width=2)
         icon.pack(side="left")
+        badge = tk.Label(row, background="#16263a", foreground=SUBTLE, font=("Segoe UI", 8), padx=6)
+        badge.pack(side="right")                 # packed first: a narrow row shortens the name, not the count
         label = tk.Label(row, text=name, background=PANEL, foreground=TEXT, font=("Segoe UI", 9))
         label.pack(side="left", padx=(4, 0))
-        badge = tk.Label(row, background="#16263a", foreground=SUBTLE, font=("Segoe UI", 8), padx=6)
-        badge.pack(side="right")
         row.parts = (row, icon, label, badge)
         for part in row.parts:
             part.bind("<Button-1>", lambda _, n=name: (kind.set(n), refresh()))
@@ -203,11 +203,17 @@ def build_fixture_console(page, app, open_patch):
         need = max(row.parts[2].winfo_reqwidth() + row.parts[3].winfo_reqwidth() for row in type_buttons.values())
         narrow = event.width < need + 64
         for row in type_buttons.values():
-            icon = row.parts[1]
+            icon, name_label, badge = row.parts[1:]
             if narrow and icon.winfo_manager():
                 icon.pack_forget()
+                row.configure(padx=3)
+                badge.configure(padx=3)
+                name_label.pack_configure(padx=(2, 0))
             elif not narrow and not icon.winfo_manager():
-                icon.pack(side="left", before=row.parts[2])
+                icon.pack(side="left", before=name_label)
+                row.configure(padx=8)
+                badge.configure(padx=6)
+                name_label.pack_configure(padx=(4, 0))
     library.body.bind("<Configure>", fit_type_rows, add="+")
     library_total = ttk.Label(library.body, style="Muted.TLabel", justify="left")
     library.body.bind("<Configure>", lambda event: set_wrap(library_total, max(80, event.width - 4)),

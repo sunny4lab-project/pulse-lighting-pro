@@ -378,18 +378,23 @@ def workspace_header(parent, crumb, title, subtitle):
     actions = ttk.Frame(header)
     actions.pack(side="right", anchor="s")
 
-    def fit_actions(event):
+    def fit_actions(_event=None):
         # When the title and the action buttons do not fit side by side, the buttons go on a
         # line of their own under the title instead of being squeezed (Patch at 1366 px).
-        if not header.winfo_viewable():
-            return                       # measured against the window only once the page is shown
-        below = actions.pack_info().get("side") == "bottom"
-        need = text.winfo_reqwidth() + actions.winfo_reqwidth() + 24
-        if not below and need > event.width:
-            actions.pack_configure(side="bottom", anchor="e", before=text)
-        elif below and need + 40 <= event.width:
-            actions.pack_configure(side="right", anchor="s", before=text)
+        try:
+            if not header.winfo_viewable():
+                return                   # measured against the window only once the page is shown
+            width = header.winfo_width()
+            below = actions.pack_info().get("side") == "bottom"
+            need = text.winfo_reqwidth() + actions.winfo_reqwidth() + 24
+            if not below and need > width:
+                actions.pack_configure(side="bottom", anchor="e", before=text)
+            elif below and need + 40 <= width:
+                actions.pack_configure(side="right", anchor="s", before=text)
+        except tk.TclError:
+            pass
     header.bind("<Configure>", fit_actions, add="+")
+    header.bind("<Map>", lambda _e: header.after(60, fit_actions), add="+")
     return actions
 
 

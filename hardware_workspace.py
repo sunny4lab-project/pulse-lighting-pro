@@ -953,6 +953,13 @@ def build_hardware_manager(page, app, *, manager=None):
         except tk.TclError:
             return
         mode = "wide" if width >= px(1100) else "narrow"
+        # Summary card text wraps to the card's share of the page, so four cards fit 1366 px
+        # (a fixed 250 px wrap made the page 30 px wider than the window there).
+        per_row = 4 if mode == "wide" else 2
+        share = (width - 2 * px(20) - (per_row - 1) * px(12)) // per_row - 2 * px(17) - 6
+        card_wrap = max(px(140), min(px(250), share))
+        for _value, detail in cards.values():
+            set_options(detail, wraplength=card_wrap)
         if mode == layout_mode[0] and not force:
             return
         layout_mode[0] = mode
@@ -960,7 +967,6 @@ def build_hardware_manager(page, app, *, manager=None):
         page.configure(padding=(px(20), px(20)))
         header.pack_configure(pady=(0, px(14)))
         for column, (value, detail) in enumerate(cards.values()):
-            detail.configure(wraplength=px(250))
             box = value.master
             box.configure(padx=px(17), pady=px(12))
             per_row = 4 if mode == "wide" else 2
