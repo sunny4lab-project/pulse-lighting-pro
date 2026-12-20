@@ -140,27 +140,33 @@ class PerformanceDeckTests(unittest.TestCase):
         app.select_mode("Live")
 
     def test_quick_looks_program_all_fixtures_and_clear(self):
+        import service_template
         app, deck = self.app, self.deck
-        deck.look_buttons["Blue wash"].invoke()
-        self.assertEqual({name: (levels["Red"], levels["Blue"]) for name, levels in app.patch.levels.items()},
-                         {"Par 1": (0, 255), "Par 2": (0, 255), "Head 1": (0, 255)})
-        self.assertIn("Blue wash on 3 fixtures", deck.status_note.cget("text"))
-        deck.look_buttons["Slow circle"].invoke()
-        circles = [layer for layer in app.effects.layers if layer.name.startswith("Quick look")]
-        self.assertEqual([(layer.shape, layer.targets) for layer in circles], [("Circle", ("Head 1",))])
-        deck.look_buttons["Color chase"].invoke()
-        self.assertEqual(sorted(l.shape for l in app.effects.layers if l.name.startswith("Quick look")),
-                         ["Circle", "Color Chase"])
-        deck.look_buttons["Clear look"].invoke()
-        self.assertFalse([layer for layer in app.effects.layers if layer.name.startswith("Quick look")])
-        app.undo_programming()                     # quick looks are undoable programmer steps
-        self.assertEqual(len([l for l in app.effects.layers if l.name.startswith("Quick look")]), 2)
+        self.assertEqual(list(deck.look_buttons), list(service_template.LOOKS))     # the template's ten looks
+        deck.look_buttons["Blue worship"].invoke()
+        look = next(l for l in service_template.DEFAULT_LOOKS if l["name"] == "Blue worship")
+        for name, levels in app.patch.levels.items():
+            expected = service_template.look_values(look, levels)
+            self.assertEqual({k: levels[k] for k in expected}, expected, name)
+        self.assertIn("Blue worship: 3 fixtures", deck.status_note.cget("text"))
+        deck.look_buttons["Praise movement"].invoke()
+        moving = [l for l in app.effects.layers if l.name.startswith(service_template.TEMPLATE_PREFIX)]
+        self.assertEqual([(layer.shape, layer.targets) for layer in moving], [("Circle", ("Head 1",))])
+        self.assertIn("1 effect running", deck.status_note.cget("text"))
+        deck.look_buttons["Static look"].invoke()                # stops the movement, keeps the colour
+        self.assertFalse([l for l in app.effects.layers if l.name.startswith(service_template.TEMPLATE_PREFIX)])
+        app.undo_programming()                     # looks are undoable programmer steps
+        self.assertEqual(len([l for l in app.effects.layers if l.name.startswith(service_template.TEMPLATE_PREFIX)]), 1)
+        deck.look_buttons["Blackout"].invoke()
+        self.assertTrue(app.patch.blackout)
+        app.set_black(False)
 
     def test_quick_looks_follow_permissions(self):
         app, deck = self.app, self.deck
+        before = app.patch.levels["Par 1"]["Red"]
         with mock.patch.object(app, "command_allowed", return_value=False):
-            deck.look_buttons["White"].invoke()
-        self.assertEqual(app.patch.levels["Par 1"]["Red"], 0)
+            deck.look_buttons["Warm white"].invoke()
+        self.assertEqual(app.patch.levels["Par 1"]["Red"], before)
         self.assertIn("need an operator", deck.status_note.cget("text"))
 
     def test_preview_views_and_status_line(self):

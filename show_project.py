@@ -15,7 +15,7 @@ from dynamic_cues import validate_effect
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
-              effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, backup=False):
+              effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, service=None, backup=False):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -57,6 +57,9 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         checked_effects, checked_timing = deserialise(text(cue_effects), text(cue_timing), cues)
         data["cue_effects"] = {f"{b}:{s}": layers for (b, s), layers in checked_effects.items()}
         data["cue_timing"] = {f"{b}:{s}": timing for (b, s), timing in checked_timing.items()}
+    if service:
+        from service_template import validate as validate_service
+        data["service"] = validate_service(service)          # the show's service template (looks, order)
     data["palettes"] = validate_palettes(palettes or {})
     data["timeline"] = validate_timeline(timeline or [], cues)
     data["integration_routes"]=encode_routes(integration_routes or {})

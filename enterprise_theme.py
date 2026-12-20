@@ -129,7 +129,12 @@ def configure_console_styles(root):
                     foreground="#c8f5eb")
     style.configure("Tight.Big.Go.TButton", font=str(ds.font("subheading")), padding=(10, 8))
     style.configure("Tight.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6))
+    style.configure("Tight.Active.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6), foreground="#c8f5eb")
+    # Live quick-access tabs (Looks / Groups / Presets): small segmented buttons in a card heading.
+    style.configure("Seg.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(8, 3))
+    style.configure("Seg.Active.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(8, 3), foreground="#c8f5eb")
     style.configure("Tight.Look.TButton", font=str(ds.font("body.bold")), padding=(6, 6))
+    style.configure("Row.Look.TButton", font=str(ds.font("secondary.bold")), padding=(4, 4), justify="center")
     # Guided Setup (Figma 80:1485): primary actions, the step tabs.
     style.configure("Primary.TButton", font=str(ds.font("button")), padding=(22, 8), foreground="#04222a")
     style.configure("Primary.Big.TButton", font=str(ds.font("subheading")), padding=(16, 10), foreground="#04222a")
@@ -532,11 +537,14 @@ def install_chrome(app, tabs, programmer, collapse):
     def show_items():
         name = app.show_name.get()
         items = [(name or "Unsaved show", lambda: None, "disabled"), None,
-                 ("Open show…", app.open_project), ("Save show", app.save_project)]
+                 ("Open show…", app.open_project), ("Save show", app.save_show),
+                 ("Save show as…", app.save_project), ("Save a copy…", app.save_copy)]
         if hasattr(app, "recover_project"):
             items.append(("Recover an autosave…", app.recover_project))
+        items += [None, ("Service template…", lambda: open_service_template(app))]
         items += [None, ("Show manager", lambda: app.select_workspace("Show Manager", "Shows"))]
         return items
+    from service_editor import open_service_template
     show_pill = menu_button(header, "Current show", show_items)
     show_pill.pack(side="left")
     output_badge = ttk.Label(header, style="Badge.Off.TLabel", padding=(12, 6))
@@ -734,6 +742,8 @@ def install_chrome(app, tabs, programmer, collapse):
         root.bind_all(f"<{modifier}-Shift-Z>",app.redo_programming,add="+")
         root.bind_all(f"<{modifier}-y>",app.redo_programming,add="+")
         root.bind_all(f"<{modifier}-a>",app.select_all_fixtures,add="+")
+        root.bind_all(f"<{modifier}-s>",app.save_show,add="+")
+        root.bind_all(f"<{modifier}-Shift-S>",app.save_project,add="+")
     if hasattr(app,"operator_activity"):
         root.bind_all("<ButtonPress>",app.operator_activity,add="+")
         root.bind_all("<KeyPress>",app.operator_activity,add="+")

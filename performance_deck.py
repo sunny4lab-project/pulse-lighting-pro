@@ -88,6 +88,7 @@ class PerformanceDeck:
     def __init__(self, page, app):
         self.app, self.page = app, page
         self.signature = self.row_signature = None
+        self.short = self.wide = None
         self.rows = []
         layout = getattr(app, "operator_preferences", {}).get("live_layout", {})
         self.view = tk.StringVar(page, value=layout.get("view", "3D"))
@@ -96,6 +97,7 @@ class PerformanceDeck:
         self.message = ""
         self.scroll = FitScroll(page, min_width=MIN_W, min_height=MIN_H)
         self.scroll.shell.pack(fill="both", expand=True)
+        self.scroll.shell.configure(highlightthickness=2, highlightbackground=M.border, highlightcolor=M.border)
         body = self.body = self.scroll.content
         body.columnconfigure(0, weight=1)
         body.rowconfigure(0, weight=1)
@@ -162,7 +164,15 @@ class PerformanceDeck:
         transport = self.transport = tk.Frame(body, background=M.bg)
         transport.grid(row=1, column=0, sticky="ew")
         playback = self.playback_card = card(transport)
-        label(playback, "Playback", role="section").grid(row=0, column=0, columnspan=3, sticky="w")
+        playback_head = self.playback_head = tk.Frame(playback, background=M.panel)
+        playback_head.grid(row=0, column=0, columnspan=3, sticky="ew")
+        label(playback_head, "Playback", role="section").pack(side="left")
+        # Cue progress, visible in every layout (the current / next cards fold away at 1280 x 720).
+        self.countdown = label(playback_head, role="secondary.bold", fg=M.accent)
+        self.countdown.pack(side="right")
+        self.progress = tk.Canvas(playback, height=px(6), background=M.raised, highlightthickness=0, borderwidth=0)
+        self.progress.grid(row=3, column=0, sticky="ew", pady=(px(10), 0))
+        self.progress_bar = self.progress.create_rectangle(0, 0, 0, px(6), width=0, fill=M.accent)
         controls = tk.Frame(playback, background=M.panel)
         controls.grid(row=1, column=0, sticky="nsew")
         controls.columnconfigure(0, weight=184)
@@ -193,18 +203,28 @@ class PerformanceDeck:
         looks.columnconfigure(0, weight=1)
         head = tk.Frame(looks, background=M.panel)
         head.grid(row=0, column=0, sticky="ew")
-        label(head, "Quick looks", role="section").pack(side="left")
+        self.access_title = label(head, "Quick looks", role="section")
+        self.access_title.pack(side="left")
         self.looks_target = label(head, role="secondary", fg=M.accent)
         self.looks_target.pack(side="right")
+        # Looks (the show's service template), group intensity and the show's presets, one tap each.
+        switch = tk.Frame(head, background=M.panel)
+        switch.pack(side="right", padx=(0, px(12)))
+        self.access = "looks"
+        self.access_buttons = {}
+        for key, text in (("looks", "Looks"), ("groups", "Group levels"), ("presets", "Presets")):
+            button = ttk.Button(switch, text=text, style="Seg.Bar.TButton", command=lambda k=key: self.show_access(k))
+            button.pack(side="left", padx=(0, px(4)))
+            self.access_buttons[key] = button
         grid = self.looks_grid = tk.Frame(looks, background=M.panel)
         grid.grid(row=1, column=0, sticky="nsew")
+        self.groups_grid = tk.Frame(looks, background=M.panel)
+        self.presets_grid = tk.Frame(looks, background=M.panel)
         self.look_buttons = {}
-        for index, (name, _values, _effect) in enumerate(QUICK_LOOKS):
-            button = ttk.Button(grid, text=name, style="Look.TButton", command=lambda n=name: self.quick_look(n))
-            button.grid(row=index // 3, column=index % 3, sticky="nsew")
-            self.look_buttons[name] = button
-        for column in range(3):
-            grid.columnconfigure(column, weight=1)
+        self.group_rows = {}
+        self.preset_buttons = {}
+        self.looks = []
+        self.build_looks()
 
         status = tk.Frame(body, background=M.bg)
         status.grid(row=2, column=0, sticky="ew")
@@ -223,7 +243,210 @@ class PerformanceDeck:
         page.bind("<Map>", lambda _e: self.refresh(force=True), add="+")
         for sequence, command in (("<space>", self.go), ("<Return>", self.go)):
             self.go_button.bind(sequence, lambda _e, c=command: c() or "break")
+        self.install_shortcuts()
         self.tick()
+
+    # ----- keyboard (Live mode) -------------------------------------------------------------------
+    SHORTCUTS = (("<space>", "go"), ("<Return>", "go"), ("<Right>", "go"), ("<Next>", "go"),
+                 ("<Left>", "previous"), ("<Prior>", "previous"), ("<BackSpace>", "previous"),
+                 ("<h>", "hold"), ("<H>", "hold"), ("<S>", "stop"), ("<r>", "release"), ("<R>", "release"),
+                 ("<O>", "output_off"), ("<g>", "groups"), ("<l>", "looks"), ("<p>", "presets"))
+
+    def install_shortcuts(self):
+        """Live keys: GO is Space, Enter, Right arrow or Page Down (a presentation clicker); Previous
+        is Left, Page Up or Backspace; H hold / resume; Shift+S stop playback; R release programmer;
+        1-9 and 0 the quick looks; Shift+O Output OFF (never on); L / G / P quick-access tabs. Escape is
+        Blackout everywhere and F11 fullscreen. Keys do nothing while typing in a field, on a focused
+        button (Space presses that button), or outside Live."""
+        root = self.page.winfo_toplevel()
+        for sequence, action in self.SHORTCUTS:
+            root.bind_all(sequence, lambda event, a=action: self.shortcut(event, a), add="+")
+        for digit in "1234567890":
+            root.bind_all(f"<Key-{digit}>", lambda event, d=digit: self.shortcut(event, f"look{d}"), add="+")
+
+    def shortcut(self, event, action):
+        widget = getattr(event, "widget", None)
+        typing = (tk.Entry, ttk.Entry, tk.Text, tk.Spinbox, ttk.Spinbox, ttk.Combobox, tk.Listbox, ttk.Treeview)
+        if isinstance(widget, typing):
+            return None
+        if action in ("go", "previous") and isinstance(widget, (ttk.Button, tk.Button)):
+            return None                                  # the focused button takes Space itself (once)
+        try:
+            if self.app.current_mode() != "Live" or not self.page.winfo_viewable():
+                return None
+        except (tk.TclError, AttributeError):
+            return None
+        if widget is not None and str(widget.winfo_toplevel()) != str(self.page.winfo_toplevel()):
+            return None                                  # a dialog has the keyboard
+        if action.startswith("look") and action[4:].isdigit():
+            index = (int(action[4:]) or 10) - 1
+            if self.access == "looks" and 0 <= index < len(self.looks):
+                self.quick_look(self.looks[index]["name"])
+            return "break"
+        if action in ("looks", "groups", "presets"):
+            self.show_access(action)
+            return "break"
+        if action == "output_off":
+            live = getattr(self.app, "live_output", None)
+            if live is not None and live.running:
+                live.stop("Output off (Shift+O)")
+                self.message = "Output OFF"
+                self.refresh(force=True)
+            return "break"
+        if action == "go" and str(self.go_button.cget("state")) == "disabled":
+            return "break"
+        getattr(self, action)()
+        return "break"
+
+    # ----- quick access: looks, groups, presets ---------------------------------------------------
+    def build_looks(self):
+        """Quick looks come from the show's service template (show menu › Service template…)."""
+        import service_template
+        for widget in self.looks_grid.winfo_children():
+            widget.destroy()
+        self.look_buttons = {}
+        self.looks = service_template.for_show(self.app)["looks"][:10]
+        count = len(self.looks)
+        # A short window (1280 x 720) has room for one row: every look sits side by side, names wrap.
+        # Beside the playback keys (a wider short window) the card is narrower: two rows of five.
+        if self.short:
+            columns = max(1, count) if not self.wide or count <= 5 else (count + 1) // 2
+        else:
+            columns = 3 if count <= 9 else 4
+        tight = "Row." if self.short else ""
+        for index, look in enumerate(self.looks):
+            key = f"{(index + 1) % 10}" if index < 10 else ""
+            text = look["name"]
+            if self.short and " " in text and len(text) > 8:
+                words = text.split(" ")
+                half = max(1, len(words) // 2)
+                text = " ".join(words[:half]) + "\n" + " ".join(words[half:])
+            button = ttk.Button(self.looks_grid, text=text, style=tight + "Look.TButton",
+                                command=lambda n=look["name"]: self.quick_look(n))
+            if self.short:
+                button.configure(width=1)      # the grid shares the row; the button never asks for more
+            gap = px(6 if self.short else 12)
+            button.grid(row=index // columns, column=index % columns, sticky="nsew",
+                        padx=(0 if index % columns == 0 else gap, 0), pady=(0 if index < columns else gap, 0))
+            button.shortcut = key
+            self.look_buttons[look["name"]] = button
+        for column in range(10):
+            self.looks_grid.columnconfigure(column, weight=1 if column < columns else 0, uniform="look" if column < columns else "")
+        rows = (count + columns - 1) // columns
+        for row in range(4):
+            self.looks_grid.rowconfigure(row, minsize=px(44 if self.short else 52 if rows > 2 else 69) if row < rows else 0)
+
+    def rebuild_looks(self):
+        self.build_looks()
+        self.wide = None
+        self.adapt()
+        self.signature = None
+        self.refresh(force=True)
+
+    def show_access(self, key):
+        self.access = key
+        for name, frame in (("looks", self.looks_grid), ("groups", self.groups_grid), ("presets", self.presets_grid)):
+            if name == key:
+                frame.grid(row=1, column=0, sticky="nsew")
+            else:
+                frame.grid_remove()
+        for name, button in self.access_buttons.items():
+            button.configure(style="Seg.Active.Bar.TButton" if name == key else "Seg.Bar.TButton")
+        set_text(self.access_title, {"looks": "Quick looks", "groups": "Fixture groups", "presets": "Presets"}[key])
+        if key == "groups":
+            self.build_groups()
+        elif key == "presets":
+            self.build_presets()
+        self.wide = None
+        self.adapt()
+
+    def build_groups(self):
+        """One row per fixture group: Off, 50 % and Full set the group's master (a volunteer-safe
+        intensity control: it scales the group's output and leaves the programming alone)."""
+        for widget in self.groups_grid.winfo_children():
+            widget.destroy()
+        self.group_rows = {}
+        groups = [g for g in self.app.groups.cget("values") if g and g != "All"][:6]
+        if not groups:
+            label(self.groups_grid, "No fixture groups in this show yet. Groups are made in Program › Fixtures.",
+                  role="body", fg=M.muted, wraplength=px(380)).grid(row=0, column=0, sticky="w")
+            return
+        for row, group in enumerate(groups):
+            name = label(self.groups_grid, group, role="value")
+            name.grid(row=row, column=0, sticky="w", pady=(0 if row == 0 else px(6), 0))
+            level = label(self.groups_grid, role="secondary", fg=M.muted)
+            level.grid(row=row, column=1, sticky="e", padx=px(8))
+            buttons = []
+            for column, (text, value) in enumerate((("Off", 0), ("50 %", 50), ("Full", 100))):
+                button = ttk.Button(self.groups_grid, text=text, style="Tight.Bar.TButton",
+                                    command=lambda g=group, v=value: self.group_level(g, v))
+                button.grid(row=row, column=2 + column, sticky="ew", padx=(px(6), 0),
+                            pady=(0 if row == 0 else px(6), 0))
+                buttons.append(button)
+            self.group_rows[group] = (level, buttons)
+        self.groups_grid.columnconfigure(0, weight=1)
+        self.paint_groups()
+
+    def paint_groups(self):
+        for group, (level, _buttons) in self.group_rows.items():
+            set_text(level, f"{self.app.group_masters.get(group, 100):.0f} %")
+
+    def group_level(self, group, value):
+        if not self.app.command_allowed("play"):
+            self.message = "Group levels need an operator who can run playback."
+        else:
+            self.app.group_masters[group] = value
+            self.message = f"{group} at {value} %"
+        self.paint_groups()
+        self.refresh(force=True)
+
+    def build_presets(self):
+        """Intensity steps for every fixture, then the show's colour and position palettes and its
+        ready position presets (only what the show already holds; nothing is invented)."""
+        import position_presets
+        for widget in self.presets_grid.winfo_children():
+            widget.destroy()
+        self.preset_buttons = {}
+        entries = [(f"Intensity {value} %", ("intensity", value)) for value in (100, 50, 25)]
+        palettes = getattr(self.app, "palettes", {}) or {}
+        for category in ("Color", "Position", "Intensity"):
+            for name in sorted(palettes.get(category, {})):
+                entries.append((name, ("palette", category, name)))
+        heads = [n for n, levels in self.app.patch.levels.items() if "Pan" in levels]
+        for preset in position_presets.TARGETS:
+            if preset in getattr(self.app, "stage_targets", {}) and heads:
+                entries.append((f"Aim · {preset}", ("position", preset)))
+        for index, (text, action) in enumerate(entries[:12]):
+            button = ttk.Button(self.presets_grid, text=text, style="Tight.Look.TButton",
+                                command=lambda a=action, t=text: self.preset(a, t))
+            button.grid(row=index // 3, column=index % 3, sticky="nsew",
+                        padx=(0 if index % 3 == 0 else px(10), 0), pady=(0 if index < 3 else px(10), 0))
+            self.preset_buttons[text] = button
+        for column in range(3):
+            self.presets_grid.columnconfigure(column, weight=1, uniform="preset")
+        if len(entries) <= 3:
+            label(self.presets_grid, "Colour and position palettes stored in Program › Scenes appear here.",
+                  role="secondary", fg=M.muted, wraplength=px(380)).grid(row=9, column=0, columnspan=3, sticky="w",
+                                                                         pady=(px(8), 0))
+
+    def preset(self, action, text):
+        app = self.app
+        if not app.command_allowed("play"):
+            self.message = "Presets need an operator who can run playback."
+        elif action[0] == "intensity":
+            names = fixtures_with(app, ("Dimmer",))
+            app.program_attributes({"Dimmer": round(action[1] * 255 / 100)}, names=names)
+            self.message = f"Intensity {action[1]} % on {len(names)} fixtures"
+        elif action[0] == "palette":
+            values = (app.palettes.get(action[1], {}) or {}).get(action[2]) or {}
+            names = fixtures_with(app, tuple(values))
+            if names:
+                app.program_attributes(dict(values), names=names)
+            self.message = f"{text} on {len(names)} fixtures" if names else f"No fixture has the attributes of {text}"
+        elif action[0] == "position":
+            import service_template
+            self.message = service_template.recall_position(app, action[1]) or "No moving heads in this show"
+        self.refresh(force=True)
 
     # ----- geometry -------------------------------------------------------------------------------
     def relayout(self):
@@ -241,7 +464,7 @@ class PerformanceDeck:
         self.current_box.grid_configure(padx=(0, px(12)))
         for box in (self.current_box, self.next_box):
             box.configure(padx=px(13), pady=px(11))
-        self.playback_card.grid_slaves(row=0)[0].grid_configure(pady=(0, px(12)))
+        self.playback_head.grid_configure(pady=(0, px(12)))
         self.controls.rowconfigure(0, minsize=px(96))
         for column, size in ((0, 130), (1, 260), (2, 150)):
             self.controls.columnconfigure(column, minsize=px(size))
@@ -251,11 +474,8 @@ class PerformanceDeck:
         self.actions.rowconfigure(0, minsize=px(48))
         for button, column in ((self.stop_button, 0), (self.release_button, 1), (self.settings_button, 2)):
             button.grid_configure(padx=(0 if column == 0 else px(12), 0))
-        self.looks_card.grid_slaves(row=0)[0].grid_configure(pady=(0, px(12)))
-        for index, button in enumerate(self.look_buttons.values()):
-            button.grid_configure(padx=(0 if index % 3 == 0 else px(12), 0), pady=(0 if index < 3 else px(12), 0))
-        for row in range(2):
-            self.looks_grid.rowconfigure(row, minsize=px(69))
+        self.looks_card.grid_slaves(row=0)[0].grid_configure(pady=(0, px(6 if self.short else 12)))
+        self.build_looks()
         self.status.grid_configure(pady=(px(14), 0))
         for row in self.rows:
             self.paint_row_geometry(row)
@@ -286,21 +506,27 @@ class PerformanceDeck:
             self.go_button.configure(style=tight + "Deck.Big.Go.TButton" if not short else "Tight.Big.Go.TButton")
             for button in (self.stop_button, self.release_button, self.settings_button):
                 button.configure(style=tight + "Bar.TButton")
-            for button in self.look_buttons.values():
-                button.configure(style=tight + "Look.TButton")
+
             for column, size in ((0, 130), (1, 260), (2, 150)):
                 self.controls.columnconfigure(column, minsize=px(size * (.8 if short else 1)))
             self.wide = None
             self.page.after_idle(self.adapt)          # again once the new key sizes are known
-            self.stage.configure(height=px(90 if short else 160))
-            self.looks_grid.rowconfigure(0, minsize=px(52 if short else 69))
-            self.looks_grid.rowconfigure(1, minsize=px(52 if short else 69))
+            self.stage.configure(height=px(70 if short else 160))
+            self.progress.grid_configure(pady=(px(4 if short else 10), 0))
+            # Short window: the "Playback" heading gives its line to the keys; the fade countdown
+            # moves into the status line under the deck.
+            if short:
+                self.playback_head.grid_remove()
+            else:
+                self.playback_head.grid()
+            self.looks_card.grid_slaves(row=0)[0].grid_configure(pady=(0, px(6 if short else 12)))
+            self.build_looks()
             pad = px(12 if short else PAD)
             self.body.configure(padx=pad, pady=pad)
             for widget in (self.stack_card, self.preview_card, self.playback_card, self.looks_card):
                 widget.configure(padx=px(12 if short else INNER), pady=px(10 if short else INNER))
             self.top.grid_configure(pady=(0, px(10 if short else GAP)))
-            self.status.grid_configure(pady=(px(8 if short else 14), 0))
+            self.status.grid_configure(pady=(px(4 if short else 14), 0))
             self.scroll.layout()
         self.top.columnconfigure(0, weight=0, minsize=px(472) if width >= px(1300) or width <= 1 else px(380))
         pad = int(str(self.body.cget("padx")).split()[0])
@@ -309,6 +535,8 @@ class PerformanceDeck:
         if wide == self.wide:
             return
         self.wide = wide
+        if self.short:
+            self.build_looks()
         gap = px(GAP)
         transport = self.transport
         transport.columnconfigure(0, weight=1)
@@ -411,7 +639,12 @@ class PerformanceDeck:
         self.refresh(force=True)
 
     def quick_look(self, name):
-        self.message = apply_quick_look(self.app, name)
+        import service_template
+        look = next((entry for entry in self.looks if entry["name"] == name), None)
+        if look is not None:
+            self.message = service_template.apply_look(self.app, look)
+        else:
+            self.message = apply_quick_look(self.app, name)
         self.refresh(force=True)
 
     def jump(self, index):
@@ -465,15 +698,19 @@ class PerformanceDeck:
         held = app.hold_started is not None
         current = next((r for r in rows if r[4] == "On stage"), None)
         upcoming = next((r for r in rows if r[4] == "Next"), None)
+        progress = self.cue_progress()
+        effects = [layer for layer in app.effects.layers if getattr(layer, "state", "running") == "running"]
+        show_message = getattr(app, "show_message", "")
         signature = (rows, output_on, held, app.patch.blackout, self.message, app.resolved_stack(),
-                     getattr(app, "cue_advance_paused", lambda: False)(), ds.SYSTEM.scale)
+                     getattr(app, "cue_advance_paused", lambda: False)(), ds.SYSTEM.scale, progress,
+                     len(effects), show_message, len(app.patch.fixtures))
         if signature == self.signature and not force:
             return
         self.signature = signature
         self.paint_rows(rows)
         set_text(self.stack_title, self.stack_caption())
         if current is not None:
-            set_text(self.current_caption, f"CURRENT · {current[0]:02}")
+            set_text(self.current_caption, f"CURRENT · {current[0]:02}" + (f"  ·  {progress[0]}" if progress[0] else ""))
             set_text(self.current_name, current[2])
         else:
             set_text(self.current_caption, "CURRENT")
@@ -500,8 +737,57 @@ class PerformanceDeck:
             line = "Preview only — physical output is OFF."
             set_colours(self.status_line, foreground=M.warn)
         set_text(self.status_line, line)
-        set_text(self.status_note, self.message or f"{len(rows)} cue{'s' if len(rows) != 1 else ''} · "
-                                                  f"{app.show_name.get() if hasattr(app, 'show_name') else ''}")
+        # Clear distinction: a green outline while the rig is driven, the normal outline in preview.
+        set_colours(self.scroll.shell, highlightbackground=M.good if output_on else M.border,
+                    highlightcolor=M.good if output_on else M.border)
+        self.paint_progress(progress)
+        universes = sorted({f.universe for f in app.patch.fixtures.values()})
+        rig = (f"{len(app.patch.fixtures)} fixture{'s' if len(app.patch.fixtures) != 1 else ''} · "
+               f"{len(universes)} universe{'s' if len(universes) != 1 else ''}") if app.patch.fixtures else "No fixtures"
+        if output_on:
+            rig += " · output live"
+        elif getattr(live, "waiting", False):
+            rig += " · reconnecting, blackout held"
+        fx = f"{len(effects)} effect{'s' if len(effects) != 1 else ''} running" if effects else "No effects running"
+        countdown = progress[0] if self.short else ""
+        set_text(self.status_note, " · ".join(part for part in (countdown, self.message or show_message, fx, rig) if part))
+        if self.access == "groups":
+            self.paint_groups()
+
+    def cue_progress(self):
+        """(label, fraction) for the playback header: the fade in progress, a follow countdown, or
+        HOLD. Fractions are rounded so the deck repaints a few times a second, not every tick."""
+        import time
+        app = self.app
+        now = time.monotonic()
+        if app.hold_started is not None:
+            return ("HOLD · fade paused", None)
+        transition = app.transition
+        if transition is not None:
+            start, fade_in, fade_out = transition[0], transition[1], transition[2]
+            length = max(fade_in, fade_out)
+            if now < start:
+                return (f"Delay · {start - now:.1f} s", 0.0)
+            if length > 0:
+                left = max(0.0, start + length - now)
+                return (f"Fading · {left:.1f} s left", round(min(1.0, (now - start) / length), 2))
+        follow = getattr(app, "follow_at", None)
+        if follow is not None:
+            at = follow[0] if isinstance(follow, tuple) else follow
+            if isinstance(at, (int, float)) and at > now:
+                return (f"Next cue follows in {at - now:.1f} s", None)
+        return ("", None)
+
+    def paint_progress(self, progress):
+        text, fraction = progress
+        set_text(self.countdown, text)
+        try:
+            width = self.progress.winfo_width()
+        except tk.TclError:
+            return
+        fill = 0 if fraction is None else fraction
+        self.progress.coords(self.progress_bar, 0, 0, max(0, width * fill), px(6))
+        self.progress.itemconfigure(self.progress_bar, fill=M.warn if text.startswith("HOLD") else M.accent)
 
     def paint_rows(self, rows):
         layout = tuple((number, key, name, fade) for number, key, name, fade, _state in rows)

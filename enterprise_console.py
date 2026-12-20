@@ -97,6 +97,7 @@ class EnterpriseConsole(FullStudio):
         self.commands=CommandQueue()
         self.control_profiles=IntegrationProfiles(self.commands)
         self.integration_routes={}
+        self.service_template=None           # the show's service template (None: the defaults)
         self.pattern=tk.StringVar(value='Static')
         self.effect_start=time.monotonic()
         from effect_layers import EffectEngine
@@ -853,7 +854,44 @@ class EnterpriseConsole(FullStudio):
                 self.show_name.set("Restored session")
                 return
         self.retire_unsaved_session("declined")
-    def save_project(self):
+    def save_show(self,_event=None):
+        """Save: to the open show's file (keeping the previous file as .bak), or ask where if the show
+        has never been saved."""
+        if self._typing(_event):
+            return None
+        path=self.autosave_project
+        if path is None:
+            self.save_project()
+            return "break"
+        try:
+            self.write_project(str(path),backup=True)
+            self.retire_unsaved_session("saved")
+            self.autosave_due=0
+            self.show_status.configure(text=f"{path} · saved {time.strftime('%H:%M:%S')}")
+            self.show_message=f"Saved {Path(path).name} at {time.strftime('%H:%M')}"
+        except Exception as exc:
+            messagebox.showerror("Save show",str(exc),parent=self.r)
+        return "break"
+    def save_copy(self):
+        """Save a copy: write the show to another file and keep working on the open one."""
+        path=filedialog.asksaveasfilename(title="Save a copy of the show",defaultextension=".json",
+                                          filetypes=[("Pulse show","*.json")],parent=self.r)
+        if not path:
+            return None
+        if self.autosave_project is not None and Path(path).resolve()==Path(self.autosave_project).resolve():
+            messagebox.showerror("Save a copy","Choose another file name for the copy.",parent=self.r)
+            return None
+        try:
+            self.write_project(path,backup=True)
+        except Exception as exc:
+            messagebox.showerror("Save a copy",str(exc),parent=self.r)
+            return None
+        self.show_message=f"Copy saved as {Path(path).name}; you are still working on {self.show_name.get()}"
+        return path
+    def save_project(self,_event=None):
+        """Save As: choose a file; it becomes the open show (autosave follows it)."""
+        if self._typing(_event):
+            return None
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Pulse show","*.json")])
         if path:
             try:
@@ -872,7 +910,8 @@ class EnterpriseConsole(FullStudio):
                   screen_image=self.stage_screen_image,stage_targets=self.stage_targets,
                   stage_layers=self.stage_layers,effects=self.effects.to_data(),
                   cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),
-                  timeline_settings=dict(self.timeline_settings()),backup=backup)
+                  timeline_settings=dict(self.timeline_settings()),
+                  service=getattr(self,"service_template",None),backup=backup)
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -1020,6 +1059,8 @@ class EnterpriseConsole(FullStudio):
                 self.target.set("All")
                 self.refresh_groups()
                 self.refresh_table()
+                from service_template import load_from_show
+                self.service_template=load_from_show(path)
                 self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path+" | Preview blackout enabled")
                 self.autosave_project=None if recovery or Path(path).parent.name.endswith(".recovery") else Path(path)
