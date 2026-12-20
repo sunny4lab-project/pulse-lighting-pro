@@ -188,8 +188,8 @@ class PerformanceDeck:
         actions = tk.Frame(playback, background=M.panel)
         actions.grid(row=2, column=0, sticky="ew")
         self.actions = actions
-        for column in range(3):
-            actions.columnconfigure(column, weight=1)
+        for column, share in enumerate((10, 12, 11)):     # Release programmer is the longest label
+            actions.columnconfigure(column, weight=share)
         self.stop_button = ttk.Button(actions, text="STOP PLAYBACK", style="Bar.TButton", command=self.stop)
         self.release_button = ttk.Button(actions, text="Release programmer", style="Bar.TButton",
                                          command=self.release)
@@ -505,7 +505,12 @@ class PerformanceDeck:
             self.previous_button.configure(style=tight + "Deck.TButton")
             self.go_button.configure(style=tight + "Deck.Big.Go.TButton" if not short else "Tight.Big.Go.TButton")
             for button in (self.stop_button, self.release_button, self.settings_button):
-                button.configure(style=tight + "Bar.TButton")
+                button.configure(style="Small.Bar.TButton" if short else "Bar.TButton")
+            # Short window: the keys ask only for their grid minimum, so playback and the quick looks
+            # sit side by side as in Figma 87:2237 (labels still fit; the minimums are sized for them).
+            for button in (self.previous_button, self.go_button, self.hold_button,
+                           self.stop_button, self.release_button, self.settings_button):
+                button.configure(width=1 if short else 0)
 
             for column, size in ((0, 130), (1, 260), (2, 150)):
                 self.controls.columnconfigure(column, minsize=px(size * (.8 if short else 1)))
@@ -513,6 +518,11 @@ class PerformanceDeck:
             self.page.after_idle(self.adapt)          # again once the new key sizes are known
             self.stage.configure(height=px(70 if short else 160))
             self.progress.grid_configure(pady=(px(4 if short else 10), 0))
+            # The "Preview / Live" word beside the tabs repeats the status line; it gives way here.
+            if short:
+                self.looks_target.pack_forget()
+            elif not self.looks_target.winfo_manager():
+                self.looks_target.pack(side="right", before=self.access_buttons["looks"].master)
             # Short window: the "Playback" heading gives its line to the keys; the fade countdown
             # moves into the status line under the deck.
             if short:
@@ -536,12 +546,21 @@ class PerformanceDeck:
             return
         self.wide = wide
         if self.short:
+            # Figma 87:2237 (1280 x 720): with playback and the looks side by side there is room for
+            # the "Playback" heading and the current / next cards again.
+            cues = self.current_box.master
+            if wide and self.shown_panels["cue_cards"]:
+                cues.grid()
+                self.playback_head.grid()
+            else:
+                cues.grid_remove()
+                self.playback_head.grid_remove()
             self.build_looks()
         gap = px(GAP)
         transport = self.transport
         transport.columnconfigure(0, weight=1)
-        transport.columnconfigure(1, weight=576 if wide else 0, minsize=px(460) if wide else 0)
-        transport.columnconfigure(0, weight=906 if wide else 1)
+        transport.columnconfigure(1, weight=(540 if self.short else 576) if wide else 0, minsize=px(460) if wide else 0)
+        transport.columnconfigure(0, weight=(700 if self.short else 906) if wide else 1)
         self.playback_card.grid(row=0, column=0, sticky="nsew", padx=(0, gap if wide else 0))
         if self.shown_panels["looks"]:
             self.looks_card.grid(row=0 if wide else 1, column=1 if wide else 0, sticky="nsew",

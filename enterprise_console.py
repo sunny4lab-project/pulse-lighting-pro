@@ -1404,12 +1404,25 @@ class EnterpriseConsole(FullStudio):
         captions={"3D":"Perspective camera · drag to orbit · Shift-drag to pan · scroll to zoom",
                   "Top":"Top plan · drag fixtures to position · Shift-drag to pan",
                   "Front":"Front elevation · height from fixture mounting"}
+        # A narrow stage pane (Programmer at 1536 px) gets the short caption instead of a clipped one.
+        brief={"3D":"Drag to orbit · scroll to zoom","Top":"Drag fixtures to position","Front":"Front elevation"}
+        def fit_caption(*_):
+            view=self.stage_view.get()
+            try:
+                others=sum(w.winfo_reqwidth()+8 for w in camera_bar.pack_slaves() if w is not caption)
+                room=camera_bar.winfo_width()-others-16
+            except tk.TclError:
+                return
+            caption.configure(text=captions.get(view,""))
+            if camera_bar.winfo_width()>1 and caption.winfo_reqwidth()>room:
+                caption.configure(text=brief.get(view,""))
+        camera_bar.bind("<Configure>",fit_caption,add="+")
         def refresh(*_):
             view=self.stage_view.get()
             for value,button in buttons.items():
                 button.configure(style="Active.Compact.TButton" if value==view else "Compact.TButton")
             grid.configure(style="Active.Compact.TButton" if self.stage_grid.get() else "Compact.TButton")
-            caption.configure(text=captions.get(view,""))
+            fit_caption()
         self.stage_view.trace_add("write",refresh)
         self.stage_grid.trace_add("write",refresh)
         refresh()

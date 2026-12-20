@@ -1,4 +1,4 @@
-"""Show Control workspace (Figma frame 53:1262).
+"""Show Control workspace (Figma frame 53:1262; Phase 4 review frame 86:2243).
 
 One operator page for running the show: current and next cue, master output,
 the cue stack and GO / Previous / Hold / Stop. It drives the same console
@@ -71,6 +71,8 @@ class ShowControl:
                                    "Run the cue stack and monitor output from one workspace.")
         ttk.Button(actions, text="Open Timeline", style="Compact.TButton",
                    command=lambda: app.select_workspace("Timeline")).pack(side="right")
+        ttk.Button(actions, text="Open output arming", style="Compact.TButton",
+                   command=self.open_output).pack(side="right", padx=(0, 8))
 
         self.banner = tk.Frame(page, background="#3a1820", highlightthickness=1, highlightbackground="#a8283f")
         self.banner_title = tk.Label(self.banner, background="#3a1820", foreground="#ff8a9a",
@@ -92,6 +94,7 @@ class ShowControl:
         ttk.Button(banner_actions, text="Acknowledge and stay disarmed", style="Compact.TButton",
                    command=self.acknowledge).pack(side="left", padx=6)
 
+        # Figma 86:2243: current cue, next cue and master output across the top.
         cards = ttk.Frame(page)
         cards.pack(fill="x", padx=8)
         self.cards_frame = cards
@@ -107,25 +110,28 @@ class ShowControl:
         master = master_card.body
         line = ttk.Frame(master)
         line.pack(fill="x")
-        ttk.Label(line, text="Grand master", style="Section.TLabel").pack(side="left")
         self.master_value = ttk.Label(line, style="Metric.TLabel")
-        self.master_value.pack(side="right")
+        self.master_value.pack(side="left")
+        # Blackout is also in the top bar; here it sits beside the master, with Restore under it.
+        ttk.Button(line, text="BLACKOUT", style="Blackout.TButton",
+                   command=lambda: app.set_black(True)).pack(side="right")
         self.master_bar = ttk.Progressbar(master, maximum=100)
-        self.master_bar.pack(fill="x", pady=6)
-        self.output_line = ttk.Label(master, style="Muted.TLabel")
-        self.output_line.pack(anchor="w")
-        buttons = ttk.Frame(master)
-        buttons.pack(fill="x", pady=(8, 0))
-        ttk.Button(buttons, text="BLACKOUT", style="Blackout.TButton",
-                   command=lambda: app.set_black(True)).pack(side="left")
-        self.restore = ttk.Button(buttons, text="Restore preview", style="Compact.TButton",
+        self.master_bar.pack(fill="x", pady=4)
+        status = ttk.Frame(master)
+        status.pack(fill="x")
+        self.output_line = ttk.Label(status, style="Muted.TLabel")
+        self.output_line.pack(side="left")
+        self.restore = ttk.Button(status, text="Restore preview", style="Compact.TButton",
                                   command=lambda: app.set_black(False))
-        self.restore.pack(side="left", padx=6)
+        self.restore.pack(side="right")
 
         lower = ttk.Frame(page)
         lower.pack(fill="both", expand=True, padx=8, pady=8)
+        lower.columnconfigure(0, weight=78)
+        lower.columnconfigure(1, weight=38, minsize=290)
+        lower.rowconfigure(0, weight=1)
         stack_card = card(lower, "Cue stack")
-        stack_card.pack(side="left", fill="both", expand=True)
+        stack_card.grid(row=0, column=0, sticky="nsew")
         stack = stack_card.body
         self.stack_caption = stack_card.tag
         bar = ttk.Frame(stack)
@@ -138,28 +144,9 @@ class ShowControl:
         ttk.Checkbutton(bar, text="Follow active", variable=self.follow_active).pack(side="left", padx=8)
         self.count_label = ttk.Label(bar, style="Muted.TLabel")
         self.count_label.pack(side="right")
-        self.table = ttk.Treeview(stack, columns=("name", "fade", "delay", "follow", "effects", "state", "trigger"),
-                                  show="tree headings", height=8, selectmode="browse")
-        self.table.heading("#0", text="Cue")
-        self.table.column("#0", width=44, stretch=False)
-        for column, label, width in (("name", "Name", 150), ("fade", "Fade in / out", 96), ("delay", "Delay", 52),
-                                     ("follow", "Follow", 62), ("effects", "Effects", 64), ("state", "State", 78),
-                                     ("trigger", "Trigger", 110)):
-            self.table.heading(column, text=label)
-            self.table.column(column, width=width, minwidth=40, stretch=column in ("name", "trigger"))
-        for state, color in STATE_COLORS.items():
-            self.table.tag_configure(state, foreground=color)
-        self.table.tag_configure("On stage", background="#14323f")
-        self.table.pack(fill="both", expand=True)
-        self.table.bind("<Double-1>", self.go_selected)
-        self.table.bind("<<TreeviewSelect>>", lambda _e: self.load_inspector(), add="+")
         # Selected cue: timing and re-recording (one row, so the page keeps its height).
-        self.inspect_note = ttk.Label(stack, style="Muted.TLabel",
-                                      text="Blank fade = the console default · Follow blank = manual GO · "
-                                           "double-click a cue to GO to it")
         inspector = ttk.Frame(stack)
-        inspector.pack(fill="x", pady=(0, 2), before=self.table)
-        self.inspect_note.pack(anchor="w", pady=(0, 6), before=self.table)
+        inspector.pack(fill="x", pady=(0, 6))
         self.inspect_title = ttk.Label(inspector, text="Select a cue", style="Section.TLabel", width=16)
         self.inspect_title.grid(row=0, column=0, sticky="w")
         self.timing_vars = {}
@@ -172,62 +159,89 @@ class ShowControl:
             entry = ttk.Entry(box, textvariable=var, width=6)
             entry.pack(anchor="w")
             entry.bind("<Return>", lambda _e: self.apply_timing())
-        actions_box = ttk.Frame(inspector)
-        actions_box.grid(row=0, column=5, padx=(8, 0), sticky="e")
-        ttk.Button(actions_box, text="Apply timing", style="Compact.TButton", width=12,
-                   command=self.apply_timing).pack(anchor="e")
-        ttk.Button(actions_box, text="Update cue", style="Compact.TButton", width=12,
-                   command=self.update_selected).pack(anchor="e", pady=(3, 0))
         inspector.columnconfigure(0, weight=1)
+        # Cue · Name · In · Out · Delay · Follow · FX, as in the review frame. The cue's state is in
+        # its row colour and after its name ("· current", "· next"); a Timeline wait is in Follow.
+        self.table = ttk.Treeview(stack, columns=("name", "fade_in", "fade_out", "delay", "follow", "effects"),
+                                  show="tree headings", height=5, selectmode="browse")
+        self.table.heading("#0", text="Cue", anchor="w")
+        self.table.column("#0", width=56, minwidth=56, stretch=False)
+        for column, label, width, stretch in (("name", "Name", 150, True), ("fade_in", "In", 56, False),
+                                              ("fade_out", "Out", 56, False), ("delay", "Delay", 70, False),
+                                              ("follow", "Follow", 84, False), ("effects", "FX", 44, False)):
+            self.table.heading(column, text=label, anchor="w")
+            self.table.column(column, width=width, minwidth=width if not stretch else 100, stretch=stretch)
+        for state, color in STATE_COLORS.items():
+            self.table.tag_configure(state, foreground=color)
+        self.table.tag_configure("On stage", background="#14323f")
+        self.table.pack(fill="x")
+        self.table.bind("<Double-1>", self.go_selected)
+        self.table.bind("<<TreeviewSelect>>", lambda _e: self.load_inspector(), add="+")
+        edits = ttk.Frame(stack)
+        edits.pack(fill="x", pady=(8, 0))
+        ttk.Button(edits, text="Apply timing", style="Compact.TButton", command=self.apply_timing).pack(side="left")
+        ttk.Button(edits, text="Update cue", style="Compact.TButton",
+                   command=self.update_selected).pack(side="left", padx=6)
+        self.inspect_note = ttk.Label(edits, style="Muted.TLabel",
+                                      text="Blank = console default · double-click a cue to GO to it")
+        self.inspect_note.pack(side="left", padx=(6, 0))
+        transport = ttk.Frame(stack)
+        transport.pack(fill="x", pady=(8, 0))
+        self.playback_tag = stack_card.tag                 # MANUAL GO / FOLLOW shares the stack tag line
+        self.previous = ttk.Button(transport, text="Previous", style="Compact.TButton", command=app.go_previous_cue)
+        self.go = ttk.Button(transport, text="GO  NEXT CUE", style="Big.Go.TButton", command=app.go_next_cue)
+        self.hold = ttk.Button(transport, text="HOLD", style="Compact.TButton", command=app.hold_cue)
+        self.stop = ttk.Button(transport, text="STOP", style="Compact.TButton", command=app.stop_playback)
+        for column, (button, share) in enumerate(((self.previous, 12), (self.go, 26), (self.hold, 11), (self.stop, 11))):
+            button.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 8, 0))
+            transport.columnconfigure(column, weight=share, uniform="show transport")
+        self.mode_line = ttk.Label(stack, style="Muted.TLabel")
+        self.mode_line.pack(anchor="w", pady=(6, 0))
+        self.standby = self.mode_line
 
         side = ttk.Frame(lower)
-        side.pack(side="right", fill="y", padx=(8, 0))
-        ttk.Frame(side, width=300, height=1).pack()
-        controls_card = card(side, "Playback controls")
-        controls_card.pack(fill="x")
-        self.playback_tag = controls_card.tag
-        controls = controls_card.body
-        self.go = ttk.Button(controls, text="▶  GO NEXT CUE", style="Big.Go.TButton", command=app.go_next_cue)
-        self.go.pack(fill="x")
-        row = ttk.Frame(controls)
-        row.pack(fill="x", pady=6)
-        for column, (text, command) in enumerate((("|◂ Previous", app.go_previous_cue),
-                                                   ("❚❚ Hold", app.hold_cue), ("■ Stop", app.stop_playback))):
-            ttk.Button(row, text=text, style="Compact.TButton", command=command).grid(row=0, column=column,
-                                                                                     sticky="ew", padx=1)
-            row.columnconfigure(column, weight=1, uniform="playback")
-        self.release_button = ttk.Button(controls, text="Release programmer", style="Compact.TButton",
+        side.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        preflight_card = card(side, "Live preflight")
+        preflight_card.pack(fill="x")
+        preflight = preflight_card.body
+        self.preflight_box = tk.Frame(preflight, background="#0d1622", highlightthickness=1,
+                                      highlightbackground="#2b3c52")
+        self.preflight_box.pack(fill="x")
+        self.preflight_state = ttk.Label(self.preflight_box, style="Section.TLabel")
+        self.preflight_state.pack(anchor="w", padx=10, pady=8)
+        self.preflight_rows = ttk.Frame(preflight)
+        self.preflight_rows.pack(fill="x", pady=6)
+        ttk.Button(preflight, text="Open output arming", style="Active.Compact.TButton",
+                   command=self.open_output).pack(fill="x")
+        ttk.Label(preflight, text="Arming has its own confirmation. GO stays a separate action.",
+                  style="Muted.TLabel", wraplength=270, justify="left").pack(anchor="w", pady=(4, 0))
+        override = ttk.Frame(preflight)
+        override.pack(fill="x", pady=(12, 0))
+        ttk.Label(override, text="Programmer override", style="Section.TLabel").pack(anchor="w")
+        self.override_line = ttk.Label(override, style="Muted.TLabel")
+        self.override_line.pack(anchor="w", pady=(2, 6))
+        self.release_button = ttk.Button(override, text="Release programmer", style="Compact.TButton",
                                          command=self.release)
-        self.release_button.pack(fill="x", pady=(0, 6))
-        self.standby = ttk.Label(controls)
-        self.standby.pack(anchor="w")
-        self.override_line = ttk.Label(controls, style="Muted.TLabel")
-        self.override_line.pack(anchor="w")
-        ttk.Label(controls, text="GO keeps hand-set values; Release returns them to the cue.",
-                  style="Muted.TLabel").pack(anchor="w")
+        self.release_button.pack(fill="x")
+        ttk.Label(override, text="GO keeps hand-set values; Release returns them to the cue.",
+                  style="Muted.TLabel", wraplength=270, justify="left").pack(anchor="w", pady=(4, 0))
 
-        monitor_card = card(side, "Output monitor")
-        monitor_card.pack(fill="x", pady=(8, 0))
-        monitor = monitor_card.body
+        # Output monitor across the bottom: one line per patched universe, the real frame rate.
+        monitor_card = card(page, "Output monitor")
+        monitor_card.pack(fill="x", padx=8, pady=(0, 8))
+        self.monitor_body = monitor_card.body
+        summary = ttk.Frame(self.monitor_body)
+        summary.pack(fill="x")
         self.monitor = {}
         for label in ("Output", "Universes", "Fixtures", "Effects", "Preview"):
-            line = ttk.Frame(monitor, padding=(2, 3))
-            line.pack(fill="x")
-            ttk.Label(line, text=label, style="Muted.TLabel").pack(side="left")
-            self.monitor[label] = ttk.Label(line)
-            self.monitor[label].pack(side="right")
-
-        preflight_card = card(side, "Live preflight")
-        preflight_card.pack(fill="x", pady=(8, 0))
-        preflight = preflight_card.body
-        self.preflight_state = ttk.Label(preflight, style="Section.TLabel")
-        self.preflight_state.pack(anchor="w")
-        self.preflight_rows = ttk.Frame(preflight)
-        self.preflight_rows.pack(fill="x", pady=4)
-        ttk.Button(preflight, text="Open output arming…", style="Compact.TButton",
-                   command=self.open_output).pack(anchor="w")
-        ttk.Label(preflight, text="Arming has its own confirmation.\nGO stays a separate action.",
-                  style="Muted.TLabel", justify="left").pack(anchor="w", pady=(4, 0))
+            cell = ttk.Frame(summary)
+            cell.pack(side="left", padx=(0, 18))
+            ttk.Label(cell, text=label, style="Muted.TLabel").pack(side="left", padx=(0, 6))
+            self.monitor[label] = ttk.Label(cell)
+            self.monitor[label].pack(side="left")
+        self.universe_rows = ttk.Frame(self.monitor_body)
+        self.universe_rows.pack(fill="x", pady=(6, 0))
+        self.universe_widgets = {}
         self.preflight_signature = None
         self.table.bind("<Map>", lambda _e: self.table.after_idle(self.refresh_now), add="+")
         self.tick()
@@ -269,17 +283,19 @@ class ShowControl:
             return
         self.preflight_signature = checks
         ready = ready_to_arm(checks)
-        self.preflight_state.configure(text="READY TO ARM" if ready else "NOT READY",
-                                       foreground="#5de1a0" if ready else "#ff8a9a")
+        armed = bool(getattr(app, "installation_active", False)) or bool(
+            getattr(getattr(app, "live_output", None), "running", False))
+        state = ("Ready · output armed" if armed else "Ready to arm · output disarmed") if ready \
+            else "Not ready · output disarmed"
+        self.preflight_state.configure(text=state, foreground="#5de1a0" if ready else "#f0c36a")
         for child in self.preflight_rows.winfo_children():
             child.destroy()
-        colors = {PASS: "#5de1a0", FAIL: "#ff8a9a"}
+        colors = {PASS: "#c9d6e3", FAIL: "#ff8a9a"}
         for title, detail, state in checks:
-            row = ttk.Frame(self.preflight_rows, padding=(0, 2))
-            row.pack(fill="x")
-            ttk.Label(row, text=title).pack(side="left")
-            ttk.Label(row, text=state, foreground=colors.get(state, "#f0c36a")).pack(side="right")
-            ttk.Label(self.preflight_rows, text=detail, style="Muted.TLabel", wraplength=300).pack(anchor="w")
+            # Passing checks are one line (as in the review frame); a problem says what is wrong.
+            text = f"✓ {title}" if state == PASS else f"! {title} · {detail}"
+            ttk.Label(self.preflight_rows, text=text, wraplength=270, justify="left",
+                      foreground=colors.get(state, "#f0c36a")).pack(anchor="w", pady=1)
 
     def cue_card(self, parent, column, title, badge):
         shell = card(parent, title)
@@ -418,12 +434,13 @@ class ShowControl:
             set_options(self.output_line, text=output)
         self.restore.state(["!disabled"] if app.patch.blackout else ["disabled"])
         upcoming = by_key.get(app.next_cue_key())
-        standby = f"Standby · Cue {upcoming[0]:02} {upcoming[2]}" if upcoming else "Standby · nothing queued"
+        standby = (f"Standby · Cue {upcoming[0]:02} {upcoming[2]}" if upcoming else "Standby · nothing queued") \
+            + " · Space or Return is GO in Live"
         if self.standby.cget("text") != standby:
             set_options(self.standby, text=standby)
         paused = self.app.cue_advance_paused() if hasattr(self.app, "cue_advance_paused") else False
         self.go.state(["!disabled"] if rows and not paused else ["disabled"])
-        set_options(self.go, text="❚❚  GO PAUSED" if paused else "▶  GO NEXT CUE")
+        set_options(self.go, text="❚❚  GO PAUSED" if paused else "GO  NEXT CUE")
         extras = {key: (*timing_text(app, key), len(app.cue_effects.get(key, ())) if key in app.cue_effects else "—")
                   for _n, key, *_rest in rows}
         signature = (tuple(rows), tuple(sorted(extras.items())))
@@ -431,12 +448,19 @@ class ShowControl:
             self.stack_signature = signature
             selected = self.table.selection()
             self.table.delete(*self.table.get_children())
+            marks = {"On stage": "  · current", "Stack position": "  · position", "Next": "  · next"}
             for number, key, name, timing, state, trigger in rows:
                 fades, delay, follow, effects = extras[key]
-                if trigger == "Manual GO" and follow != "Manual":
-                    trigger = f"Follow {follow}"
+                fade_in, _, fade_out = fades.partition(" / ")
+                default = fade_in.startswith("(")
+                fade_in, fade_out = fade_in.strip("("), fade_out.strip(")").replace(" s", "")
+                if default:                       # the console default, not the cue's own timing
+                    fade_in, fade_out = f"({fade_in})", f"({fade_out})"
+                follow_text = trigger.replace("Timeline · ", "") if trigger.startswith("Timeline") \
+                    else "—" if follow == "Manual" else follow
                 self.table.insert("", "end", iid=f"{number}", text=f"{number:02}",
-                                  values=(name, fades, delay, follow, effects, state, trigger), tags=(state,))
+                                  values=(name + marks.get(state, ""), fade_in, fade_out, delay, follow_text,
+                                          effects), tags=(state,))
             if selected and self.table.exists(selected[0]):
                 self.table.selection_set(selected)
             resolved = app.resolved_stack()
@@ -450,8 +474,7 @@ class ShowControl:
             (" · effects edited" if effects else "")
         set_options(self.override_line, text=text)
         self.release_button.state(["!disabled"] if held or effects else ["disabled"])
-        set_options(self.playback_tag, text="FOLLOW" if any(r[4] == "On stage" and extras[r[1]][2] != "Manual"
-                                                             for r in rows) else "MANUAL GO")
+
         counts = {}
         for fixture in app.patch.fixtures.values():
             counts[fixture.universe] = counts.get(fixture.universe, 0) + 1
@@ -463,6 +486,46 @@ class ShowControl:
         for label, widget in self.monitor.items():
             if widget.cget("text") != values[label]:
                 set_options(widget, text=values[label])
+        self.paint_universes(counts)
+
+    def paint_universes(self, counts):
+        """U1 · route · state / measured rate, and a bar of the universe's patched channels."""
+        from patch_workspace import remembered_routes
+        app = self.app
+        live = getattr(app, "live_output", None)
+        session = getattr(live, "session", None) if live is not None else None
+        timing = getattr(session, "timing", None)
+        summary = timing.summary() if timing is not None else None
+        rate = summary.get("rate_hz") if summary else None
+        try:
+            routes = remembered_routes(app)
+        except Exception:
+            routes = {}
+        used = {}
+        for fixture in app.patch.fixtures.values():
+            used[fixture.universe] = max(used.get(fixture.universe, 0), fixture.address + fixture.footprint - 1)
+        for universe in list(self.universe_widgets):
+            if universe not in counts:
+                for widget in self.universe_widgets.pop(universe):
+                    widget.destroy()
+        for row, universe in enumerate(sorted(counts)):
+            if universe not in self.universe_widgets:
+                name = ttk.Label(self.universe_rows)
+                state = ttk.Label(self.universe_rows, style="Muted.TLabel")
+                bar = ttk.Progressbar(self.universe_rows, maximum=512)
+                self.universe_widgets[universe] = (name, state, bar)
+            name, state, bar = self.universe_widgets[universe]
+            name.grid(row=row * 2, column=0, sticky="w")
+            state.grid(row=row * 2, column=1, sticky="e")
+            bar.grid(row=row * 2 + 1, column=0, columnspan=2, sticky="ew", pady=(2, 6))
+            route = routes.get(str(universe)) or routes.get(universe) or {}
+            device = route.get("label") or route.get("device") or route.get("protocol") or "no reviewed route"
+            text = (f"Live / {rate:.1f} Hz" if rate else "Live / starting") if session is not None \
+                else "Preview only / 0 Hz"
+            set_options(name, text=f"U{universe} · {device} · {counts[universe]} fixtures")
+            set_options(state, text=text)
+            set_options(bar, value=used.get(universe, 0))
+        self.universe_rows.columnconfigure(0, weight=1)
 
     def go_selected(self, _event=None):
         selection = self.table.selection()

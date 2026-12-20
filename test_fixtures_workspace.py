@@ -925,7 +925,7 @@ class ConsoleTests(unittest.TestCase):
         page.timing_vars["fade_in"].set("1.5"); page.timing_vars["delay"].set("0.5")
         self.assertTrue(page.apply_timing())
         self.assertEqual(app.cue_timing[(7, 1)]["delay"], .5)
-        self.assertTrue(str(page.table.item("2")["values"][1]).startswith("1.5 / "))
+        self.assertEqual(str(page.table.item("2")["values"][1]), "1.5")
         page.timing_vars["fade_in"].set("soon")
         self.assertFalse(page.apply_timing())
         app.effects.add("Rainbow", ["Spot 1"])

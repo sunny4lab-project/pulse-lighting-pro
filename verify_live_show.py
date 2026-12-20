@@ -130,6 +130,11 @@ def main(show, profiles):
     print(f"Output ON in blackout: home frame, dimmers 0; message: {app.live_output.message}")
 
     # Individual control -----------------------------------------------------------
+    # A saved show can carry a stored look (the owner's corrected show keeps every dimmer at 128).
+    # Start this check from a dark look so a leak is measurable; the show file is a copy, untouched.
+    for name in names:
+        if "Dimmer" in app.patch.levels.get(name, {}):
+            app.patch.levels[name]["Dimmer"] = 0
     app.set_black(False)
     app.programmer_selected.set(True)
     app.choose_programmer_fixture(first)

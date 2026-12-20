@@ -131,8 +131,10 @@ def configure_console_styles(root):
     style.configure("Tight.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6))
     style.configure("Tight.Active.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6), foreground="#c8f5eb")
     # Live quick-access tabs (Looks / Groups / Presets): small segmented buttons in a card heading.
-    style.configure("Seg.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(8, 3))
-    style.configure("Seg.Active.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(8, 3), foreground="#c8f5eb")
+    style.configure("Seg.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(6, 3))
+    # Figma 87:2237: the second playback row (Stop, Release, Cue stack settings) is small on 1280 x 720.
+    style.configure("Small.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(6, 5))
+    style.configure("Seg.Active.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(6, 3), foreground="#c8f5eb")
     style.configure("Tight.Look.TButton", font=str(ds.font("body.bold")), padding=(6, 6))
     style.configure("Row.Look.TButton", font=str(ds.font("secondary.bold")), padding=(4, 4), justify="center")
     # Guided Setup (Figma 80:1485): primary actions, the step tabs.
