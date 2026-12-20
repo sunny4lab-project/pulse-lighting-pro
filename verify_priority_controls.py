@@ -80,7 +80,7 @@ def verify():
         assert paused is not None and before==app.patch.levels["Target"]["Dimmer"]
         invoke(live,"HOLD / Resume")
         assert app.hold_started is None
-        invoke(live,"Blackout")
+        invoke(live,"BLACKOUT")
         app.fade_seconds.set(0)
 
         programmer=pages["Enterprise programmer"]

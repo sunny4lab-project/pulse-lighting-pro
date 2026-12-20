@@ -1,0 +1,95 @@
+"""Phase 4 interface fixes: fixture pool names stay distinguishable, saved views stay reachable,
+the Executors bank fits the page.
+
+Simulation only: no interface is opened and nothing is transmitted. The console window is withdrawn.
+"""
+import os
+import sys
+import tempfile
+import tkinter as tk
+import unittest
+from unittest import mock
+
+from enterprise_controls import tile_name
+
+
+class TileNameTests(unittest.TestCase):
+    def test_long_profile_names_keep_their_number(self):
+        names = [f"Mini 7x40W RGBW 4in1 Bee Eye LED Moving Head Light LM074 {n}" for n in range(1, 9)]
+        tiles = [tile_name(name) for name in names]
+        self.assertEqual(len(set(tiles)), 8)                  # eight heads, eight different tiles
+        self.assertTrue(all(len(tile) <= 11 for tile in tiles))
+        self.assertEqual(tiles[2], "Mini 7x40…3")
+
+    def test_short_names_are_unchanged(self):
+        self.assertEqual(tile_name("Par 12"), "Par 12")
+        self.assertEqual(tile_name("Front wash left"), "Front wash…")
+
+
+@unittest.skipIf(sys.platform == "darwin", "Console tests run on Linux and Windows (macOS runners stall)")
+class ConsoleLayoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.config = tempfile.TemporaryDirectory()
+        cls.environment = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": cls.config.name,
+                                                       "LOCALAPPDATA": cls.config.name})
+        cls.environment.start()
+        try:
+            cls.root = tk.Tk()
+        except tk.TclError as exc:  # pragma: no cover
+            cls.environment.stop()
+            raise unittest.SkipTest(f"No display: {exc}")
+        cls.root.withdraw()
+        from enterprise_console import EnterpriseConsole
+        cls.app = EnterpriseConsole(cls.root)
+
+    @classmethod
+    def tearDownClass(cls):
+        for step in (cls.app.quit, cls.root.destroy):
+            try:
+                step()
+            except Exception:
+                pass
+        cls.environment.stop()
+        cls.config.cleanup()
+
+    def show(self, size):
+        self.root.deiconify()
+        self.addCleanup(self.root.withdraw)
+        self.root.geometry(size + "+0+0")
+        for _ in range(40):
+            self.root.update()
+
+    def test_twelve_saved_views_wrap_inside_the_stage_pane(self):
+        import stage_views
+        app = self.app
+        panels = app.visualizer_panels
+        app.stage_views = [stage_views.capture(f"View {n}", "3D", (0.6, 0.3), 1.0, (0, 0), set())
+                           for n in range(stage_views.MAX_VIEWS)]
+        app.select_workspace("Enterprise programmer", "Visualizer")
+        self.show("1280x720")
+        panels.show(True)
+        panels.refresh_views()
+        for _ in range(20):
+            self.root.update()
+        right = panels.cards.winfo_rootx() + panels.cards.winfo_width()
+        cards = [card for card, _title, _view in panels.card_widgets]
+        self.assertEqual(len(cards), stage_views.MAX_VIEWS)
+        for card in cards:
+            self.assertLessEqual(card.winfo_rootx() + card.winfo_reqwidth(), right + 1)
+        rows = {int(card.grid_info()["row"]) for card in cards}
+        self.assertGreater(len(rows), 1)
+        app.stage_views = []
+
+    def test_executor_bank_fits_1280_without_scrolling(self):
+        app = self.app
+        app.select_workspace("Live Console", "Executors")
+        self.show("1280x720")
+        faders = app.live_faders
+        self.assertEqual(len(faders), 10)
+        page = faders[0].master.master
+        right = page.winfo_rootx() + page.winfo_width()
+        for fader in faders:
+            card = fader.master
+            self.assertTrue(card.winfo_ismapped())
+            self.assertLessEqual(card.winfo_rootx() + card.winfo_width(), right + 1)

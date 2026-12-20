@@ -249,7 +249,14 @@ def _on_shown_tab(widget):
 def scroll_column(parent,side,width,*,allow_horizontal=False):
     shell=ttk.Frame(parent)
     shell.pack(side=side,fill="y",padx=4)
-    canvas=tk.Canvas(shell,width=width,background=PANEL,highlightthickness=0)
+    import design_system as ds
+    # The column grows with the text size (100-200 %), so its headings and buttons are not cut off.
+    canvas=tk.Canvas(shell,width=round(width*ds.SYSTEM.scale),background=PANEL,highlightthickness=0)
+    def rescale(kind):
+        if kind=="scale":
+            try: canvas.configure(width=round(width*ds.SYSTEM.scale))
+            except tk.TclError: pass
+    ds.SYSTEM.listeners.append(rescale)
     scrollbar=ttk.Scrollbar(shell,orient="vertical",command=canvas.yview)
     scrollbar.pack(side="right",fill="y")
     canvas.configure(yscrollcommand=scrollbar.set)

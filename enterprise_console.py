@@ -260,20 +260,46 @@ class EnterpriseConsole(FullStudio):
         self.programmer_faders=build_deck(self.executor,self,compact=True)
         self.output_monitor=OutputMonitor(lower,self)
         self.output_monitor.grid(row=0,column=1,sticky="nsew")
-        live=ttk.Frame(tabs,padding=12)
+        # Executors (review frame 87:1186): heading, one "Executor bank" card, ten strips.
+        live=ttk.Frame(tabs,padding=(12,8))
         tabs.add(live,text="Live Console")
-        ttk.Label(live,text="LIVE PLAYBACK",style="Section.TLabel").pack(anchor="w",pady=(0,5))
-        bar=ttk.Frame(live); bar.pack(fill="x")
-        ttk.Label(bar,text="Executor bank").pack(side="left")
-        ttk.Spinbox(bar,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
-        ttk.Label(bar,text="Grand master").pack(side="left")
-        tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master,length=220).pack(side="left",padx=(4,10))
-        ttk.Button(bar,text="Blackout",command=lambda:self.set_black(True)).pack(side="left")
-        ttk.Button(bar,text="HOLD / Resume",command=self.hold_cue).pack(side="left")
-        ttk.Button(bar,text="Restore preview",command=lambda:self.set_black(False)).pack(side="left")
-        strip_shell,strip=horizontal_strip(live)
-        strip_shell.pack(fill="x",pady=8)
-        self.live_faders=build_deck(strip,self)
+        from enterprise_theme import workspace_header
+        from fixture_console import card as panel_card
+        actions=workspace_header(live,"Playback / executors","Executors",
+                                 "Independent cue playback per bank · faders are cue masters")
+        self.executor_subtitle=actions.master.winfo_children()[0].winfo_children()[2]
+        ttk.Button(actions,text="HOLD / Resume",style="Compact.TButton",command=self.hold_cue).pack(side="right")
+        ttk.Button(actions,text="Restore preview",style="Compact.TButton",
+                   command=lambda:self.set_black(False)).pack(side="right",padx=(0,8))
+        bank_card=panel_card(live,"Executor bank")
+        bank_card.pack(fill="both",expand=True,padx=8,pady=(0,8))
+        body=bank_card.body
+        bar=ttk.Frame(body); bar.pack(fill="x",pady=(0,8))
+        def step_bank(change):
+            try: self.bank.set(max(1,min(9999,self.bank.get()+change)))
+            except tk.TclError: self.bank.set(1)
+        ttk.Button(bar,text="‹",width=3,style="Compact.TButton",command=lambda:step_bank(-1)).pack(side="left")
+        bank_box=ttk.Frame(bar); bank_box.pack(side="left",padx=6)
+        ttk.Label(bank_box,text="Bank").pack(side="left",padx=(0,4))
+        ttk.Spinbox(bank_box,from_=1,to=9999,textvariable=self.bank,width=5).pack(side="left")
+        ttk.Button(bar,text="›",width=3,style="Compact.TButton",command=lambda:step_bank(1)).pack(side="left")
+        ttk.Label(bar,text="Grand master").pack(side="left",padx=(16,4))
+        tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master,length=180).pack(side="left",padx=(0,10))
+        self.executor_blackout=ttk.Button(bar,text="BLACKOUT",style="Blackout.TButton",
+                                          command=lambda:self.set_black(True))
+        self.executor_blackout.pack(side="left")
+        ttk.Label(body,text="Executor assignments follow the selected cue bank. Double-click a name to rename the cue.",
+                  style="Muted.TLabel").pack(side="bottom",anchor="w",pady=(8,0))
+        strip=ttk.Frame(body)
+        strip.pack(fill="both",expand=True)
+        from enterprise_controls import build_bank
+        self.live_faders=build_bank(strip,self)
+        def bank_caption(*_):
+            try: number=self.bank.get()
+            except tk.TclError: return
+            self.executor_subtitle.configure(text=f"Bank {number} · independent cue playback · faders are cue masters")
+        self.bank.trace_add("write",bank_caption)
+        bank_caption()
         self.bank.trace_add("write",self.sync_faders)
         root.bind("<FocusOut>",lambda event:self.flashes.clear(),add="+")
         install_workspaces(self,tabs)

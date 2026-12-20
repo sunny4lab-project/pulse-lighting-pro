@@ -1,5 +1,6 @@
 """Interactive controls for the Tk Enterprise programmer and playback deck."""
 import math
+import re
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -29,6 +30,19 @@ def read_attribute(values, name):
         return coarse
     fine = values.get(name + "Fine")
     return coarse * 257 if fine is None else coarse * 256 + fine
+
+
+def tile_name(name, limit=11):
+    """A fixture name that fits a pool tile and still tells heads apart: a long profile-style name
+    ("Mini 7x40W RGBW 4in1 Bee Eye LED Moving Head Light LM074 3") keeps its start and its number
+    ("Mini 7x…3"), so eight heads are no longer eight identical "Mini 7x40W" tiles."""
+    if len(name) <= limit:
+        return name
+    match = re.search(r"(\d+)\s*$", name)
+    suffix = match.group(1) if match else ""
+    if not suffix or len(suffix) > limit - 4:
+        return name[:limit - 1] + "…"
+    return name[:limit - len(suffix) - 1].rstrip() + "…" + suffix
 
 
 class FixturePool(ttk.Frame):
@@ -66,7 +80,7 @@ class FixturePool(ttk.Frame):
         if width <= 1:
             return 2
         font = self._font(self, "Tile.TButton")
-        lines = [f"{f.name[:11]}" for f in fixtures] + ["000.000"]
+        lines = [tile_name(f.name) for f in fixtures] + ["000.000"]
         need = max(font.measure(line) for line in lines) + font.measure("00") + 2
         return max(1, min(6, width // max(1, need)))
 
@@ -124,7 +138,7 @@ class FixturePool(ttk.Frame):
                 self.tiles.columnconfigure(column,weight=int(column<columns),
                                            uniform="tile" if column<columns else "")
             for index, fixture in enumerate(fixtures):
-                button=ttk.Button(self.tiles,text=f"{fixture.name[:11]}\n{fixture.universe:03}.{fixture.address:03}",
+                button=ttk.Button(self.tiles,text=f"{tile_name(fixture.name)}\n{fixture.universe:03}.{fixture.address:03}",
                                   width=6,style="Tile.TButton",command=lambda name=fixture.name:self.choose(name))
                 button.bind("<Control-Button-1>",lambda _,name=fixture.name:(self.choose(name,True),"break")[1])
                 button.grid(row=index//columns,column=index%columns,padx=1,pady=1,sticky="ew")
@@ -332,6 +346,41 @@ class Fader(tk.Canvas):
         if y<h-7:
             self.create_line(x,y,x,h-7,width=5,capstyle="round",fill=ACCENT)
         self.create_rectangle(x-14,y-4,x+14,y+4,fill="#b5c7d7",outline="")
+
+
+def build_bank(parent,app):
+    """Executors (review frame 87:1186): ten strips that share the page width, name on top, a tall
+    fader, its level, then GO, FLASH and Store. No sideways scrolling at 1280 px."""
+    faders=[]
+    for index,variable in enumerate(app.live_vars):
+        card=ttk.Frame(parent,style="Executor.TFrame",padding=(4,4))
+        card.grid(row=0,column=index,sticky="nsew",padx=(0 if index==0 else 6,0))
+        parent.columnconfigure(index,weight=1,uniform="executor")
+        status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True,anchor="center",
+                         justify="center",width=1)
+        status.pack(fill="x")
+        status.bind("<Configure>",lambda e:e.widget.configure(wraplength=max(40,e.width-4)))
+        status.bind("<Double-Button-1>",lambda _,i=index:app.rename_cue(i))
+        status.bind("<Return>",lambda _,i=index:app.rename_cue(i))
+        app.executor_labels[index].append(status)
+        fader=Fader(card,variable,120)
+        fader.configure(width=1)
+        fader.pack(fill="both",expand=True,pady=(4,4))
+        faders.append(fader)
+        percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel",anchor="center")
+        percent.pack(fill="x")
+        variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
+        ttk.Button(card,text="GO",style="Go.TButton",width=1,command=lambda i=index:app.go(i)).pack(fill="x",pady=(4,0))
+        flash=ttk.Button(card,text="FLASH",style="Compact.TButton",width=1)
+        flash.pack(fill="x",pady=(4,0))
+        for press,release in (("<ButtonPress-1>","<ButtonRelease-1>"),("<KeyPress-space>","<KeyRelease-space>")):
+            flash.bind(press,lambda _,i=index:app.flash_on(i))
+            flash.bind(release,lambda _:app.flashes.clear())
+        flash.bind("<Leave>",lambda _:app.flashes.clear())
+        ttk.Button(card,text="Store",style="Compact.TButton",width=1,
+                   command=lambda i=index:app.store(i)).pack(fill="x",pady=(4,0))
+    parent.rowconfigure(0,weight=1)
+    return faders
 
 
 def build_deck(parent,app,compact=False):

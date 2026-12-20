@@ -944,7 +944,7 @@ def build_fixture_console(page, app, open_patch):
             else:
                 widget.grid_configure(pady=(top, bottom))
         if compact:
-            apply.configure(text="Apply changes")
+            apply.configure(text="Apply")          # Figma 85:2149
             open_patch_button.configure(text="Patch Manager")
             apply.grid_configure(row=12, column=0, columnspan=1, padx=(0, 4))
             open_patch_button.grid_configure(row=12, column=1, columnspan=1, padx=0)

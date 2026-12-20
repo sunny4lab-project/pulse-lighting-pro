@@ -303,14 +303,18 @@ class VisualizerPanels:
         self.app.stage_views = [replacement if v is view else v for v in self.app.stage_views]
         self.thumbnail_due = 0
 
-    def card_menu(self, event, view):
+    def card_menu(self, event, view, anchor=None):
         menu = self.menu
         menu.delete(0, "end")
         menu.add_command(label="Update to current camera", command=lambda: self.update_view(view))
         menu.add_command(label="Rename…", command=lambda: self.rename_view(view))
         menu.add_command(label="Delete", command=lambda: self.delete_view(view))
+        if event is not None:
+            x, y = event.x_root, event.y_root
+        else:
+            x, y = anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height()
         try:
-            menu.tk_popup(event.x_root, event.y_root)
+            menu.tk_popup(x, y)
         finally:
             menu.grab_release()
 
@@ -355,19 +359,47 @@ class VisualizerPanels:
             return
         for index, view in enumerate(views):
             card = ttk.Frame(self.cards, padding=4)
-            card.grid(row=0, column=index, sticky="nw", padx=(0, 6))
             canvas = tk.Canvas(card, width=150, height=84, background=CARD, highlightthickness=1,
                                highlightbackground="#22344a", cursor="hand2")
             canvas.pack()
-            title = ttk.Button(card, text=view["name"], style="Compact.TButton",
+            line = ttk.Frame(card)
+            line.pack(fill="x", pady=(3, 0))
+            title = ttk.Button(line, text=view["name"], style="Compact.TButton", width=1,
                                command=lambda v=view: self.apply_view(v))
-            title.pack(fill="x", pady=(3, 0))
-            ttk.Label(card, text=stage_views.caption(view), style="Muted.TLabel").pack(anchor="w")
+            title.pack(side="left", fill="x", expand=True)
+            # The card's actions (update, rename, delete) without a right-click: a button that the
+            # keyboard and a touch screen reach too.
+            more = ttk.Button(line, text="⋯", width=2, style="Compact.TButton")
+            more.configure(command=lambda b=more, v=view: self.card_menu(None, v, b))
+            more.pack(side="right", padx=(3, 0))
+            ttk.Label(card, text=stage_views.caption(view), style="Muted.TLabel", width=1).pack(fill="x")
             for widget in (canvas, title):
                 widget.bind("<Button-3>", lambda e, v=view: self.card_menu(e, v))
             canvas.bind("<Button-1>", lambda _e, v=view: self.apply_view(v))
             self.thumbnails.append((canvas, view))
             self.card_widgets.append((card, title, view))
+        self.flow_cards()
+        if not getattr(self, "_flow_bound", False):
+            self.cards.bind("<Configure>", lambda _e: self.flow_cards(), add="+")
+            self._flow_bound = True
+
+    def flow_cards(self):
+        """Saved views wrap onto new rows, so every thumbnail stays reachable on a narrow stage pane
+        (twelve 160 px cards in one row ran off the Programmer stage at 1280-1536 px)."""
+        cards = [card for card, _title, _view in getattr(self, "card_widgets", ())]
+        if not cards:
+            return
+        try:
+            width = self.cards.winfo_width()
+        except tk.TclError:
+            return
+        per_row = max(1, (width if width > 1 else 680) // 166)
+        for index, card in enumerate(cards):
+            row, column = divmod(index, per_row)
+            info = card.grid_info()
+            if info and int(info.get("row", -1)) == row and int(info.get("column", -1)) == column:
+                continue
+            card.grid(row=row, column=column, sticky="nw", padx=(0, 6), pady=(0, 4))
 
     def render_thumbnail(self, canvas, view):
         """Draw the current look from a saved camera without disturbing the main stage."""
