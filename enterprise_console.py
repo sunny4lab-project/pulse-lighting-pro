@@ -1,5 +1,6 @@
 import sqlite3
 import tkinter as tk
+import fluid_text
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import json
 import colorsys
@@ -902,7 +903,32 @@ class EnterpriseConsole(FullStudio):
                                         initialfile=versions[0].name,filetypes=[("Pulse autosave","snapshot-*.json")],parent=self.r)
         if path and Path(path).resolve() in {p.resolve() for p in versions}:
             self.restore_project(path,recovery=True)
+    def show_in_progress(self):
+        """Live output is on, or the cue timeline is running."""
+        live=getattr(self,"live_output",None)
+        if live is not None and getattr(live,"running",False):
+            return True
+        status=getattr(self,"timeline_status",None)
+        try:
+            return bool(status and status()["running"])
+        except (KeyError,TypeError,tk.TclError):
+            return False
+    def keep_session_during_show(self):
+        """The idle lock never interrupts a running show: while output is live or the timeline
+        runs, the signed-in operator's session is kept alive (it still ends on Lock console or
+        Switch operator, and the idle timer starts again when the show stops)."""
+        operators=getattr(self,"operators",None)
+        if operators is None or not operators.enabled or not operators.signed_in:
+            return False
+        if self.show_in_progress():
+            operators.touch()
+            return True
+        return False
     def autosave_tick(self):
+        try:
+            self.keep_session_during_show()
+        except (OSError,AttributeError):
+            pass
         try:
             now=time.monotonic()
             interval,retain=self.autosave_seconds.get(),self.autosave_versions.get()
@@ -1329,6 +1355,8 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(camera_bar,text="+",width=3,command=lambda:self.zoom_stage(1.25)).pack(side="left")
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
         caption.pack(side="left",padx=8)
+        # a narrow stage pane (Programmer at 1366 px) keeps every control with shorter captions
+        fluid_text.short_texts(toolbar,{fit:"Fit",grid:"Grid"})
         captions={"3D":"Perspective camera · drag to orbit · Shift-drag to pan · scroll to zoom",
                   "Top":"Top plan · drag fixtures to position · Shift-drag to pan",
                   "Front":"Front elevation · height from fixture mounting"}

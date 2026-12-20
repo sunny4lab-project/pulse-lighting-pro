@@ -5,10 +5,11 @@ Colours are the Midnight role colours; the design system maps them to the select
 are Figma pixels at 100 % and go through ``design_system.px`` so they follow the text size.
 """
 import tkinter as tk
+import fluid_text
 from tkinter import ttk
 
 import design_system as ds
-from enterprise_theme import hide_while_unmapped, set_item_width, set_scrollregion
+from enterprise_theme import _on_shown_tab, hide_while_unmapped, set_item_width, set_scrollregion
 
 M = ds.THEMES["Midnight"]      # role colours (mapped one-to-one to the selected theme)
 
@@ -74,6 +75,11 @@ class FitScroll:
             view_w, view_h = canvas.winfo_width(), canvas.winfo_height()
             if view_w <= 1:
                 return
+            state = (view_w, content.winfo_reqwidth())
+            if state != getattr(self, "_fit_state", None) and not getattr(self, "_fit_pending", None) and (
+                    state[1] > max(view_w, px(self.min_width)) or getattr(content, "_fluid_at", None)):
+                self._fit_state = state
+                self._fit_pending = canvas.after(40, self._fit_text)
             need_w = max(px(self.min_width), content.winfo_reqwidth())
             need_h = max(px(self.min_height), content.winfo_reqheight())
             width, height = max(view_w, need_w), max(view_h, need_h)
@@ -83,6 +89,21 @@ class FitScroll:
             set_scrollregion(canvas, (0, 0, width, height))
             self._bar(self.vbar, need_h > view_h, row=0, column=1, sticky="ns")
             self._bar(self.hbar, need_w > view_w, row=1, column=0, sticky="ew")
+        except tk.TclError:
+            pass
+
+    def _fit_text(self, tries=0):
+        self._fit_pending = None
+        try:
+            if not self.canvas.winfo_viewable() and tries < 8 and _on_shown_tab(self.canvas):
+                self._fit_pending = self.canvas.after(120, lambda: self._fit_text(tries + 1))
+                return
+            if self.canvas.winfo_viewable():
+                if fluid_text.follow(self.content, max(self.canvas.winfo_width(), px(self.min_width))):
+                    self._fit_state = (self.canvas.winfo_width(), self.content.winfo_reqwidth())
+                    self.layout()
+            else:
+                self._fit_state = None
         except tk.TclError:
             pass
 

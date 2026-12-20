@@ -7,6 +7,7 @@ inspected. They never change levels, cues or output.
 import math
 import time
 import tkinter as tk
+import fluid_text
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import stage_views
@@ -68,19 +69,28 @@ class VisualizerPanels:
 
         self.tools = ttk.Frame(body, width=300)
         self.tools.pack_propagate(False)
-        layers = ttk.LabelFrame(self.tools, text="Stage layers", padding=6)
+        # Layers and the inspector scroll together when the window is short (1280 x 720): the
+        # inspector rows were cut off below the window before.
+        from enterprise_theme import scroll_column
+        shell, column = scroll_column(self.tools, "top", 270)
+        shell.pack_configure(fill="both", expand=True, padx=0)
+        self.tools_column = column
+        layers = ttk.LabelFrame(column, text="Stage layers", padding=6)
         layers.pack(fill="x", pady=(0, 6))
         self.layer_rows = ttk.Frame(layers)
         self.layer_rows.pack(fill="x")
         screen = ttk.Frame(layers)
         screen.pack(fill="x", pady=(6, 0))
         ttk.Label(screen, text="LED screen", style="Muted.TLabel").pack(side="left")
-        ttk.Button(screen, text="Default", style="Compact.TButton",
-                   command=self.default_screen).pack(side="right")
-        ttk.Button(screen, text="Screen image…", style="Compact.TButton",
-                   command=self.choose_screen).pack(side="right", padx=(0, 4))
+        default_button = ttk.Button(screen, text="Default", style="Compact.TButton",
+                                    command=self.default_screen)
+        default_button.pack(side="right")
+        image_button = ttk.Button(screen, text="Screen image…", style="Compact.TButton",
+                                  command=self.choose_screen)
+        image_button.pack(side="right", padx=(0, 4))
+        fluid_text.short_texts(screen, {image_button: "Image…", default_button: "Default"})
 
-        inspector = ttk.LabelFrame(self.tools, text="Fixture inspector", padding=6)
+        inspector = ttk.LabelFrame(column, text="Fixture inspector", padding=6)
         inspector.pack(fill="both", expand=True)
         heading = ttk.Frame(inspector)
         heading.pack(fill="x")
@@ -90,7 +100,7 @@ class VisualizerPanels:
                    command=lambda: self.step_fixture(1)).pack(side="right")
         ttk.Button(heading, text="‹", width=2, style="Compact.TButton",
                    command=lambda: self.step_fixture(-1)).pack(side="right")
-        self.inspector_subtitle = ttk.Label(inspector, style="Muted.TLabel")
+        self.inspector_subtitle = ttk.Label(inspector, style="Muted.TLabel", wraplength=240, justify="left")
         self.inspector_subtitle.pack(anchor="w", pady=(0, 4))
         self.inspector_values = {}
         for label in ("Patch", "Position", "Intensity", "Mounting"):

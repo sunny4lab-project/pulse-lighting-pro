@@ -2,6 +2,7 @@
 import time
 import sys
 import tkinter as tk
+import fluid_text
 from tkinter import ttk
 from window_layout import fit_window, window_dpi, work_area
 from operator_preferences import save_preferences
@@ -257,6 +258,12 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
         # Every value is applied only when it changes: on macOS each configure repaints the page,
         # and resize events re-enter this handler.
         available=canvas.winfo_width()
+        if horizontal is not None and available>1 and not pending_fit:
+            # long hint lines wrap so they do not widen the page past the window
+            state=(available,content.winfo_reqwidth())
+            if state!=fitted.get("state") and (state[1]>available or getattr(content,"_fluid_at",None)):
+                fitted["state"]=state
+                pending_fit.append(canvas.after(40,fit_text))
         natural=content.winfo_reqwidth() if horizontal is not None else 0
         set_item_width(canvas,item,max(available,natural))
         set_scrollregion(canvas,canvas.bbox(item))
@@ -269,6 +276,23 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
                     horizontal.pack_forget()
                 if canvas.xview()[0]!=0:
                     canvas.xview_moveto(0)
+    pending_fit=[]
+    fitted={}
+    def fit_text(tries=0):
+        pending_fit.clear()
+        try:
+            if not canvas.winfo_viewable():
+                # a tab change maps the page a moment later: look again while it is the shown tab
+                if tries<8 and _on_shown_tab(canvas):
+                    pending_fit.append(canvas.after(120,lambda:fit_text(tries+1)))
+                else:
+                    fitted.pop("state",None)      # measure again when the page is shown
+                return
+            if fluid_text.follow(content,canvas.winfo_width()):
+                fitted["state"]=(canvas.winfo_width(),content.winfo_reqwidth())
+                resize()
+        except tk.TclError:
+            pass
     canvas.bind("<Configure>",resize)
     content.bind("<Configure>",resize)
     def wheel(event):
@@ -353,12 +377,26 @@ def workspace_header(parent, crumb, title, subtitle):
     ttk.Label(text, text=subtitle, style="Muted.TLabel").pack(anchor="w")
     actions = ttk.Frame(header)
     actions.pack(side="right", anchor="s")
+
+    def fit_actions(event):
+        # When the title and the action buttons do not fit side by side, the buttons go on a
+        # line of their own under the title instead of being squeezed (Patch at 1366 px).
+        if not header.winfo_viewable():
+            return                       # measured against the window only once the page is shown
+        below = actions.pack_info().get("side") == "bottom"
+        need = text.winfo_reqwidth() + actions.winfo_reqwidth() + 24
+        if not below and need > event.width:
+            actions.pack_configure(side="bottom", anchor="e", before=text)
+        elif below and need + 40 <= event.width:
+            actions.pack_configure(side="right", anchor="s", before=text)
+    header.bind("<Configure>", fit_actions, add="+")
     return actions
 
 
 def horizontal_strip(parent):
     shell=ttk.Frame(parent)
     canvas=tk.Canvas(shell,background=PANEL,highlightthickness=0,height=1,width=1)
+    canvas._sideways_strip=True         # a fader bank: scrolls sideways by design
     scroll=ttk.Scrollbar(shell,orient="horizontal",command=canvas.xview)
     canvas.configure(xscrollcommand=scroll.set)
     canvas.pack(fill="both",expand=True)
@@ -618,8 +656,9 @@ def install_chrome(app, tabs, programmer, collapse):
     design.keepalives.append(app.live_output.keepalive)     # theme and size changes never trip the watchdog
     design.guards.append(app.live_output.redraw_guard)
     app.output_button, app.blackout_button = output_button, blackout_button
-    ttk.Spinbox(header, from_=0, to=100, textvariable=app.master, width=4,
-                state="readonly").pack(side="right", padx=(6, 12))
+    app.master_spin = ttk.Spinbox(header, from_=0, to=100, textvariable=app.master, width=4,
+                                  state="readonly")
+    app.master_spin.pack(side="right", padx=(6, 12))
     master_label = ttk.Label(header, text="Master", style="BarMuted.TLabel")
     master_label.pack(side="right")
     # The Figma control bar has no separate output badge: the Output button and the footer show the
@@ -981,7 +1020,7 @@ def install_chrome(app, tabs, programmer, collapse):
             paint_sidebar()
         # On narrow windows (or large text) the Program row keeps GO / HOLD / STOP and drops the
         # cue name and the output message, which the Live deck and the footer show.
-        compact = width < 1250
+        compact = width < 1320          # "No active cue" was cut at 1280 px
         if compact != bar_state.get("compact"):
             bar_state["compact"] = compact
             if compact:

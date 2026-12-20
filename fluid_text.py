@@ -1,0 +1,429 @@
+"""Long one-line labels that wrap instead of widening a page.
+
+A scrolled workspace is as wide as its widest row. On a 1280 or 1366 px window a single hint or
+status line ("Drag a cue to move it · …") could push the page past the window, so its right-hand
+controls were off screen. ``fit_width`` wraps the widest long labels, just enough for the page to
+fit, and ``unwrap`` restores them when the window is wide again. Only labels with no wrap length
+of their own are touched, and none is wrapped narrower than ``MIN_WRAP`` pixels."""
+import tkinter as tk
+from tkinter import ttk
+
+MIN_WRAP = 160
+_LABELS = (tk.Label, ttk.Label)
+
+
+def _candidates(content):
+    found, stack = [], [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            children = widget.winfo_children()
+        except tk.TclError:
+            continue
+        stack.extend(children)
+        if not isinstance(widget, _LABELS) or getattr(widget, "_fixed_text", False):
+            continue
+        try:
+            if not widget.winfo_manager() or not str(widget.cget("text")).strip():
+                continue
+            if "\n" in str(widget.cget("text")) and not hasattr(widget, "_fluid_wrap"):
+                continue                       # deliberately broken lines keep their layout
+        except tk.TclError:
+            continue
+        if widget.winfo_reqwidth() <= MIN_WRAP:
+            continue
+        found.append(widget)
+    return found
+
+
+def _rows(content):
+    """Frames whose packed children all sit side by side (left): toolbars and field rows."""
+    found, stack = [], [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            stack.extend(widget.winfo_children())
+            if not isinstance(widget, (tk.Frame, ttk.Frame)) or hasattr(widget, "_fluid_pack"):
+                continue
+            slaves = widget.pack_slaves()
+            if len(slaves) < 3 or widget.grid_slaves() or not widget.winfo_manager():
+                continue
+            sides = [str(child.pack_info().get("side")) for child in slaves]
+            if all(side in ("left", "right") for side in sides) and (
+                    sides.count("left") >= 3 or sides.count("right") >= 3):
+                found.append(widget)
+        except tk.TclError:
+            continue
+    return found
+
+
+def _strips(content):
+    """Frames whose gridded children form one row (cue cards, tiles)."""
+    found, stack = [], [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            stack.extend(widget.winfo_children())
+            if not isinstance(widget, (tk.Frame, ttk.Frame)) or hasattr(widget, "_fluid_grid"):
+                continue
+            slaves = widget.grid_slaves()
+            if len(slaves) < 3 or widget.pack_slaves() or not widget.winfo_manager():
+                continue
+            if len({int(c.grid_info()["row"]) for c in slaves}) == 1:
+                found.append(widget)
+        except (tk.TclError, KeyError, ValueError):
+            continue
+    return found
+
+
+def _wrap_strip(strip, excess):
+    slaves = sorted(strip.grid_slaves(), key=lambda c: int(c.grid_info()["column"]))
+    infos = [(c, c.grid_info()) for c in slaves]
+    widest = max(c.winfo_reqwidth() for c in slaves) + 4
+    columns = max(1, (strip.winfo_reqwidth() - excess - 2) // widest)
+    if columns >= len(slaves):
+        return False
+    strip._fluid_grid = infos
+    for index, (child, info) in enumerate(infos):
+        child.grid_configure(row=index // columns, column=index % columns)
+    return True
+
+
+def _unwrap_strip(strip):
+    for child, info in getattr(strip, "_fluid_grid", ()):
+        try:
+            child.grid_configure(row=info["row"], column=info["column"])
+        except tk.TclError:
+            pass
+    if hasattr(strip, "_fluid_grid"):
+        del strip._fluid_grid
+
+
+def _wrap_row(row, content, available, excess=0):
+    """Lay a side-by-side row out in as many lines as it needs to fit."""
+    try:
+        left = row.winfo_rootx() - content.winfo_rootx()
+    except tk.TclError:
+        return False
+    slaves = row.pack_slaves()
+    sides = [str(c.pack_info().get("side")) for c in slaves]
+    side = "left" if sides.count("left") >= 3 else "right"
+    other = sum(c.winfo_reqwidth() for c, sd in zip(slaves, sides) if sd != side)
+    limit = available - max(0, left) - other - 16
+    if excess:
+        limit = min(limit, row.winfo_reqwidth() - other - excess - 2)
+    limit = max(MIN_WRAP, limit)
+    infos = [(child, child.pack_info()) for child, sd in zip(slaves, sides) if sd == side]
+    lines, line, used = [], [], 0
+    for child, info in infos:
+        pad = info.get("padx", 0)
+        pad = sum(int(float(v)) for v in (pad if isinstance(pad, (tuple, list)) else str(pad).split()))
+        need = child.winfo_reqwidth() + (pad if not isinstance(pad, tuple) else 0)
+        if line and used + need > limit:
+            lines.append(line)
+            line, used = [], 0
+        line.append((child, info))
+        used += need
+    if line:
+        lines.append(line)
+    if len(lines) < 2:
+        return False
+    row._fluid_pack = infos
+    for child, _info in infos:
+        child.pack_forget()
+    for number, members in enumerate(lines):
+        holder = tk.Frame(row, background=_background(row), highlightthickness=0, borderwidth=0)
+        holder.pack(side="top", anchor="w" if side == "left" else "e")
+        holder._fluid_holder = True
+        for child, info in members:
+            options = {k: v for k, v in info.items() if k in ("padx", "pady", "ipadx", "ipady", "fill", "expand")}
+            child.pack(in_=holder, side=side, **options)
+            child.lift(holder)                 # the holder is newer: keep the control above it
+    return True
+
+
+def _background(widget):
+    try:
+        return widget.cget("background")
+    except tk.TclError:
+        try:
+            return ttk.Style(widget).lookup(widget.cget("style") or widget.winfo_class(), "background") or None
+        except tk.TclError:
+            return None
+
+
+def _unwrap_row(row):
+    infos = getattr(row, "_fluid_pack", None)
+    if infos is None:
+        return
+    for child, info in infos:
+        options = {k: v for k, v in info.items() if k != "in"}
+        child.pack_forget()
+        child.pack(in_=row, **options)
+    for holder in [w for w in row.winfo_children() if getattr(w, "_fluid_holder", False)]:
+        holder.destroy()
+    del row._fluid_pack
+
+
+def _relax_widths(content):
+    """Buttons and labels sized in characters (``width=20``) keep that minimum even when their
+    text is short; on an overflowing page they take their natural width instead."""
+    changed, stack = False, [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            stack.extend(widget.winfo_children())
+            if hasattr(widget, "_fluid_width"):
+                continue
+            if isinstance(widget, (ttk.Combobox, ttk.Entry, ttk.Spinbox)):
+                width = str(widget.cget("width"))
+                if width and int(float(width)) > 14 and widget.winfo_manager():
+                    widget._fluid_width = width
+                    widget.configure(width=14)            # long lists still open full width
+                    changed = True
+                continue
+            if not isinstance(widget, (ttk.Button, ttk.Label, ttk.Checkbutton, ttk.Radiobutton,
+                                       ttk.Menubutton)):
+                continue
+            width = str(widget.cget("width"))
+            if width in ("", "0") or int(float(width)) <= 0 or not widget.winfo_manager():
+                continue
+            widget._fluid_width = width
+            widget.configure(width=0)
+            changed = True
+        except (tk.TclError, ValueError):
+            continue
+    return changed
+
+
+def _trees(content):
+    found, stack = [], [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            stack.extend(widget.winfo_children())
+            if isinstance(widget, ttk.Treeview) and widget.winfo_manager():
+                found.append(widget)
+        except tk.TclError:
+            continue
+    return found
+
+
+def _narrow_tree(tree, excess):
+    """Give a table's columns a smaller total width (each column keeps at least 56 px)."""
+    columns = ["#0"] + list(tree.cget("columns") or ())
+    shown = [c for c in columns if c != "#0" or "tree" in str(tree.cget("show"))]
+    widths = {c: int(tree.column(c, "width")) for c in shown}
+    room = sum(max(0, w - 56) for w in widths.values())
+    if room <= 0:
+        return False
+    if not hasattr(tree, "_fluid_columns"):
+        tree._fluid_columns = dict(widths)
+    take = min(room, excess + 2)
+    for column, width in widths.items():
+        cut = round(take * max(0, width - 56) / room)
+        tree.column(column, width=width - cut)
+    tree.configure(displaycolumns=tree.cget("displaycolumns"))   # Tk re-measures the table
+    return True
+
+
+def _width(content):
+    content.update_idletasks()
+    return content.winfo_reqwidth()
+
+
+def fit_width(content, available, rounds=24):
+    """Make ``content`` fit in ``available`` pixels: natural button widths, side-by-side rows on
+    several lines, narrower tables and wrapped long labels, in that order of preference. A change
+    that does not narrow the page is undone. Returns True when anything changed."""
+    changed = False
+    try:
+        if _width(content) > available and _relax_widths(content):
+            changed = True
+    except tk.TclError:
+        return False
+    stuck = set()
+    for _ in range(rounds):
+        try:
+            before = _width(content)
+        except tk.TclError:
+            return changed
+        excess = before - available
+        if excess <= 0:
+            break
+        options = []
+        for row in _rows(content):
+            if row not in stuck:
+                options.append((row.winfo_reqwidth(), "row", row))
+        for strip in _strips(content):
+            if strip not in stuck:
+                options.append((strip.winfo_reqwidth(), "strip", strip))
+        for tree in _trees(content):
+            if tree not in stuck:
+                options.append((tree.winfo_reqwidth(), "tree", tree))
+        for label in _candidates(content):
+            if label not in stuck:
+                options.append((label.winfo_reqwidth(), "label", label))
+        if not options:
+            break
+        options.sort(key=lambda o: -o[0])
+        _size, kind, widget = options[0]
+        if kind == "row":
+            done = _wrap_row(widget, content, available, excess)
+        elif kind == "strip":
+            done = _wrap_strip(widget, excess)
+        elif kind == "tree":
+            done = _narrow_tree(widget, excess)
+        else:
+            target = max(MIN_WRAP, widget.winfo_reqwidth() - excess - 2)
+            done = target < widget.winfo_reqwidth()
+            if done:
+                previous = str(widget.cget("wraplength"))
+                if not hasattr(widget, "_fluid_wrap"):
+                    widget._fluid_wrap = previous            # restored by unwrap()
+                widget.configure(wraplength=target)
+        try:
+            after = _width(content)
+        except tk.TclError:
+            return changed
+        if not done or after >= before:
+            stuck.add(widget)        # this one is not what makes the page wide; leave it be
+            if done and kind == "row":
+                _unwrap_row(widget)
+            if done and kind == "strip":
+                _unwrap_strip(widget)
+            if done and kind == "label":
+                widget.configure(wraplength=previous)
+                if widget._fluid_wrap == previous and previous in ("", "0"):
+                    del widget._fluid_wrap
+            continue
+        changed = True
+    if changed:
+        content._fluid_at = available
+    return changed
+
+
+def unwrap(content, available):
+    """Undo ``fit_width`` once the window is clearly wider than when it wrapped."""
+    at = getattr(content, "_fluid_at", None)
+    if at is None or available < at + 24:
+        return False
+    stack = [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            stack.extend(widget.winfo_children())
+            if hasattr(widget, "_fluid_wrap"):
+                widget.configure(wraplength=widget._fluid_wrap or 0)
+                del widget._fluid_wrap
+            if hasattr(widget, "_fluid_pack"):
+                _unwrap_row(widget)
+            if hasattr(widget, "_fluid_grid"):
+                _unwrap_strip(widget)
+            if hasattr(widget, "_fluid_width"):
+                widget.configure(width=widget._fluid_width)
+                del widget._fluid_width
+            if hasattr(widget, "_fluid_columns"):
+                for column, width in widget._fluid_columns.items():
+                    widget.column(column, width=width)
+                widget.configure(displaycolumns=widget.cget("displaycolumns"))
+                del widget._fluid_columns
+        except tk.TclError:
+            pass
+    content._fluid_at = None
+    return True
+
+
+def follow(content, available):
+    """Wrap or unwrap for the current width; True when anything changed."""
+    changed = unwrap(content, available)
+    return fit_width(content, available) or changed
+
+
+def short_texts(container, pairs):
+    """Switch buttons to shorter captions while ``container`` is narrower than the full captions
+    need, and back when there is room. ``pairs`` maps each widget to its short caption."""
+    full = {widget: str(widget.cget("text")) for widget in pairs}
+    widths = {}
+    for widget in pairs:
+        try:
+            widths[widget] = widget.cget("width")
+        except tk.TclError:
+            pass
+    state = {"short": False, "need": 0}
+
+    def fit(event=None):
+        try:
+            width = container.winfo_width()
+            if width <= 1:
+                return
+            if not state["short"]:
+                state["need"] = container.winfo_reqwidth()
+                if state["need"] > width + 1:
+                    state["short"] = True
+                    for widget, text in pairs.items():
+                        widget.configure(text=text)
+                        if widget in widths:
+                            widget.configure(width=0)        # no character minimum while short
+            elif width >= state["need"]:
+                state["short"] = False
+                for widget, text in full.items():
+                    widget.configure(text=text)
+                    if widget in widths:
+                        widget.configure(width=widths[widget])
+        except tk.TclError:
+            pass
+    container.bind("<Configure>", fit, add="+")
+    container.short_texts = state
+    return fit
+
+
+def flow(row):
+    """A side-by-side row inside a pane that may be narrower than the row: its controls continue
+    on a second line instead of being squeezed, and come back to one line when there is room."""
+    state = {"need": 0}
+
+    def fit(event):
+        try:
+            if not hasattr(row, "_fluid_pack"):
+                need = row.winfo_reqwidth()
+                if need > event.width + 1:
+                    state["need"] = need
+                    _wrap_lines(row, event.width)
+            elif event.width >= state["need"] + 8:
+                _unwrap_row(row)
+        except tk.TclError:
+            pass
+    row.bind("<Configure>", fit, add="+")
+    return row
+
+
+def _wrap_lines(row, width):
+    """Wrap a row to ``width`` pixels (see _wrap_row, which works from a page's overflow)."""
+    infos = [(child, child.pack_info()) for child in row.pack_slaves()]
+    if len(infos) < 2:
+        return False
+    lines, line, used = [], [], 0
+    for child, info in infos:
+        need = child.winfo_reqwidth() + 4
+        if line and used + need > width - 4:
+            lines.append(line)
+            line, used = [], 0
+        line.append((child, info))
+        used += need
+    if line:
+        lines.append(line)
+    if len(lines) < 2:
+        return False
+    row._fluid_pack = infos
+    for child, _info in infos:
+        child.pack_forget()
+    for members in lines:
+        holder = tk.Frame(row, background=_background(row), highlightthickness=0, borderwidth=0)
+        holder.pack(side="top", anchor="w", fill="x")
+        holder._fluid_holder = True
+        for child, info in members:
+            options = {k: v for k, v in info.items() if k in ("padx", "pady", "ipadx", "ipady", "fill", "expand")}
+            child.pack(in_=holder, side=str(info.get("side", "left")), **options)
+            child.lift(holder)
+    return True

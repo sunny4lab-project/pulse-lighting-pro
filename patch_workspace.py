@@ -298,11 +298,16 @@ class PatchWorkspace:
             counts[fixture.universe] = counts.get(fixture.universe, 0) + 1
         for number in sorted(counts)[:12]:
             state = "Online" if number in live else "Routed" if str(number) in routes else "Patched"
-            text = f"U{number:02}   {counts[number]} fixture{'s' if counts[number] != 1 else ''}"
-            row = ttk.Button(self.universe_list, text=f"{text:<24}{state:>10}",
+            text = f"U{number:02} · {counts[number]} fixture{'s' if counts[number] != 1 else ''}"
+            # The state sits beside the button (it was space-padded into the caption, which a
+            # proportional font cut off at 1280 px).
+            line = ttk.Frame(self.universe_list)
+            line.pack(fill="x", pady=1)
+            ttk.Label(line, text=state, style="Muted.TLabel").pack(side="right", padx=(6, 0))
+            row = ttk.Button(line, text=text,
                              style="Active.Compact.TButton" if number == selected else "Compact.TButton",
                              command=lambda n=number: self.universe.set(n))
-            row.pack(fill="x", pady=1)
+            row.pack(side="left", fill="x", expand=True)
         if not counts:
             ttk.Label(self.universe_list, text="No fixtures patched", style="Muted.TLabel").pack(anchor="w")
 

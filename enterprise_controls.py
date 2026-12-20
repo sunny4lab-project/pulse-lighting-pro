@@ -1,6 +1,7 @@
 """Interactive controls for the Tk Enterprise programmer and playback deck."""
 import math
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk
 
 from enterprise_theme import ACCENT, CONTROL, PANEL, SUBTLE, TEXT
@@ -51,6 +52,31 @@ class FixturePool(ttk.Frame):
         for column in range(4):
             self.tiles.columnconfigure(column, weight=1, uniform="tile")
 
+    @staticmethod
+    def _font(widget, style):
+        name = ttk.Style(widget).lookup(style, "font") or "TkDefaultFont"
+        try:
+            return tkfont.nametofont(name)
+        except tk.TclError:
+            return tkfont.Font(root=widget, font=name)
+
+    def columns_for(self, fixtures):
+        """As many tile columns as fit with every name and address readable (1-6)."""
+        width = self.tiles.winfo_width()
+        if width <= 1:
+            return 2
+        font = self._font(self, "Tile.TButton")
+        lines = [f"{f.name[:11]}" for f in fixtures] + ["000.000"]
+        need = max(font.measure(line) for line in lines) + font.measure("00") + 2
+        return max(1, min(6, width // max(1, need)))
+
+    def fit_caption(self, text, short):
+        width = self.caption.winfo_width()
+        if width <= 1:
+            return text
+        font = self._font(self, "Muted.TLabel")
+        return text if font.measure(text) + 4 <= width else short
+
     def step(self, delta):
         self.page = max(0, self.page + delta)
         self.refresh()
@@ -87,7 +113,7 @@ class FixturePool(ttk.Frame):
             self.page=pages-1
             count, fixtures=app.patch.search(group=group_filter,page=self.page,size=size)
         chosen = set(app.programmer_targets()) if app.programmer_selected.get() else set()
-        columns=max(2,min(6,self.tiles.winfo_width()//50))
+        columns=self.columns_for(fixtures)
         fixture_key=(columns,tuple((fixture.name,fixture.universe,fixture.address) for fixture in fixtures))
         structure_changed=not self.signature or fixture_key!=self.signature[3]
         if structure_changed:
@@ -107,6 +133,7 @@ class FixturePool(ttk.Frame):
             for name,button in self.buttons.items():
                 button.configure(style="Selected.Tile.TButton" if name in chosen else "Tile.TButton")
         text=f"{len(chosen)} selected  ·  {self.page+1}/{pages}" if chosen else f"{count} fixtures  ·  {self.page+1}/{pages}"
+        text=self.fit_caption(text,f"{len(chosen) if chosen else count} · {self.page+1}/{pages}")
         if text!=self.caption.cget("text"):
             self.caption.configure(text=text)
         self.signature=(groups,group,app.programmer_selected.get(),fixture_key,chosen)

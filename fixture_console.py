@@ -12,6 +12,7 @@ every show reference to the fixture in one step (fixture_rename.py).
 from dataclasses import replace
 from pathlib import Path
 import tkinter as tk
+import fluid_text
 from widget_updates import set_options
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import csv
@@ -56,6 +57,16 @@ def card(parent, title, tag=""):
     frame.tag = tk.Label(head, text=tag, background=PANEL, foreground=ACCENT, font=("Segoe UI", 8, "bold"))
     frame.tag.pack(side="right")
     frame.head = head
+    title_label = head.winfo_children()[0]
+
+    def fit_tag(event):
+        # A narrow pane keeps its title; the accent tag steps aside instead of overlapping it.
+        fits = title_label.winfo_reqwidth() + frame.tag.winfo_reqwidth() + 8 <= event.width
+        if fits and not frame.tag.winfo_manager():
+            frame.tag.pack(side="right")
+        elif not fits and frame.tag.winfo_manager():
+            frame.tag.pack_forget()
+    head.bind("<Configure>", fit_tag, add="+")
     body = ttk.Frame(frame)
     body.pack(fill="both", expand=True)
     frame.body = body
@@ -117,19 +128,22 @@ def set_wrap(label, width):
 
 
 def keep_inside(widths, total, keep, minimum=120):
-    """Pane widths from the Figma proportions, adjusted so pane `keep` (the inspector) gets its
-    full requested width; the panes to its left give way, widest first, down to `minimum`."""
+    """Pane widths from the Figma proportions, adjusted so the kept panes (the inspector, and the
+    library on small windows) get their full requested width; the other panes give way, widest
+    first, down to `minimum`. `keep` is (index, need) or a list of them."""
     widths = list(widths)
-    index, need = keep
-    short = need - widths[index]
-    order = sorted((i for i in range(len(widths)) if i != index), key=lambda i: -widths[i])
-    for i in order:
-        if short <= 0:
-            break
-        give = min(short, max(0, widths[i] - minimum))
-        widths[i] -= give
-        widths[index] += give
-        short -= give
+    keeps = [keep] if isinstance(keep, tuple) else list(keep)
+    kept = {index for index, _need in keeps}
+    for index, need in keeps:
+        short = need - widths[index]
+        order = sorted((i for i in range(len(widths)) if i not in kept), key=lambda i: -widths[i])
+        for i in order:
+            if short <= 0:
+                break
+            give = min(short, max(0, widths[i] - minimum))
+            widths[i] -= give
+            widths[index] += give
+            short -= give
     return widths
 
 
@@ -162,8 +176,10 @@ def build_fixture_console(page, app, open_patch):
     query = tk.StringVar(page)
     search = ttk.Entry(library.body, textvariable=query)
     search.pack(fill="x")
-    ttk.Label(library.body, text="Search fixtures by name or group", style="Muted.TLabel").pack(anchor="w",
-                                                                                             pady=(2, 8))
+    search_hint = ttk.Label(library.body, text="Search fixtures by name or group", style="Muted.TLabel",
+                            justify="left")
+    search_hint.pack(anchor="w", pady=(2, 8))
+    library.body.bind("<Configure>", lambda event: set_wrap(search_hint, max(80, event.width - 4)), add="+")
     kind = tk.StringVar(page, value="All")
     type_buttons = {}
     icons = {"All": "▦", "Moving head": "◭", "Colour wash": "▭", "Dimmer": "◌", "Other": "▤"}
@@ -181,6 +197,18 @@ def build_fixture_console(page, app, open_patch):
         for part in row.parts:
             part.bind("<Button-1>", lambda _, n=name: (kind.set(n), refresh()))
         type_buttons[name] = row
+    def fit_type_rows(event):
+        # A narrow library (1280 px windows) drops the type icons so the names and counts stay whole;
+        # the controls pane keeps its width (its pads and dials need it).
+        need = max(row.parts[2].winfo_reqwidth() + row.parts[3].winfo_reqwidth() for row in type_buttons.values())
+        narrow = event.width < need + 64
+        for row in type_buttons.values():
+            icon = row.parts[1]
+            if narrow and icon.winfo_manager():
+                icon.pack_forget()
+            elif not narrow and not icon.winfo_manager():
+                icon.pack(side="left", before=row.parts[2])
+    library.body.bind("<Configure>", fit_type_rows, add="+")
     library_total = ttk.Label(library.body, style="Muted.TLabel", justify="left")
     library.body.bind("<Configure>", lambda event: set_wrap(library_total, max(80, event.width - 4)),
                       add="+")
@@ -205,13 +233,19 @@ def build_fixture_console(page, app, open_patch):
     summary.pack(anchor="w", pady=(0, 2))
     subtitle = ttk.Label(preview.body, style="Muted.TLabel", wraplength=290, justify="left")
     subtitle.pack(anchor="w", pady=(0, 6))
+
+    def wrap_preview(event):
+        set_wrap(summary, max(120, min(290, event.width - 4)))
+        set_wrap(subtitle, max(120, min(290, event.width - 4)))
+    preview.body.bind("<Configure>", wrap_preview, add="+")
     preview_actions = ttk.Frame(preview.body)
 
     # -- Fixture controls ----------------------------------------------------------------------
     controls = FixtureControls(details.body, app)
-    controls_hint = ttk.Label(details.body, style="Muted.TLabel", justify="left",
+    controls_hint = ttk.Label(details.body, style="Muted.TLabel", justify="left", wraplength=360,
                               text="Select fixtures in the inventory to control them here.\n"
                                    "Changes go through the programmer and its permissions.")
+    details.body.bind("<Configure>", lambda event: set_wrap(controls_hint, max(160, event.width - 4)), add="+")
 
     # -- Patch inspector -----------------------------------------------------------------------
     inspector = properties.body
@@ -373,7 +407,7 @@ def build_fixture_console(page, app, open_patch):
 
     # Selection tools: ordered selection (odd/even, halves, mirror order), cloning and a
     # temporary Highlight override. One compact row, so the inventory keeps its height.
-    tools = ttk.Frame(fixtures.body)
+    tools = fluid_text.flow(ttk.Frame(fixtures.body))
     tools.pack(side="top", fill="x", pady=(0, 6))
     ttk.Label(tools, text="Select", style="Muted.TLabel").pack(side="left", padx=(0, 6))
     tool_labels = {"First half": "1st ½", "Second half": "2nd ½", "Outside in": "Out→In",
@@ -439,10 +473,16 @@ def build_fixture_console(page, app, open_patch):
 
     highlight_button.configure(command=toggle_highlight)
     highlight_button.pack(side="right", padx=(0, 8))
-    ttk.Button(fixtures.head, text="Copy values", width=12, style="Compact.TButton",
-               command=copy_from_first).pack(side="right", padx=(0, 4))
-    ttk.Button(fixtures.head, text="Clone", width=6, style="Compact.TButton",
-               command=clone_selected).pack(side="right", padx=(0, 4))
+    copy_button = ttk.Button(fixtures.head, text="Copy values", width=12, style="Compact.TButton",
+                             command=copy_from_first)
+    copy_button.pack(side="right", padx=(0, 4))
+    clone_button = ttk.Button(fixtures.head, text="Clone", width=6, style="Compact.TButton",
+                              command=clone_selected)
+    clone_button.pack(side="right", padx=(0, 4))
+    # a 1280 px window keeps every inventory action, with shorter captions
+    fluid_text.short_texts(fixtures.head, {copy_button: "Copy", clone_button: "Clone",
+                                           highlight_button: "Highlight"})
+    fluid_text.flow(fixtures.head)          # and a second line when even those do not fit
     app.select_with, app.clone_selected, app.copy_from_first = select_with, clone_selected, copy_from_first
     app.toggle_highlight = toggle_highlight
 

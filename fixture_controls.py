@@ -124,6 +124,21 @@ class Slider(Card):
 
 
 class FixtureControls(ttk.Frame):
+    def fit_tabs(self, event):
+        """Six tabs on one row when their captions fit, else two rows of three (1280 px windows),
+        so no caption is cut."""
+        buttons = list(self.tab_buttons.values())
+        need = max(b.winfo_reqwidth() for b in buttons) * len(buttons) + 6 * len(buttons)
+        columns = len(buttons) if event.width >= need else 3
+        if getattr(self, "_tab_columns", None) == columns:
+            return
+        self._tab_columns = columns
+        for index, button in enumerate(buttons):
+            button.grid_configure(row=index // columns, column=index % columns, pady=(0, 4 if columns < 6 else 0))
+        for index in range(len(buttons)):
+            self.tab_bar.columnconfigure(index, weight=1 if index < columns else 0,
+                                         uniform="tab" if index < columns else "")
+
     def __init__(self, parent, app):
         super().__init__(parent)
         self.app = app
@@ -137,6 +152,7 @@ class FixtureControls(ttk.Frame):
             button.grid(row=0, column=index, sticky="ew", padx=(0, 6))
             bar.columnconfigure(index, weight=1, uniform="tab")
             self.tab_buttons[name] = button
+        bar.bind("<Configure>", self.fit_tabs, add="+")
         self.pages = {name: ttk.Frame(self) for name in TABS}
         self.cards = {}
         self.build_control(self.pages["Control"])

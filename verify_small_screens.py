@@ -1,0 +1,195 @@
+"""Small-screen check: no clipped controls at 1280 x 720 and 1366 x 768.
+
+    python verify_small_screens.py [--scale 100] [--sizes 1280x720,1366x768] [--json OUT]
+
+Opens the real console (simulated show, output disarmed, no hardware) in a fresh settings folder,
+visits Live, Setup and every Program workspace, and reports:
+  * truncated   - a button or label narrower or shorter than its own text
+  * outside     - a control past the window edge that is not inside a scrolled area
+  * h-overflow  - a page wider than the window (its right side needs sideways scrolling)
+  * essentials  - Blackout, Output or Master not fully on screen
+Executor fader banks scroll sideways by design and are not counted. Exit code 1 on any problem.
+Each size runs in its own process."""
+import argparse, json, os, subprocess, sys, tempfile, time
+
+def child(size, scale, theme, out):
+    os.environ["XDG_CONFIG_HOME"] = cfg = tempfile.mkdtemp()
+    os.makedirs(cfg + "/PulseLightingPro")
+    json.dump({"theme": theme, "ui_scale": int(scale)}, open(cfg + "/PulseLightingPro/preferences.json", "w"))
+    import tkinter as tk
+    from tkinter import ttk
+    from pathlib import Path
+    from unittest.mock import patch
+    import enterprise_console
+    from church_demo import write_church_demo
+    w, h = map(int, size.split("x"))
+    root = tk.Tk(); root.geometry(f"{w}x{h}+0+0")
+    app = enterprise_console.EnterpriseConsole(root); root.geometry(f"{w}x{h}+0+0"); root.update()
+    d = tempfile.mkdtemp(); show = Path(d) / "Sunday Service.json"; write_church_demo(show)
+    with patch("enterprise_console.filedialog.askopenfilename", return_value=str(show)), \
+         patch("enterprise_console.messagebox.askyesno", return_value=True):
+        app.open_project()
+
+    def pump(t=1.0):
+        end = time.time() + t
+        while time.time() < end:
+            root.update(); time.sleep(.02)
+
+    TEXTY = (tk.Button, tk.Label, ttk.Button, ttk.Label, ttk.Checkbutton, ttk.Radiobutton, ttk.Menubutton,
+             tk.Checkbutton, tk.Radiobutton, tk.Menubutton)
+
+    def scrolled(widget):
+        p = widget.master
+        while p is not None:
+            if isinstance(p, tk.Canvas) and (p.cget("yscrollcommand") or p.cget("xscrollcommand")
+                                             or p.cget("scrollregion")):
+                return p
+            p = p.master
+        return None
+
+    def text_of(wd):
+        try:
+            return str(wd.cget("text"))
+        except tk.TclError:
+            return ""
+
+    import tkinter.font as tkfont
+    _fonts = {}
+    def text_need(wd):
+        """Width/height the text itself needs (not the widget's minimum width in characters)."""
+        try:
+            f = wd.cget("font")
+        except tk.TclError:
+            f = ""
+        if not f:
+            style = ""
+            try:
+                style = wd.cget("style")
+            except tk.TclError:
+                pass
+            f = ttk.Style().lookup(style or wd.winfo_class(), "font") or "TkDefaultFont"
+        key = str(f)
+        if key not in _fonts:
+            try:
+                _fonts[key] = tkfont.Font(root=root, font=f)
+            except tk.TclError:
+                _fonts[key] = tkfont.nametofont("TkDefaultFont")
+        font = _fonts[key]
+        lines = text_of(wd).split("\n")
+        wrap = 0
+        try:
+            wrap = int(str(wd.cget("wraplength")) or 0)
+        except (tk.TclError, ValueError):
+            pass
+        if wrap:
+            return 0, font.metrics("linespace") - 2      # wrapping text reflows; check one line of height
+        return max(font.measure(l) for l in lines) + 2, len(lines) * font.metrics("linespace") - 2
+
+    def audit():
+        rx, ry = root.winfo_rootx(), root.winfo_rooty()
+        rw, rh = root.winfo_width(), root.winfo_height()
+        found = []
+        stack = [root]
+        while stack:
+            wd = stack.pop()
+            stack.extend(wd.winfo_children())
+            try:
+                if not wd.winfo_viewable():
+                    continue
+            except tk.TclError:
+                continue
+            x, y = wd.winfo_rootx() - rx, wd.winfo_rooty() - ry
+            ww, wh = wd.winfo_width(), wd.winfo_height()
+            if ww <= 1 or wh <= 1:
+                continue
+            if isinstance(wd, tk.Canvas) and wd.cget("xscrollcommand") and not getattr(wd, "_sideways_strip", False):
+                a, b = wd.xview()
+                if b - a < 0.985:
+                    found.append(("h-overflow", f"Canvas {str(wd)[-60:]}", [round(b - a, 3), ww]))
+            canvas = scrolled(wd)
+            name = f"{wd.winfo_class()} {str(wd)[-60:]} '{text_of(wd)[:40]}'"
+            if canvas is None and (x + ww > rw + 1 or y + wh > rh + 1) and x < rw and y < rh:
+                found.append(("outside-window", name, [x, y, ww, wh]))
+            if isinstance(wd, TEXTY) and text_of(wd).strip():
+                need_w, need_h = text_need(wd)
+                if ww < need_w - 8 or wh < need_h - 6:
+                    found.append(("truncated", name, [ww, wh, need_w, need_h]))
+            if canvas is not None:
+                # visible part of a scrolled item is fine, but a canvas that is itself cut by the window is not
+                pass
+        return found
+
+    essential = {}
+    def check_essentials():
+        rw, rh = root.winfo_width(), root.winfo_height()
+        rx, ry = root.winfo_rootx(), root.winfo_rooty()
+        res = {}
+        for key, attr in (("blackout", "blackout_button"), ("output", "output_button"), ("master", "master_spin")):
+            wd = getattr(app, attr, None)
+            if wd is None:
+                res[key] = "missing attribute"; continue
+            try:
+                x, y = wd.winfo_rootx() - rx, wd.winfo_rooty() - ry
+                ok = wd.winfo_viewable() and x >= 0 and y >= 0 and x + wd.winfo_width() <= rw and y + wd.winfo_height() <= rh
+                res[key] = "visible" if ok else f"NOT visible {x},{y}"
+            except tk.TclError as e:
+                res[key] = str(e)
+        return res
+
+    report = {"size": size, "scale": scale, "theme": theme, "pages": {}}
+    targets = [("mode", "Live"), ("mode", "Setup")] + [("ws", lab) for lab in app.nav_buttons]
+    for kind, lab in targets:
+        if kind == "mode":
+            app.select_mode(lab)
+        else:
+            app.nav_buttons[lab].invoke()
+        pump(2.5)
+        key = f"{kind}:{lab}"
+        report["pages"][key] = {"problems": audit(), "essentials": check_essentials(),
+                                "workspace": app.current_workspace(), "mode": app.current_mode()}
+    json.dump(report, open(out, "w"), indent=1)
+    root.destroy()
+
+
+def summarise(report):
+    problems = []
+    for page, data in report["pages"].items():
+        for kind, name, box in data["problems"]:
+            problems.append((page, kind, name, box))
+        for key, state in data["essentials"].items():
+            if state != "visible":
+                problems.append((page, "essential", key, state))
+    return problems
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sizes", default="1280x720,1366x768")
+    parser.add_argument("--scale", default="100")
+    parser.add_argument("--theme", default="Midnight")
+    parser.add_argument("--json")
+    parser.add_argument("--child", nargs=4, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.child:
+        child(*args.child)
+        return 0
+    results, failed = {}, False
+    for size in args.sizes.split(","):
+        out = tempfile.mktemp(suffix=".json")
+        subprocess.run([sys.executable, os.path.abspath(__file__), "--child", size, args.scale, args.theme, out],
+                       check=True, timeout=900)
+        report = json.load(open(out))
+        problems = summarise(report)
+        results[size] = {"pages": len(report["pages"]), "problems": problems}
+        print(f"{size} at {args.scale} %: {len(report['pages'])} pages, {len(problems)} problems")
+        for page, kind, name, box in problems:
+            print(f"  {page:18s} {kind:10s} {name[-70:]} {box}")
+        failed = failed or bool(problems)
+    if args.json:
+        json.dump(results, open(args.json, "w"), indent=1)
+    print("Small-screen check " + ("FAILED" if failed else "passed") + " (simulated show, output disarmed)")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
