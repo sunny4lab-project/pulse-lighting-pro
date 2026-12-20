@@ -9,11 +9,13 @@ Audit (Phase 6). Implemented and working in this build:
 - Browser remote (HTTPS, paired sessions, roles) and the preview WebSocket.
 - Integration Monitor (connection list and event log, CSV export).
 
-Depends on this computer: MIDI needs the ``mido`` backend with a MIDI port; it is not bundled in the
-installers, so the card says so instead of offering a control that cannot work.
+Depends on this computer: MIDI needs the ``mido`` / ``python-rtmidi`` backend and a MIDI port. The
+Windows, Ubuntu and local builds include the backend; where it is missing the card says so instead
+of offering a control that cannot work. Ableton Live synchronises through MIDI clock and MIDI notes.
 
-Not implemented (listed, never offered as controls): DMX / Art-Net / sACN input for remote
-triggering, HTTP control API, cloud or multi-console sync. Nothing here sends DMX.
+Not implemented (listed, never offered as controls): the ProPresenter network API, Ableton Link,
+DMX / Art-Net / sACN input for remote triggering, HTTP control API, cloud or multi-console sync.
+Nothing here sends DMX.
 
 No Figma frame draws this page; it uses the Studio Workbench card language (80:1036).
 """
@@ -23,7 +25,10 @@ from tkinter import ttk
 import design_system as ds
 from workspace_layout import M, card, label, px, set_colours, set_text
 
-NOT_IMPLEMENTED = ("DMX, Art-Net or sACN input as a control source", "HTTP control API",
+NOT_IMPLEMENTED = ("ProPresenter network API (use ProPresenter's MIDI output, or Companion sending the OSC "
+                   "cues above)",
+                   "Ableton Link (Ableton Live's tempo arrives as MIDI clock; its notes fire cues)",
+                   "DMX, Art-Net or sACN input as a control source", "HTTP control API",
                    "Cloud or multi-console synchronisation")
 
 

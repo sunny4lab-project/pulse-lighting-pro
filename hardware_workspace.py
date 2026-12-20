@@ -406,19 +406,27 @@ def build_hardware_manager(page, app, *, manager=None):
     for label, command in (("Assign universe", assign_node), ("Clear universe", clear_node)):
         ttk.Button(node_assign, text=label, style="Compact.TButton", command=command).pack(side="left", padx=(0, 4))
 
+    drawn_nodes = {}
+
     def draw_nodes(assignments):
         nodes, note = manager.network_snapshot()
-        chosen = node_table.selection()
-        node_table.delete(*node_table.get_children())
+        rows = []
         for node in sorted(nodes, key=lambda n: (n.protocol, tuple(int(p) for p in n.host.split(".")))):
             assigned = sorted(u for u, a in assignments.items() if a.key == node.key)
-            node_table.insert("", "end", iid=node.key, text=node.name or node.long_name or node.host,
-                              values=(node.protocol, node.host,
-                                      ", ".join(f"U{u:02}" for u in node.universes) or "—",
-                                      ", ".join(f"U{u:02}" for u in assigned) or "—", node.source))
+            rows.append((node.key, node.name or node.long_name or node.host,
+                         (node.protocol, node.host, ", ".join(f"U{u:02}" for u in node.universes) or "—",
+                          ", ".join(f"U{u:02}" for u in assigned) or "—", node.source)))
+        status_text = note or "Discover Art-Net nodes, or add a receiver by its IP address"
+        if drawn_nodes.get("rows") == (rows, status_text):
+            return                     # unchanged: no table rebuild, no repaint (refresh runs every few s)
+        drawn_nodes["rows"] = (rows, status_text)
+        chosen = node_table.selection()
+        node_table.delete(*node_table.get_children())
+        for key, text, values in rows:
+            node_table.insert("", "end", iid=key, text=text, values=values)
         if chosen and node_table.exists(chosen[0]):
             node_table.selection_set(chosen[0])
-        network_status.configure(text=note or "Discover Art-Net nodes, or add a receiver by its IP address")
+        set_options(network_status, text=status_text)
 
     # ----- routing + engineering tools ----------------------------------
     lower = ttk.Frame(advanced_body)

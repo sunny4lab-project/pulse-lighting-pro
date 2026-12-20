@@ -8,10 +8,10 @@ set -euo pipefail
 python=${PYTHON:-python3.12}
 "$python" -m venv .build-venv
 . .build-venv/bin/activate
-python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18'
+python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18' mido python-rtmidi
 rm -rf build dist staging
 python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro \
-  --add-data reference_artwork:reference_artwork --add-data fonts:fonts --hidden-import serial enterprise_console.py
+  --add-data reference_artwork:reference_artwork --add-data fonts:fonts --hidden-import serial --hidden-import mido.backends.rtmidi enterprise_console.py
 plist=dist/PulseLightingPro.app/Contents/Info.plist
 /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || true
 codesign --force --deep --sign - dist/PulseLightingPro.app
