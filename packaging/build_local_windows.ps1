@@ -9,8 +9,9 @@ py -3.12 -m venv .build-venv
 & .build-venv\Scripts\Activate.ps1
 python -m pip install --quiet pyinstaller pyserial 'websockets>=15,<18' moderngl numpy sounddevice mido python-rtmidi pillow PyAudioWPatch cryptography
 Remove-Item -Recurse -Force build, dist -ErrorAction SilentlyContinue
+python build_info.py write (git rev-parse HEAD) (git rev-parse --abbrev-ref HEAD) "local Windows $env:COMPUTERNAME"
 python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork `
-  --add-data fonts:fonts --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder `
+  --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder `
   --collect-submodules glcontext --hidden-import moderngl enterprise_console.py
 New-Item -ItemType Directory -Force installers | Out-Null
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'

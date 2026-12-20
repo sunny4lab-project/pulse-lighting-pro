@@ -31,12 +31,14 @@ jobs:
         env:
           PYTHONFAULTHANDLER: "1"   # a native crash prints the Python stack
       - run: python verify_preview_websocket.py
+      - name: Record the source revision in the package
+        run: python build_info.py write "${{ github.sha }}" "${{ github.ref_name }}" "GitHub Actions ${{ runner.os }}"
       - name: Build Windows or Linux executable
         if: runner.os != 'macOS'
-        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --add-data fonts:fonts --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder --collect-submodules glcontext --hidden-import moderngl enterprise_console.py
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder --collect-submodules glcontext --hidden-import moderngl enterprise_console.py
       - name: Build macOS executable
         if: runner.os == 'macOS'
-        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --add-data reference_artwork:reference_artwork --add-data fonts:fonts --hidden-import serial enterprise_console.py
+        run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial enterprise_console.py
       - name: Build and exercise Windows installer
         if: runner.os == 'Windows'
         shell: pwsh

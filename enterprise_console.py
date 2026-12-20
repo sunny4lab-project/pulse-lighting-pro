@@ -1955,6 +1955,11 @@ BEAM_STIPPLE=__import__("sys").platform!="darwin"
 
 if __name__=="__main__":
     import sys
+    if sys.argv[1:]==["--version"]:
+        import json as _json
+        from build_info import build_info
+        print(_json.dumps(build_info()))
+        raise SystemExit(0)
     if len(sys.argv)==3 and sys.argv[1]=="--gpu-probe":
         gpu_stage.run_probe(sys.argv[2])
         raise SystemExit(0)
@@ -2020,6 +2025,12 @@ if __name__=="__main__":
                 app.quit()
                 raise RuntimeError(f"{mode} mode did not open its workspace")
         app.select_workspace("Fixtures", "Fixtures")
+        from build_info import build_info
+        _build=build_info()
+        print(f"Pulse Lighting Pro built from {_build.get('revision')} ({_build.get('source')})",flush=True)
+        if getattr(sys, "frozen", False) and _build.get("source") != "packaged":
+            app.quit()
+            raise RuntimeError("build_info.json (source revision) is missing from the package")
         import font_assets
         if getattr(sys, "frozen", False) and font_assets.register_fonts() != len(font_assets.FILES):
             app.quit()
