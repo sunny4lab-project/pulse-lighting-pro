@@ -91,6 +91,8 @@ class LabelTest(unittest.TestCase):
     def test_short_labels_are_unique_per_group(self):
         self.assertEqual(stage3d.short_label("V-Front 001"), "Front 1")
         self.assertEqual(stage3d.short_label("V-Rear 001"), "Rear 1")
+        self.assertEqual(stage3d.short_label("Mini 7x40W RGBW 4in1 Bee Eye LED Moving Head Light LM074 8"),
+                         "Mini 7x… 8")
         self.assertEqual(stage3d.short_label("Head 12"), "Head 12")
         self.assertEqual(stage3d.short_label("Hazer"), "Hazer")
 

@@ -1,6 +1,8 @@
 # Physical acceptance tests: Mac Mini rig (8 × 19-channel moving heads)
 
-Status: **prepared, not run.** Nothing in this document has been observed on physical output.
+Status: **partly run on physical output by the owner** (17 Dec 2026, supervised; confirmed again in the
+Phase 4 brief, 19 Dec 2026). Section 7 records what the owner reported. Claude did not observe the
+fixtures: every physical result below is the owner's report. Tests not listed in section 7 are not run.
 Every test below needs the owner's explicit authorization for supervised hardware testing, an
 operator signed in as Lighting Engineer or Administrator, and a person watching the fixtures.
 
@@ -95,3 +97,31 @@ levels. Each step is applied by the guide; the observer records Pass or Fail.
 Save the guide's record (Markdown or JSON) for each run. Results are tagged **Physical output
 (armed, levels enabled)** or **Simulated (output disarmed)**. Only physical results count as
 acceptance. A run is accepted when every drivable step passed on physical output.
+
+## 7. Results recorded (owner-reported physical output)
+
+Show: `Documents/Light-Preset-corrected.json` (the corrected copy; the original `Light-Preset.json`
+is kept unchanged). Interface: ENTTEC DMX USB Pro, universe 1. Fixtures MH25–MH32.
+
+| Step | Result | Source |
+|---|---|---|
+| S1 Dark at the safe frame | PASS: heads centred and went dark | Owner, 17 Dec, supervised |
+| C4 White only | FAIL in the original profile: "White" lit **blue**. Owner approved remapping the colours in a corrected copy of the show (Red 9, Green 10, Blue 11, White 12; channel 8 unassigned; no Linear CTO). | Owner, 17 Dec |
+| C1–C4 after the remap | PASS: colours matched on all eight heads | Owner, 17 Dec |
+| MP / MT (first head) | PASS: pan and tilt | Owner, 17 Dec |
+| BZ (first head) | PASS: zoom | Owner, 17 Dec |
+| K1 Blackout (first head) | PASS | Owner, 17 Dec |
+| GI, GR/GG/GB, GPan/GTilt | PASS: all eight heads lit, matched colours, panned and tilted together smoothly | Owner, 17 Dec |
+| Individual fixture control | PASS | Owner, Phase 4 brief, 19 Dec |
+| Pan / tilt | PASS | Owner, Phase 4 brief |
+| Effects | PASS | Owner, Phase 4 brief |
+| Group control | PASS | Owner, Phase 4 brief |
+| A1–A8 address check, one head at a time | Not recorded separately | — |
+| Section 5: cues with fades, blackout during a fade, unplug / replug, disarm | **NOT TESTED** on physical output | — |
+| P1 Reset (ch 19) held | Not recorded (channel 19 was at 0; the owner reports Lightkey also runs with 0) | Owner, 15 Dec |
+
+Open item: both fixture profiles in the settings folder (`fixture_profiles/`) still carry the
+**original** mapping (Red 8 … White 11, Linear CTO 12). A head patched from the library would get the
+mapping that lit blue for white. Pulse now asks at patch time when a show's tested mapping and the
+library profile differ (it offers the show's mapping). The library files were not changed: correcting
+them is the owner's decision.

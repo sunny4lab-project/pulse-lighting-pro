@@ -92,6 +92,8 @@ def short_label(name):
         return name[:10]
     if len(base)>2 and base[1]=="-":
         base=base[2:]
+    if len(base)>8:                      # a profile-style name: show that it is cut, keep the number
+        return f"{base[:7].rstrip()}… {int(number)}"
     return f"{base[:8]} {int(number)}"
 
 

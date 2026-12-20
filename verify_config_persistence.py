@@ -86,8 +86,9 @@ def main(source):
     except tk.TclError:
         pass
     after = load_preferences()
+    changed_here = {"window", "theme", "ui_scale", "workspace_mode", "workspace", "live_layout"}
     for key, value in kept.items():
-        if key != "window":
+        if key not in changed_here:          # this check itself changes these four; tested just below
             require(after.get(key) == value, f"preference {key!r} changed on close: {value!r} -> {after.get(key)!r}")
     require(after.get("theme") == "Graphite" and after.get("ui_scale") == 125, "theme / text size not saved")
     require(after.get("workspace_mode") == "Setup", "workspace mode not saved")
