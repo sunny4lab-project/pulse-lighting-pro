@@ -22,6 +22,25 @@ KEYS = ("<space>", "<Return>", "<Right>", "<Left>", "<Prior>", "<Next>", "<BackS
 MOD = "Command" if tk.TkVersion and os.uname().sysname == "Darwin" else "Control"
 
 
+class InOwnProcess(unittest.TestCase):
+    """Real keyboard focus is taken here, so these tests run in a fresh interpreter: in the full
+    suite, after other modules have created and destroyed their own Tk roots, Tk's focus_force
+    crashed (a Tk limitation with several interpreters in one process; Pulse has one)."""
+
+    def test_keystrokes(self):
+        import subprocess
+        import sys
+        if os.environ.get("PULSE_KEYSTROKES_CHILD"):
+            self.skipTest("already the child")
+        result = subprocess.run([sys.executable, "-m", "unittest", "-q", "test_shortcut_keystrokes.KeystrokeTests"],
+                                cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True,
+                                timeout=300, env={**os.environ, "PULSE_KEYSTROKES_CHILD": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertIn("Ran 5 tests", result.stderr)
+        self.assertNotIn("skipped", result.stderr)
+
+
+@unittest.skipUnless(os.environ.get("PULSE_KEYSTROKES_CHILD"), "runs in its own process (InOwnProcess)")
 class KeystrokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -73,8 +92,23 @@ class KeystrokeTests(unittest.TestCase):
                 bool(getattr(app.live_output, "running", False)))
 
     def type_into(self, widget, keys):
-        widget.focus_force()
+        # Keys only go to a mapped window: synthesising them for a dialog that is not on screen
+        # yet crashed Tk under Xvfb (no window manager).
+        import time
+        top = widget.winfo_toplevel()
+        top.deiconify()
+        end = time.monotonic() + 3
+        while not widget.winfo_viewable() and time.monotonic() < end:
+            self.root.update()
+            time.sleep(.02)
+        self.assertTrue(widget.winfo_viewable())
+        # the application takes the keyboard once (focus_force on a dialog itself crashed Tk under
+        # Xvfb in the full suite), then the widget gets the focus as a click would give it
+        self.root.focus_force()
         self.root.update()
+        widget.focus_set()
+        self.root.update()
+        self.assertEqual(str(self.root.focus_get()), str(widget))
         for key in keys:
             widget.event_generate(key, when="tail")
             self.root.update()
