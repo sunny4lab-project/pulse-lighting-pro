@@ -27,9 +27,12 @@ app=dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
 settings=$(mktemp -d)
 XDG_CONFIG_HOME="$settings" "$app" --smoke-test
 XDG_CONFIG_HOME="$settings" "$app" --measure-interface installers/interface-timing-macos.json
-# DMX timing on this Mac (simulated show, mock USB and loopback only: nothing is sent to the rig),
-# quiet and under concurrent operator load.
-python -m pip install --quiet mido python-rtmidi
-python benchmark_console.py --concurrent --seconds 15 --json installers/benchmark-macos.json
 shasum -a 256 installers/PulseLightingPro-macOS-local.dmg | tee installers/SHA256SUMS-macos-local.txt
-echo "Built installers/PulseLightingPro-macOS-local.dmg; timing in installers/interface-timing-macos.json"
+echo "Built installers/PulseLightingPro-macOS-local.dmg from $(git rev-parse --short HEAD); timing in installers/interface-timing-macos.json"
+# DMX timing on this Mac (simulated show, mock USB and loopback only: nothing is sent to the rig),
+# quiet and under concurrent operator load. A stalled size prints where it stopped (after 120 s)
+# into installers/benchmark-macos.log; the installer above is already complete either way.
+PULSE_BENCH_STALL_SECONDS=120 python benchmark_console.py --concurrent --seconds 15 \
+  --json installers/benchmark-macos.json > installers/benchmark-macos.log 2>&1 \
+  && echo "Timing benchmark written to installers/benchmark-macos.json" \
+  || echo "Timing benchmark did not finish: see installers/benchmark-macos.log (send it to Claude)"
