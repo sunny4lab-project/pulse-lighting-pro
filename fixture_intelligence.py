@@ -89,6 +89,17 @@ def validate_profile(profile):
                 or any(type(n) is not int or not 1<=n<=footprint for n in intensity)):
             raise ValueError("Intensity channels are channel numbers within the footprint")
         result["intensity"]=sorted(set(intensity))
+    if "revision" in profile:
+        # A later, separately kept version of a profile (the earlier file stays as it was).
+        revision=profile["revision"]
+        if type(revision) is not int or not 1<=revision<=999:
+            raise ValueError("revision is a whole number 1-999")
+        result["revision"]=revision
+    if "supersedes" in profile:
+        note=profile["supersedes"]
+        if not isinstance(note,str) or not note.strip() or len(note)>200 or not note.isprintable():
+            raise ValueError("supersedes is a short note naming the earlier profile")
+        result["supersedes"]=note.strip()
     if "defaults_checked" in profile:
         # Where the importer looked for default values and found none (e.g. a Lightkey project's
         # Defaults Preset): shown with every slot that has no evidence. Never a value.

@@ -77,6 +77,8 @@ def save_profile(profile, directory=None, replaced=None):
     if "rdm" in profile:
         rdm = profile["rdm"]
         stem += f" RDM {rdm['manufacturer_id']:04X}-{rdm['model_id']:04X}-P{rdm['personality']}"
+    if profile.get("revision", 1) > 1:
+        stem += f" v{profile['revision']}"      # a new version never takes the earlier file's name
     stem = re.sub(r"[^\w .-]+", "", stem).strip()[:120] or "Fixture profile"
     target = directory / f"{stem}.json"
     if "rdm" in profile:
@@ -88,7 +90,7 @@ def save_profile(profile, directory=None, replaced=None):
                 existing = _read(other)
             except (OSError, ValueError, TypeError, KeyError):
                 continue
-            if existing.get("rdm") == profile["rdm"]:
+            if existing.get("rdm") == profile["rdm"] and existing.get("revision", 1) == profile.get("revision", 1):
                 retired = directory / "superseded"
                 retired.mkdir(exist_ok=True)
                 kept = retired / f"{other.stem}-{int(os.path.getmtime(other))}.json"

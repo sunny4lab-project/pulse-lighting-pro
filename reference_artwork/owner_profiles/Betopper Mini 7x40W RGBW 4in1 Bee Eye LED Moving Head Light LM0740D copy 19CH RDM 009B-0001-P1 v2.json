@@ -1,0 +1,177 @@
+{
+  "manufacturer": "Betopper",
+  "model": "Mini 7x40W RGBW 4in1 Bee Eye LED Moving Head Light LM0740D copy",
+  "footprint": 19,
+  "channels": {
+    "Pan": 1,
+    "PanFine": 2,
+    "Tilt": 3,
+    "TiltFine": 4,
+    "MovementSpeed": 5,
+    "Zoom": 6,
+    "Dimmer": 7,
+    "Unassigned ch 8": 8,
+    "Red": 9,
+    "Green": 10,
+    "Blue": 11,
+    "White": 12,
+    "Static Effect": 13,
+    "Dynamic Effect": 14,
+    "Effect Speed": 15,
+    "Background R": 16,
+    "Background G": 17,
+    "Background B": 18,
+    "Reset Zoom / Reset": 19
+  },
+  "documentation": "Show-verified v2: owner's corrected show (Light-Preset-corrected.json), tested on the rig: Red 9, Green 10, Blue 11, White 12. Ch 8 has no documented function and stays unassigned. No Linear CTO. Other channels as v1.",
+  "rdm": {
+    "manufacturer_id": 155,
+    "model_id": 1,
+    "personality": 1
+  },
+  "ranges": {
+    "1": [
+      [
+        0,
+        255,
+        "Pan"
+      ]
+    ],
+    "2": [
+      [
+        0,
+        255,
+        "PanFine"
+      ]
+    ],
+    "3": [
+      [
+        0,
+        255,
+        "Tilt"
+      ]
+    ],
+    "4": [
+      [
+        0,
+        255,
+        "TiltFine"
+      ]
+    ],
+    "5": [
+      [
+        0,
+        255,
+        "PanTiltSpeed (Lightkey mode 1)"
+      ]
+    ],
+    "6": [
+      [
+        0,
+        255,
+        "Zoom"
+      ]
+    ],
+    "7": [
+      [
+        0,
+        255,
+        "Intensity"
+      ]
+    ],
+    "9": [
+      [
+        0,
+        255,
+        "Red"
+      ]
+    ],
+    "10": [
+      [
+        0,
+        255,
+        "Green"
+      ]
+    ],
+    "11": [
+      [
+        0,
+        255,
+        "Blue"
+      ]
+    ],
+    "12": [
+      [
+        0,
+        255,
+        "White"
+      ]
+    ],
+    "13": [
+      [
+        0,
+        127,
+        "Static Effect"
+      ]
+    ],
+    "14": [
+      [
+        0,
+        255,
+        "Dynamic Effect"
+      ]
+    ],
+    "15": [
+      [
+        0,
+        255,
+        "Effect Speed"
+      ]
+    ],
+    "16": [
+      [
+        0,
+        255,
+        "Background R"
+      ]
+    ],
+    "17": [
+      [
+        0,
+        255,
+        "Background G"
+      ]
+    ],
+    "18": [
+      [
+        0,
+        255,
+        "Background B"
+      ]
+    ],
+    "19": [
+      [
+        0,
+        244,
+        "Reset Zoom"
+      ],
+      [
+        245,
+        255,
+        "Reset"
+      ]
+    ]
+  },
+  "protected": [
+    19
+  ],
+  "intensity": [
+    7,
+    9,
+    10,
+    11,
+    12
+  ],
+  "revision": 2,
+  "supersedes": "Betopper Mini 7x40W ... LM0740D copy 19CH (v1, Lightkey import: Red 8-White 11, CTO 12). v1 is kept unchanged."
+}
