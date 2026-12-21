@@ -114,8 +114,9 @@ def _card_grids(content):
         widget = stack.pop()
         try:
             stack.extend(widget.winfo_children())
-            if not isinstance(widget, (tk.Frame, ttk.Frame)) or not widget.winfo_manager():
-                continue
+            if (not isinstance(widget, (tk.Frame, ttk.Frame)) or not widget.winfo_manager()
+                    or getattr(widget, "_own_layout", False)):
+                continue                       # pages that arrange their own columns
             slaves = [c for c in widget.grid_slaves() if c.winfo_manager() == "grid"]
             if len(slaves) < 2 or widget.pack_slaves() or not all(isinstance(c, _CARDS) for c in slaves):
                 continue

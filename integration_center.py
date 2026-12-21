@@ -122,6 +122,7 @@ class IntegrationCenter:
             open_monitor(app)
         ttk.Button(actions, text="Integration Monitor", style="Bar.TButton", command=monitor).pack(side="right")
         self.grid = tk.Frame(page, background=M.panel)
+        self.grid._own_layout = True             # arrange() picks 4, 2 or 1 columns
         self.grid.pack(fill="x", pady=(px(16), 0))
         self.grid.columnconfigure(0, weight=1)
         self.grid.columnconfigure(1, weight=1)
@@ -129,30 +130,42 @@ class IntegrationCenter:
         missing.pack(fill="x", pady=(px(16), 0))
         missing.configure(padx=px(18), pady=px(14))
         label(missing, "Not available in this version", role="section").pack(anchor="w")
-        label(missing, " · ".join(NOT_IMPLEMENTED) + ". These are not offered as controls.", role="body",
-              fg=M.muted, wraplength=px(820)).pack(anchor="w", pady=(px(6), 0))
+        # Figma 87:1677: the unsupported paths named in the warning colour, then the note.
+        names = [item.split(" (")[0] for item in NOT_IMPLEMENTED]
+        label(missing, "   ·   ".join(names), role="section", fg=M.warn,
+              wraplength=px(820)).pack(anchor="w", pady=(px(6), 0))
+        notes = [item.split(" (", 1)[1].rstrip(")") for item in NOT_IMPLEMENTED if " (" in item]
+        label(missing, "No connection is claimed for unsupported paths; these are not offered as controls. "
+                       + " ".join(f"Instead: {note[0].upper()}{note[1:]}." for note in notes),
+              role="body", fg=M.muted, wraplength=px(820)).pack(anchor="w", pady=(px(4), 0))
         label(missing, "External control never arms physical output: Output, Blackout and Master stay with "
                        "the operator at this console.", role="body", fg=M.muted, wraplength=px(820)
               ).pack(anchor="w", pady=(px(4), 0))
         page.bind("<Map>", lambda _e: self.refresh(force=True), add="+")
-        self.columns = 2
+        self.columns = 0
         page.master.bind("<Configure>", lambda _e: self.arrange(), add="+")
         self.tick()
 
     def arrange(self):
-        """Two cards a row; one on narrow pages or at large text sizes."""
+        """Figma 87:1677: four cards a row (name, state, detail, then Settings); two on smaller
+        windows, one on narrow pages or at large text sizes."""
         try:
             width = self.page.master.winfo_width()
         except tk.TclError:
             return
-        columns = 2 if width >= px(1180) else 1
+        columns = 4 if width >= px(1180) else 2 if width >= px(700) else 1
         if columns == self.columns and not getattr(self, "_dirty", False):
             return
         self.columns, self._dirty = columns, False
+        gap = px(14)
+        wrap = max(px(160), (width - 2 * px(20) - (columns - 1) * gap) // columns - 2 * px(18) - 4)
         for index, entry in enumerate(self.cards.values()):
             entry["box"].grid_configure(row=index // columns, column=index % columns,
-                                        padx=(0 if index % columns == 0 else px(14), 0))
-        self.grid.columnconfigure(1, weight=1 if columns == 2 else 0)
+                                        padx=(0 if index % columns == 0 else gap, 0))
+            entry["text"].configure(wraplength=wrap)
+        for column in range(4):
+            self.grid.columnconfigure(column, weight=1 if column < columns else 0,
+                                      uniform="integration" if column < columns else "")
 
     def refresh(self, force=False):
         try:
@@ -181,7 +194,7 @@ class IntegrationCenter:
                 button = ttk.Button(box, text="Settings", style="Bar.TButton",
                                     command=lambda p=page_name: self.open_page(p))
                 button.page = page_name
-                button.grid(row=0, column=1, rowspan=2, sticky="ne")
+                button.grid(row=3, column=0, sticky="ew", pady=(px(12), 0))
                 box.columnconfigure(0, weight=1)
                 entry = self.cards[name] = {"value": value, "text": text, "box": box, "settings": button}
                 self._dirty = True
