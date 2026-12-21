@@ -11,7 +11,8 @@ A scripted service runs in a loop for the whole time, on the real Tk main loop:
   running), Save show with a backup every minute plus autosave snapshots, and remote commands over
   OSC on 127.0.0.1 (cue, master, blackout).
 With --fault-every N the mock ENTTEC is unplugged for 3 s every N minutes: output must stop
-writing and hold blackout, reopen by itself when it is plugged back in still in blackout (never
+writing and hold blackout (also when the operator presses Blackout off, GO or a quick look and a
+remote sends a master change during the fault), reopen by itself when it is plugged back in still in blackout (never
 the previous look), and the operator then releases blackout. Timing during a fault window is
 counted separately; it is not mixed into the normal-operation figures.
 Every minute it records DMX timing (late, dropped, longest interval, jitter, write errors), CPU,
@@ -198,6 +199,15 @@ def main():
         widget.unplugged = True
         rig.hardware.plugged = False
 
+        def operator_during_fault():
+            # The operator (and a remote) try to bring the look back while the interface is gone:
+            # release Blackout, GO, a quick look. None of these may release blackout.
+            app.set_black(False)
+            app.go_next_cue()
+            st.apply_look(app, looks[0])
+            sender.sendto(osc("/pulse/master/100"), ("127.0.0.1", port))
+            root.after(200, lambda: record.__setitem__("blackout_after_manual_commands", bool(app.patch.blackout)))
+
         def check_unplugged():
             record["stopped_or_waiting"] = bool((not live.running) or getattr(live, "waiting", False))
             record["blackout_held"] = bool(app.patch.blackout)
@@ -210,7 +220,8 @@ def main():
             record["reopened"] = bool(live.running and not getattr(live, "waiting", False))
             record["still_blackout_after_reopen"] = bool(app.patch.blackout)
             record["ok"] = (record["stopped_or_waiting"] and record["blackout_held"] and record["reopened"]
-                            and record["still_blackout_after_reopen"])
+                            and record["still_blackout_after_reopen"]
+                            and record.get("blackout_after_manual_commands") is True)
             app.set_black(False)                     # the operator releases blackout
             now_timing = live.session.timing if live.session is not None else session.timing
             record["late_in_fault_window"] = now_timing.late - record["late_before"] \
@@ -219,6 +230,7 @@ def main():
             fault_log.append(record)
             if args.trace:
                 trace.append((round(time.monotonic() - began, 3), "fault", record["ok"]))
+        root.after(1500, operator_during_fault)
         root.after(3000, check_unplugged)
         if time.monotonic() + args.fault_every * 60 < end:
             root.after(int(args.fault_every * 60000), fault)

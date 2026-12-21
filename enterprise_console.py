@@ -421,6 +421,14 @@ class EnterpriseConsole(FullStudio):
             return
         if not value and self.bench_connected and not bench_confirmed:
             return
+        live=getattr(self,"live_output",None)
+        if not value and live is not None and getattr(live,"waiting",False):
+            # Communication fault: blackout stays latched (button, keys, remote, cues) until the
+            # interface is back; output then reopens dark and the operator releases it there.
+            self.blackout_refused=getattr(self,"blackout_refused",0)+1
+            live.message=(f"Output interrupted: {live.interrupted} · reconnecting · Blackout stays on "
+                          "until the interface is back")
+            return
         if not value and not self.command_allowed("play"):
             return
         if value and hasattr(self,"blackout_bench"):

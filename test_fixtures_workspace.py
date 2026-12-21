@@ -1257,7 +1257,18 @@ class ConsoleTests(unittest.TestCase):
         last_frame(1.4)
         self.assertEqual((live.running, live.waiting, app.patch.blackout), (False, True, True))
         self.assertIn("reconnecting, blackout held", live.message)
-        app.set_black(False)                 # the operator presses Blackout meanwhile: still held on reconnect
+        # Manual and remote commands during the fault cannot release blackout.
+        app.set_black(False)                 # the Blackout button / Esc release
+        self.assertTrue(app.patch.blackout)
+        app.toggle_blackout()                # the top-bar toggle: still on (toggling on is a no-op)
+        self.assertTrue(app.patch.blackout)
+        app.set_black(False)
+        app.go_next_cue()                    # GO and a quick look do not release it either
+        import service_template
+        service_template.apply_look(app, service_template.DEFAULT_LOOKS[0])
+        self.root.update()
+        self.assertTrue(app.patch.blackout)
+        self.assertIn("Blackout stays on", live.message)
         hardware.plugged = True
         frame = last_frame(1.6)
         self.assertEqual((live.running, live.waiting, app.patch.blackout), (True, False, True))
