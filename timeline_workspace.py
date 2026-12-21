@@ -298,6 +298,7 @@ class TimelineWorkspace:
         if not stack:
             self.playhead = None
             c.create_text(GUTTER + 12, RULER_HEIGHT + TRACK_HEIGHT / 2, anchor="w", fill="#a1b4c6",
+                          width=max(160, c.winfo_width() - GUTTER - 24),
                           text="No cues in the sequence yet. Store cues, then choose ＋ Add cue.")
             return
         upcoming = status["index"] if status["index"] < len(stack) else None
@@ -370,10 +371,26 @@ class TimelineWorkspace:
         self.block_text(trigger, x0, tx1, ty, tag)
 
     def block_text(self, text, x0, x1, y, tag):
-        room = max(0, int((x1 - x0 - 10) / 6.2))
-        if room >= 3:
-            self.canvas.create_text(x0 + 6, y + TRACK_HEIGHT / 2, text=text[:room], anchor="w", fill="#edf6fd",
-                                    font=("Segoe UI", 8), tags=(tag,))
+        """A block's caption, measured in its font: a long cue name ends in "…" inside its block
+        instead of being cut mid-letter (the full name is in the Cue inspector)."""
+        import tkinter.font as tkfont
+        import design_system as ds
+        # measured in the font the canvas really draws with (the design system remaps it), per size
+        key = ds.SYSTEM.scale
+        if getattr(self, "_block_font_key", None) != key:
+            self._block_font = tkfont.Font(root=self.canvas, font=ds.SYSTEM.legacy_font(("Segoe UI", 8)))
+            self._block_font_key = key
+        font = self._block_font
+        room = x1 - x0 - 10
+        if room < font.measure("Ab…"):
+            return
+        shown = text
+        if font.measure(shown) > room:
+            while shown and font.measure(shown.rstrip() + "…") > room:
+                shown = shown[:-1]
+            shown = shown.rstrip() + "…"
+        self.canvas.create_text(x0 + 6, y + TRACK_HEIGHT / 2, text=shown, anchor="w", fill="#edf6fd",
+                                font=("Segoe UI", 8), tags=(tag,))
 
     def place_playhead(self, position):
         playhead = getattr(self, "playhead", None)
