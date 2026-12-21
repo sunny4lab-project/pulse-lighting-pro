@@ -156,13 +156,21 @@ def main():
             elif kind == "blackout":
                 app.set_black(True)
                 state["blackout_checks"] += 1
+                state["blackout_pending"] = True
 
                 def check_and_restore():
+                    if state["in_fault"]:
+                        # An injected fault began after this blackout: the fault check owns the
+                        # blackout now (found in the 110-minute run: releasing it here raced the check).
+                        state["blackout_checks"] -= 1
+                        state["blackout_pending"] = False
+                        return
                     try:
                         if not (live.running and app.patch.blackout):
                             state["blackout_failures"] += 1
                     finally:
                         app.set_black(False)
+                        state["blackout_pending"] = False
                 root.after(1500, check_and_restore)
             elif kind == "remote":
                 sender.sendto(osc("/pulse/master/90"), ("127.0.0.1", port))
@@ -180,6 +188,9 @@ def main():
     state["in_fault"] = False
 
     def fault():
+        if state.get("blackout_pending"):
+            root.after(500, fault)                # let a running blackout check finish first
+            return
         widget = rig.hardware.widgets["mock-enttec"]
         timing = live.session.timing if live.session is not None else session.timing
         record = {"at_min": round((time.monotonic() - began) / 60, 1), "late_before": timing.late}
