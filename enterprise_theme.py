@@ -380,6 +380,34 @@ def scroll_workspace(tabs,caption):
     return content
 
 
+def fit_tree_headings(tree, padding=22):
+    """Give every Treeview column at least the width of its heading, measured in the heading font
+    at the current text size, so headings ("Universe", "Address", "Channels") are never cut off.
+    Re-runs when the text size changes."""
+    import tkinter.font as tkfont
+    import design_system as ds
+
+    def fit(*_):
+        try:
+            style = ttk.Style(tree)
+            name = style.lookup(str(tree.cget("style") or "Treeview") + ".Heading", "font") \
+                or style.lookup("Treeview.Heading", "font") or "TkHeadingFont"
+            font = tkfont.Font(root=tree, font=name)
+            for column in ("#0",) + tuple(tree["columns"]):
+                if column == "#0" and "tree" not in str(tree.cget("show")):
+                    continue
+                need = font.measure(tree.heading(column, "text")) + padding
+                if int(tree.column(column, "minwidth")) < need:
+                    tree.column(column, minwidth=need)
+                if int(tree.column(column, "width")) < need:
+                    tree.column(column, width=need)
+        except tk.TclError:
+            pass
+    fit()
+    ds.SYSTEM.listeners.append(lambda kind: kind in ("scale", "theme") and tree.winfo_exists() and fit())
+    return tree
+
+
 def wrap_in(label, container, margin=0):
     """Let a one-line hint wrap to its container's width instead of clipping at large text sizes
     (175-200 %) or widening the page. Width changes only when it differs, so no resize loop."""

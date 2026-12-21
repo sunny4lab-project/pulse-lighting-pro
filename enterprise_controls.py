@@ -216,8 +216,9 @@ class Dial(tk.Canvas):
         label="—" if value is None else f"{round(value/self.high*100)}%"
         import tkinter.font as tkfont
         name_font,value_font=("Segoe UI",8),("Segoe UI",7)
-        line=tkfont.Font(font=name_font).metrics("linespace")
-        small=tkfont.Font(font=value_font).metrics("linespace")
+        import design_system as ds
+        line=tkfont.Font(root=self,font=ds.SYSTEM.legacy_font(name_font)).metrics("linespace")
+        small=tkfont.Font(root=self,font=ds.SYSTEM.legacy_font(value_font)).metrics("linespace")
         top=25+radius+3
         self.create_text(cx,top,text=self.name,fill=TEXT,font=name_font,anchor="n")
         self.create_text(cx,top+line,text=label,fill=SUBTLE,font=value_font,anchor="n")

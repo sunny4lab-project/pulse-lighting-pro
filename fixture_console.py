@@ -105,18 +105,31 @@ class PresetTile(tk.Canvas):
         tone = ACCENT if ready else MUTED
         short = h < 50                              # compact tiles: smaller icon, same label
         cx, top, size = w / 2, (5 if short else 9), (13 if short else 20)
+        import tkinter.font as tkfont
+        import design_system as ds
+        font = tkfont.Font(root=self, font=ds.SYSTEM.legacy_font(("Segoe UI", 8)))   # the font Tk really draws
+        line = font.metrics("linespace")
+        two_lines = font.measure(self.name) > w - 16 and " " in self.name
+        icon = True
+        if two_lines:                               # a long name wraps; the icon makes room, the text keeps its size
+            top, size = 3, min(size, h - 2 * line - 8)
+            icon = size >= 8                        # no room for both: the name wins over the icon
         spread = {"Stage Left": -9, "Stage Right": 9, "Cross Left": -12, "Cross Right": 12}.get(self.name, 0)
         if short:
             spread = spread * 2 // 3
-        if self.name == "Fan Out":
+        if not icon:
+            pass
+        elif self.name == "Fan Out":
             for dx in (-10, 0, 10):
                 self.create_line(cx, top, cx + dx * size // 20, top + size, fill=tone, width=2)
         else:
             self.create_polygon(cx, top, cx + spread - 6, top + size, cx + spread + 6, top + size,
                                 fill="", outline=tone, width=2)
-        self.create_line(cx - 14, top + size + 1, cx + 14, top + size + 1, fill=tone)
-        self.create_text(cx, h - (9 if short else 12), text=self.name, fill=TEXT if ready else MUTED,
-                         font=("Segoe UI", 8))
+        if icon:
+            self.create_line(cx - 14, top + size + 1, cx + 14, top + size + 1, fill=tone)
+        self.create_text(cx, h - 2 if icon else h / 2, text=self.name.replace(" ", "\n", 1) if two_lines else self.name,
+                         fill=TEXT if ready else MUTED, font=("Segoe UI", 8), anchor="s" if icon else "center",
+                         justify="center")
         if not ready:
             self.create_text(w - 8, 9, text="!", fill="#e9ba73", font=("Segoe UI", 8, "bold"))
 
@@ -395,6 +408,8 @@ def build_fixture_console(page, app, open_patch):
         table.heading(column, text="Type / model" if column == "Type" else column)
         table.column(column, width={"Type": 170, "Name": 140}.get(column, 70), minwidth=48,
                      anchor="w" if column in ("Name", "Type", "Group", "Status") else "center")
+    from enterprise_theme import fit_tree_headings
+    fit_tree_headings(table)
     table.tag_configure("conflict", foreground="#ff8a9a")
     table.tag_configure("live", foreground="#5de1a0")
     scrollbar = ttk.Scrollbar(fixtures.body, orient="vertical", command=table.yview)
@@ -944,13 +959,13 @@ def build_fixture_console(page, app, open_patch):
             else:
                 widget.grid_configure(pady=(top, bottom))
         if compact:
-            apply.configure(text="Apply")          # Figma 85:2149
-            open_patch_button.configure(text="Patch Manager")
+            apply.configure(text="Apply", style="Compact.TButton")          # Figma 85:2149
+            open_patch_button.configure(text="Patch Manager", style="Compact.TButton")
             apply.grid_configure(row=12, column=0, columnspan=1, padx=(0, 4))
             open_patch_button.grid_configure(row=12, column=1, columnspan=1, padx=0)
         else:
-            apply.configure(text="Apply patch changes")
-            open_patch_button.configure(text="Open Patch Manager")
+            apply.configure(text="Apply patch changes", style="TButton")
+            open_patch_button.configure(text="Open Patch Manager", style="TButton")
             apply.grid_configure(row=12, column=0, columnspan=2, padx=0)
             open_patch_button.grid_configure(row=13, column=0, columnspan=2, padx=0)
         stage_caption.pack_configure(pady=(0, 3 if compact else 6))
