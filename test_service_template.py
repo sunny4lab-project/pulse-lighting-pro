@@ -294,3 +294,13 @@ class ServiceOnConsoleTests(unittest.TestCase):
         deck.refresh(force=True)
         self.assertIn("2 manual overrides held", deck.status_note.cget("text"))
         app.manual_overrides = {}
+
+    def test_presets_offer_service_colours_when_the_show_has_no_palettes(self):
+        app, deck = self.app, self.deck
+        app.palettes = {}
+        deck.build_presets()
+        self.assertIn("Blue", deck.preset_buttons)
+        deck.preset_buttons["Blue"].invoke()
+        self.assertEqual(app.patch.levels["Head 1"]["Blue"], 255)
+        self.assertEqual(app.patch.levels["Par 1"]["White"], 32)        # RGBW: the common part on white
+        self.assertIn("Blue on 2 fixtures", deck.status_note.cget("text"))

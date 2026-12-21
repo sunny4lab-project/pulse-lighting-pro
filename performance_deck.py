@@ -409,14 +409,19 @@ class PerformanceDeck:
         self.refresh(force=True)
 
     def build_presets(self):
-        """Intensity steps for every fixture, then the show's colour and position palettes and its
-        ready position presets (only what the show already holds; nothing is invented)."""
+        """Intensity steps for every fixture, the show's colour and position palettes (six standard
+        service colours when it has no colour palettes yet) and its ready position presets."""
         import position_presets
         for widget in self.presets_grid.winfo_children():
             widget.destroy()
         self.preset_buttons = {}
         entries = [(f"Intensity {value} %", ("intensity", value)) for value in (100, 50, 25)]
         palettes = getattr(self.app, "palettes", {}) or {}
+        if not (palettes.get("Color") or {}):
+            # No colour palettes stored yet: the standard service colours, so colour is one tap away.
+            for name, colour in (("White", "#ffffff"), ("Warm", "#ffc890"), ("Blue", "#2050ff"),
+                                 ("Purple", "#8a3cff"), ("Red", "#ff2020"), ("Green", "#20d060")):
+                entries.append((name, ("colour", colour)))
         for category in ("Color", "Position", "Intensity"):
             for name in sorted(palettes.get(category, {})):
                 entries.append((name, ("palette", category, name)))
@@ -472,6 +477,18 @@ class PerformanceDeck:
             if names:
                 app.program_attributes(dict(values), names=names)
             self.message = f"{text} on {len(names)} fixtures" if names else f"No fixture has the attributes of {text}"
+        elif action[0] == "colour":
+            import service_template
+            look = service_template.validate_look({"name": text, "colour": action[1]})
+            groups = {}
+            for name, levels in app.patch.levels.items():
+                values = service_template.look_values(look, levels)
+                if values:
+                    groups.setdefault(tuple(sorted(values.items())), []).append(name)
+            for values, names in groups.items():          # RGB and RGBW heads get their own mix
+                app.program_attributes(dict(values), names=names)
+            changed = sum(len(n) for n in groups.values())
+            self.message = f"{text} on {changed} fixtures" if changed else "No colour fixtures in this show"
         elif action[0] == "position":
             import service_template
             self.message = service_template.recall_position(app, action[1]) or "No moving heads in this show"
