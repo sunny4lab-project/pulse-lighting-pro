@@ -150,6 +150,14 @@ class FixturePool(ttk.Frame):
         text=self.fit_caption(text,f"{len(chosen) if chosen else count} · {self.page+1}/{pages}")
         if text!=self.caption.cget("text"):
             self.caption.configure(text=text)
+        heading_key=(group,count,frozenset(chosen))
+        if heading_key!=getattr(self,"_heading_key",None):
+            self._heading_key=heading_key
+            held=sum(len(v) for v in (getattr(app,"manual_overrides",{}) or {}).values())
+            who=(f"{len(chosen)} fixture{'s' if len(chosen)!=1 else ''} selected" if chosen
+                 else f"Group {group} · {count} fixture{'s' if count!=1 else ''}")
+            if hasattr(app,"programmer_message"):
+                app.programmer_message(text=who+(f" · {held} change{'s' if held!=1 else ''} held in programmer" if held else ""))
         self.signature=(groups,group,app.programmer_selected.get(),fixture_key,chosen)
 
 
@@ -204,9 +212,18 @@ class Dial(tk.Canvas):
             angle=value/self.high*math.tau
             self.create_line(cx+math.sin(angle)*(radius-7),25-math.cos(angle)*(radius-7),
                              cx+math.sin(angle)*radius,25-math.cos(angle)*radius,fill=ACCENT,width=2)
-        label="—" if value is None else (str(value) if self.high==65535 else f"{round(value/255*100)}%")
-        self.create_text(cx,51,text=self.name,fill=TEXT,font=("Segoe UI",8))
-        self.create_text(cx,64,text=label,fill=SUBTLE,font=("Segoe UI",7))
+        # Percent for every attribute, as in Figma 85:1348 ("Pan 50%"); Exact DMX values gives raw numbers.
+        label="—" if value is None else f"{round(value/self.high*100)}%"
+        import tkinter.font as tkfont
+        name_font,value_font=("Segoe UI",8),("Segoe UI",7)
+        line=tkfont.Font(font=name_font).metrics("linespace")
+        small=tkfont.Font(font=value_font).metrics("linespace")
+        top=25+radius+3
+        self.create_text(cx,top,text=self.name,fill=TEXT,font=name_font,anchor="n")
+        self.create_text(cx,top+line,text=label,fill=SUBTLE,font=value_font,anchor="n")
+        needed=int(top+line+small+2)
+        if int(self.cget("height"))<needed:            # large text sizes: grow, never overlap or clip
+            self.configure(height=needed)
 
 
 class AttributePanel(ttk.Frame):
@@ -392,25 +409,29 @@ def build_deck(parent,app,compact=False):
         card.grid(row=0,column=index,sticky="nsew",padx=2)
         parent.columnconfigure(index,weight=1,uniform="executor")
         ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel").pack(anchor="w")
-        status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True)
-        status.pack(anchor="w")
+        # Compact (Programmer, Figma 85:1348): ten strips share the width; a long cue name wraps.
+        narrow={"width":1} if compact else {}
+        status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True,**narrow)
+        status.pack(anchor="w",fill="x" if compact else None)
+        if compact:
+            status.bind("<Configure>",lambda e:e.widget.configure(wraplength=max(30,e.width-2)))
         status.bind("<Double-Button-1>",lambda _,i=index:app.rename_cue(i))
         status.bind("<Return>",lambda _,i=index:app.rename_cue(i))
         app.executor_labels[index].append(status)
-        ttk.Button(card,text="GO",style="Go.TButton",command=lambda i=index:app.go(i)).pack(fill="x",pady=2)
+        ttk.Button(card,text="GO",style="Go.TButton",command=lambda i=index:app.go(i),**narrow).pack(fill="x",pady=2)
         fader=Fader(card,variable,50 if compact else 150)
         fader.pack()
         faders.append(fader)
         percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel")
         percent.pack()
         variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
-        flash=ttk.Button(card,text="FLASH",style="Compact.TButton")
+        flash=ttk.Button(card,text="FLASH",style="Compact.TButton",**narrow)
         flash.pack(fill="x",pady=(1,0))
         for press,release in (("<ButtonPress-1>","<ButtonRelease-1>"),("<KeyPress-space>","<KeyRelease-space>")):
             flash.bind(press,lambda _,i=index:app.flash_on(i))
             flash.bind(release,lambda _:app.flashes.clear())
         flash.bind("<Leave>",lambda _:app.flashes.clear())
-        ttk.Button(card,text="Store",style="Compact.TButton",command=lambda i=index:app.store(i)).pack(fill="x",pady=(1,0))
+        ttk.Button(card,text="Store",style="Compact.TButton",command=lambda i=index:app.store(i),**narrow).pack(fill="x",pady=(1,0))
     return faders
 
 

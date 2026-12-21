@@ -131,9 +131,20 @@ class EnterpriseConsole(FullStudio):
         panel=ttk.Frame(tabs,padding=10)
         tabs.insert(0,panel,text="Enterprise programmer")
         tabs.select(panel)
-        panel.rowconfigure(0,weight=1)
+        # Figma 85:1348: heading with the selection state, Release programmer and Store cue.
+        from enterprise_theme import workspace_header
+        heading=ttk.Frame(panel); heading.grid(row=0,column=0,sticky="ew")
+        actions=workspace_header(heading,"Program / programmer","Programmer",
+                                 "Select fixtures, set attributes, store cues")
+        self.programmer_subtitle=actions.master.winfo_children()[0].winfo_children()[2]
+        ttk.Button(actions,text="Store cue",style="Active.Compact.TButton",
+                   command=self.store_next_cue).pack(side="right")
+        ttk.Button(actions,text="Release programmer",style="Compact.TButton",
+                   command=lambda:self.programmer_message(self.release_overrides())).pack(side="right",padx=(0,8))
+        self.programmer_heading=heading
+        panel.rowconfigure(1,weight=1)
         panel.columnconfigure(0,weight=1)
-        body=ttk.Frame(panel); body.grid(row=0,column=0,sticky="nsew")
+        body=ttk.Frame(panel); body.grid(row=1,column=0,sticky="nsew")
         left_column,left=scroll_column(body,"left",232)
         ttk.Label(left,text="GROUPS / FIXTURE POOL",style="Section.TLabel").pack(anchor="w",pady=(0,2))
         self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
@@ -243,13 +254,13 @@ class EnterpriseConsole(FullStudio):
         restore.pack(fill="x",pady=2)
         ttk.Button(restore,text="Preview blackout",style="Compact.TButton",command=lambda:self.set_black(True)).pack(side="left")
         ttk.Button(restore,text="Restore preview",style="Compact.TButton",command=lambda:self.set_black(False)).pack(side="left")
-        bottom=ttk.Frame(panel); bottom.grid(row=1,column=0,sticky="ew",pady=(4,2))
+        bottom=ttk.Frame(panel); bottom.grid(row=2,column=0,sticky="ew",pady=(4,2))
         ttk.Label(bottom,text="EXECUTOR BANK",style="Section.TLabel").pack(side="left",padx=(0,5))
         ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
         ttk.Label(bottom,text="Grand master").pack(side="left",padx=8)
         ttk.Spinbox(bottom,from_=0,to=100,textvariable=self.master,width=5,state="readonly").pack(side="left")
         lower=ttk.Frame(panel)
-        lower.grid(row=2,column=0,sticky="ew")
+        lower.grid(row=3,column=0,sticky="ew")
         lower.columnconfigure(0,weight=1)
         lower.columnconfigure(1,weight=0)
         playback=ttk.Frame(lower)
@@ -361,10 +372,12 @@ class EnterpriseConsole(FullStudio):
                 executor_shell.pack_forget()
                 lower.grid_remove()
                 bottom.grid_remove()
+                heading.grid_remove()          # the Visualizer is its own page, not "Programmer"
             else:
                 executor_shell.pack(fill="x")
                 bottom.grid()
                 lower.grid()
+                heading.grid()
             adjust_panels()
         ttk.Button(bottom,text="Attributes / fixtures",style="Compact.TButton",command=toggle_attributes).pack(side="right")
         panel.bind("<Configure>",adjust_panels,add="+")
@@ -781,6 +794,28 @@ class EnterpriseConsole(FullStudio):
                 if hasattr(self,"timeline_refresh"):
                     self.timeline_refresh()
             self.refresh_table()
+    def store_next_cue(self):
+        """Store cue (Programmer heading): record into the first empty executor of this bank."""
+        try: bank=self.bank.get()
+        except tk.TclError: return None
+        free=next((i for i in range(len(self.live_vars)) if (bank,i) not in self.cues),None)
+        if free is None:
+            self.programmer_message(None,f"Bank {bank} is full: store on an executor to replace a cue")
+            return None
+        if not self.command_allowed("record"):
+            return None
+        self.store(free)
+        self.sync_faders()
+        self.programmer_message(None,f"Stored cue {free+1:02d} in bank {bank}")
+        return free
+
+    def programmer_message(self,count=None,text=None):
+        if text is None:
+            text=f"Released {count} override{'s' if count!=1 else ''} to the cue" if count else "Nothing to release"
+        label=getattr(self,"programmer_subtitle",None)
+        if label is not None:
+            label.configure(text=text)
+
     def store(self,i):
         # Recording a cue is programming, not patching: it is allowed while output is live.
         if not self.command_allowed("record"):
