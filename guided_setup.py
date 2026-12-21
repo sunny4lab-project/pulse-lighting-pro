@@ -27,8 +27,19 @@ def build_setup_header(parent, app, select_step):
     titles = tk.Frame(header, background=M.bg)
     titles.grid(row=0, column=0, sticky="w")
     label(titles, "Hardware setup", role="display", bg=M.bg).pack(anchor="w")
-    label(titles, "Connect your interface, patch your fixtures and check your DMX route.",
-          role="label", fg=M.muted, bg=M.bg).pack(anchor="w")
+    hint = label(titles, "Connect your interface, patch your fixtures and check your DMX route.",
+                 role="label", fg=M.muted, bg=M.bg)
+    hint.pack(anchor="w")
+
+    def wrap_hint(_event=None):
+        # beside the Scan / Text size buttons on a small window: wrap, never clip
+        try:
+            width = header.winfo_width() - actions.winfo_reqwidth() - 16
+            if width > 120 and str(hint.cget("wraplength")) != str(width):
+                hint.configure(wraplength=width, justify="left")
+        except tk.TclError:
+            pass
+    header.bind("<Configure>", wrap_hint, add="+")
     actions = tk.Frame(header, background=M.bg)
     actions.grid(row=0, column=1, sticky="ne")
     header.columnconfigure(0, weight=1)

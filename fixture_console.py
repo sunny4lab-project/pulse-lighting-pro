@@ -412,10 +412,28 @@ def build_fixture_console(page, app, open_patch):
     fit_tree_headings(table)
     table.tag_configure("conflict", foreground="#ff8a9a")
     table.tag_configure("live", foreground="#5de1a0")
+    import design_system as ds
+
+    def name_widths(kind="scale"):
+        # long fixture names keep a readable width; the table scrolls sideways instead of clipping
+        if kind != "scale":
+            return
+        scale = max(1.0, ds.SYSTEM.scale)
+        try:
+            for column in ("Name", "Type"):     # never below the heading's own width
+                need = round(120 * scale)
+                if int(table.column(column, "minwidth")) < need:
+                    table.column(column, minwidth=need)
+        except tk.TclError:
+            pass
+    name_widths()
+    ds.SYSTEM.listeners.append(name_widths)
     scrollbar = ttk.Scrollbar(fixtures.body, orient="vertical", command=table.yview)
-    table.configure(yscrollcommand=scrollbar.set)
+    sideways = ttk.Scrollbar(fixtures.body, orient="horizontal", command=table.xview)
+    table.configure(yscrollcommand=scrollbar.set, xscrollcommand=sideways.set)
     footer_row = ttk.Frame(fixtures.body)
     footer_row.pack(side="bottom", fill="x", pady=(4, 0))
+    sideways.pack(side="bottom", fill="x")
     footer = ttk.Label(footer_row, style="Muted.TLabel")
     footer.pack(side="left")
     page_next = ttk.Button(footer_row, text="›", width=2, style="Compact.TButton")
@@ -604,8 +622,15 @@ def build_fixture_console(page, app, open_patch):
                 artwork.configure(image=image)
             cuts = (.15, .31, .79) if compact else (.158, .395, .805)
             edges = [0, *(round(width * cut) for cut in cuts), width]
+            import design_system as ds
+            scale = ds.SYSTEM.scale
+            keeps = [(3, properties.winfo_reqwidth())]
+            if scale > 1.05:
+                # Larger text on a small window: the library and preview keep a readable width
+                # (their titles and type names were cut at 1280x720, 125 %); the controls give way.
+                keeps += [(0, round(196 * scale)), (1, round(188 * scale))]
             widths = keep_inside([right - left for left, right in zip(edges, edges[1:])], width,
-                                 (3, properties.winfo_reqwidth()))
+                                 keeps, minimum=round(120 * max(1.0, scale)))
         else:
             edges = [0, round(width * .805), width]
             widths = keep_inside([right - left for left, right in zip(edges, edges[1:])], width,

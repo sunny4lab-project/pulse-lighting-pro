@@ -396,7 +396,8 @@ def fit_tree_headings(tree, padding=22):
             for column in ("#0",) + tuple(tree["columns"]):
                 if column == "#0" and "tree" not in str(tree.cget("show")):
                     continue
-                need = font.measure(tree.heading(column, "text")) + padding
+                # heading padding and border grow with the text size too
+                need = font.measure(tree.heading(column, "text")) + round(padding * max(1.0, ds.SYSTEM.scale)) + 6
                 if int(tree.column(column, "minwidth")) < need:
                     tree.column(column, minwidth=need)
                 if int(tree.column(column, "width")) < need:

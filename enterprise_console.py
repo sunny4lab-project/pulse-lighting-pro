@@ -300,12 +300,31 @@ class EnterpriseConsole(FullStudio):
                                           command=lambda:self.set_black(True))
         self.executor_blackout.pack(side="left")
         from enterprise_theme import wrap_in
-        wrap_in(ttk.Label(body,text="Executor assignments follow the selected cue bank. Double-click a name to rename the cue.",
-                          style="Muted.TLabel",justify="left"),body).pack(side="bottom",anchor="w",pady=(8,0))
+        bank_hint=wrap_in(ttk.Label(body,text="Executor assignments follow the selected cue bank. Double-click a name to rename the cue.",
+                                    style="Muted.TLabel",justify="left"),body)
+        bank_hint.pack(side="bottom",anchor="w",pady=(8,0))
         strip=ttk.Frame(body)
         strip.pack(fill="both",expand=True)
         from enterprise_controls import build_bank
         self.live_faders=build_bank(strip,self)
+        def fit_bank_height(event):
+            # A short window (1280x720 at 125 %): the hint and the subtitle give their lines to the
+            # strips, so a two-line cue name and the fader keep their room. Nothing else changes.
+            import design_system as ds
+            if event.widget is not live:
+                return
+            short=event.height<540*max(1.0,ds.SYSTEM.scale)
+            for widget,options in ((bank_hint,{"side":"bottom","anchor":"w","pady":(8,0)}),
+                                   (self.executor_subtitle,{"anchor":"w"})):
+                try:
+                    if short and widget.winfo_manager():
+                        widget._fit_pack=widget.pack_info(); widget.pack_forget()
+                    elif not short and not widget.winfo_manager() and hasattr(widget,"_fit_pack"):
+                        info={k:v for k,v in widget._fit_pack.items() if k!="in"}
+                        widget.pack(in_=widget._fit_pack["in"],**info)
+                except tk.TclError:
+                    pass
+        live.bind("<Configure>",fit_bank_height,add="+")
         def bank_caption(*_):
             try: number=self.bank.get()
             except tk.TclError: return
@@ -329,8 +348,22 @@ class EnterpriseConsole(FullStudio):
         ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
         stage_only=False
         attributes_visible=None
+        executors_visible=None              # None: follow the window height
         def adjust_panels(_event=None):
-            narrow=panel.winfo_width()<1000
+            import design_system as ds
+            scale=max(1.0,ds.SYSTEM.scale)
+            # Thresholds in design pixels: at 125-200 % text a 1280x720 window is a small screen.
+            narrow=panel.winfo_width()<1000*scale
+            short=panel.winfo_height()<500*scale
+            show_executors=not stage_only and (not short if executors_visible is None else executors_visible)
+            if show_executors and not lower.winfo_manager():
+                lower.grid()
+            elif not show_executors and lower.winfo_manager():
+                lower.grid_remove()
+            try:
+                executors_button.configure(text="▾ Executors" if show_executors else "▸ Executors")
+            except (NameError,tk.TclError):
+                pass
             show_attributes=not stage_only and (not narrow if attributes_visible is None else attributes_visible)
             show_pool=not stage_only and (not narrow or not show_attributes)
             for widget,show,edge in ((left_column,show_pool,"left"),(right_column,show_attributes,"right")):
@@ -342,6 +375,10 @@ class EnterpriseConsole(FullStudio):
                 self.output_monitor.grid_remove()
             else:
                 self.output_monitor.grid()
+        def toggle_executors():
+            nonlocal executors_visible
+            executors_visible=not bool(lower.winfo_manager())
+            adjust_panels()
         def toggle_attributes():
             nonlocal attributes_visible
             attributes_visible=not bool(right_column.winfo_manager())
@@ -363,6 +400,12 @@ class EnterpriseConsole(FullStudio):
                 heading.grid()
             adjust_panels()
         ttk.Button(bottom,text="Attributes / fixtures",style="Compact.TButton",command=toggle_attributes).pack(side="right")
+        # On a short window (1280x720 at 125 %) the executor strip would squeeze the programmer
+        # panels to nothing; it folds away here and stays one click away (and on Executors).
+        executors_button=ttk.Button(bottom,text="▾ Executors",style="Compact.TButton",command=toggle_executors)
+        executors_button.pack(side="right",padx=(0,6))
+        import fluid_text
+        fluid_text.flow(bottom)               # continues on a second line when the window is narrow
         panel.bind("<Configure>",adjust_panels,add="+")
         install_chrome(self,tabs,str(panel),focus_stage)
         # Every table: headings at least as wide as their text at the current text size.
@@ -926,6 +969,9 @@ class EnterpriseConsole(FullStudio):
             for label in labels:
                 if label.cget("text")!=state:
                     label.configure(text=state)
+                    fit=getattr(label.master.master,"_fit_words",None)
+                    if fit:
+                        fit()
                 label.configure(style="Active.Executor.TLabel" if key==self.active_cue else "Executor.TLabel")
     def rename_cue(self,slot):
         try: key=self.bank.get(),slot

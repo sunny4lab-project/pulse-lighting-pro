@@ -433,6 +433,34 @@ def build_deck(parent,app,compact=False):
             flash.bind(release,lambda _:app.flashes.clear())
         flash.bind("<Leave>",lambda _:app.flashes.clear())
         ttk.Button(card,text="Store",style="Compact.TButton",command=lambda i=index:app.store(i),**narrow).pack(fill="x",pady=(1,0))
+    if compact:
+        def fit_words():
+            """The ten strips share the width, but never get narrower than "FLASH" or the longest
+            word of a cue name: a name wraps between words ("Worship" not "Worshi / p") and the
+            strip scrolls sideways instead (1366x768 and smaller windows at 125 % and up)."""
+            import tkinter.font as tkfont
+            style=ttk.Style(parent)
+            try:
+                words=[]
+                for card in parent.grid_slaves():
+                    for child in card.pack_slaves():
+                        if isinstance(child,ttk.Label) or (isinstance(child,ttk.Button) and child.cget("text")=="FLASH"):
+                            font=tkfont.Font(root=parent,font=style.lookup(child.cget("style") or child.winfo_class(),"font")
+                                             or "TkDefaultFont")
+                            for word in str(child.cget("text")).split():
+                                words.append(font.measure(word)+(28 if isinstance(child,ttk.Button) else 10))
+                import design_system as ds
+                # at 100 % the ten strips fit the Figma 1280 frame as drawn; larger text needs room
+                need=max(words,default=0) if ds.SYSTEM.scale>1.05 else 0
+                for index in range(len(app.live_vars)):
+                    if int(parent.columnconfigure(index)["minsize"])!=need:
+                        parent.columnconfigure(index,minsize=need)
+            except tk.TclError:
+                pass
+        parent._fit_words=fit_words
+        fit_words()
+        import design_system as ds
+        ds.SYSTEM.listeners.append(lambda kind: kind=="scale" and parent.winfo_exists() and fit_words())
     return faders
 
 

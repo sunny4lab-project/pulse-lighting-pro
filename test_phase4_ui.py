@@ -81,6 +81,38 @@ class ConsoleLayoutTests(unittest.TestCase):
         self.assertGreater(len(rows), 1)
         app.stage_views = []
 
+    def test_saved_views_stay_inside_the_pane_while_the_window_is_resized(self):
+        import design_system as ds
+        import stage_views
+        app = self.app
+        panels = app.visualizer_panels
+        app.stage_views = [stage_views.capture(f"Saved view with a long name {n}", "3D", (0.6, 0.3), 1.0, (0, 0),
+                                               set()) for n in range(stage_views.MAX_VIEWS)]
+        app.select_workspace("Enterprise programmer", "Visualizer")
+        try:
+            for scale in (100, 125):
+                ds.SYSTEM.set_scale(scale)
+                for size in ("1920x1080", "1280x720", "1600x900", "1366x768", "1280x720"):
+                    with self.subTest(scale=scale, size=size):
+                        self.show(size)
+                        panels.show(True)
+                        panels.refresh_views()
+                        for _ in range(15):
+                            self.root.update()
+                        panels.refresh_views()        # the Visualizer's own refresh tick
+                        self.root.update()
+                        right = panels.cards.winfo_rootx() + panels.cards.winfo_width()
+                        cards = [card for card, _title, _view in panels.card_widgets]
+                        self.assertEqual(len(cards), stage_views.MAX_VIEWS)
+                        for card in cards:
+                            self.assertTrue(card.winfo_ismapped())
+                            self.assertLessEqual(card.winfo_rootx() + card.winfo_reqwidth(), right + 1)
+                        drawn = [canvas for canvas, _view in panels.thumbnails if canvas.find_all()]
+                        self.assertEqual(len(drawn), len(cards))     # every thumbnail has its picture
+        finally:
+            ds.SYSTEM.set_scale(100)
+            app.stage_views = []
+
     def test_executor_bank_fits_1280_without_scrolling(self):
         app = self.app
         app.select_workspace("Live Console", "Executors")

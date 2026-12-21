@@ -21,6 +21,9 @@ def build_dashboard(page, app):
         value.pack(anchor="w")
         detail = ttk.Label(card, style="Muted.TLabel")
         detail.pack(anchor="w")
+        from enterprise_theme import wrap_in
+        wrap_in(value, card, 14)             # "Output Disarmed" wraps in a narrow card, not clipped
+        wrap_in(detail, card, 14)
         summaries.append((value, detail))
 
     middle = ttk.Panedwindow(page, orient="horizontal")
@@ -41,7 +44,17 @@ def build_dashboard(page, app):
     queue.heading("#0", text="Cue")
     queue.heading("state", text="State")
     queue.column("#0", width=140)
-    queue.column("state", width=80, stretch=False)
+    import design_system as ds
+    queue.column("state", width=round(96 * max(1.0, ds.SYSTEM.scale)), minwidth=80, stretch=False)
+
+    def size_state(kind=None):
+        if kind not in (None, "scale"):
+            return
+        try:
+            queue.column("state", width=round(96 * max(1.0, ds.SYSTEM.scale)))
+        except tk.TclError:
+            pass
+    ds.SYSTEM.listeners.append(size_state)
     queue.pack(fill="both", expand=True)
     queue.tag_configure("active", background="#14323f", foreground="#55ebf0")
     queue.tag_configure("next", foreground="#e9ba73")

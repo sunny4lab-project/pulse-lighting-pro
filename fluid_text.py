@@ -69,11 +69,106 @@ def _strips(content):
             slaves = widget.grid_slaves()
             if len(slaves) < 3 or widget.pack_slaves() or not widget.winfo_manager():
                 continue
-            if len({int(c.grid_info()["row"]) for c in slaves}) == 1:
+            if len({int(c.grid_info()["row"]) for c in slaves}) == 1 and not all(
+                    isinstance(c, _CARDS) for c in slaves):
                 found.append(widget)
         except (tk.TclError, KeyError, ValueError):
             continue
     return found
+
+
+_CARDS = (tk.Frame, ttk.Frame, ttk.Labelframe, tk.LabelFrame)
+
+
+def _free_columns(grid, used, total):
+    """Columns emptied by a wrap must not keep a share of the width: a uniform group would size
+    them like the others, so the page would not get narrower. Originals are kept for unwrap."""
+    saved = getattr(grid, "_fluid_column_options", None)
+    if saved is None:
+        saved = grid._fluid_column_options = {
+            index: {k: grid.columnconfigure(index)[k] for k in ("weight", "uniform", "minsize")}
+            for index in range(total)}
+    for index in range(total):
+        if index >= used:
+            grid.columnconfigure(index, weight=0, uniform="", minsize=0)
+        elif index in saved:
+            grid.columnconfigure(index, **saved[index])
+
+
+def _restore_columns(grid):
+    for index, options in getattr(grid, "_fluid_column_options", {}).items():
+        try:
+            grid.columnconfigure(index, **options)
+        except tk.TclError:
+            pass
+    if hasattr(grid, "_fluid_column_options"):
+        del grid._fluid_column_options
+
+
+def _card_grids(content):
+    """Frames whose gridded children are cards side by side in two or more columns (Settings,
+    Show Control, Scenes): on a narrow window they stack in fewer columns instead of widening
+    the page."""
+    found, stack = [], [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            stack.extend(widget.winfo_children())
+            if not isinstance(widget, (tk.Frame, ttk.Frame)) or not widget.winfo_manager():
+                continue
+            slaves = [c for c in widget.grid_slaves() if c.winfo_manager() == "grid"]
+            if len(slaves) < 2 or widget.pack_slaves() or not all(isinstance(c, _CARDS) for c in slaves):
+                continue
+            columns = {int(c.grid_info()["column"]) for c in slaves}
+            if len(columns) >= 2 or hasattr(widget, "_fluid_cards"):
+                found.append(widget)
+        except (tk.TclError, KeyError, ValueError):
+            continue
+    return found
+
+
+def _wrap_cards(grid):
+    """One column fewer (row by row, in reading order); a card spanning the row keeps its own row."""
+    slaves = [c for c in grid.grid_slaves() if c.winfo_manager() == "grid"]
+    infos = getattr(grid, "_fluid_cards", None)
+    if infos is None:
+        infos = [(c, dict(c.grid_info())) for c in slaves]
+    order = sorted(infos, key=lambda ci: (int(ci[1]["row"]), int(ci[1]["column"])))
+    now = max((int(i["column"]) + int(i.get("columnspan", 1)) for _c, i in order), default=1)
+    current = getattr(grid, "_fluid_columns_now", now)
+    if current <= 1:
+        return False
+    columns = current - 1
+    grid._fluid_cards = infos
+    grid._fluid_columns_now = columns
+    _free_columns(grid, columns, max(now, len(getattr(grid, "_fluid_column_options", {}))))
+    row = column = 0
+    for child, info in order:
+        span = int(info.get("columnspan", 1))
+        if span > 1 or span >= columns:
+            if column:
+                row, column = row + 1, 0
+            child.grid_configure(row=row, column=0, columnspan=columns)
+            row += 1
+            continue
+        child.grid_configure(row=row, column=column, columnspan=1)
+        column += 1
+        if column >= columns:
+            row, column = row + 1, 0
+    return True
+
+
+def _unwrap_cards(grid):
+    for child, info in getattr(grid, "_fluid_cards", ()):
+        try:
+            child.grid_configure(row=info["row"], column=info["column"],
+                                 columnspan=info.get("columnspan", 1))
+        except tk.TclError:
+            pass
+    _restore_columns(grid)
+    for name in ("_fluid_cards", "_fluid_columns_now"):
+        if hasattr(grid, name):
+            delattr(grid, name)
 
 
 def _wrap_strip(strip, excess):
@@ -86,6 +181,7 @@ def _wrap_strip(strip, excess):
     strip._fluid_grid = infos
     for index, (child, info) in enumerate(infos):
         child.grid_configure(row=index // columns, column=index % columns)
+    _free_columns(strip, columns, len(slaves))
     return True
 
 
@@ -95,6 +191,7 @@ def _unwrap_strip(strip):
             child.grid_configure(row=info["row"], column=info["column"])
         except tk.TclError:
             pass
+    _restore_columns(strip)
     if hasattr(strip, "_fluid_grid"):
         del strip._fluid_grid
 
@@ -258,6 +355,9 @@ def fit_width(content, available, rounds=24):
         for strip in _strips(content):
             if strip not in stuck:
                 options.append((strip.winfo_reqwidth(), "strip", strip))
+        for grid in _card_grids(content):
+            if grid not in stuck:
+                options.append((grid.winfo_reqwidth(), "cards", grid))
         for tree in _trees(content):
             if tree not in stuck:
                 options.append((tree.winfo_reqwidth(), "tree", tree))
@@ -272,6 +372,8 @@ def fit_width(content, available, rounds=24):
             done = _wrap_row(widget, content, available, excess)
         elif kind == "strip":
             done = _wrap_strip(widget, excess)
+        elif kind == "cards":
+            done = _wrap_cards(widget)
         elif kind == "tree":
             done = _narrow_tree(widget, excess)
         else:
@@ -292,6 +394,8 @@ def fit_width(content, available, rounds=24):
                 _unwrap_row(widget)
             if done and kind == "strip":
                 _unwrap_strip(widget)
+            if done and kind == "cards":
+                _unwrap_cards(widget)
             if done and kind == "label":
                 widget.configure(wraplength=previous)
                 if widget._fluid_wrap == previous and previous in ("", "0"):
@@ -320,6 +424,8 @@ def unwrap(content, available):
                 _unwrap_row(widget)
             if hasattr(widget, "_fluid_grid"):
                 _unwrap_strip(widget)
+            if hasattr(widget, "_fluid_cards"):
+                _unwrap_cards(widget)
             if hasattr(widget, "_fluid_width"):
                 widget.configure(width=widget._fluid_width)
                 del widget._fluid_width
@@ -387,20 +493,60 @@ def short_texts(container, pairs, *more):
 def flow(row):
     """A side-by-side row inside a pane that may be narrower than the row: its controls continue
     on a second line instead of being squeezed, and come back to one line when there is room."""
-    state = {"need": 0}
+    state = {"need": 0, "job": None, "watched": set()}
+
+    def layout(width):
+        if width < 2:
+            return
+        if not hasattr(row, "_fluid_pack"):
+            need = row.winfo_reqwidth()
+            if need > width + 1:
+                state["need"] = need
+                _wrap_lines(row, width)
+        elif width >= state["need"] + 8:
+            _unwrap_row(row)
+        elif any(h.winfo_reqwidth() > width + 1 and len(h.pack_slaves()) > 1
+                 for h in row.pack_slaves() if getattr(h, "_fluid_holder", False)) \
+                and state.get("rewrapped") != (width, row.winfo_reqwidth()):
+            # a control grew after the wrap (a count, a longer caption): lay the lines out again
+            _unwrap_row(row)
+            row.update_idletasks()
+            state["need"] = row.winfo_reqwidth()
+            _wrap_lines(row, width)
+            state["rewrapped"] = (width, row.winfo_reqwidth())    # once per width and content
+        watch()
 
     def fit(event):
         try:
-            if not hasattr(row, "_fluid_pack"):
-                need = row.winfo_reqwidth()
-                if need > event.width + 1:
-                    state["need"] = need
-                    _wrap_lines(row, event.width)
-            elif event.width >= state["need"] + 8:
-                _unwrap_row(row)
+            layout(event.width)
         except tk.TclError:
             pass
+
+    def later(_event=None):
+        if state["job"] is None:
+            def run():
+                state["job"] = None
+                try:
+                    layout(row.winfo_width())
+                except tk.TclError:
+                    pass
+            try:
+                state["job"] = row.after_idle(run)
+            except tk.TclError:
+                state["job"] = None
+
+    def watch():
+        try:
+            children = row.winfo_children()
+        except tk.TclError:
+            return
+        for child in children:
+            if getattr(child, "_fluid_holder", False) or child in state["watched"]:
+                continue
+            state["watched"].add(child)
+            child.bind("<Configure>", later, add="+")
     row.bind("<Configure>", fit, add="+")
+    watch()
     return row
 
 
@@ -411,7 +557,9 @@ def _wrap_lines(row, width):
         return False
     lines, line, used = [], [], 0
     for child, info in infos:
-        need = child.winfo_reqwidth() + 4
+        pad = info.get("padx", 0)
+        pad = sum(int(float(v)) for v in (pad if isinstance(pad, (tuple, list)) else str(pad).split()))
+        need = child.winfo_reqwidth() + pad + 4
         if line and used + need > width - 4:
             lines.append(line)
             line, used = [], 0

@@ -63,6 +63,7 @@ class VisualizerPanels:
         self.layer_signature = None
         self.view_signature = None
         self.thumbnails = []
+        self.thumbnail_pending = set()
         self.card_widgets = []
         self.thumbnail_due = 0.0
         self.thumbnail_look = None
@@ -350,12 +351,17 @@ class VisualizerPanels:
             self.thumbnail_look = look
             for canvas, view in self.thumbnails:
                 self.render_thumbnail(canvas, view)
+        elif self.thumbnail_pending:
+            for canvas, view in self.thumbnails:
+                if canvas in self.thumbnail_pending:
+                    self.render_thumbnail(canvas, view)
 
     def build_cards(self, views):
         for child in self.cards.winfo_children():
             child.destroy()
         self.thumbnails = []
         self.card_widgets = []
+        self.thumbnail_pending = set()
         if not views:
             import design_system as ds
             ttk.Label(self.cards, text="Set up a camera and choose Save view to keep it with the show.",
@@ -398,7 +404,9 @@ class VisualizerPanels:
             width = self.cards.winfo_width()
         except tk.TclError:
             return
-        per_row = max(1, (width if width > 1 else 680) // 166)
+        # measured, so larger text (wider buttons and captions) still fits the pane
+        step = max(166, max(card.winfo_reqwidth() for card in cards) + 6)
+        per_row = max(1, (width if width > 1 else 680) // step)
         for index, card in enumerate(cards):
             row, column = divmod(index, per_row)
             info = card.grid_info()
@@ -410,7 +418,10 @@ class VisualizerPanels:
         """Draw the current look from a saved camera without disturbing the main stage."""
         app = self.app
         if not canvas.winfo_viewable() or canvas.winfo_width() < 50:
-            return
+            # not on screen yet (just built, or the pane is being resized): drawn as soon as it is
+            self.thumbnail_pending.add(canvas)
+            return False
+        self.thumbnail_pending.discard(canvas)
         names = ("stage_hits", "stage_markers", "stage_world", "stage_camera", "stage_geometry_key",
                  "stage_render_key", "last_stage_canvas")
         saved = {name: getattr(app, name, None) for name in names}
@@ -421,4 +432,5 @@ class VisualizerPanels:
             app.stage_canvas_override.pop(canvas, None)
             for name, value in saved.items():
                 setattr(app, name, value)
+        return True
 

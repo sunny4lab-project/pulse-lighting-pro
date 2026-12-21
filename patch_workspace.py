@@ -82,6 +82,8 @@ class PatchWorkspace:
             button.pack(side="left", padx=1)
             self.range_buttons[start] = button
         ttk.Label(tools, text=f"{COLUMNS} addresses per row", style="Muted.TLabel").pack(side="right")
+        import fluid_text
+        fluid_text.flow(tools)
         self.map = tk.Canvas(chart, height=ROWS * 26 + 8, background=CANVAS, highlightthickness=0)
         self.map.pack(fill="both", expand=True, pady=(6, 4))
         self.map.bind("<Configure>", lambda _e: self.refresh(force=True))
@@ -89,9 +91,12 @@ class PatchWorkspace:
         self.legend = ttk.Frame(chart)
         self.legend.pack(fill="x")
 
-        side = ttk.Frame(middle)
-        side.pack(side="right", fill="y", padx=(8, 0))
-        ttk.Frame(side, width=300, height=1).pack()
+        # Packed before the map, so on a narrow window the map (which redraws to its width) gives
+        # way and the universe and routing cards keep theirs; the column scrolls when the window
+        # is short (they were cut off at 1280x720, 125 %).
+        from enterprise_theme import scroll_column
+        side_shell, side = scroll_column(middle, "right", 316)
+        side_shell.pack_configure(padx=(8, 0), before=chart)
         universes = ttk.LabelFrame(side, text="Universes", padding=6)
         universes.pack(fill="x")
         self.universe_list = ttk.Frame(universes)
@@ -276,19 +281,41 @@ class PatchWorkspace:
     def draw_legend(self, members, colors):
         for child in self.legend.winfo_children():
             child.destroy()
-        shown = [f for f in members if self.page_start <= f.address < self.page_start + 256][:6]
-        for fixture in shown:
-            dot = tk.Canvas(self.legend, width=10, height=10, background="#0d1823", highlightthickness=0)
+        on_page = [f for f in members if self.page_start <= f.address < self.page_start + 256]
+        items = []
+        for fixture in on_page[:6]:
+            item = ttk.Frame(self.legend)
+            dot = tk.Canvas(item, width=10, height=10, background="#0d1823", highlightthickness=0)
             dot.create_oval(2, 2, 9, 9, fill=colors[fixture.name], outline="")
             dot.pack(side="left", padx=(8, 3))
-            ttk.Label(self.legend, text=fixture.name, style="Muted.TLabel").pack(side="left")
-        remaining = len([f for f in members if self.page_start <= f.address < self.page_start + 256]) - len(shown)
-        if remaining > 0:
-            ttk.Label(self.legend, text=f"+{remaining} more", style="Muted.TLabel").pack(side="left", padx=8)
-        dot = tk.Canvas(self.legend, width=10, height=10, background="#0d1823", highlightthickness=0)
+            ttk.Label(item, text=fixture.name, style="Muted.TLabel").pack(side="left")
+            item.pack(side="left")
+            items.append(item)
+        more = ttk.Label(self.legend, style="Muted.TLabel")
+        unassigned = ttk.Frame(self.legend)
+        dot = tk.Canvas(unassigned, width=10, height=10, background="#0d1823", highlightthickness=0)
         dot.create_oval(2, 2, 9, 9, fill=EMPTY, outline="#3b4b5c")
         dot.pack(side="left", padx=(12, 3))
-        ttk.Label(self.legend, text="Unassigned", style="Muted.TLabel").pack(side="left")
+        ttk.Label(unassigned, text="Unassigned", style="Muted.TLabel").pack(side="left")
+        unassigned.pack(side="right")
+
+        def remaining():
+            count = len(on_page) - len(items)
+            more.configure(text=f"+{count} more" if count > 0 else "")
+            if count > 0 and not more.winfo_manager():
+                more.pack(side="left", padx=8)
+        remaining()
+        # Only as many names as the map is wide: "Unassigned" was cut off at 1440x900.
+        try:
+            width = self.legend.winfo_width()
+            if width > 50:
+                self.legend.update_idletasks()
+                while items and self.legend.winfo_reqwidth() > width:
+                    items.pop().destroy()
+                    remaining()
+                    self.legend.update_idletasks()
+        except tk.TclError:
+            pass
 
     def draw_universes(self, fixtures, live, routes, selected):
         for child in self.universe_list.winfo_children():

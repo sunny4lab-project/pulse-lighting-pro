@@ -73,7 +73,10 @@ class OutputMonitor:
         side = self.side = tk.Frame(body, background=M.panel, highlightthickness=1, highlightbackground=M.border,
                                     padx=px(16), pady=px(14), width=px(272))
         side.pack(side="right", fill="y", padx=(px(14), 0))
-        side.pack_propagate(False)
+        # Fixed width (the labels wrap at 240 px) but the height follows the text: a long profile
+        # channel name used to push the slot facts below the panel (owner's 19-channel heads).
+        self.side_width = tk.Frame(side, width=px(240), height=1, background=M.panel)
+        self.side_width.pack()
         self.slot_title = label(side, role="label.bold", fg=M.accent)
         self.slot_title.pack(fill="x")
         self.slot_name = label(side, role="section", wraplength=px(240))
@@ -107,6 +110,7 @@ class OutputMonitor:
             self.frame.configure(padx=px(17), pady=px(16))
             self.canvas.configure(height=px(228))
             self.side.configure(width=px(272), padx=px(16), pady=px(14))
+            self.side_width.configure(width=px(240))
             for widget in (self.slot_name, self.slot_facts, self.confirm, self.stats):
                 widget.configure(wraplength=px(240))
         except tk.TclError:

@@ -26,6 +26,11 @@ def child(size, scale, theme, out):
     root = tk.Tk(); root.geometry(f"{w}x{h}+0+0")
     app = enterprise_console.EnterpriseConsole(root); root.geometry(f"{w}x{h}+0+0"); root.update()
     d = tempfile.mkdtemp(); show = Path(d) / "Sunday Service.json"; write_church_demo(show)
+    if os.environ.get("PULSE_CHECK_SHOW"):
+        # a copy of another show (for example long fixture and cue names); the original is not opened
+        import shutil
+        show = Path(d) / Path(os.environ["PULSE_CHECK_SHOW"]).name
+        shutil.copyfile(os.environ["PULSE_CHECK_SHOW"], show)
     with patch("enterprise_console.filedialog.askopenfilename", return_value=str(show)), \
          patch("enterprise_console.messagebox.askyesno", return_value=True):
         app.open_project()
@@ -168,8 +173,11 @@ def main():
     parser.add_argument("--scale", default="100")
     parser.add_argument("--theme", default="Midnight")
     parser.add_argument("--json")
+    parser.add_argument("--show", help="check with a copy of this show instead of the demo")
     parser.add_argument("--child", nargs=4, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.show:
+        os.environ["PULSE_CHECK_SHOW"] = os.path.abspath(args.show)
     if args.child:
         child(*args.child)
         return 0

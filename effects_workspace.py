@@ -78,7 +78,7 @@ class EffectsWorkspace:
         self.library_frame = shell
         self.library_title = shell.tag
         self.kind_filter = tk.StringVar(value="All types")
-        filter_box = ttk.Combobox(library, textvariable=self.kind_filter, state="readonly", width=24,
+        filter_box = ttk.Combobox(library, textvariable=self.kind_filter, state="readonly", width=18,
                                   values=("All types", "Movement", "Colour", "Intensity", "My presets"))
         filter_box.pack(fill="x", pady=(0, 4))
         filter_box.bind("<<ComboboxSelected>>", lambda _e: self.fill_library())
@@ -110,7 +110,7 @@ class EffectsWorkspace:
             if wanted in ("All types", "My presets", fx.KIND_LABEL[kind]):
                 entries.append((name, f"{fx.KIND_LABEL[kind]} preset"))
         for name, kind in entries:
-            button = ttk.Button(self.library_list, text=f"●  {name}  ·  {kind}", width=28,
+            button = ttk.Button(self.library_list, text=f"● {name} · {kind}", width=22,
                                 style="Library.Compact.TButton", command=lambda n=name: self.choose(n))
             button.pack(fill="x")
             self.library_buttons[name] = button
@@ -185,7 +185,7 @@ class EffectsWorkspace:
             self.widgets[key] = box
         for label, key, values in CHOICES:
             var = self.vars[key] = tk.StringVar()
-            box = ttk.Combobox(row(label), textvariable=var, values=values, state="readonly", width=17)
+            box = ttk.Combobox(row(label), textvariable=var, values=values, state="readonly", width=13)
             box.pack(side="right")
             box.bind("<<ComboboxSelected>>", lambda _e, k=key: self.changed(k))
         colours = row("Colours")
@@ -194,7 +194,7 @@ class EffectsWorkspace:
             button = tk.Button(colours, width=3, relief="flat", command=lambda i=index: self.pick_colour(i))
             button.pack(side="right", padx=(4, 0))
             self.colour_buttons.insert(0, button)
-        ttk.Checkbutton(params, text="Animate slow strobe in preview",
+        ttk.Checkbutton(params, text="Animate slow strobe",
                         variable=self.app.animate_strobe).pack(anchor="w", pady=(4, 0))
         self.param_note = ttk.Label(params, style="Muted.TLabel", wraplength=260, justify="left")
         self.param_note.pack(anchor="w", pady=(4, 0))
