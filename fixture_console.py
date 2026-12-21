@@ -11,6 +11,7 @@ every show reference to the fixture in one step (fixture_rename.py).
 """
 from dataclasses import replace
 from pathlib import Path
+import time
 import tkinter as tk
 import fluid_text
 from widget_updates import set_options
@@ -906,10 +907,23 @@ def build_fixture_console(page, app, open_patch):
         paging["page"] = max(0, paging["page"] + delta)
         refresh()
 
+    recent_sizes = []
+
     def fit_rows(event):
         row = int(ttk.Style().lookup("Treeview", "rowheight") or 24)
         size = max(3, (event.height - 28) // row)
         if size != paging["size"]:
+            # A row count that changes the table's height can feed back through the page height
+            # (fit_height) into another row count: after a resize to 800x600 this flipped between two
+            # sizes for ever and froze the window. When a size comes back within a second, keep the
+            # smaller one and stop.
+            now = time.monotonic()
+            recent_sizes[:] = [(t, n) for t, n in recent_sizes if now - t < 1.0]
+            if any(n == size for _t, n in recent_sizes[:-1]):
+                size = min(size, paging["size"])
+                if size == paging["size"]:
+                    return
+            recent_sizes.append((now, size))
             first = paging["page"] * paging["size"]
             paging["size"] = size
             paging["page"] = first // size

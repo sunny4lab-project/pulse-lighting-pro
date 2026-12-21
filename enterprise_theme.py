@@ -276,8 +276,17 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
             # long hint lines wrap so they do not widen the page past the window
             state=(available,content.winfo_reqwidth())
             if state!=fitted.get("state") and (state[1]>available or getattr(content,"_fluid_at",None)):
-                fitted["state"]=state
-                pending_fit.append(canvas.after(40,fit_text))
+                # A page whose height depends on its width (rows that re-fit their table, tiles that
+                # change size) can make wrapping and unwrapping feed each other at one width: after
+                # a resize to 800x600 the Fixtures page did so for ever and froze the window. At most
+                # six attempts per window width; a new width starts again.
+                import time as _time
+                now=_time.monotonic()
+                tries=[t for w,t in fitted.get("tries",[]) if w==available and now-t<3]
+                if len(tries)<6:
+                    fitted["tries"]=[(available,t) for t in tries]+[(available,now)]
+                    fitted["state"]=state
+                    pending_fit.append(canvas.after(40,fit_text))
         natural=content.winfo_reqwidth() if horizontal is not None else 0
         set_item_width(canvas,item,max(available,natural))
         set_scrollregion(canvas,canvas.bbox(item))

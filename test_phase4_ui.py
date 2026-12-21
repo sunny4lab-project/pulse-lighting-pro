@@ -113,6 +113,22 @@ class ConsoleLayoutTests(unittest.TestCase):
             ds.SYSTEM.set_scale(100)
             app.stage_views = []
 
+    def test_resizing_the_fixtures_page_never_freezes_the_window(self):
+        """1536 -> 1152 -> 800 px wide: wrapping and the inventory's row count fed each other for
+        ever (found by verify_reference_dashboard)."""
+        import time
+        app = self.app
+        app.select_workspace("Fixtures")
+        self.show("1536x1024")
+        for size in ("1152x768", "800x600", "1024x768", "800x600", "1440x900"):
+            with self.subTest(size=size):
+                self.root.geometry(size + "+0+0")
+                began = time.monotonic()
+                end = began + 1.5
+                while time.monotonic() < end:
+                    self.root.update()
+                self.assertLess(time.monotonic() - began, 6)
+
     def test_executor_bank_fits_1280_without_scrolling(self):
         app = self.app
         app.select_workspace("Live Console", "Executors")
