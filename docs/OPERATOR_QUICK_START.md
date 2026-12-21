@@ -22,6 +22,8 @@ For volunteers running lights at RCN Houston. One page. The **Live** tab is wher
 | Stop the cue stack | **STOP PLAYBACK** or `Shift+S` |
 | A ready-made look | **Quick looks** buttons, or keys `1`–`9` and `0` |
 | Brighter or dimmer section | **Group levels** tab: Off / 50 % / Full per group |
+| A colour on every light | **Presets** tab: White, Warm, Blue, Purple, Red, Green (or the show's own colour palettes) |
+| Effects to the music's beat | Tap **TAP** (or `T`) on the beat two or more times; the BPM shows next to it |
 | Undo a hand-set change | **Release programmer** or `R` |
 | Everything dark, now | **BLACKOUT** or `Esc` (works anywhere, no sign-in needed) |
 | Stop sending to the lights | **Output: ON** button, or `Shift+O` (only ever turns output off) |
@@ -30,7 +32,8 @@ What the screen tells you:
 
 - The progress bar and countdown under the playback keys show the fade in progress
   ("Fading · 1.4 s left", "HOLD · fade paused", "Next cue follows in 3 s").
-- The line under the deck shows running effects, fixtures and universes, and whether output is live.
+- The line under the deck shows running effects, fixtures and universes, whether output is live,
+  and how many hand-set values the programmer is holding ("3 manual overrides held").
 - **A green outline around the Live deck means the lights are being driven.** No outline means preview only.
 
 Keys do nothing while you type in a box, and while a dialog is open. They only act in **Live**.
@@ -81,6 +84,7 @@ Press **BLACKOUT**, then **Output: ON** to turn output off, then save.
 | `R` | Release programmer | Live |
 | `1`–`9`, `0` | Quick looks 1–10 | Live (Looks tab) |
 | `L` / `G` / `P` | Looks / Group levels / Presets tab | Live |
+| `T` | Tap tempo | Live |
 | `Shift+O` | Output OFF (never turns it on) | Live |
 | `Esc` | Blackout | Everywhere |
 | `F11` | Full screen | Everywhere |
