@@ -403,6 +403,7 @@ def fit_tree_headings(tree, padding=22):
                     tree.column(column, width=need)
         except tk.TclError:
             pass
+    tree._headings_fitted = True
     fit()
     ds.SYSTEM.listeners.append(lambda kind: kind in ("scale", "theme") and tree.winfo_exists() and fit())
     return tree
@@ -746,9 +747,28 @@ def install_chrome(app, tabs, programmer, collapse):
     cue_status.pack(side="right", padx=(0, 12))
     output_message.pack(side="right", padx=(0, 12))
 
-    settings = scroll_workspace(tabs,"Settings")
-    ttk.Label(settings, text="Preview settings", style="Header.TLabel").pack(anchor="w")
-    ttk.Label(settings, text="Stage refresh rate").pack(anchor="w", pady=(8, 0))
+    settings_page = scroll_workspace(tabs,"Settings")
+    # Review frame 87:1531: Interface · Workstation & sign-in · Window · Preview settings cards.
+    from fixture_console import card as settings_card
+    workspace_header(settings_page, "System / settings", "Settings", "Personalize the console and workstation")
+    settings_grid = ttk.Frame(settings_page)
+    settings_grid.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+    for column in (0, 1):
+        settings_grid.columnconfigure(column, weight=1, uniform="settings")
+    # The interface and workstation sections bring their own titled frames; the sign-in options
+    # have long sentences, so that section spans the full width.
+    interface_card = ttk.Frame(settings_grid)
+    interface_card.body = interface_card
+    interface_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 8))
+    preview_card = settings_card(settings_grid, "Preview settings")
+    preview_card.grid(row=0, column=1, sticky="nsew", pady=(0, 8))
+    workstation_card = ttk.Frame(settings_grid)
+    workstation_card.body = workstation_card
+    workstation_card.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(0, 8))
+    window_card = settings_card(settings_grid, "Window")
+    window_card.grid(row=2, column=0, columnspan=2, sticky="nsew")
+    settings = preview_card.body
+    ttk.Label(settings, text="Stage refresh rate").pack(anchor="w")
     ttk.Combobox(settings, textvariable=app.stage_fps, values=["Adaptive", "10", "20", "30"],
                  state="readonly", width=10).pack(anchor="w")
     ttk.Label(settings, text="Adaptive draws up to 15 FPS while the stage changes, checks 5 times a "
@@ -766,10 +786,13 @@ def install_chrome(app, tabs, programmer, collapse):
     ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")
     ttk.Button(settings,text="Save operator preferences",command=app.save_operator_preferences).pack(anchor="w")
     from interface_settings import build_interface_settings, build_workstation_settings
-    build_interface_settings(settings, app, scale_pct)
-    build_workstation_settings(settings, app)
-    window_buttons=ttk.Frame(settings)
+    build_interface_settings(interface_card.body, app, scale_pct)
+    build_workstation_settings(workstation_card.body, app)
+    window_buttons=ttk.Frame(window_card.body)
     window_buttons.pack(anchor="w",pady=6)
+    ttk.Label(window_card.body, text="F11 toggles full screen. Use the operating system's display scaling "
+                                     "with the text size above.", style="Muted.TLabel",
+              wraplength=420).pack(anchor="w")
     def fit():
         root.attributes("-fullscreen",False)
         root.state("normal")

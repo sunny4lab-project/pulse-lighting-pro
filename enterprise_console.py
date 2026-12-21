@@ -365,6 +365,16 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(bottom,text="Attributes / fixtures",style="Compact.TButton",command=toggle_attributes).pack(side="right")
         panel.bind("<Configure>",adjust_panels,add="+")
         install_chrome(self,tabs,str(panel),focus_stage)
+        # Every table: headings at least as wide as their text at the current text size.
+        from enterprise_theme import fit_tree_headings
+        def all_trees(widget):
+            for child in widget.winfo_children():
+                if isinstance(child,ttk.Treeview) and not getattr(child,"_headings_fitted",False):
+                    child._headings_fitted=True
+                    yield child
+                yield from all_trees(child)
+        for tree in list(all_trees(root)):
+            fit_tree_headings(tree)
         self.preview_tick()
     def open_easy_mode(self):
         from rehearsal_controls import open_rehearsal
