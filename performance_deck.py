@@ -230,6 +230,11 @@ class PerformanceDeck:
         status.grid(row=2, column=0, sticky="ew")
         self.status_line = label(status, role="body", fg=M.warn)
         self.status_line.pack(side="left")
+        # Tempo: TAP sets the effect tempo from the operator's taps (two or more), BPM shows what runs.
+        self.tap_button = ttk.Button(status, text="TAP", style="Seg.Bar.TButton", width=5, command=self.tap)
+        self.tap_button.pack(side="right", padx=(px(8), 0))
+        self.bpm_label = label(status, role="secondary.bold", fg=M.text)
+        self.bpm_label.pack(side="right", padx=(px(8), 0))
         self.status_note = label(status, role="secondary", fg=M.muted)
         self.status_note.pack(side="right")
         self.status = status
@@ -250,12 +255,13 @@ class PerformanceDeck:
     SHORTCUTS = (("<space>", "go"), ("<Return>", "go"), ("<Right>", "go"), ("<Next>", "go"),
                  ("<Left>", "previous"), ("<Prior>", "previous"), ("<BackSpace>", "previous"),
                  ("<h>", "hold"), ("<H>", "hold"), ("<S>", "stop"), ("<r>", "release"), ("<R>", "release"),
-                 ("<O>", "output_off"), ("<g>", "groups"), ("<l>", "looks"), ("<p>", "presets"))
+                 ("<O>", "output_off"), ("<g>", "groups"), ("<l>", "looks"), ("<p>", "presets"),
+                 ("<t>", "tap"), ("<T>", "tap"))
 
     def install_shortcuts(self):
         """Live keys: GO is Space, Enter, Right arrow or Page Down (a presentation clicker); Previous
         is Left, Page Up or Backspace; H hold / resume; Shift+S stop playback; R release programmer;
-        1-9 and 0 the quick looks; Shift+O Output OFF (never on); L / G / P quick-access tabs. Escape is
+        1-9 and 0 the quick looks; T tap tempo; Shift+O Output OFF (never on); L / G / P quick-access tabs. Escape is
         Blackout everywhere and F11 fullscreen. Keys do nothing while typing in a field, on a focused
         button (Space presses that button), or outside Live."""
         root = self.page.winfo_toplevel()
@@ -286,6 +292,8 @@ class PerformanceDeck:
         if action in ("looks", "groups", "presets"):
             self.show_access(action)
             return "break"
+        if action == "tap":
+            return self.tap()
         if action == "output_off":
             live = getattr(self.app, "live_output", None)
             if live is not None and live.running:
@@ -428,6 +436,27 @@ class PerformanceDeck:
             label(self.presets_grid, "Colour and position palettes stored in Program › Scenes appear here.",
                   role="secondary", fg=M.muted, wraplength=px(380)).grid(row=9, column=0, columnspan=3, sticky="w",
                                                                          pady=(px(8), 0))
+
+    def tap(self, _event=None):
+        """A tap on TAP (or T) feeds the tap tempo; the first tap switches the tempo source to Tap."""
+        sync = getattr(self.app, "sync", None)
+        if sync is None:
+            return "break"
+        if sync.source != "Tap":
+            sync.configure("Tap", sync.internal, sync.offset)
+            self.message = "Tempo from taps: tap the beat two or more times"
+        sync.tap()
+        self.refresh(force=True)
+        return "break"
+
+    def tempo_text(self):
+        sync = getattr(self.app, "sync", None)
+        if sync is None:
+            return ""
+        tempo = sync.tempo(None) if sync.source != "Audio" else None
+        if tempo is None:
+            return f"{sync.internal:.0f} BPM · internal"
+        return f"{tempo:.0f} BPM · {sync.source.lower()}"
 
     def preset(self, action, text):
         app = self.app
@@ -722,7 +751,8 @@ class PerformanceDeck:
         show_message = getattr(app, "show_message", "")
         signature = (rows, output_on, held, app.patch.blackout, self.message, app.resolved_stack(),
                      getattr(app, "cue_advance_paused", lambda: False)(), ds.SYSTEM.scale, progress,
-                     len(effects), show_message, len(app.patch.fixtures))
+                     len(effects), show_message, len(app.patch.fixtures), self.tempo_text(),
+                     sum(len(v) for v in (getattr(app, "manual_overrides", {}) or {}).values()))
         if signature == self.signature and not force:
             return
         self.signature = signature
@@ -768,6 +798,10 @@ class PerformanceDeck:
         elif getattr(live, "waiting", False):
             rig += " · reconnecting, blackout held"
         fx = f"{len(effects)} effect{'s' if len(effects) != 1 else ''} running" if effects else "No effects running"
+        overrides = sum(len(v) for v in (getattr(app, "manual_overrides", {}) or {}).values())
+        if overrides:
+            rig += f" · {overrides} manual override{'s' if overrides != 1 else ''} held (R releases)"
+        set_text(self.bpm_label, self.tempo_text())
         countdown = progress[0] if self.short else ""
         set_text(self.status_note, " · ".join(part for part in (countdown, self.message or show_message, fx, rig) if part))
         if self.access == "groups":

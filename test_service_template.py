@@ -277,3 +277,20 @@ class ServiceOnConsoleTests(unittest.TestCase):
         self.assertEqual(deck.group_rows["Front"][0].cget("text"), "50 %")
         buttons[2].invoke()
         self.assertEqual(app.group_masters.get("Front"), 100)
+
+    def test_tap_sets_the_tempo_and_shows_it(self):
+        app, deck = self.app, self.deck
+        clock = [100.0]
+        app.sync.clock = lambda: clock[0]
+        for _ in range(4):
+            self.key("tap")
+            clock[0] += 0.5                       # 120 BPM
+        self.assertEqual(app.sync.source, "Tap")
+        self.assertIn("120 BPM · tap", deck.bpm_label.cget("text"))
+
+    def test_manual_overrides_are_shown(self):
+        app, deck = self.app, self.deck
+        app.manual_overrides = {"Par 1": {"Dimmer": 10, "Red": 3}}
+        deck.refresh(force=True)
+        self.assertIn("2 manual overrides held", deck.status_note.cget("text"))
+        app.manual_overrides = {}
