@@ -177,7 +177,7 @@ def verify():
         require(app.patch.levels[fixture]["Red"]==240,"Redo did not restore color")
         panel=notebook.nametowidget(notebook.select())
         palette=next(widget for widget in all_widgets(panel)
-                     if isinstance(widget,ttk.Combobox) and widget.cget("width")==24)
+                     if isinstance(widget,ttk.Combobox) and getattr(widget,"pulse_role","")=="palette name")
         palette.set("Amber")
         controls["Store palette"].invoke()
         app.patch.levels[fixture]["Red"]=0

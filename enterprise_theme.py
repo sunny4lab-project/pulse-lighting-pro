@@ -412,7 +412,7 @@ def wrap_in(label, container, margin=0):
     """Let a one-line hint wrap to its container's width instead of clipping at large text sizes
     (175-200 %) or widening the page. Width changes only when it differs, so no resize loop."""
     import design_system as ds
-    label.configure(wraplength=round(560 * ds.SYSTEM.scale))
+    label.configure(wraplength=round(360 * ds.SYSTEM.scale))
 
     def fit(_event=None):
         try:

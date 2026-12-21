@@ -8,9 +8,25 @@ from enterprise_theme import scroll_workspace
 
 
 def install_programming(app, tabs):
-    panel = scroll_workspace(tabs,"Scenes and Cues")
+    page = scroll_workspace(tabs,"Scenes and Cues")
+    # Review frame 86:1186: heading, then Service looks / Palettes / Fade & playback cards over the
+    # cue stack. Every control of the earlier page is kept, each in the card of its subject.
+    from enterprise_theme import workspace_header
+    from fixture_console import card
+    workspace_header(page, "Program / scenes", "Scenes & palettes", "Build reusable service looks and cue stacks")
+    cards = ttk.Frame(page)
+    cards.pack(fill="x", padx=8)
+    for column in range(3):
+        cards.columnconfigure(column, weight=1, uniform="scene cards")
+    looks_card, palette_card, fade_card = (card(cards, title) for title in
+                                           ("Service looks", "Palettes", "Fade & playback"))
+    for column, frame in enumerate((looks_card, palette_card, fade_card)):
+        frame.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 6, 0))
+    stack_card = card(page, "Cue stack and timeline")
+    stack_card.pack(fill="both", expand=True, padx=8, pady=8)
+    panel = looks_card.body
     app.programmer_selected = tk.BooleanVar()
-    ttk.Checkbutton(panel, text="Program fixtures selected in Individual / Groups",
+    ttk.Checkbutton(panel, text="Program only the selected fixtures",
                     variable=app.programmer_selected).pack(anchor="w")
 
     services=("Prayer","Praise","Worship","Sermon","Choir","Offering","Closing")
@@ -70,11 +86,13 @@ def install_programming(app, tabs):
     ttk.Button(row, text="Undo", command=lambda: app.restore_programmer(app.history.undo(app.programmer_state()))).pack(side="left")
     ttk.Button(row, text="Redo", command=lambda: app.restore_programmer(app.history.redo(app.programmer_state()))).pack(side="left")
 
+    panel = palette_card.body
     row = ttk.Frame(panel)
     row.pack(fill="x", pady=4)
     kind = tk.StringVar(value="Color")
     title = tk.StringVar()
     names = ttk.Combobox(row, textvariable=title, width=24)
+    names.pulse_role = "palette name"      # found by role in checks: fluid layout may narrow its width
     ttk.Combobox(row, textvariable=kind, values=list(PALETTE_ATTRIBUTES),
                  state="readonly", width=11).pack(side="left")
     names.pack(side="left")
@@ -133,6 +151,7 @@ def install_programming(app, tabs):
             except (OSError, ValueError) as exc:
                 messagebox.showerror("Save snapshot", str(exc), parent=app.r)
 
+    panel = fade_card.body
     row = ttk.Frame(panel)
     row.pack(fill="x", pady=4)
     for label, var, upper in [("Fade in (s)", app.fade_seconds, 60), ("Fade out (s)", app.fade_out_seconds, 60),
@@ -143,7 +162,7 @@ def install_programming(app, tabs):
     ttk.Button(row, text="HOLD / Resume fade", command=app.hold_cue).pack(side="left")
     ttk.Button(row, text="Save snapshot", command=snapshot).pack(side="left")
 
-    ttk.Label(panel, text="Cue stack and timeline").pack(anchor="w", pady=(8, 0))
+    panel = stack_card.body
     listing = tk.Listbox(panel, height=9, exportselection=False)
     listing.pack(fill="both", expand=True)
     row = ttk.Frame(panel)

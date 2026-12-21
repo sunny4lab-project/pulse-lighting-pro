@@ -319,24 +319,7 @@ class EnterpriseConsole(FullStudio):
         self.target.trace_add("write",lambda *_:self.fixture_pool.refresh())
         self.programmer_selected.trace_add("write",lambda *_:self.refresh_programmer_widgets())
         shows=scroll_workspace(tabs,"Show Manager")
-        ttk.Button(shows,text='Save show',command=self.save_project).pack(anchor='w')
-        ttk.Button(shows,text='Open show',command=self.open_project).pack(anchor='w')
-        self.show_status=ttk.Label(shows,text='Unsaved local show')
-        self.show_status.pack(anchor='w')
-        self.autosave_project=None
-        self.operator_preferences=load_preferences()
-        self.autosave_seconds=tk.IntVar(value=self.operator_preferences["autosave_seconds"])
-        self.autosave_versions=tk.IntVar(value=self.operator_preferences["autosave_versions"])
-        self.audio_device.set(self.operator_preferences["audio_device"])
-        self.recovery_status=ttk.Label(shows,text="Autosave starts after saving or opening a show.")
-        recovery=ttk.Frame(shows)
-        recovery.pack(anchor="w",pady=8)
-        ttk.Label(recovery,text="Autosave seconds (0 to disable)").pack(side="left")
-        ttk.Spinbox(recovery,from_=0,to=3600,width=6,textvariable=self.autosave_seconds).pack(side="left")
-        ttk.Label(recovery,text="Versions to keep").pack(side="left",padx=(8,0))
-        ttk.Spinbox(recovery,from_=1,to=20,width=4,textvariable=self.autosave_versions).pack(side="left")
-        ttk.Button(shows,text="Recover an autosave",command=self.recover_project).pack(anchor="w")
-        self.recovery_status.pack(anchor="w")
+        self.build_show_manager(shows)
         self.autosave_due=0
         self.session_due=0
         self.r.after(800,self.offer_unsaved_session)
@@ -794,6 +777,73 @@ class EnterpriseConsole(FullStudio):
                 if hasattr(self,"timeline_refresh"):
                     self.timeline_refresh()
             self.refresh_table()
+    def build_show_manager(self,shows):
+        """Shows (review frame 87:1399): current show, recovery, autosave preferences, file details."""
+        from enterprise_theme import workspace_header,wrap_in
+        from fixture_console import card
+        actions=workspace_header(shows,"System / shows","Shows","Manage show files, autosave and recovery")
+        ttk.Button(actions,text="Save show",style="Active.Compact.TButton",command=self.save_show).pack(side="right")
+        ttk.Button(actions,text="Open show",style="Compact.TButton",command=self.open_project).pack(side="right",padx=(0,8))
+        grid=ttk.Frame(shows); grid.pack(fill="both",expand=True,padx=8,pady=(0,8))
+        for column in (0,1): grid.columnconfigure(column,weight=1,uniform="shows")
+        current=card(grid,"Current show"); current.grid(row=0,column=0,sticky="nsew",padx=(0,6),pady=(0,8))
+        body=current.body
+        self.show_title=ttk.Label(body,text="Unsaved show",style="Metric.TLabel"); self.show_title.pack(anchor="w")
+        self.show_summary=ttk.Label(body,style="Muted.TLabel"); self.show_summary.pack(anchor="w",pady=(0,6))
+        self.show_status=wrap_in(ttk.Label(body,text='Unsaved local show',justify="left"),body)
+        self.show_status.pack(anchor="w",fill="x")
+        row=ttk.Frame(body); row.pack(anchor="w",pady=(8,0))
+        ttk.Button(row,text="Save show",style="Active.Compact.TButton",command=self.save_show).pack(side="left")
+        ttk.Button(row,text="Save show as…",style="Compact.TButton",command=self.save_project).pack(side="left",padx=6)
+        ttk.Button(row,text="Save a copy…",style="Compact.TButton",command=self.save_copy).pack(side="left")
+        recovery_card=card(grid,"Recovery"); recovery_card.grid(row=0,column=1,sticky="nsew",pady=(0,8))
+        body=recovery_card.body
+        self.recovery_status=wrap_in(ttk.Label(body,text="Autosave starts after saving or opening a show.",
+                                               justify="left"),body)
+        self.recovery_status.pack(anchor="w",fill="x")
+        ttk.Button(body,text="Recover an autosave",style="Active.Compact.TButton",
+                   command=self.recover_project).pack(fill="x",pady=8)
+        ttk.Label(body,text="Recovered shows open with Output OFF and blackout on.",style="Muted.TLabel").pack(anchor="w")
+        self.autosave_project=None
+        self.operator_preferences=load_preferences()
+        self.autosave_seconds=tk.IntVar(value=self.operator_preferences["autosave_seconds"])
+        self.autosave_versions=tk.IntVar(value=self.operator_preferences["autosave_versions"])
+        self.audio_device.set(self.operator_preferences["audio_device"])
+        prefs=card(grid,"Autosave preferences"); prefs.grid(row=1,column=0,sticky="nsew",padx=(0,6))
+        body=prefs.body
+        ttk.Label(body,text="Interval in seconds (0 turns autosave off)",style="Muted.TLabel").pack(anchor="w")
+        ttk.Spinbox(body,from_=0,to=3600,width=8,textvariable=self.autosave_seconds).pack(anchor="w",pady=(2,8))
+        ttk.Label(body,text="Retained versions",style="Muted.TLabel").pack(anchor="w")
+        ttk.Spinbox(body,from_=1,to=20,width=8,textvariable=self.autosave_versions).pack(anchor="w",pady=(2,8))
+        ttk.Label(body,text="Every Save keeps the previous file as .bak next to the show.",style="Muted.TLabel").pack(anchor="w")
+        details=card(grid,"Show file details"); details.grid(row=1,column=1,sticky="nsew")
+        self.show_details={}
+        for row,name in enumerate(("Format","Fixtures","Universes","Cues","Effect layers","Output")):
+            ttk.Label(details.body,text=name,style="Muted.TLabel").grid(row=row,column=0,sticky="w",pady=2)
+            value=ttk.Label(details.body); value.grid(row=row,column=1,sticky="w",padx=(16,0),pady=2)
+            self.show_details[name]=value
+        self.show_details["Format"].configure(text="Pulse show JSON")
+        self.r.after(1500,self.refresh_show_manager)
+
+    def refresh_show_manager(self):
+        try:
+            name=Path(self.autosave_project).stem if self.autosave_project else (
+                self.show_name.get() if hasattr(self,"show_name") else "Unsaved show")
+            fixtures=len(self.patch.fixtures); universes=len({f.universe for f in self.patch.fixtures.values()})
+            layers=len(self.effects.layers)
+            if self.show_title.cget("text")!=name: self.show_title.configure(text=name)
+            summary=f"{fixtures} fixtures · {len(self.cues)} cues · {layers} effect layer{'s' if layers!=1 else ''}"
+            if self.show_summary.cget("text")!=summary: self.show_summary.configure(text=summary)
+            live=getattr(self,"live_output",None)
+            values={"Fixtures":str(fixtures),"Universes":str(universes),"Cues":str(len(self.cues)),
+                    "Effect layers":str(layers),"Output":"Live" if live is not None and live.running else "Off"}
+            for key,value in values.items():
+                if self.show_details[key].cget("text")!=value: self.show_details[key].configure(text=value)
+        except (tk.TclError,AttributeError):
+            pass
+        try: self.r.after(1500,self.refresh_show_manager)
+        except tk.TclError: pass
+
     def store_next_cue(self):
         """Store cue (Programmer heading): record into the first empty executor of this bank."""
         try: bank=self.bank.get()
