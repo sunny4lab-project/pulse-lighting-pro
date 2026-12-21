@@ -142,7 +142,9 @@ class EffectsWorkspace:
         legend_row.pack(fill="x")
         self.legend = ttk.Label(legend_row, style="Muted.TLabel")
         self.legend.pack(anchor="w")
-        ttk.Label(legend_row, style="Muted.TLabel",
+        import design_system as ds
+        ttk.Label(legend_row, style="Muted.TLabel", justify="left",
+                  wraplength=round(440 * ds.SYSTEM.scale),       # wraps at large text sizes, never clips
                   text="Layers: movement adds · colour blends · intensity multiplies · blackout wins"
                   ).pack(anchor="w")
         self.target = tk.Label(centre, background="#132637", foreground="#d8e6f2", anchor="w", padx=10, pady=6,
