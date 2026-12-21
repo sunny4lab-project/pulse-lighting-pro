@@ -10,6 +10,10 @@ A scripted service runs in a loop for the whole time, on the real Tk main loop:
   template, effect layers added and stopped, group masters, blackout on and off (output must keep
   running), Save show with a backup every minute plus autosave snapshots, and remote commands over
   OSC on 127.0.0.1 (cue, master, blackout).
+With --fault-every N the mock ENTTEC is unplugged for 3 s every N minutes: output must stop
+writing and hold blackout, reopen by itself when it is plugged back in still in blackout (never
+the previous look), and the operator then releases blackout. Timing during a fault window is
+counted separately; it is not mixed into the normal-operation figures.
 Every minute it records DMX timing (late, dropped, longest interval, jitter, write errors), CPU,
 memory, the longest Tk stall and the number of Tk widgets, so growth over time is visible.
 The watchdog keeps its normal setting; nothing is relaxed. A fault is reported, never hidden.
@@ -51,6 +55,8 @@ def main():
     parser.add_argument("--minutes", type=float, default=150)
     parser.add_argument("--fixtures", type=int, default=32)
     parser.add_argument("--json")
+    parser.add_argument("--fault-every", type=float, default=0,
+                        help="minutes between simulated USB unplug / replug faults (0: none)")
     parser.add_argument("--trace", action="store_true",
                         help="log each late frame and each operator action with its time, to find what lines up")
     args = parser.parse_args()
@@ -117,6 +123,11 @@ def main():
         state["step"] += 1
         kind = actions[step % len(actions)]
         started = time.perf_counter()
+        note_session()
+        if state["in_fault"]:                     # an injected fault is being checked: stand by
+            if time.monotonic() < end:
+                root.after(2500, act)
+            return
         try:
             if not live.running:
                 state["faults"].append({"at_s": round(time.monotonic() - began), "message": live.message})
@@ -165,6 +176,42 @@ def main():
         if time.monotonic() < end:
             root.after(2500, act)
 
+    fault_log = []
+    state["in_fault"] = False
+
+    def fault():
+        widget = rig.hardware.widgets["mock-enttec"]
+        timing = live.session.timing if live.session is not None else session.timing
+        record = {"at_min": round((time.monotonic() - began) / 60, 1), "late_before": timing.late}
+        state["in_fault"] = True
+        widget.unplugged = True
+        rig.hardware.plugged = False
+
+        def check_unplugged():
+            record["stopped_or_waiting"] = bool((not live.running) or getattr(live, "waiting", False))
+            record["blackout_held"] = bool(app.patch.blackout)
+            record["message"] = str(live.message)[:120]
+            widget.unplugged = False
+            rig.hardware.plugged = True
+            root.after(3000, check_replugged)
+
+        def check_replugged():
+            record["reopened"] = bool(live.running and not getattr(live, "waiting", False))
+            record["still_blackout_after_reopen"] = bool(app.patch.blackout)
+            record["ok"] = (record["stopped_or_waiting"] and record["blackout_held"] and record["reopened"]
+                            and record["still_blackout_after_reopen"])
+            app.set_black(False)                     # the operator releases blackout
+            now_timing = live.session.timing if live.session is not None else session.timing
+            record["late_in_fault_window"] = now_timing.late - record["late_before"] \
+                if now_timing is timing else None
+            state["in_fault"] = False
+            fault_log.append(record)
+            if args.trace:
+                trace.append((round(time.monotonic() - began, 3), "fault", record["ok"]))
+        root.after(3000, check_unplugged)
+        if time.monotonic() + args.fault_every * 60 < end:
+            root.after(int(args.fault_every * 60000), fault)
+
     def save():
         started = time.perf_counter()
         try:
@@ -177,11 +224,30 @@ def main():
             trace.append((round(time.monotonic() - began, 3), "save", round((time.perf_counter() - started) * 1000, 1)))
         if time.monotonic() < end:
             root.after(60000, save)
+    if args.fault_every > 0:
+        root.after(int(args.fault_every * 60000), fault)
+
+    # Each reopen after a fault starts a new output session with its own counters: keep them all.
+    sessions = [session]
+
+    def note_session():
+        if live.session is not None and live.session is not sessions[-1]:
+            sessions.append(live.session)
+
+    def combined():
+        note_session()
+        parts = [item.timing.summary() for item in sessions]
+        total = {"frames": sum(p["frames"] for p in parts), "late": sum(p["late"] for p in parts),
+                 "dropped": sum(p["dropped"] for p in parts), "write_errors": sum(p["write_errors"] for p in parts),
+                 "max_interval_ms": max(p["max_interval_ms"] for p in parts),
+                 "jitter_ms": max(p["jitter_ms"] for p in parts), "rate_hz": parts[-1]["rate_hz"],
+                 "sessions": len(parts)}
+        return total
 
     def sample():
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), "sample", 0))
-        timing = session.timing.summary() if live.session is session else live.session.timing.summary()
+        timing = combined()
         samples.append({"minute": round((time.monotonic() - began) / 60, 1), "rss_mb": round(vho.rss_mb(), 1),
                         "cpu_percent": None, "widgets": widget_count(root),
                         "late": timing["late"], "dropped": timing["dropped"],
@@ -199,13 +265,14 @@ def main():
     root.after(60000, save)
     root.after(1000, sample)
     cpu = rig.run(args.minutes * 60 + 2)
-    timing = live.session.timing.summary() if live.session is not None else session.timing.summary()
+    timing = combined()
     first, last = samples[0], samples[-1]
     result = {
         "minutes": args.minutes, "fixtures": args.fixtures, "universes": len(rig.universes),
         "cpu_percent_mean": cpu, "frames": timing["frames"], "dmx_late": timing["late"],
         "dmx_dropped": timing["dropped"], "dmx_max_interval_ms": timing["max_interval_ms"],
         "dmx_jitter_ms": timing["jitter_ms"], "dmx_rate_hz": timing["rate_hz"],
+        "output_sessions": timing["sessions"],
         "write_errors": timing["write_errors"], "output_faults": state["faults"],
         "output_running_at_end": live.running, "tk_longest_stall_ms": round(state["stall"] * 1000, 1),
         "rss_mb_start": first["rss_mb"], "rss_mb_end": last["rss_mb"],
@@ -213,6 +280,8 @@ def main():
         "widgets_start": first["widgets"], "widgets_end": last["widgets"],
         "blackout_checks": state["blackout_checks"], "blackout_failures": state["blackout_failures"],
         "actions": state["counts"], "errors": state["errors"][:50], "error_count": len(state["errors"]),
+        "injected_faults": fault_log, "injected_faults_ok": all(f.get("ok") for f in fault_log),
+        "late_in_fault_windows": sum(f.get("late_in_fault_window") or 0 for f in fault_log),
         "trace": trace, "loopback_sequence_errors": rig.receivers.sequence_errors, "timing_clean": timing["late"] == 0
         and timing["dropped"] == 0, "samples": samples,
         "isolation": "mock USB widgets in-process and Art-Net/sACN to 127.0.0.1; no physical output",
@@ -223,8 +292,9 @@ def main():
             json.dump(result, out, indent=1)
     summary = {k: v for k, v in result.items() if k != "samples"}
     print(json.dumps(summary, indent=1))
-    ok = (not state["faults"] and state["blackout_failures"] == 0 and timing["write_errors"] == 0
-          and not state["errors"])
+    ok = (not state["faults"] and state["blackout_failures"] == 0 and not state["errors"]
+          and all(f.get("ok") for f in fault_log)
+          and (timing["write_errors"] == 0 or bool(fault_log)))     # injected unplugs are write errors
     clean = timing["late"] == 0 and timing["dropped"] == 0
     print("Service rehearsal " + ("passed" if ok else "FAILED")
           + ("" if clean else f" with {timing['late']} late / {timing['dropped']} dropped frames "
