@@ -10,7 +10,10 @@ python=${PYTHON:-python3.12}
 . .build-venv/bin/activate
 python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18' mido python-rtmidi
 rm -rf build dist staging
-python build_info.py write "$(git rev-parse HEAD)" "$(git rev-parse --abbrev-ref HEAD)" "local macOS $(hostname)"
+revision=$(git rev-parse HEAD 2>/dev/null || head -1 REVISION)
+case "$revision" in *Format*|"") echo "Source revision unknown: use git clone or GitHub Download ZIP"; exit 1;; esac
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo service/phase4-candidate)
+python build_info.py write "$revision" "$branch" "local macOS $(hostname)"
 python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --osx-bundle-identifier com.sunny4lab.pulselightingpro \
   --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --hidden-import mido.backends.rtmidi enterprise_console.py
 plist=dist/PulseLightingPro.app/Contents/Info.plist
@@ -28,7 +31,7 @@ settings=$(mktemp -d)
 XDG_CONFIG_HOME="$settings" "$app" --smoke-test
 XDG_CONFIG_HOME="$settings" "$app" --measure-interface installers/interface-timing-macos.json
 shasum -a 256 installers/PulseLightingPro-macOS-local.dmg | tee installers/SHA256SUMS-macos-local.txt
-echo "Built installers/PulseLightingPro-macOS-local.dmg from $(git rev-parse --short HEAD); timing in installers/interface-timing-macos.json"
+echo "Built installers/PulseLightingPro-macOS-local.dmg from ${revision:0:7}; timing in installers/interface-timing-macos.json"
 # DMX timing on this Mac (simulated show, mock USB and loopback only: nothing is sent to the rig),
 # quiet and under concurrent operator load. A stalled size prints where it stopped (after 120 s)
 # into installers/benchmark-macos.log; the installer above is already complete either way.
