@@ -53,6 +53,12 @@ Pre-service, Service opening, Praise, Worship, Prayer, Scripture reading, Sermon
 Altar call, Announcements, Closing and Post-service. Your open show and its file are never
 changed. These are suggestions: adjust each cue's look in Program before using it on a Sunday.
 
+## Small screens and larger text
+
+On a short window (for example 1280 × 720 with text at 125 %) the Programmer folds its executor
+strip away. **▸ Executors** in the bank bar shows it again; the full bank is always on
+**Executors**. Long fixture names scroll sideways in the Fixtures inventory instead of being cut.
+
 ## Saving
 
 - `Ctrl+S` (Windows) or `Cmd+S` (Mac): **Save show**. The previous file is kept next to it as `.bak`.
@@ -68,8 +74,10 @@ Press **BLACKOUT**, then **Output: ON** to turn output off, then save.
 ## If something goes wrong
 
 - **Lights stuck or wrong:** press `Esc` (blackout). Output keeps running with every dimmer at 0.
-- **USB unplugged or the interface stops:** Pulse turns output off and shows why. When the
-  interface comes back it reopens **in blackout**. It never brings back the previous look by itself.
+- **USB unplugged or the interface stops:** Pulse turns output off and shows why. While it waits,
+  **Blackout stays on**: pressing BLACKOUT, GO, a quick look or a remote command does not release
+  it. When the interface comes back it reopens **in blackout**. It never brings back the previous
+  look by itself. Then release BLACKOUT and press GO, as at the start.
 - **The app will not start or misbehaves:** use the fallback in `docs/PHASE4_SERVICE_READINESS.md`,
   section "Rollback". Lightkey with the backed-up project is the fallback console.
 

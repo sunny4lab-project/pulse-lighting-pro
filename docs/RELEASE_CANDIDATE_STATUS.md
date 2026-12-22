@@ -1,5 +1,7 @@
 # Release candidate status: service-ready build (target 26 Dec 2026)
 
+> **Superseded by `docs/SERVICE_CANDIDATE_RC1.md`** (frozen candidate `a838f78`, branch `service/rc1`). This page records the state at `3fb9b67`.
+
 Branch `service/phase4-candidate`. Nothing is merged into `main` or `initial-v0.1-prototype`, and
 no stable release is published. This build is a **candidate**: it is not production-ready until the
 owner validates this exact build on the church Mac Mini and rig and approves it.
