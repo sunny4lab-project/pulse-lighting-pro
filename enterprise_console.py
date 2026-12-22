@@ -1570,6 +1570,9 @@ class EnterpriseConsole(FullStudio):
         self.stage_zoom_label=ttk.Label(camera_bar,text="100%",width=6,anchor="center",style="Accent.TLabel")
         self.stage_zoom_label.pack(side="left",padx=2)
         ttk.Button(camera_bar,text="+",width=3,command=lambda:self.zoom_stage(1.25)).pack(side="left")
+        # Figma 88:1186: the Visualizer's stage design (plan, stage size, placement, targets)
+        ttk.Button(camera_bar,text="Stage design…",style="Compact.TButton",
+                   command=lambda:self.select_workspace("Stage Design","Visualizer")).pack(side="right")
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
         caption.pack(side="left",padx=8)
         # a narrow stage pane (Programmer at 1366 px) keeps every control with shorter captions

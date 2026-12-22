@@ -194,6 +194,62 @@ class ConsoleLayoutTests(unittest.TestCase):
             app.patch.fixtures.pop(name, None)
             app.patch.levels.pop(name, None)
 
+    def test_stage_design_edits_the_existing_stage_model(self):
+        """Figma 88:1186: placement, stage size and targets go into positions, mounts, stage_dims and
+        stage_targets (the saved show model); levels are never touched."""
+        from unittest import mock
+        from patch_engine import Fixture
+        app = self.app
+        name = "Stage Par 1"
+        if name not in app.patch.fixtures:
+            app.patch.add(Fixture(name, 1, 480, 5, {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4, "White": 5},
+                                  "Front"))
+        app.positions[name] = (0.5, 0.5)
+        before_levels = {n: dict(v) for n, v in app.patch.levels.items()}
+        saved = (dict(app.positions), dict(app.mounts), app.stage_dims, dict(app.stage_targets))
+        try:
+            app.select_workspace("Stage Design", "Visualizer")
+            self.show("1536x1024")
+            design = app.stage_design
+            design.select(name)
+            design.place["X"].set("3")
+            design.place["Y"].set("2")
+            design.place["Height"].set("4")
+            design.place["Yaw"].set("90")
+            design.kind.set("Truss")
+            design.apply_placement()
+            width, depth, _height = app.stage_dims
+            self.assertAlmostEqual(app.positions[name][0], 3 / width)
+            self.assertAlmostEqual(app.positions[name][1], 2 / depth)
+            self.assertEqual(app.mounts[name], (4.0, 90.0, "Truss"))
+            design.place["Height"].set("99")
+            with mock.patch("stage_design.messagebox.showerror") as error:
+                design.apply_placement()
+            error.assert_called_once()
+            self.assertEqual(app.mounts[name], (4.0, 90.0, "Truss"))         # refused: unchanged
+            design.add_target()
+            self.assertTrue(app.stage_targets)
+            first = sorted(app.stage_targets)[0]
+            design.remove_target(first)
+            self.assertNotIn(first, app.stage_targets)
+            for var, value in zip(design.dims, (14, 9, 6)):
+                var.set(value)
+            design.apply_dims()
+            self.assertEqual(app.stage_dims, (14.0, 9.0, 6.0))
+            design.set_mode("Move")
+            design.draw(force=True)
+            _n, x, y = next(hit for hit in design.hits if hit[0] == name)
+            design.press(type("E", (), {"x": x, "y": y})())
+            design.motion(type("E", (), {"x": x + 40, "y": y})())
+            design.release()
+            self.assertGreater(app.positions[name][0], 3 / 14)
+            self.assertEqual({n: dict(v) for n, v in app.patch.levels.items()}, before_levels)
+        finally:
+            app.positions, app.mounts, app.stage_dims, app.stage_targets = (
+                saved[0], saved[1], saved[2], saved[3])
+            app.patch.fixtures.pop(name, None)
+            app.patch.levels.pop(name, None)
+
     def test_executor_bank_fits_1280_without_scrolling(self):
         app = self.app
         app.select_workspace("Live Console", "Executors")

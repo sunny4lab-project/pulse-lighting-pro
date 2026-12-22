@@ -875,6 +875,10 @@ def install_chrome(app, tabs, programmer, collapse):
     from enterprise_dashboard import build_dashboard
     dashboard = scroll_workspace(tabs, "Dashboard")
     refresh_dashboard = build_dashboard(dashboard, app)
+    from stage_design import build_stage_design      # Figma 88:1186, from the Visualizer
+    stage_design_page = ttk.Frame(tabs, style="Page.TFrame")
+    tabs.add(stage_design_page, text="Stage Design")
+    build_stage_design(stage_design_page, app)
     from timeline_workspace import build_timeline
     build_timeline(scroll_workspace(tabs, "Timeline"), app)
     from show_control import build_show_control
