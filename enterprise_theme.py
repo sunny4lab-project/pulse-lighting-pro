@@ -892,6 +892,10 @@ def install_chrome(app, tabs, programmer, collapse):
     monitor_step = ttk.Frame(tabs, padding=0, style="Page.TFrame")
     tabs.add(monitor_step, text="Setup DMX monitor")
     build_dmx_monitor_step(monitor_step, app)
+    from setup_steps import build_advanced_step        # Figma 87:2143
+    advanced_step = ttk.Frame(tabs, padding=0, style="Page.TFrame")
+    tabs.add(advanced_step, text="Setup advanced")
+    build_advanced_step(advanced_step, app)
 
     from integration_center import build_integration_center
     build_integration_center(scroll_workspace(tabs, "Integration Center"), app,
@@ -1055,10 +1059,9 @@ def install_chrome(app, tabs, programmer, collapse):
         shell["step"] = name
         app.operator_preferences["setup_step"] = name
         select({"Guided Setup": "Guided Setup", "Patch Manager": "Patch", "Setup DMX monitor": "Setup DMX monitor",
+                "Setup advanced": "Setup advanced",
                 "Network Center": "Hardware"}[caption], by_caption[caption], mode="Setup")
         paint_steps(name)
-        if name == "Advanced" and hasattr(app, "hardware_show_advanced"):
-            app.hardware_show_advanced()
 
     def select_mode(mode):
         if mode == "Live":

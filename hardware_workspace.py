@@ -1058,6 +1058,9 @@ def build_hardware_manager(page, app, *, manager=None):
         show_tab("Advanced")
         scroll_to(inspector_card)
     app.hardware_show_advanced = show_advanced
+    # for Setup › Advanced (setup_steps.py): the same controls, not copies of them
+    app.hardware_open_output_review, app.hardware_auto_rdm = open_output, auto_rdm
+    app.hardware_selected_device = selected_device
     app.run_rdm_check, app.discover_network_nodes, app.add_network_node = run_rdm_check, discover_nodes, add_node
     build_bench_tools(tools, app, manager, selected_device)
     show_tab("Overview")
@@ -1107,6 +1110,7 @@ def build_bench_tools(tools, app, manager, selected_device):
     def commissioning():
         from commissioning_workspace import open_commissioning
         open_commissioning(app)
+    app.hardware_diagnostics_center, app.hardware_commissioning = diagnostics_center, commissioning
 
     def export_report():
         import json

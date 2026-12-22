@@ -19,7 +19,7 @@ import design_system as ds
 from workspace_layout import FitScroll, M, card, font, label, menu_button, px, set_colours, set_text
 
 STEPS = (("Connections", "Guided Setup"), ("Fixture patch", "Patch Manager"),
-         ("DMX monitor", "Setup DMX monitor"), ("Advanced", "Network Center"))
+         ("DMX monitor", "Setup DMX monitor"), ("Advanced", "Setup advanced"))
 
 
 def build_setup_header(parent, app, select_step):
@@ -204,10 +204,10 @@ class Connections:
 
     # ----- actions --------------------------------------------------------------------------------
     def configure_route(self):
-        """Open the interface's route settings (Advanced step: driver and universe)."""
+        """Open the interface's route settings (driver and universe) on the Hardware page."""
         app = self.app
         device = self.chosen_device()
-        app.select_setup_step("Advanced")
+        app.select_workspace("Network Center", "Hardware")
         if device is not None and hasattr(app, "hardware_select"):
             app.hardware_select(device.key, advanced=True)
 
