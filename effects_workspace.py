@@ -206,7 +206,10 @@ class EffectsWorkspace:
         self.cards_frame = shell.body
         self.cards = {}
         self.empty_label = ttk.Label(self.cards_frame, style="Muted.TLabel",
-                                     text="No effects assigned. Choose an effect, select fixtures and Apply.")
+                                     text="No effects assigned. Choose an effect, select fixtures and Apply.",
+                                     justify="left")
+        from enterprise_theme import wrap_in
+        wrap_in(self.empty_label, self.cards_frame, 8)     # a full-width card: its width never follows the text
 
     # ----- editor state -------------------------------------------------------------------------
     def current(self):
