@@ -216,6 +216,7 @@ def build_hardware_manager(page, app, *, manager=None):
     monitor = OutputMonitor(page, app, universe_titles, lambda: presence_cache[0])
     monitor.frame.pack(fill="x")
     app.dmx_monitor = monitor
+    app.dmx_universe_titles, app.dmx_presence = universe_titles, (lambda: presence_cache[0])
 
     # ----- Advanced tab: every interface and source, the full inspector, RDM, network, tools -------
     advanced = tabs["Advanced"]

@@ -142,10 +142,14 @@ def child(size, scale, theme, out):
         return res
 
     report = {"size": size, "scale": scale, "theme": theme, "pages": {}}
-    targets = [("mode", "Live"), ("mode", "Setup")] + [("ws", lab) for lab in app.nav_buttons]
+    targets = ([("mode", "Live"), ("mode", "Setup")]
+               + [("step", name) for name in ("Fixture patch", "DMX monitor", "Advanced")]
+               + [("ws", lab) for lab in app.nav_buttons])
     for kind, lab in targets:
         if kind == "mode":
             app.select_mode(lab)
+        elif kind == "step":
+            app.select_setup_step(lab)
         else:
             app.nav_buttons[lab].invoke()
         pump(2.5)

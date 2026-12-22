@@ -6,7 +6,8 @@ the other three open the console's existing Patch Manager and Hardware & Diagnos
 the same header, so nothing is duplicated and every control keeps working.
 
 Missing Figma frames: 80:1485 draws only the Connections step. Fixture patch, DMX monitor and
-Advanced use the existing Figma pages (Patch 53:978, Hardware & Diagnostics 68:3 / 80:1036).
+Advanced use the existing Figma pages (Patch 53:978, Hardware & Diagnostics 68:3 / 80:1036), except
+DMX monitor, which has its own frame (87:1904, setup_steps.py).
 
 Nothing here sends DMX or RDM by itself: Scan looks for USB interfaces; "Run RDM check" asks first
 (the Hardware page's check, which refuses while Output is on).
@@ -18,7 +19,7 @@ import design_system as ds
 from workspace_layout import FitScroll, M, card, font, label, menu_button, px, set_colours, set_text
 
 STEPS = (("Connections", "Guided Setup"), ("Fixture patch", "Patch Manager"),
-         ("DMX monitor", "Network Center"), ("Advanced", "Network Center"))
+         ("DMX monitor", "Setup DMX monitor"), ("Advanced", "Network Center"))
 
 
 def build_setup_header(parent, app, select_step):

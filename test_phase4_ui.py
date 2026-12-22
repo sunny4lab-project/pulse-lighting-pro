@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import tkinter as tk
+from tkinter import ttk
 import unittest
 from unittest import mock
 
@@ -128,6 +129,25 @@ class ConsoleLayoutTests(unittest.TestCase):
                 while time.monotonic() < end:
                     self.root.update()
                 self.assertLess(time.monotonic() - began, 6)
+
+    def test_setup_dmx_monitor_step_has_its_own_page(self):
+        """Figma 87:1904: the DMX monitor step, never sending anything."""
+        app = self.app
+        app.select_setup_step("DMX monitor")
+        self.show("1536x1024")
+        step = app.setup_dmx_monitor
+        step.refresh(force=True)
+        tabs = next(w for w in self.root.winfo_children() if isinstance(w, ttk.Notebook))
+        self.assertEqual(tabs.tab(tabs.select(), "text"), "Setup DMX monitor")
+        self.assertEqual(step.kpis["Output"][0].cget("text"), "OFF")
+        self.assertEqual(step.kpis["Output"][1].cget("text"), "Preview only")
+        self.assertFalse(app.physical_session_active())
+        step.toggle_pause()
+        self.assertTrue(step.monitor.paused.get())
+        self.assertEqual(step.pause_button.cget("text"), "Resume")
+        step.toggle_pause()
+        step.next_button.invoke()
+        self.assertEqual(app.current_mode(), "Setup")
 
     def test_executor_bank_fits_1280_without_scrolling(self):
         app = self.app
