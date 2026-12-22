@@ -21,10 +21,19 @@ def build_dashboard(page, app):
         value.pack(anchor="w")
         detail = ttk.Label(card, style="Muted.TLabel")
         detail.pack(anchor="w")
-        from enterprise_theme import wrap_in
-        wrap_in(value, card, 14)             # "Output Disarmed" wraps in a narrow card, not clipped
-        wrap_in(detail, card, 14)
+
         summaries.append((value, detail))
+
+    def wrap_metrics(event):
+        # "Output Disarmed" wraps in a narrow card instead of being clipped. The width comes from
+        # the row, which the labels do not change: wrapping to each card's own width fed back into
+        # the card width and never settled (found by the show compatibility check).
+        width = max(80, event.width // 4 - 30)
+        for value, detail in summaries:
+            for label in (value, detail):
+                if str(label.cget("wraplength")) != str(width):
+                    label.configure(wraplength=width)
+    metrics.bind("<Configure>", wrap_metrics, add="+")
 
     middle = ttk.Panedwindow(page, orient="horizontal")
     middle.pack(fill="both", expand=True, pady=(0, 6))
