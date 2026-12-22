@@ -1055,5 +1055,6 @@ def build_fixture_console(page, app, open_patch):
                             "paging": paging, "turn": turn, "flash": flash, "flashing": flashing,
                             "reset": reset_selection, "entries": entries, "header_actions": actions,
                             "add_button": add_button, "set_compact": set_compact, "density": density,
-                            "inspector_tag": properties.tag}
+                            "inspector_tag": properties.tag,
+                            "identify": lambda: flash(identify_steps, 300)}
     return refresh

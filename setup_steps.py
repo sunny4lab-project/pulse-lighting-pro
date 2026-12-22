@@ -274,3 +274,248 @@ class AdvancedStep:
 def build_advanced_step(page, app):
     app.setup_advanced = AdvancedStep(page, app)
     return app.setup_advanced
+
+
+def address_problems(patch, name, universe, address):
+    """Why fixture `name` cannot start at universe/address (empty list when it can)."""
+    fixture = patch.fixtures[name]
+    problems = []
+    if not 1 <= universe <= 32767:
+        problems.append("Universe must be 1–32767.")
+    last = address + fixture.footprint - 1
+    if not 1 <= address <= 512 or last > 512:
+        problems.append(f"{fixture.footprint} channels from {address:03} run past 512.")
+    for other in patch.fixtures.values():
+        if other.name == name or other.universe != universe:
+            continue
+        if address <= other.address + other.footprint - 1 and other.address <= last:
+            problems.append(f"Overlaps {other.name} ({other.address:03}–{other.address + other.footprint - 1:03}).")
+    return problems
+
+
+class FixturePatchStep:
+    """Figma 87:1807: choose an import method, set one fixture's universe and start address, and
+    the guided address check for non-RDM fixtures (one fixture at a time).
+
+    Every action is an existing one: the profile library, RDM import and patch import windows;
+    the address change goes through the same patch import (patch_exchange.apply_patch) as the
+    Patch page's suggested fix, asks first and leaves the show in blackout; Identify is the
+    Fixtures page's Identify (intensity and white only, never movement; on a disarmed console it is
+    seen in the Visualizer only); Confirm address opens the guided commissioning window, which
+    records the result with the operator and whether it was physical or simulated."""
+
+    def __init__(self, page, app):
+        self.app, self.page = app, page
+        self.index = 0
+        self.scroll = FitScroll(page, min_width=900, min_height=640)
+        self.scroll.shell.pack(fill="both", expand=True)
+        body = self.body = self.scroll.content
+        head = self.head = tk.Frame(body, background=M.bg)
+        head.pack(fill="x")
+        titles = tk.Frame(head, background=M.bg)
+        titles.pack(side="left", anchor="w")
+        label(titles, "Fixture patch", role="page", bg=M.bg).pack(anchor="w")
+        label(titles, "Add fixtures, set DMX addresses and confirm the patch", role="label", fg=M.muted,
+              bg=M.bg).pack(anchor="w")
+        ttk.Button(head, text="+ Add fixtures", style="Primary.TButton",
+                   command=lambda: self.call("import_fixture_patch")).pack(side="right")
+        ttk.Button(head, text="Open saved show", style="Bar.TButton",
+                   command=app.open_project).pack(side="right", padx=(0, px(10)))
+
+        top = self.top = tk.Frame(body, background=M.bg)
+        top.pack(fill="x")
+        top.columnconfigure(0, weight=1, uniform="fixture-patch")
+        top.columnconfigure(1, weight=1, uniform="fixture-patch")
+        methods = self.methods = card(top)
+        methods.grid(row=0, column=0, sticky="nsew")
+        label(methods, "Choose an import method", role="subheading").pack(anchor="w")
+        self.method_cards = []
+        for title, detail, name in (("Profile library", "Find a fixture by manufacturer or model", "open_profile_library"),
+                                    ("Import RDM fixtures", "Discover compatible equipment", "import_rdm_fixtures"),
+                                    ("Lightkey / GDTF import", "Bring in saved profiles and patch data",
+                                     "import_fixture_patch")):
+            box = card(methods, background=M.raised)
+            box.pack(fill="x", pady=(px(10), 0))
+            heading = label(box, title, role="section", bg=M.raised)
+            heading.pack(anchor="w")
+            note = label(box, detail, role="body", fg=M.muted, bg=M.raised)
+            note.pack(anchor="w")
+            for widget in (box, heading, note):
+                widget.bind("<Button-1>", lambda _e, n=name: self.call(n))
+                widget.configure(cursor="hand2")
+            self.method_cards.append(box)
+
+        address = self.address = card(top)
+        address.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
+        label(address, "Universe & address", role="subheading").pack(anchor="w")
+        label(address, "Fixture", role="body", fg=M.muted).pack(anchor="w", pady=(px(10), px(4)))
+        self.fixture = tk.StringVar(page)
+        self.fixture_box = ttk.Combobox(address, textvariable=self.fixture, state="readonly")
+        self.fixture_box.pack(fill="x")
+        self.fixture_box.bind("<<ComboboxSelected>>", lambda _e: self.load_fixture())
+        self.universe, self.start = tk.IntVar(page, value=1), tk.IntVar(page, value=1)
+        for title, var, top_value in (("Universe", self.universe, 32767), ("Start address", self.start, 512)):
+            label(address, title, role="body", fg=M.muted).pack(anchor="w", pady=(px(10), px(4)))
+            ttk.Spinbox(address, from_=1, to=top_value, textvariable=var,
+                        command=self.check).pack(fill="x")
+        self.result = label(address, role="body", fg=M.good, wraplength=px(560))
+        self.result.pack(anchor="w", fill="x", pady=(px(12), 0))
+        buttons = tk.Frame(address, background=M.panel)
+        buttons.pack(anchor="w", pady=(px(12), 0))
+        ttk.Button(buttons, text="Check addresses", style="Bar.TButton", command=self.check).pack(side="left")
+        ttk.Button(buttons, text="Apply patch", style="Primary.TButton",
+                   command=self.apply).pack(side="left", padx=(px(10), 0))
+
+        guided = self.guided = card(body)
+        guided.pack(fill="x")
+        label(guided, "Guided address check for non-RDM fixtures", role="subheading").pack(anchor="w")
+        label(guided, "Confirm one fixture at a time", role="section").pack(anchor="w", pady=(px(10), 0))
+        self.step_line = label(guided, role="body", fg=M.muted)
+        self.step_line.pack(anchor="w", pady=(px(6), 0))
+        self.step_note = label(guided, role="body", fg=M.warn, wraplength=px(1100))
+        self.step_note.pack(anchor="w", fill="x", pady=(px(10), 0))
+        row = tk.Frame(guided, background=M.panel)
+        row.pack(anchor="w", pady=(px(12), 0))
+        for text, command, style in (("Previous", lambda: self.turn(-1), "Bar.TButton"),
+                                     ("Identify fixture", self.identify, "Bar.TButton"),
+                                     ("Confirm address", lambda: self.call("open_fixture_test"), "Primary.TButton"),
+                                     ("Next", lambda: self.turn(1), "Bar.TButton")):
+            ttk.Button(row, text=text, style=style, command=command).pack(side="left", padx=(0, px(10)))
+        self.relayout()
+        ds.SYSTEM.listeners.append(lambda kind: self.relayout() if kind == "scale" else None)
+        page.bind("<Map>", lambda _e: self.refresh(), add="+")
+
+    def relayout(self):
+        try:
+            self.body.configure(padx=px(17), pady=px(14))
+            self.head.pack_configure(pady=(0, px(14)))
+            self.top.pack_configure(pady=(0, px(12)))
+            for box in (self.methods, self.address, self.guided):
+                box.configure(padx=px(14), pady=px(12))
+            for box in self.method_cards:
+                box.configure(padx=px(10), pady=px(10))
+        except tk.TclError:
+            pass
+
+    def call(self, name):
+        command = getattr(self.app, name, None)
+        if command is not None:
+            command()
+
+    def names(self):
+        from selection import patch_order
+        patch = self.app.patch
+        return patch_order(patch, list(patch.fixtures))
+
+    def refresh(self):
+        names = self.names()
+        self.fixture_box.configure(values=names)
+        if self.fixture.get() not in names:
+            self.fixture.set(names[0] if names else "")
+            self.load_fixture()
+        self.index = min(self.index, max(0, len(names) - 1))
+        self.paint_step()
+
+    def load_fixture(self):
+        fixture = self.app.patch.fixtures.get(self.fixture.get())
+        if fixture is not None:
+            self.universe.set(fixture.universe)
+            self.start.set(fixture.address)
+        self.check()
+
+    def wanted(self):
+        try:
+            return int(self.universe.get()), int(self.start.get())
+        except (tk.TclError, ValueError):
+            return None
+
+    def check(self):
+        name = self.fixture.get()
+        target = self.wanted()
+        if name not in self.app.patch.fixtures:
+            set_text(self.result, "No fixtures patched yet. Add fixtures first.")
+            set_colours(self.result, foreground=M.muted)
+            return []
+        if target is None:
+            set_text(self.result, "Enter whole numbers for the universe and start address.")
+            set_colours(self.result, foreground=M.warn)
+            return ["number"]
+        problems = address_problems(self.app.patch, name, *target)
+        if problems:
+            set_text(self.result, " ".join(problems))
+            set_colours(self.result, foreground=M.bad)
+        else:
+            fixture = self.app.patch.fixtures[name]
+            universe, address = target
+            set_text(self.result, f"No address conflicts: {name} uses U{universe} "
+                                  f"{address:03}–{address + fixture.footprint - 1:03}.")
+            set_colours(self.result, foreground=M.good)
+        return problems
+
+    def apply(self):
+        from dataclasses import replace
+        from tkinter import messagebox
+        from patch_exchange import apply_patch
+        app, name, target = self.app, self.fixture.get(), self.wanted()
+        if name not in app.patch.fixtures or target is None or self.check():
+            return
+        if not app.command_allowed("patch"):
+            return
+        if app.physical_session_active():
+            messagebox.showerror("Apply patch", "Disarm and close physical output before changing the patch.",
+                                 parent=app.r)
+            return
+        fixture = app.patch.fixtures[name]
+        universe, address = target
+        if (fixture.universe, fixture.address) == (universe, address):
+            return
+        if not messagebox.askyesno("Apply patch", f"Move {name} from U{fixture.universe} {fixture.address:03} to "
+                                   f"U{universe} {address:03}?\n\nThe show will be in blackout afterwards.",
+                                   parent=app.r):
+            return
+        try:
+            apply_patch(app.patch, {name: replace(fixture, universe=universe, address=address)})
+        except (KeyError, ValueError) as exc:
+            messagebox.showerror("Apply patch", str(exc), parent=app.r)
+            return
+        app.set_black(True)
+        app.refresh_table()
+        if hasattr(app, "patch_workspace"):
+            app.patch_workspace.refresh(force=True)
+        self.refresh()
+        self.check()
+
+    def turn(self, step):
+        names = self.names()
+        if names:
+            self.index = (self.index + step) % len(names)
+        self.paint_step()
+
+    def current(self):
+        names = self.names()
+        return names[self.index] if names else None
+
+    def paint_step(self):
+        name = self.current()
+        if name is None:
+            set_text(self.step_line, "No fixtures patched yet.")
+        else:
+            fixture = self.app.patch.fixtures[name]
+            set_text(self.step_line, f"Fixture {self.index + 1} of {len(self.names())} · {name} · "
+                                     f"Universe {fixture.universe} / Address {fixture.address:03}")
+        set_text(self.step_note, "Output is on: Identify flashes this fixture on the rig." if
+                 self.app.physical_session_active() else
+                 "Physical check requires an operator at the rig. Preview only while output is off.")
+
+    def identify(self):
+        app, name = self.app, self.current()
+        if name is None or not hasattr(app, "identify_selection"):
+            return
+        app.group_selection = {name}
+        app.programmer_selected.set(True)
+        app.identify_selection()
+
+
+def build_fixture_patch_step(page, app):
+    app.setup_fixture_patch = FixturePatchStep(page, app)
+    return app.setup_fixture_patch

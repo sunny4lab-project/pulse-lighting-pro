@@ -1,13 +1,10 @@
 """Setup workspace: Guided Setup (Figma 80:1485 "F · Guided Setup / Hardware").
 
 Hardware setup in four steps: Connections, Fixture patch, DMX monitor, Advanced. Connections is
-this page (interfaces found, their route, RDM support and DMX line state, then the next step);
-the other three open the console's existing Patch Manager and Hardware & Diagnostics pages under
-the same header, so nothing is duplicated and every control keeps working.
-
-Missing Figma frames: 80:1485 draws only the Connections step. Fixture patch, DMX monitor and
-Advanced use the existing Figma pages (Patch 53:978, Hardware & Diagnostics 68:3 / 80:1036), except
-DMX monitor, which has its own frame (87:1904, setup_steps.py).
+this page (80:1485: interfaces found, their route, RDM support and DMX line state, then the next
+step). Fixture patch (87:1807), DMX monitor (87:1904) and Advanced (87:2143) have their own pages in
+setup_steps.py, built from the console's existing windows and checks, so nothing is duplicated and
+every control keeps working; the full Patch Manager and Hardware pages stay in Program.
 
 Nothing here sends DMX or RDM by itself: Scan looks for USB interfaces; "Run RDM check" asks first
 (the Hardware page's check, which refuses while Output is on).
@@ -18,7 +15,7 @@ from tkinter import ttk
 import design_system as ds
 from workspace_layout import FitScroll, M, card, font, label, menu_button, px, set_colours, set_text
 
-STEPS = (("Connections", "Guided Setup"), ("Fixture patch", "Patch Manager"),
+STEPS = (("Connections", "Guided Setup"), ("Fixture patch", "Setup fixture patch"),
          ("DMX monitor", "Setup DMX monitor"), ("Advanced", "Setup advanced"))
 
 

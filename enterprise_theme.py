@@ -867,6 +867,8 @@ def install_chrome(app, tabs, programmer, collapse):
     test_button = ttk.Button(fixture_header["header_actions"], text="Test fixtures…", command=test_fixtures)
     test_button.pack(side="right", padx=(0, 6), after=rdm_button)
     app.open_fixture_test = test_fixtures
+    app.open_profile_library, app.import_rdm_fixtures = open_library, import_rdm_fixtures
+    app.identify_selection = fixture_header["identify"]
     fixture_header["library_button"], fixture_header["rdm_button"] = library_button, rdm_button
     fixture_header["test_button"] = test_button
 
@@ -888,6 +890,10 @@ def install_chrome(app, tabs, programmer, collapse):
     setup_page = ttk.Frame(tabs, padding=0, style="Page.TFrame")
     tabs.add(setup_page, text="Guided Setup")
     build_guided_setup(setup_page, app)
+    from setup_steps import build_fixture_patch_step   # Figma 87:1807
+    patch_step = ttk.Frame(tabs, padding=0, style="Page.TFrame")
+    tabs.add(patch_step, text="Setup fixture patch")
+    build_fixture_patch_step(patch_step, app)
     from setup_steps import build_dmx_monitor_step     # Figma 87:1904
     monitor_step = ttk.Frame(tabs, padding=0, style="Page.TFrame")
     tabs.add(monitor_step, text="Setup DMX monitor")
@@ -1059,7 +1065,7 @@ def install_chrome(app, tabs, programmer, collapse):
         shell["step"] = name
         app.operator_preferences["setup_step"] = name
         select({"Guided Setup": "Guided Setup", "Patch Manager": "Patch", "Setup DMX monitor": "Setup DMX monitor",
-                "Setup advanced": "Setup advanced",
+                "Setup advanced": "Setup advanced", "Setup fixture patch": "Setup fixture patch",
                 "Network Center": "Hardware"}[caption], by_caption[caption], mode="Setup")
         paint_steps(name)
 

@@ -149,6 +149,51 @@ class ConsoleLayoutTests(unittest.TestCase):
         step.next_button.invoke()
         self.assertEqual(app.current_mode(), "Setup")
 
+    def test_setup_fixture_patch_checks_and_moves_one_fixture(self):
+        """Figma 87:1807: overlap check, then the move asks first and leaves blackout on."""
+        from unittest import mock
+        from setup_steps import address_problems
+        app = self.app
+        app.select_setup_step("Fixture patch")
+        self.show("1536x1024")
+        from patch_engine import Fixture
+        for index in range(2):
+            name = f"Setup Par {index + 1}"
+            if name not in app.patch.fixtures:
+                app.patch.add(Fixture(name, 1, 400 + index * 5, 5, {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4,
+                                                                     "White": 5}, "Front"))
+        step = app.setup_fixture_patch
+        step.refresh()
+        names = step.names()
+        first, second = app.patch.fixtures["Setup Par 1"], app.patch.fixtures["Setup Par 2"]
+        self.assertTrue(address_problems(app.patch, first.name, second.universe, second.address))
+        self.assertIn("run past 512", " ".join(address_problems(app.patch, first.name, 1, 512)))
+        step.fixture.set(first.name)
+        step.universe.set(9)
+        step.start.set(100)
+        self.assertEqual(step.check(), [])
+        app.set_black(False)
+        with mock.patch("tkinter.messagebox.askyesno", return_value=False):
+            step.apply()
+        self.assertEqual(app.patch.fixtures[first.name].universe, first.universe)   # declined: unchanged
+        with mock.patch("tkinter.messagebox.askyesno", return_value=True):
+            step.apply()
+        moved = app.patch.fixtures[first.name]
+        self.assertEqual((moved.universe, moved.address), (9, 100))
+        self.assertTrue(app.patch.blackout)
+        self.assertFalse(app.physical_session_active())
+        step.fixture.set(first.name)
+        step.universe.set(first.universe)
+        step.start.set(first.address)
+        with mock.patch("tkinter.messagebox.askyesno", return_value=True):
+            step.apply()                                      # back where it was
+        step.index = 0
+        step.turn(1)
+        self.assertEqual(step.current(), step.names()[1 % len(step.names())])
+        for name in ("Setup Par 1", "Setup Par 2"):
+            app.patch.fixtures.pop(name, None)
+            app.patch.levels.pop(name, None)
+
     def test_executor_bank_fits_1280_without_scrolling(self):
         app = self.app
         app.select_workspace("Live Console", "Executors")

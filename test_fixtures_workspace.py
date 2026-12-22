@@ -1363,16 +1363,20 @@ class ConsoleTests(unittest.TestCase):
 
     def test_navigation_modes_sidebar_and_persistent_controls(self):
         app = self.app
-        # Figma 80:1485: Setup opens on the Connections step, without the sidebar; its steps open
-        # the Patch and Hardware pages under the same header.
+        # Figma 80:1485: Setup opens on the Connections step, without the sidebar; Fixture patch,
+        # DMX monitor and Advanced have their own pages (87:1807, 87:1904, 87:2143) under the header.
         app.select_mode("Setup")
         self.root.update()
         self.assertEqual((app.current_mode(), app.current_workspace()), ("Setup", "Guided Setup"))
         self.assertEqual(app.mode_buttons["Setup"].cget("style"), "Active.Mode.TButton")
         self.assertFalse(app.sidebar.winfo_manager())
         app.select_setup_step("Fixture patch")
-        self.assertEqual((app.current_mode(), app.current_workspace()), ("Setup", "Patch"))
+        self.assertEqual((app.current_mode(), app.current_workspace()), ("Setup", "Setup fixture patch"))
         self.assertEqual(app.setup_step_buttons["Fixture patch"].cget("style"), "Active.Step.TButton")
+        for step, page in (("DMX monitor", "Setup DMX monitor"), ("Advanced", "Setup advanced")):
+            app.select_setup_step(step)
+            self.assertEqual((app.current_mode(), app.current_workspace()), ("Setup", page))
+            self.assertFalse(app.sidebar.winfo_manager())
         app.select_setup_step("Connections")
         # Figma 80:1358: Live is the Performance Deck, no sidebar.
         app.select_mode("Live")

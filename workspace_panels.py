@@ -68,6 +68,7 @@ def install_workspaces(app,tabs):
                 messagebox.showerror("Export fixture patch",str(exc),parent=app.r)
     from patch_workspace import PatchWorkspace
     app.patch_workspace=PatchWorkspace(patch,app,import_patch,export_patch)
+    app.import_fixture_patch=import_patch
     profile_shell,profile=scroll_column(panel("Fixture Intelligence"),"top",850,allow_horizontal=True)
     profile_shell.pack_configure(fill="both",expand=True)
     ttk.Label(profile,text="Paste a verified fixture profile JSON. Validation does not identify physical hardware.").pack(anchor="w")
