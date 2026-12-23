@@ -534,8 +534,7 @@ class PerformanceDeck:
         On a short window (1280 × 720) the current / next cards fold into the cue list, the keys are
         lower and the stage preview gives up height, so GO, HOLD and the quick looks stay on screen."""
         try:
-            width = self.scroll.canvas.winfo_width()
-            height = self.scroll.canvas.winfo_height()
+            width, height = self.scroll.room()
         except tk.TclError:
             return
         short = 1 < height < px(SHORT)

@@ -1,4 +1,5 @@
 import os
+import sys
 import unittest
 import tkinter as tk
 from tkinter import ttk
@@ -6,7 +7,7 @@ from tkinter import ttk
 import fluid_text
 
 
-@unittest.skipUnless(os.environ.get("DISPLAY") or os.name == "nt", "needs a display")
+@unittest.skipUnless(os.environ.get("DISPLAY") or os.name == "nt" or sys.platform == "darwin", "needs a display")
 class FluidTextTests(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()

@@ -49,6 +49,7 @@ class FitScroll:
         for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>", "<Shift-MouseWheel>"):
             root.bind(sequence, self.wheel, add="+")
         self._requested = None
+        self.page_width, self.attempts = fluid_text.PageWidth(), fluid_text.Attempts()
         self.shell.after(100, self.watch)
 
     def watch(self):
@@ -69,6 +70,13 @@ class FitScroll:
         except tk.TclError:
             pass
 
+    def room(self):
+        """Width and height a page can lay itself out for, whether or not the scroll bars show now. A
+        page that chose its layout from the canvas's own size could flip for ever: a scroll bar made
+        it "short", the short layout needed no scroll bar (Live at 1344 x 1000, 125 %)."""
+        width, height = self.shell.winfo_width(), self.shell.winfo_height()
+        return (width if width <= 1 else width - self.vbar.winfo_reqwidth()), height
+
     def layout(self, _event=None):
         canvas, content = self.canvas, self.content
         try:
@@ -77,12 +85,13 @@ class FitScroll:
                 return
             state = (view_w, content.winfo_reqwidth())
             if state != getattr(self, "_fit_state", None) and not getattr(self, "_fit_pending", None) and (
-                    state[1] > max(view_w, px(self.min_width)) or getattr(content, "_fluid_at", None)):
+                    state[1] > max(view_w, px(self.min_width)) or getattr(content, "_fluid_at", None)) \
+                    and self.attempts.allow(view_w):
                 self._fit_state = state
                 self._fit_pending = canvas.after(40, self._fit_text)
             need_w = max(px(self.min_width), content.winfo_reqwidth())
             need_h = max(px(self.min_height), content.winfo_reqheight())
-            width, height = max(view_w, need_w), max(view_h, need_h)
+            width, height = self.page_width.choose(view_w, need_w), max(view_h, need_h)
             set_item_width(canvas, self.item, width)
             if str(canvas.itemcget(self.item, "height")) != str(height):
                 canvas.itemconfigure(self.item, height=height)
@@ -99,7 +108,10 @@ class FitScroll:
                 self._fit_pending = self.canvas.after(120, lambda: self._fit_text(tries + 1))
                 return
             if self.canvas.winfo_viewable():
-                if fluid_text.follow(self.content, max(self.canvas.winfo_width(), px(self.min_width))):
+                changed = fluid_text.follow(self.content, max(self.canvas.winfo_width(), px(self.min_width)))
+                if self.content._fluid_more:   # out of time: go on after Tk has served everything else
+                    self._fit_pending = self.canvas.after(15, self._fit_text)
+                if changed:
                     self._fit_state = (self.canvas.winfo_width(), self.content.winfo_reqwidth())
                     self.layout()
             else:

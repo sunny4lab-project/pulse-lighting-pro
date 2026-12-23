@@ -280,15 +280,11 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
                 # change size) can make wrapping and unwrapping feed each other at one width: after
                 # a resize to 800x600 the Fixtures page did so for ever and froze the window. At most
                 # six attempts per window width; a new width starts again.
-                import time as _time
-                now=_time.monotonic()
-                tries=[t for w,t in fitted.get("tries",[]) if w==available and now-t<3]
-                if len(tries)<6:
-                    fitted["tries"]=[(available,t) for t in tries]+[(available,now)]
+                if attempts.allow(available):
                     fitted["state"]=state
                     pending_fit.append(canvas.after(40,fit_text))
         natural=content.winfo_reqwidth() if horizontal is not None else 0
-        set_item_width(canvas,item,max(available,natural))
+        set_item_width(canvas,item,page_width.choose(available,natural))
         set_scrollregion(canvas,canvas.bbox(item))
         if horizontal is not None:
             if natural>available:
@@ -301,6 +297,7 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
                     canvas.xview_moveto(0)
     pending_fit=[]
     fitted={}
+    page_width,attempts=fluid_text.PageWidth(),fluid_text.Attempts()
     def fit_text(tries=0):
         pending_fit.clear()
         try:
@@ -311,7 +308,10 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
                 else:
                     fitted.pop("state",None)      # measure again when the page is shown
                 return
-            if fluid_text.follow(content,canvas.winfo_width()):
+            changed=fluid_text.follow(content,canvas.winfo_width())
+            if content._fluid_more:            # out of time: go on after Tk has served everything else
+                pending_fit.append(canvas.after(15,fit_text))
+            if changed:
                 fitted["state"]=(canvas.winfo_width(),content.winfo_reqwidth())
                 resize()
         except tk.TclError:

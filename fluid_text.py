@@ -5,10 +5,12 @@ status line ("Drag a cue to move it · …") could push the page past the window
 controls were off screen. ``fit_width`` wraps the widest long labels, just enough for the page to
 fit, and ``unwrap`` restores them when the window is wide again. Only labels with no wrap length
 of their own are touched, and none is wrapped narrower than ``MIN_WRAP`` pixels."""
+import time
 import tkinter as tk
 from tkinter import ttk
 
 MIN_WRAP = 160
+BUDGET = .35          # seconds of one fitting pass
 _LABELS = (tk.Label, ttk.Label)
 
 
@@ -45,6 +47,8 @@ def _rows(content):
             stack.extend(widget.winfo_children())
             if not isinstance(widget, (tk.Frame, ttk.Frame)) or hasattr(widget, "_fluid_pack"):
                 continue
+            if getattr(widget, "_fluid_flow", False) or getattr(widget.master, "_fluid_flow", False):
+                continue                       # flow() lays this row (and its lines) out itself
             slaves = widget.pack_slaves()
             if len(slaves) < 3 or widget.grid_slaves() or not widget.winfo_manager():
                 continue
@@ -333,15 +337,24 @@ def _width(content):
 def fit_width(content, available, rounds=24):
     """Make ``content`` fit in ``available`` pixels: natural button widths, side-by-side rows on
     several lines, narrower tables and wrapped long labels, in that order of preference. A change
-    that does not narrow the page is undone. Returns True when anything changed."""
+    that does not narrow the page is undone. Returns True when anything changed.
+
+    Every round lays the page out again, and nothing else runs meanwhile, not even the keepalive of
+    the DMX output. After BUDGET seconds the pass stops with ``content._fluid_more`` set, and the
+    caller goes on with it a moment later."""
     changed = False
+    began = time.monotonic()
+    paused, content._fluid_more = getattr(content, "_fluid_more", None), None
     try:
         if _width(content) > available and _relax_widths(content):
             changed = True
     except tk.TclError:
         return False
-    stuck = set()
-    for _ in range(rounds):
+    stuck = paused[1] if paused and paused[0] == available else set()
+    for number in range(rounds):
+        if number and time.monotonic() - began > BUDGET:      # always at least one round, so it ends
+            content._fluid_more = (available, stuck)
+            break
         try:
             before = _width(content)
         except tk.TclError:
@@ -421,7 +434,7 @@ def unwrap(content, available):
             if hasattr(widget, "_fluid_wrap"):
                 widget.configure(wraplength=widget._fluid_wrap or 0)
                 del widget._fluid_wrap
-            if hasattr(widget, "_fluid_pack"):
+            if hasattr(widget, "_fluid_pack") and not getattr(widget, "_fluid_flow", False):
                 _unwrap_row(widget)
             if hasattr(widget, "_fluid_grid"):
                 _unwrap_strip(widget)
@@ -439,6 +452,58 @@ def unwrap(content, available):
             pass
     content._fluid_at = None
     return True
+
+
+class Attempts:
+    """Limits how often a page is fitted again at one window width. Wrapping can change the height, the
+    height a row count, and that the width again, so fitting could go on for ever. After LIMIT attempts
+    without a pause of QUIET seconds the page stays as it is until the window's width changes."""
+    LIMIT, QUIET = 6, 3.0
+
+    def __init__(self):
+        self.available, self.count, self.last = None, 0, 0.0
+
+    def allow(self, available, now=None):
+        now = time.monotonic() if now is None else now
+        if available != self.available or now - self.last > self.QUIET:
+            self.available, self.count = available, 0
+        if self.count >= self.LIMIT:
+            return False
+        self.count, self.last = self.count + 1, now
+        return True
+
+
+class PageWidth:
+    """The width a scrolled page gets: the window's, or its content's when that is wider.
+
+    Hints wrap to their card's width while the card is as wide as its widest hint, so a page can be at
+    rest at two widths. Tk delivers each change one step late, and then the page alternates between the
+    two inside one update_idletasks: the console freezes (Shows, Scenes, Show Control and Setup on
+    macOS). After LIMIT changes at one window width, none more than SPAN seconds after the last, the
+    page keeps the narrowest of them, which every hint can wrap to. A new window width, or a quiet
+    moment, starts again. (Counted from change to change, not per second: on a busy computer the same
+    cycle runs slowly.)"""
+    LIMIT, SPAN = 10, 1.0
+
+    def __init__(self):
+        self.available, self.changes, self.held = None, [], None
+
+    def choose(self, available, natural, now=None):
+        now = time.monotonic() if now is None else now
+        if available != self.available:
+            self.available, self.changes, self.held = available, [], None
+        width = max(available, natural)
+        if self.changes and self.changes[-1][1] == width:
+            return width if self.held is None else self.held
+        quiet = not self.changes or now - self.changes[-1][0] >= self.SPAN
+        self.changes = ([] if quiet else self.changes) + [(now, width)]
+        if len(self.changes) > self.LIMIT:
+            narrowest = min(w for _t, w in self.changes)
+            self.held = narrowest if self.held is None else min(self.held, narrowest)
+            self.changes = self.changes[-self.LIMIT - 1:]
+        elif self.held is not None and len(self.changes) == 1:
+            self.held = None                   # quiet since: this is new content, not the old cycle
+        return width if self.held is None else self.held
 
 
 def follow(content, available):
@@ -460,7 +525,7 @@ def short_texts(container, pairs, *more):
             widths[widget] = widget.cget("width")
         except tk.TclError:
             pass
-    state = {"level": 0, "need": [], "short": False}
+    state = {"level": 0, "need": [], "short": False, "busy": False, "hold": 0}
 
     def apply(level):
         for index, mapping in enumerate(levels):
@@ -472,20 +537,35 @@ def short_texts(container, pairs, *more):
         state["level"], state["short"] = level, level > 0
 
     def fit(event=None):
+        # Changing a caption can change the container's own width, and update_idletasks delivers that
+        # <Configure> straight back here. Nested calls used to undo each other for ever on macOS (Tk
+        # never returned, then crashed), so only the outer call acts, on the width as it is now, and a
+        # longer caption that failed is not tried again until the container is wider than it was then.
+        if state["busy"]:
+            return
+        state["busy"] = True
+        restored = 0
         try:
-            width = container.winfo_width()
-            if width <= 1:
-                return
-            while state["level"] < len(levels) and container.winfo_reqwidth() > width + 1:
-                state["need"].append(container.winfo_reqwidth())
-                apply(state["level"] + 1)
-                container.update_idletasks()
-            while state["level"] > 0 and width >= state["need"][-1]:
-                state["need"].pop()
-                apply(state["level"] - 1)
+            for _ in range(4 * len(levels) + 4):
+                width = container.winfo_width()
+                if width <= 1:
+                    return
+                if state["level"] < len(levels) and container.winfo_reqwidth() > width + 1:
+                    if restored:
+                        state["hold"] = max(state["hold"], restored)
+                    state["need"].append(container.winfo_reqwidth())
+                    apply(state["level"] + 1)
+                elif state["level"] > 0 and width >= state["need"][-1] and width > state["hold"]:
+                    restored = width
+                    state["need"].pop()
+                    apply(state["level"] - 1)
+                else:
+                    return
                 container.update_idletasks()
         except tk.TclError:
             pass
+        finally:
+            state["busy"] = False
     container.bind("<Configure>", fit, add="+")
     container.short_texts = state
     return fit
@@ -495,6 +575,11 @@ def flow(row):
     """A side-by-side row inside a pane that may be narrower than the row: its controls continue
     on a second line instead of being squeezed, and come back to one line when there is room."""
     state = {"need": 0, "job": None, "watched": set()}
+    row._fluid_flow = True
+
+    def content():
+        """What the controls themselves ask for, however they are arranged now."""
+        return tuple(child.winfo_reqwidth() for child, _info in getattr(row, "_fluid_pack", ()))
 
     def layout(width):
         if width < 2:
@@ -508,13 +593,15 @@ def flow(row):
             _unwrap_row(row)
         elif any(h.winfo_reqwidth() > width + 1 and len(h.pack_slaves()) > 1
                  for h in row.pack_slaves() if getattr(h, "_fluid_holder", False)) \
-                and state.get("rewrapped") != (width, row.winfo_reqwidth()):
-            # a control grew after the wrap (a count, a longer caption): lay the lines out again
+                and state.get("rewrapped") != (width, content()):
+            # A control grew after the wrap (a count, a longer caption): lay the lines out again, once
+            # per width and content. The width needed is added up here: running Tk's layout to measure
+            # it (update_idletasks) came back into this function half way, and the row wrapped its own
+            # lines for ever (Scenes at 200 % on macOS).
             _unwrap_row(row)
-            row.update_idletasks()
-            state["need"] = row.winfo_reqwidth()
+            state["need"] = _line_need(row)
             _wrap_lines(row, width)
-            state["rewrapped"] = (width, row.winfo_reqwidth())    # once per width and content
+            state["rewrapped"] = (width, content())
         watch()
 
     def fit(event):
@@ -549,6 +636,22 @@ def flow(row):
     row.bind("<Configure>", fit, add="+")
     watch()
     return row
+
+
+def _pad(info, name):
+    value = info.get(name, 0)
+    return sum(int(float(v)) for v in (value if isinstance(value, (tuple, list)) else str(value).split()))
+
+
+def _line_need(row):
+    """Width a side-by-side row needs on one line."""
+    total = 0
+    for child in row.pack_slaves():
+        info = child.pack_info()
+        padx = info.get("padx", 0)
+        both = isinstance(padx, (tuple, list)) or len(str(padx).split()) > 1
+        total += child.winfo_reqwidth() + _pad(info, "padx") * (1 if both else 2) + 2 * _pad(info, "ipadx")
+    return total
 
 
 def _wrap_lines(row, width):

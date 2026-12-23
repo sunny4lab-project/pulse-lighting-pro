@@ -26,7 +26,7 @@ class TileNameTests(unittest.TestCase):
         self.assertEqual(tile_name("Front wash left"), "Front wash…")
 
 
-@unittest.skipIf(sys.platform == "darwin", "Console tests run on Linux and Windows (macOS runners stall)")
+@unittest.skipIf(sys.platform == "darwin" and os.environ.get("CI"), "Console tests run on Linux and Windows (macOS runners stall)")
 class ConsoleLayoutTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -80,7 +80,7 @@ class TemplateModelTests(unittest.TestCase):
             self.assertIn("Par 1", load_show(old)[0].fixtures)
 
 
-@unittest.skipIf(sys.platform == "darwin", "Console tests run on Linux and Windows (macOS runners stall)")
+@unittest.skipIf(sys.platform == "darwin" and os.environ.get("CI"), "Console tests run on Linux and Windows (macOS runners stall)")
 class ServiceOnConsoleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

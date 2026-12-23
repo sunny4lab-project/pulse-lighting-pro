@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 import time
 import tkinter as tk
+from types import SimpleNamespace
 import fluid_text
 from widget_updates import set_options
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -141,6 +142,15 @@ def set_wrap(label, width):
         label.configure(wraplength=width)
 
 
+TYPE_BADGE_PAD = 6           # the count's side padding while the library shows its type icons
+
+
+def type_rows_need(rows):
+    """Library width needed for icon, name and count. ``rows`` holds (name width, count width, the
+    count's current side padding); the answer is the same whichever layout the rows are in now."""
+    return max(name + badge + 2 * (TYPE_BADGE_PAD - pad) for name, badge, pad in rows) + 64
+
+
 def keep_inside(widths, total, keep, minimum=120):
     """Pane widths from the Figma proportions, adjusted so the kept panes (the inspector, and the
     library on small windows) get their full requested width; the other panes give way, widest
@@ -177,6 +187,26 @@ def build_fixture_console(page, app, open_patch):
         else ttk.Label(actions)
     show_label.pack(side="right", padx=(0, 10))
 
+    fitting = []
+
+    def on_size(widget, handler):
+        """Call ``handler`` with the widget's size when it changes, only while this page is shown.
+
+        A ttk pane takes over its content's requested width only while it is not on screen, so on the
+        hidden page wrapping a hint moved the panes and moving the panes wrapped the hint, for ever
+        (a text-size change on another page froze the console). Shown again, the page catches up."""
+        def fit(_event=None):
+            if page.winfo_ismapped() and widget.winfo_width() > 1:
+                handler(SimpleNamespace(widget=widget, width=widget.winfo_width(), height=widget.winfo_height()))
+        widget.bind("<Configure>", fit, add="+")
+        fitting.append(fit)
+
+    def catch_up(event):
+        if event.widget is page:
+            for fit in fitting:
+                fit()
+    page.bind("<Map>", catch_up, add="+")
+
     upper = ttk.Panedwindow(page, orient="horizontal")
     upper.grid(row=1, column=0, sticky="nsew", pady=(0, 10))
     library = card(upper, "Fixture library")
@@ -193,7 +223,7 @@ def build_fixture_console(page, app, open_patch):
     search_hint = ttk.Label(library.body, text="Search fixtures by name or group", style="Muted.TLabel",
                             justify="left")
     search_hint.pack(anchor="w", pady=(2, 8))
-    library.body.bind("<Configure>", lambda event: set_wrap(search_hint, max(80, event.width - 4)), add="+")
+    on_size(library.body, lambda event: set_wrap(search_hint, max(80, event.width - 4)))
     kind = tk.StringVar(page, value="All")
     type_buttons = {}
     icons = {"All": "▦", "Moving head": "◭", "Colour wash": "▭", "Dimmer": "◌", "Other": "▤"}
@@ -214,8 +244,12 @@ def build_fixture_console(page, app, open_patch):
     def fit_type_rows(event):
         # A narrow library (1280 px windows) drops the type icons so the names and counts stay whole;
         # the controls pane keeps its width (its pads and dials need it).
-        need = max(row.parts[2].winfo_reqwidth() + row.parts[3].winfo_reqwidth() for row in type_buttons.values())
-        narrow = event.width < need + 64
+        # The need is measured as if the icons were shown: the narrow layout also takes padding off the
+        # counts, so the measured rows were 6 px smaller once narrow. In that 6 px band the rows flipped
+        # between the two layouts for ever, and on macOS Tk never came back (then crashed).
+        narrow = event.width < type_rows_need(
+            (row.parts[2].winfo_reqwidth(), row.parts[3].winfo_reqwidth(), int(str(row.parts[3].cget("padx"))))
+            for row in type_buttons.values())
         for row in type_buttons.values():
             icon, name_label, badge = row.parts[1:]
             if narrow and icon.winfo_manager():
@@ -226,12 +260,11 @@ def build_fixture_console(page, app, open_patch):
             elif not narrow and not icon.winfo_manager():
                 icon.pack(side="left", before=name_label)
                 row.configure(padx=8)
-                badge.configure(padx=6)
+                badge.configure(padx=TYPE_BADGE_PAD)
                 name_label.pack_configure(padx=(4, 0))
-    library.body.bind("<Configure>", fit_type_rows, add="+")
+    on_size(library.body, fit_type_rows)
     library_total = ttk.Label(library.body, style="Muted.TLabel", justify="left")
-    library.body.bind("<Configure>", lambda event: set_wrap(library_total, max(80, event.width - 4)),
-                      add="+")
+    on_size(library.body, lambda event: set_wrap(library_total, max(80, event.width - 4)))
     library_total.pack(side="bottom", anchor="w", pady=(8, 0))
     groups = tk.StringVar(page, value="All")
 
@@ -257,7 +290,7 @@ def build_fixture_console(page, app, open_patch):
     def wrap_preview(event):
         set_wrap(summary, max(120, min(290, event.width - 4)))
         set_wrap(subtitle, max(120, min(290, event.width - 4)))
-    preview.body.bind("<Configure>", wrap_preview, add="+")
+    on_size(preview.body, wrap_preview)
     preview_actions = ttk.Frame(preview.body)
 
     # -- Fixture controls ----------------------------------------------------------------------
@@ -265,7 +298,7 @@ def build_fixture_console(page, app, open_patch):
     controls_hint = ttk.Label(details.body, style="Muted.TLabel", justify="left", wraplength=360,
                               text="Select fixtures in the inventory to control them here.\n"
                                    "Changes go through the programmer and its permissions.")
-    details.body.bind("<Configure>", lambda event: set_wrap(controls_hint, max(160, event.width - 4)), add="+")
+    on_size(details.body, lambda event: set_wrap(controls_hint, max(160, event.width - 4)))
 
     # -- Patch inspector -----------------------------------------------------------------------
     inspector = properties.body
@@ -301,8 +334,7 @@ def build_fixture_console(page, app, open_patch):
     entries["Layer"] = ttk.Combobox(inspector, textvariable=fields["Layer"])
     entries["Layer"].grid(row=10, column=0, columnspan=2, sticky="ew", pady=(2, 6))
     status_line = ttk.Label(inspector, style="Muted.TLabel", wraplength=250, justify="left")
-    inspector.bind("<Configure>", lambda event: set_wrap(status_line, max(120, event.width - 4)),
-                   add="+")
+    on_size(inspector, lambda event: set_wrap(status_line, max(120, event.width - 4)))
     status_line.grid(row=11, column=0, columnspan=2, sticky="w")
 
     def say(text):
@@ -573,8 +605,7 @@ def build_fixture_console(page, app, open_patch):
     tiles_frame = ttk.Frame(presets.body)
     tiles_frame.pack(fill="x")
     preset_status = ttk.Label(presets.body, style="Muted.TLabel", wraplength=270, justify="left")
-    presets.body.bind("<Configure>", lambda event: set_wrap(preset_status, max(120, event.width - 4)),
-                      add="+")
+    on_size(presets.body, lambda event: set_wrap(preset_status, max(120, event.width - 4)))
     preset_status.pack(anchor="w", pady=(6, 0))
     tiles = {}
     last_preset = tk.StringVar(page, value="")
@@ -725,7 +756,7 @@ def build_fixture_console(page, app, open_patch):
             preview_actions.columnconfigure(column, weight=1 if column < columns else 0,
                                             uniform="preview" if column < columns else "")
 
-    preview_actions.bind("<Configure>", fit_preview_actions, add="+")
+    on_size(preview_actions, fit_preview_actions)
 
     signature = None
     names = []
