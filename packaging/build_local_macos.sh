@@ -24,10 +24,17 @@ codesign --force --deep --sign - dist/PulseLightingPro.app
 mkdir -p installers staging
 ditto dist/PulseLightingPro.app staging/PulseLightingPro.app
 ln -s /Applications staging/Applications
-rm -f installers/PulseLightingPro-macOS-local.dmg
+if [ -f installers/PulseLightingPro-macOS-local.dmg ]; then       # never lose the installer to roll back to
+  mkdir -p installers/previous
+  mv installers/PulseLightingPro-macOS-local.dmg \
+    "installers/previous/PulseLightingPro-macOS-$(date -r installers/PulseLightingPro-macOS-local.dmg +%Y%m%d-%H%M%S).dmg"
+fi
 hdiutil create -volname "Pulse Lighting Pro" -srcfolder staging -format UDZO installers/PulseLightingPro-macOS-local.dmg
 app=dist/PulseLightingPro.app/Contents/MacOS/PulseLightingPro
 settings=$(mktemp -d)
+# The self-tests open the Hardware page: no automatic RDM discovery on an interface that is plugged in.
+mkdir -p "$settings/PulseLightingPro"
+echo '{"auto_rdm_discovery": false}' > "$settings/PulseLightingPro/preferences.json"
 XDG_CONFIG_HOME="$settings" "$app" --smoke-test
 XDG_CONFIG_HOME="$settings" "$app" --measure-interface installers/interface-timing-macos.json
 shasum -a 256 installers/PulseLightingPro-macOS-local.dmg | tee installers/SHA256SUMS-macos-local.txt
