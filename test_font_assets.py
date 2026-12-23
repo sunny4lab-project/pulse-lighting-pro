@@ -35,8 +35,15 @@ class FontAssetTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         root.withdraw()
         self.assertEqual(font_assets.register_fonts(), len(font_assets.FILES))
-        self.assertIn("Inter", tkfont.families(root))
         import design_system as ds
+        # macOS may not list the font yet right after registering it: the console must use it anyway.
+        listed = tkfont.families
+        if sys.platform == "darwin":
+            tkfont.families = lambda *args, **kwargs: tuple(
+                name for name in listed(*args, **kwargs) if name != "Inter")
+            self.addCleanup(setattr, tkfont, "families", listed)
+        else:
+            self.assertIn("Inter", listed(root))
         ds.install(root)
         self.assertEqual(root.tk.call("font", "actual", "Pulse.body", "-family"), "Inter")
         self.assertEqual(root.tk.call("font", "actual", "Pulse.button", "-family"), "Inter")

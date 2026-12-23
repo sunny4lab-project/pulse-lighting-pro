@@ -296,7 +296,12 @@ class DesignSystem:
             # The console's named fonts use Inter; Aqua's standard fonts (TkDefaultFont and the other
             # Tk* fonts) keep the system UI family (re-familying them is not safe across several Tk
             # interpreters on macOS) and only follow the type scale.
-            return "Inter" if "Inter" in families else None
+            # Aqua lists a newly registered font only after a moment, so ask for the font itself too;
+            # otherwise some launches would keep the system font for the whole session.
+            if "Inter" in families:
+                return "Inter"
+            actual = self.root.tk.call("font", "actual", ("Inter", 13), "-family")
+            return "Inter" if str(actual) == "Inter" else None
         for name in ("Inter", "Segoe UI", "SF Pro Text", "Helvetica Neue"):
             if name in families:
                 return name
