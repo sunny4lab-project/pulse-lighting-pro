@@ -11,6 +11,7 @@ from tkinter import font as tkfont, messagebox, ttk
 
 import design_system
 from depth_theme import bevel_canvas_box
+from enterprise_controls import tile_name
 from enterprise_theme import workspace_header
 from patch_math import suggest_moves, universe_usage
 
@@ -298,15 +299,17 @@ class PatchWorkspace:
         # Only as many names as the map is wide ("Unassigned" was cut off at 1440x900). Measured from the
         # font: laying the legend out here to measure it (update_idletasks) re-entered the page's layout.
         font = self.legend_font()
-        width = self.legend.winfo_width()
-        shown = legend_count([font.measure(f.name) + 25 for f in on_page], font.measure("+000 more") + 20,
+        # The map above has the same width and is part of the refresh signature; the legend itself has no
+        # width yet when the page is first drawn, and then kept six names in room for four.
+        width = self.map.winfo_width()
+        shown = legend_count([font.measure(tile_name(f.name, 20)) + 25 for f in on_page], font.measure("+000 more") + 20,
                              width - font.measure("Unassigned") - 29 if width > 50 else None)
         for fixture in on_page[:shown]:
             item = ttk.Frame(self.legend)
             dot = tk.Canvas(item, width=10, height=10, background="#0d1823", highlightthickness=0)
             dot.create_oval(2, 2, 9, 9, fill=colors[fixture.name], outline="")
             dot.pack(side="left", padx=(8, 3))
-            ttk.Label(item, text=fixture.name, style="Muted.TLabel").pack(side="left")
+            ttk.Label(item, text=tile_name(fixture.name, 20), style="Muted.TLabel").pack(side="left")
             item.pack(side="left")
         if len(on_page) > shown:
             ttk.Label(self.legend, text=f"+{len(on_page) - shown} more", style="Muted.TLabel").pack(side="left", padx=8)

@@ -384,8 +384,17 @@ def build_fixture_console(page, app, open_patch):
     # -- Fixture inventory ---------------------------------------------------------------------
     fixtures = card(page, "Fixture inventory")
     fixtures.grid(row=2, column=0, sticky="nsew")
-    tools = fluid_text.flow(ttk.Frame(fixtures.body))
-    tools.pack(side="top", fill="x", pady=(0, 6))
+    # The row is placed, so its fourteen buttons wrap in a narrow window instead of widening the page;
+    # the shelf only follows its height.
+    shelf = ttk.Frame(fixtures.body, height=30)
+    shelf.pack(side="top", fill="x", pady=(0, 6))
+    tools = fluid_text.flow(ttk.Frame(shelf))
+    tools.place(x=0, y=0, relwidth=1)
+
+    def follow_tools(event):
+        if event.height > 1 and int(str(shelf.cget("height"))) != event.height:
+            shelf.configure(height=event.height)
+    tools.bind("<Configure>", follow_tools, add="+")
     lower = ttk.Panedwindow(fixtures.body, orient="horizontal")
     lower.pack(fill="both", expand=True)
     listing = ttk.Frame(lower)
@@ -686,7 +695,7 @@ def build_fixture_console(page, app, open_patch):
             ("Test", lambda: flash(test_steps, 700)), ("Identify", lambda: flash(identify_steps, 300)),
             ("Home", lambda: controls.program({"Pan": 32768, "Tilt": 32768})), ("Default", reset_selection))):
         # Figma 85:1970: three actions, and Default across the card below them
-        button = ttk.Button(preview_actions, text=text, width=len(text), style="Compact.TButton", command=command)
+        button = ttk.Button(preview_actions, text=text, width=0, style="Compact.TButton", command=command)
         button.grid(row=index // 3, column=index % 3, columnspan=3 if index == 3 else 1, sticky="ew",
                     padx=(0, 4 if index < 2 else 0), pady=(4 if index == 3 else 0, 0))
         preview_actions.columnconfigure(index % 3, weight=1)
