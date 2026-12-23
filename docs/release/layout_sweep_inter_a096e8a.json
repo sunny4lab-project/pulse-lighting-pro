@@ -1,0 +1,74 @@
+[
+ {
+  "kind": "resize",
+  "value": "100",
+  "steps": 969,
+  "slowest_ms": 839,
+  "slowest": "Setup Advanced: open",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "125",
+  "steps": 969,
+  "slowest_ms": 959,
+  "slowest": "Setup Advanced: 1168x720 at 125 %",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "150",
+  "steps": 969,
+  "slowest_ms": 1241,
+  "slowest": "Setup Advanced: 1472x1000 at 150 %",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "175",
+  "steps": 969,
+  "slowest_ms": 1082,
+  "slowest": "Setup Advanced: 1392x720 at 175 %",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "200",
+  "steps": 969,
+  "slowest_ms": 1186,
+  "slowest": "Hardware: 1376x1000 at 200 %",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1280x720",
+  "steps": 266,
+  "slowest_ms": 820,
+  "slowest": "Hardware: 1280x720 to 200 %",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1366x768",
+  "steps": 266,
+  "slowest_ms": 819,
+  "slowest": "Setup Advanced: 1366x768 to 200 %",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1536x1024",
+  "steps": 266,
+  "slowest_ms": 760,
+  "slowest": "Setup Advanced: 1536x1024 to 125 %",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1920x1080",
+  "steps": 266,
+  "slowest_ms": 828,
+  "slowest": "Setup Advanced: 1920x1080 to 150 %",
+  "errors": []
+ }
+]

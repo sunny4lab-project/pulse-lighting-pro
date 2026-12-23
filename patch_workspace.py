@@ -7,8 +7,9 @@ through the existing import / bulk edit path, which keeps its checks.
 """
 from dataclasses import replace
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import font as tkfont, messagebox, ttk
 
+import design_system
 from depth_theme import bevel_canvas_box
 from enterprise_theme import workspace_header
 from patch_math import suggest_moves, universe_usage
@@ -33,6 +34,15 @@ def remembered_routes(app=None):
         except Exception:
             pass
     return routes
+
+
+def legend_count(needs, more, room, limit=6):
+    """How many legend names fit in ``room`` pixels (None: not laid out yet), leaving space for the
+    "+N more" note whenever some names are left out."""
+    count = min(limit, len(needs))
+    while room is not None and count and sum(needs[:count]) + (more if count < len(needs) else 0) > room:
+        count -= 1
+    return count
 
 
 class PatchWorkspace:
@@ -86,7 +96,10 @@ class PatchWorkspace:
         fluid_text.flow(tools)
         self.map = tk.Canvas(chart, height=ROWS * 26 + 8, background=CANVAS, highlightthickness=0)
         self.map.pack(fill="both", expand=True, pady=(6, 4))
-        self.map.bind("<Configure>", lambda _e: self.refresh(force=True))
+        # Only a new size redraws (the size is part of the refresh signature). On macOS a child also gets
+        # <Configure> when it merely moves; a forced refresh there rebuilt the page inside its own
+        # layout, which moved the map again, and opening Patch froze the console.
+        self.map.bind("<Configure>", lambda _e: self.refresh())
         self.map.bind("<Button-1>", self.click_map)
         self.legend = ttk.Frame(chart)
         self.legend.pack(fill="x")
@@ -174,7 +187,7 @@ class PatchWorkspace:
         routes = remembered_routes(app)
         signature = (tuple((f.name, f.universe, f.address, f.footprint, f.group) for f in fixtures), universe,
                      self.page_start, self.selected, frozenset(live), tuple(sorted(routes)),
-                     self.map.winfo_width(), self.map.winfo_height())
+                     self.map.winfo_width(), self.map.winfo_height(), design_system.SYSTEM.scale)
         if signature == self.signature and not force:
             return
         self.signature = signature
@@ -282,16 +295,21 @@ class PatchWorkspace:
         for child in self.legend.winfo_children():
             child.destroy()
         on_page = [f for f in members if self.page_start <= f.address < self.page_start + 256]
-        items = []
-        for fixture in on_page[:6]:
+        # Only as many names as the map is wide ("Unassigned" was cut off at 1440x900). Measured from the
+        # font: laying the legend out here to measure it (update_idletasks) re-entered the page's layout.
+        font = self.legend_font()
+        width = self.legend.winfo_width()
+        shown = legend_count([font.measure(f.name) + 25 for f in on_page], font.measure("+000 more") + 20,
+                             width - font.measure("Unassigned") - 29 if width > 50 else None)
+        for fixture in on_page[:shown]:
             item = ttk.Frame(self.legend)
             dot = tk.Canvas(item, width=10, height=10, background="#0d1823", highlightthickness=0)
             dot.create_oval(2, 2, 9, 9, fill=colors[fixture.name], outline="")
             dot.pack(side="left", padx=(8, 3))
             ttk.Label(item, text=fixture.name, style="Muted.TLabel").pack(side="left")
             item.pack(side="left")
-            items.append(item)
-        more = ttk.Label(self.legend, style="Muted.TLabel")
+        if len(on_page) > shown:
+            ttk.Label(self.legend, text=f"+{len(on_page) - shown} more", style="Muted.TLabel").pack(side="left", padx=8)
         unassigned = ttk.Frame(self.legend)
         dot = tk.Canvas(unassigned, width=10, height=10, background="#0d1823", highlightthickness=0)
         dot.create_oval(2, 2, 9, 9, fill=EMPTY, outline="#3b4b5c")
@@ -299,23 +317,12 @@ class PatchWorkspace:
         ttk.Label(unassigned, text="Unassigned", style="Muted.TLabel").pack(side="left")
         unassigned.pack(side="right")
 
-        def remaining():
-            count = len(on_page) - len(items)
-            more.configure(text=f"+{count} more" if count > 0 else "")
-            if count > 0 and not more.winfo_manager():
-                more.pack(side="left", padx=8)
-        remaining()
-        # Only as many names as the map is wide: "Unassigned" was cut off at 1440x900.
+    def legend_font(self):
+        name = ttk.Style(self.legend).lookup("Muted.TLabel", "font") or "TkDefaultFont"
         try:
-            width = self.legend.winfo_width()
-            if width > 50:
-                self.legend.update_idletasks()
-                while items and self.legend.winfo_reqwidth() > width:
-                    items.pop().destroy()
-                    remaining()
-                    self.legend.update_idletasks()
+            return tkfont.nametofont(name)
         except tk.TclError:
-            pass
+            return tkfont.Font(root=self.legend, font=name)
 
     def draw_universes(self, fixtures, live, routes, selected):
         for child in self.universe_list.winfo_children():

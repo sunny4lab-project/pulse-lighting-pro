@@ -192,7 +192,7 @@ class ConsoleTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if sys.platform == "darwin":
+        if sys.platform == "darwin" and os.environ.get("CI"):
             # macOS CI runners stalled for six hours here. Run a bounded diagnostic in a child
             # process (output to a file, so a lingering grandchild cannot hold a pipe open), print
             # what it reports, and leave these console tests to the Linux and Windows runs.

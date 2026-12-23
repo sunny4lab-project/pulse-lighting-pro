@@ -1,5 +1,6 @@
 """Commissioning readiness: guided plans, service-channel protection, safe-frame evidence classes,
 RDM discovery on a line that is silent at first, and the Mac redraw nudge. Simulated only."""
+import os
 import sys
 import unittest
 from types import SimpleNamespace
@@ -182,7 +183,7 @@ class RdmReliabilityTests(unittest.TestCase):
         self.assertLessEqual(client.queries, 3)
 
 
-@unittest.skipIf(sys.platform == "darwin", "Tk console tests run on Linux and Windows")
+@unittest.skipIf(sys.platform == "darwin" and os.environ.get("CI"), "Tk console tests run on Linux and Windows")
 class GuiTests(unittest.TestCase):
     def setUp(self):
         import tkinter as tk

@@ -130,7 +130,7 @@ def verify():
         app.reference_dashboard.show_workspace("Dashboard")
         root.update()
         require(not app.reference_dashboard.winfo_ismapped(), "Stage view did not close")
-        root.event_generate("<F12>")
+        root.focus_force(); root.update(); root.event_generate("<F12>")
         root.update()
         require(app.reference_dashboard.winfo_ismapped(), "F12 did not open the stage view")
         app.reference_dashboard.show_workspace("Dashboard")

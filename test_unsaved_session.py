@@ -15,7 +15,7 @@ from patch_engine import Fixture
 
 
 @unittest.skipIf(tk is None, "Tk not available")
-@unittest.skipIf(sys.platform == "darwin", "Full-console tests run on Linux and Windows; macOS CI runners stall "
+@unittest.skipIf(sys.platform == "darwin" and os.environ.get("CI"), "Full-console tests run on Linux and Windows; macOS CI runners stall "
                                            "creating the console in-process (see test_fixtures_workspace)")
 class UnsavedSessionTests(unittest.TestCase):
     def setUp(self):
@@ -84,8 +84,12 @@ class UnsavedSessionTests(unittest.TestCase):
         first.r.globalsetvar(str(box.cget("variable")), False)
         from operator_preferences import load_preferences
         self.assertIs(load_preferences()["auto_rdm_discovery"], False)
+        self.roots.remove(first.r)
+        first.r.destroy()
         second = self.console()
-        second.r.update()
+        # Tk on macOS never drains update() for a second main window in one process (the application only
+        # ever makes one), so lay out without it.
+        second.r.update_idletasks()
         self.assertFalse(checkbox(second.r).instate(["selected"]))
 
     def test_virtual_demo_and_empty_patch_are_not_kept(self):
