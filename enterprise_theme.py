@@ -279,7 +279,7 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
                 # A page whose height depends on its width (rows that re-fit their table, tiles that
                 # change size) can make wrapping and unwrapping feed each other at one width: after
                 # a resize to 800x600 the Fixtures page did so for ever and froze the window. At most
-                # six attempts per window width; a new width starts again.
+                # a few attempts per window width; a new width starts again.
                 if attempts.allow(available):
                     fitted["state"]=state
                     pending_fit.append(canvas.after(40,fit_text))
@@ -309,6 +309,7 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
                     fitted.pop("state",None)      # measure again when the page is shown
                 return
             changed=fluid_text.follow(content,canvas.winfo_width())
+            attempts.worked()
             if content._fluid_more:            # out of time: go on after Tk has served everything else
                 pending_fit.append(canvas.after(15,fit_text))
             if changed:

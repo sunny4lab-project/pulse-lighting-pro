@@ -344,16 +344,23 @@ def fit_width(content, available, rounds=24):
     caller goes on with it a moment later."""
     changed = False
     began = time.monotonic()
-    paused, content._fluid_more = getattr(content, "_fluid_more", None), None
+    content._fluid_more = False
     try:
         if _width(content) > available and _relax_widths(content):
             changed = True
     except tk.TclError:
         return False
-    stuck = paused[1] if paused and paused[0] == available else set()
+    # Controls that did not make the page narrower are not tried again when a pass goes on after a
+    # break, or when the last complete pass changed nothing: Setup > Advanced laid itself out for many
+    # seconds that way. After a pass that did help, everything gets another chance.
+    known = getattr(content, "_fluid_stuck", None)
+    if known and (known[0] != available or began - known[2] > 3):
+        known = None
+    stuck = known[1] if known else set()
+    helped = bool(known and known[3])
     for number in range(rounds):
         if number and time.monotonic() - began > BUDGET:      # always at least one round, so it ends
-            content._fluid_more = (available, stuck)
+            content._fluid_more = True
             break
         try:
             before = _width(content)
@@ -416,6 +423,9 @@ def fit_width(content, available, rounds=24):
                     del widget._fluid_wrap
             continue
         changed = True
+    helped = helped or changed
+    keep = content._fluid_more or not helped
+    content._fluid_stuck = (available, stuck, time.monotonic(), helped) if keep else None
     if changed:
         content._fluid_at = available
     return changed
@@ -450,7 +460,7 @@ def unwrap(content, available):
                 del widget._fluid_columns
         except tk.TclError:
             pass
-    content._fluid_at = None
+    content._fluid_at = content._fluid_stuck = None
     return True
 
 
@@ -458,7 +468,7 @@ class Attempts:
     """Limits how often a page is fitted again at one window width. Wrapping can change the height, the
     height a row count, and that the width again, so fitting could go on for ever. After LIMIT attempts
     without a pause of QUIET seconds the page stays as it is until the window's width changes."""
-    LIMIT, QUIET = 6, 3.0
+    LIMIT, QUIET = 4, 3.0
 
     def __init__(self):
         self.available, self.count, self.last = None, 0, 0.0
@@ -471,6 +481,11 @@ class Attempts:
             return False
         self.count, self.last = self.count + 1, now
         return True
+
+    def worked(self):
+        """A fitting pass just ran: the quiet time starts now. (On a busy computer one pass can take
+        longer than QUIET; counted from its start, the limit was never reached.)"""
+        self.last = time.monotonic()
 
 
 class PageWidth:

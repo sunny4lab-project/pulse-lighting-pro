@@ -87,7 +87,7 @@ class PageWidthTests(unittest.TestCase):
         given = [page.choose(968, 1062 if step % 2 else 900, now=step * .8) for step in range(40)]
         self.assertEqual(set(given[12:]), {968})
         attempts = fluid_text.Attempts()
-        self.assertEqual(sum(attempts.allow(968, now=10 + step * .3) for step in range(12)), 6)
+        self.assertEqual(sum(attempts.allow(968, now=10 + step * .3) for step in range(12)), fluid_text.Attempts.LIMIT)
         self.assertTrue(attempts.allow(700, now=46))
 
     def test_ordinary_content_and_window_changes_are_followed(self):

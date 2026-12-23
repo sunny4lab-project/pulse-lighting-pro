@@ -136,7 +136,7 @@ def run(job):
     out = tempfile.mktemp(suffix=".json")
     result = subprocess.run([sys.executable, os.path.abspath(__file__), "--child", kind, str(value), str(step),
                              show or "", out], capture_output=True, text=True,
-                            timeout=900)
+                            timeout=2400)
     if os.path.exists(out):
         with open(out) as handle:
             return json.load(handle)

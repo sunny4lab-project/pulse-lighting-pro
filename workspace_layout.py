@@ -109,6 +109,7 @@ class FitScroll:
                 return
             if self.canvas.winfo_viewable():
                 changed = fluid_text.follow(self.content, max(self.canvas.winfo_width(), px(self.min_width)))
+                self.attempts.worked()
                 if self.content._fluid_more:   # out of time: go on after Tk has served everything else
                     self._fit_pending = self.canvas.after(15, self._fit_text)
                 if changed:
