@@ -142,6 +142,7 @@ BUTTONS = {
     "Active.Compact.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
     "Active.Nav.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
     "Selected.Tile.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
+    "Mixed.Tile.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
     "Go.TButton": ("#2b5a5b", "#386b67", "#1b3a3c"),
     "Big.Go.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
     "Blackout.TButton": ("#a8283f", "#bd3a54", "#4a2029"),

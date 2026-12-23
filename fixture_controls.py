@@ -610,6 +610,7 @@ class FixtureControls(ttk.Frame):
         # Swatches 3 × 2 instead of 2 × 3 and slimmer pan/tilt readouts lower the top row.
         columns = 3 if compact else 2
         for index, button in enumerate(self.swatch_buttons):
+            set_options(button, width=2 if compact else 3)
             button.grid_configure(row=index // columns, column=index % columns)
         self.color_name.grid_configure(row=3, column=0, columnspan=columns)
         for box in self.readout_boxes:

@@ -27,6 +27,8 @@ def configure_console_styles(root):
     style.configure("Tile.TButton",padding=(1,1),font=("Segoe UI",7),anchor="w",background=CONTROL)
     style.configure("Selected.Tile.TButton",background="#245756",foreground="#c8f5eb")
     style.map("Selected.Tile.TButton",background=[("active","#316764")])
+    style.configure("Mixed.Tile.TButton",background="#245756",foreground="#e9ba73")
+    style.map("Mixed.Tile.TButton",background=[("active","#316764")])
     style.configure("Go.TButton",background="#294f51",foreground="#c8f5eb",padding=(4,2),font=("Segoe UI",8,"bold"))
     style.map("Go.TButton",background=[("active","#386b67")])
     style.configure("Executor.TFrame",background="#202d3d")
@@ -116,7 +118,9 @@ def configure_console_styles(root):
     style.configure("Active.Mode.TButton", foreground="#c8f5eb")
     style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 7))
     style.configure("Blackout.TButton", font=str(ds.font("button")), padding=(16, 7))
-    style.configure("Active.Compact.TButton", font=str(ds.font("label")), padding=(10, 6))
+    # An active key has the size of its neighbours (Figma 88:1411), so choosing one moves nothing.
+    for name in ("Compact.TButton", "Active.Compact.TButton"):
+        style.configure(name, font=str(ds.font("secondary")), padding=(4, 2))
     # Performance Deck (Figma 80:1358): large playback keys and quick-look tiles.
     style.configure("Deck.TButton", font=str(ds.font("section")), padding=(12, 10))
     style.configure("Active.Deck.TButton", font=str(ds.font("section")), padding=(12, 10), foreground="#c8f5eb")

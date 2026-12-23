@@ -1,10 +1,9 @@
-"""Visualizer side panels from the Figma Visualizer frame (53:1049).
+"""The Visualizer page around the shared stage (Figma 86:2084).
 
-Stage layers (53:1987), Fixture inspector (53:2018) and Saved views (53:2037).
+Heading (86:2154), Fixture inspector with Stage layers (86:2182) and Saved views (86:2215).
 These panels only change how the preview is drawn and which fixture is
 inspected. They never change levels, cues or output.
 """
-import math
 import time
 import tkinter as tk
 import fluid_text
@@ -12,7 +11,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import stage_views
 from playback_mix import mix_levels
-from virtual_beams import DEFAULT_CALIBRATION, aim_angles
+from enterprise_controls import read_attribute, tile_name
+from patch_math import fixture_type
 
 PANEL, CARD, ACCENT, TEXT, SUBTLE = "#0d1823", "#0a1520", "#55ebf0", "#edf6fd", "#a1b4c6"
 GROUP_COLORS = ("#5de1cb", "#ab8afa", "#e9ba73", "#76a9fa")
@@ -36,22 +36,25 @@ def inspect(app, name):
     except (ValueError, tk.TclError):
         level = 0
     if "Pan" in fixture.channels or "Tilt" in fixture.channels:
-        limits = app.stage_calibrations.get(name, DEFAULT_CALIBRATION)
-        heading, pitch = aim_angles(values, None, 0, limits)
-        position = f"Pan {math.degrees(heading):.1f}° / Tilt {math.degrees(pitch):.1f}°"
+        position = " / ".join(
+            f"{round((read_attribute(values, axis) or 0) / 65535 * 100)}%" if axis in fixture.channels else "—"
+            for axis in ("Pan", "Tilt"))
     else:
         position = "Fixed"
-    height, yaw, *_ = app.mounts.get(name, (0, 0, "Floor"))
+    height, _yaw, *kind = app.mounts.get(name, (0, 0, "Floor"))
     intensity = f"{round(level / 255 * 100)}%"
     if app.patch.blackout:
         intensity += " · blackout"
+    record = getattr(app.patch, "rdm_fixtures", {}).get(name) or {}
+    model = (record.get("profile") or {}).get("model") or fixture_type(fixture.channels)
     return {
         "title": name,
-        "subtitle": f"{fixture.footprint}-channel fixture · {fixture.group}",
-        "rows": (("Patch", f"U{fixture.universe:02} / {fixture.address:03}"),
-                 ("Position", position),
+        "rows": (("Profile", f"{model} · {fixture.footprint}CH"),
+                 ("Patch", f"U{fixture.universe} · {fixture.address:03}"),
                  ("Intensity", intensity),
-                 ("Mounting", f"{height:g} m · yaw {yaw:g}°")),
+                 ("Pan / tilt", position),
+                 ("Mounting", f"{kind[0] if kind else 'Floor'} · {height:g} m"),
+                 ("Stage layer", getattr(app, "stage_layers", {}).get(name, "Main stage"))),
     }
 
 
@@ -79,10 +82,46 @@ class VisualizerPanels:
         shell, column = scroll_column(self.tools, "top", 270)
         shell.pack_configure(fill="both", expand=True, padx=0)
         self.tools_column = column
+        inspector = ttk.LabelFrame(column, text="Fixture inspector", padding=6)
+        inspector.pack(fill="x", pady=(0, 6))
+        self.inspector_title = ttk.Label(inspector, style="Header.TLabel", justify="left")
+        self.inspector_title.pack(anchor="w")
+        self.inspector_subtitle = ttk.Label(inspector, style="Muted.TLabel", justify="left")
+        table = ttk.Frame(inspector)
+        table.pack(fill="x", pady=(4, 0))
+        table.columnconfigure(0, weight=2, uniform="facts")
+        table.columnconfigure(1, weight=3, uniform="facts")
+        self.inspector_values = {}
+        for index, label in enumerate(("Profile", "Patch", "Intensity", "Pan / tilt", "Mounting", "Stage layer")):
+            ttk.Label(table, text=label, style="Muted.TLabel").grid(row=index, column=0, sticky="nw", pady=4)
+            value = self.inspector_values[label] = ttk.Label(table, justify="left")
+            value.grid(row=index, column=1, sticky="nw", pady=4)
+        steps = ttk.Frame(inspector)
+        steps.pack(anchor="w", pady=(6, 0))
+        ttk.Button(steps, text="‹", width=3, style="Compact.TButton",
+                   command=lambda: self.step_fixture(-1)).pack(side="left")
+        self.step_name = ttk.Label(steps, anchor="center", width=13)
+        self.step_name.pack(side="left", padx=4)
+        ttk.Button(steps, text="›", width=3, style="Compact.TButton",
+                   command=lambda: self.step_fixture(1)).pack(side="left")
+        self.open_controls = ttk.Button(inspector, text="Open fixture controls", style="Active.TButton",
+                                        command=self.open_fixture_controls)
+        self.open_controls.pack(fill="x", pady=(8, 0))
+
+        def wrap_inspector(event):
+            # The column's own width decides, never the text: wrapping cannot move the column.
+            for widget, share in ((self.inspector_title, 1), (self.inspector_subtitle, 1),
+                                  *((value, .6) for value in self.inspector_values.values())):
+                width = max(80, int((event.width - 16) * share) - 8)
+                if str(widget.cget("wraplength")) != str(width):
+                    widget.configure(wraplength=width)
+        inspector.bind("<Configure>", wrap_inspector, add="+")
+
         layers = ttk.LabelFrame(column, text="Stage layers", padding=6)
-        layers.pack(fill="x", pady=(0, 6))
+        layers.pack(fill="x")
         self.layer_rows = ttk.Frame(layers)
         self.layer_rows.pack(fill="x")
+        self.layer_vars = []
         screen = ttk.Frame(layers)
         screen.pack(fill="x", pady=(6, 0))
         ttk.Label(screen, text="LED screen", style="Muted.TLabel").pack(side="left")
@@ -94,36 +133,24 @@ class VisualizerPanels:
         image_button.pack(side="right", padx=(0, 4))
         fluid_text.short_texts(screen, {image_button: "Image…", default_button: "Default"})
 
-        inspector = ttk.LabelFrame(column, text="Fixture inspector", padding=6)
-        inspector.pack(fill="both", expand=True)
-        heading = ttk.Frame(inspector)
-        heading.pack(fill="x")
-        self.inspector_title = ttk.Label(heading, style="Section.TLabel")
-        self.inspector_title.pack(side="left")
-        ttk.Button(heading, text="›", width=2, style="Compact.TButton",
-                   command=lambda: self.step_fixture(1)).pack(side="right")
-        ttk.Button(heading, text="‹", width=2, style="Compact.TButton",
-                   command=lambda: self.step_fixture(-1)).pack(side="right")
-        self.inspector_subtitle = ttk.Label(inspector, style="Muted.TLabel", wraplength=240, justify="left")
-        self.inspector_subtitle.pack(anchor="w", pady=(0, 4))
-        self.inspector_values = {}
-        for label in ("Patch", "Position", "Intensity", "Mounting"):
-            row = ttk.Frame(inspector, padding=(6, 4))
-            row.pack(fill="x", pady=1)
-            ttk.Label(row, text=label, style="Muted.TLabel").pack(side="left")
-            self.inspector_values[label] = ttk.Label(row)
-            self.inspector_values[label].pack(side="right")
-        self.open_controls = ttk.Button(inspector, text="Open fixture controls ›", style="Compact.TButton",
-                                        command=self.open_fixture_controls)
-        self.open_controls.pack(anchor="w", pady=(6, 0))
+        # Heading and saved views span the page, above and below the stage and the inspector.
+        page = body.master
+        from enterprise_theme import workspace_header
+        self.header = ttk.Frame(page)
+        actions = workspace_header(self.header, "Program / visualizer", "Visualizer", "Preview")
+        crumb, _title, self.subtitle = actions.master.winfo_children()[0].winfo_children()[:3]
+        crumb.pack_forget()
+        ttk.Button(actions, text="Save view", command=self.save_view).pack(side="right")
+        ttk.Button(actions, text="Edit stage", style="Active.TButton",
+                   command=lambda: app.select_workspace("Stage Design", "Visualizer")).pack(side="right", padx=(0, 8))
+        self.view_title = ttk.Label(app.stage_toolbar_parts["toolbar"], text="Stage view", style="Section.TLabel")
+        self.view_zoom = [ttk.Button(app.stage_toolbar_parts["toolbar"], text=text, width=3, style="Compact.TButton",
+                                     command=lambda f=factor: app.zoom_stage(f))
+                          for text, factor in (("−", 1 / 1.25), ("+", 1.25))]
 
-        self.saved = ttk.LabelFrame(stage_panel, text="Saved views", padding=6)
-        header = ttk.Frame(self.saved)
-        header.pack(fill="x")
-        self.saved_caption = ttk.Label(header, style="Muted.TLabel")
-        self.saved_caption.pack(side="left")
-        ttk.Button(header, text="Save view…", style="Compact.TButton",
-                   command=self.save_view).pack(side="right")
+        self.saved = ttk.LabelFrame(page, text="Saved views", padding=6)
+        self.saved_caption = ttk.Label(self.saved, style="Muted.TLabel")
+        self.saved_caption.pack(anchor="w")
         self.cards = ttk.Frame(self.saved)
         self.cards.pack(fill="x", pady=(4, 0))
         self.camera_bar = camera_bar
@@ -137,11 +164,41 @@ class VisualizerPanels:
             if not self.tools.winfo_manager():
                 self.tools.pack(side="right", fill="y", padx=4, before=self.stage_panel)
             if not self.saved.winfo_manager():
-                self.saved.pack(fill="x", pady=(4, 0), after=self.camera_bar)
+                self.header.grid(row=0, column=0, sticky="ew")
+                self.saved.grid(row=9, column=0, sticky="ew", pady=(4, 0))
+                self.arrange_toolbar(True)
             self.thumbnail_due = 0
         else:
             self.tools.pack_forget()
-            self.saved.pack_forget()
+            if self.saved.winfo_manager():
+                self.header.grid_remove()
+                self.saved.grid_remove()
+                self.arrange_toolbar(False)
+
+    def arrange_toolbar(self, visualizer):
+        """One row on the Visualizer (views, Grid, Fit stage, zoom); the Programmer keeps its own
+        arrangement, with the zoom under the stage."""
+        parts = self.app.stage_toolbar_parts
+        for part in ("grid", "fit"):
+            parts[part].pack_forget()
+        if visualizer:
+            for part in ("title", "zoom_out", "zoom_in", "design"):
+                parts[part].pack_forget()
+            self.view_title.pack(side="left", before=parts["toolbar"].pack_slaves()[0])
+            parts["grid"].pack(side="left", padx=(6, 1))
+            parts["fit"].pack(side="left", padx=(0, 6))
+            for button in self.view_zoom:
+                button.pack(side="left", padx=(0, 1))
+        else:
+            self.view_title.pack_forget()
+            for button in self.view_zoom:
+                button.pack_forget()
+            parts["title"].pack(side="left", before=parts["toolbar"].pack_slaves()[0])
+            parts["fit"].pack(side="right")
+            parts["grid"].pack(side="right", padx=(0, 1))
+            parts["zoom_out"].pack(side="left", before=parts["zoom_label"])
+            parts["zoom_in"].pack(side="left", after=parts["zoom_label"])
+            parts["design"].pack(side="right", before=parts["zoom_out"])
 
     def tick(self):
         try:
@@ -176,18 +233,23 @@ class VisualizerPanels:
         for group, count in sorted(counts.items()):
             rows.append((f"{group} · {count}", group_color(group), group not in app.stage_hidden_groups,
                          lambda g=group: self.toggle_group(g)))
-        for label, color, on, command in rows:
-            row = ttk.Frame(self.layer_rows, padding=(4, 2))
-            row.pack(fill="x", pady=1)
+        # Tick boxes as in the frame, two to a line when the names are short. The dot is the colour
+        # of the group's markers on the stage.
+        columns = 2 if all(len(row[0]) <= 15 for row in rows) else 1
+        self.layer_vars = []
+        for index, (label, color, on, command) in enumerate(rows):
+            row = ttk.Frame(self.layer_rows)
+            row.grid(row=index // columns, column=index % columns, sticky="w", pady=2)
+            self.layer_rows.columnconfigure(index % 2, weight=1 if index % 2 < columns else 0)
             dot = tk.Canvas(row, width=10, height=10, background=PANEL, highlightthickness=0)
             dot.create_oval(2, 2, 9, 9, fill=color if on else "#3b4b5c", outline="")
-            dot.pack(side="left", padx=(0, 6))
-            ttk.Label(row, text=label, style="TLabel" if on else "Muted.TLabel").pack(side="left")
-            ttk.Button(row, text="ON" if on else "OFF", width=4,
-                       style="Active.Compact.TButton" if on else "Compact.TButton",
-                       command=command).pack(side="right")
+            dot.pack(side="left", padx=(0, 4))
+            shown = tk.BooleanVar(row, value=on)
+            self.layer_vars.append(shown)
+            ttk.Checkbutton(row, text=label, variable=shown, command=command).pack(side="left")
         if not counts:
-            ttk.Label(self.layer_rows, text="No fixtures patched", style="Muted.TLabel").pack(anchor="w")
+            ttk.Label(self.layer_rows, text="No fixtures patched", style="Muted.TLabel").grid(
+                row=9, column=0, columnspan=2, sticky="w")
 
     def choose_screen(self):
         """Put artwork (PNG or JPEG) on the 3D LED screen; saved with the show as a file path."""
@@ -225,10 +287,17 @@ class VisualizerPanels:
         if facts is None:
             title, subtitle, rows = "No fixture selected", "Click a fixture on the stage to inspect it.", ()
         else:
-            title, subtitle, rows = facts["title"], facts["subtitle"], facts["rows"]
-        for widget, text in ((self.inspector_title, title), (self.inspector_subtitle, subtitle)):
+            title, subtitle, rows = tile_name(facts["title"], 22), "", facts["rows"]
+        show = app.show_name.get() or "Unsaved show"
+        page = f"{show} · preview · " + (f"{title} selected" if facts else "no fixture selected")
+        for widget, text in ((self.inspector_title, title), (self.inspector_subtitle, subtitle),
+                             (self.step_name, tile_name(title) if facts else "—"), (self.subtitle, page)):
             if widget.cget("text") != text:
                 widget.configure(text=text)
+        if subtitle and not self.inspector_subtitle.winfo_manager():
+            self.inspector_subtitle.pack(anchor="w", after=self.inspector_title)
+        elif not subtitle and self.inspector_subtitle.winfo_manager():
+            self.inspector_subtitle.pack_forget()
         values = dict(rows)
         for label, widget in self.inspector_values.items():
             text = values.get(label, "—")

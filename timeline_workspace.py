@@ -319,9 +319,10 @@ class TimelineWorkspace:
         active = index == status["index"] - 1 and app.active_cue == key
         fill = ACTIVE if active else FIRED if index < status["index"] else CUE
         selected = index == self.selected
-        outline = "#55ebf0" if selected else NEXT if index == upcoming else "#2a4157"
+        # Figma 88:1447-1453: normal, selected and running (green) blocks
+        outline = "#55ebf0" if selected else "#5de1a0" if active else NEXT if index == upcoming else "#2a4157"
         c.create_rectangle(x0, y + 5, x1, y + TRACK_HEIGHT - 5, fill=fill, outline=outline,
-                           width=2 if selected or index == upcoming else 1, tags=(tag, "cueblock"))
+                           width=2 if selected or active or index == upcoming else 1, tags=(tag, "cueblock"))
         self.block_text(f"{index + 1:02} · {name}", x0, x1, y, tag)
         # Fades: delay (dashed), fade-in rising edge, fade-out drop for intensity
         fade_in, fade_out, delay, follow = timing

@@ -27,6 +27,12 @@ class TileNameTests(unittest.TestCase):
         self.assertEqual(tile_name("Front wash left"), "Front wash…")
 
 
+def _walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
 @unittest.skipIf(sys.platform == "darwin" and os.environ.get("CI"), "Console tests run on Linux and Windows (macOS runners stall)")
 class ConsoleLayoutTests(unittest.TestCase):
     @classmethod
@@ -113,6 +119,66 @@ class ConsoleLayoutTests(unittest.TestCase):
         finally:
             ds.SYSTEM.set_scale(100)
             app.stage_views = []
+
+    def test_fixtures_page_as_figma(self):
+        """Figma 85:1875: three cards above one inventory card; mixed values are named, not edited."""
+        app = self.app
+        app.select_workspace("Fixtures")
+        self.show("1536x1024")
+        page = next(w for w in _walk(self.root) if hasattr(w, "fixture_console"))
+        parts = page.fixture_console
+        texts = {str(w.cget("text")) for w in _walk(page) if isinstance(w, (ttk.Label, tk.Label))}
+        self.assertTrue({"Fixture library", "Fixture controls", "Patch inspector", "Fixture inventory",
+                         "Position presets"} <= texts, texts)
+        self.assertNotIn("Fixture preview", texts)
+        names = app.patch.bulk_add("Figma", 2, 5, {"Dimmer": 1, "Pan": 2, "Tilt": 3}, "Heads")
+        self.addCleanup(lambda: ([app.patch.fixtures.pop(n, None) for n in names], app.set_selection([])))
+        first, second = (app.patch.fixtures[name] for name in names)
+        self.assertNotEqual(first.address, second.address)
+        app.set_selection(names)
+        for _ in range(10):
+            self.root.update()
+        app.refresh_table()
+        parts["refresh"]()
+        self.assertEqual(parts["fields"]["Address"].get(), "Mixed")
+        self.assertEqual(parts["fields"]["Universe"].get(),
+                         str(first.universe) if first.universe == second.universe else "Mixed")
+        self.assertEqual(str(parts["apply"].cget("state")), "disabled")     # only one can be edited
+        app.set_selection(names[:1])
+        parts["refresh"]()
+        self.assertEqual(parts["fields"]["Address"].get(), str(first.address))
+        self.assertEqual(str(parts["apply"].cget("state")), "normal")
+        app.programmer_selected.set(False)
+        parts["refresh"]()
+        self.assertEqual([value.get() for value in parts["fields"].values()], [""] * len(parts["fields"]))
+
+    def test_visualizer_page_and_programmer_share_one_stage_toolbar(self):
+        """Figma 86:2084: its own heading and one toolbar row; the Programmer gets its own back."""
+        app = self.app
+        panels, parts = app.visualizer_panels, app.stage_toolbar_parts
+        self.show("1536x1024")
+        for _ in range(2):
+            app.select_workspace("Enterprise programmer", "Visualizer")
+            self.root.update()
+            self.assertTrue(panels.header.winfo_manager() and panels.saved.winfo_manager())
+            self.assertFalse(app.programmer_heading.winfo_manager())
+            self.assertEqual([parts[p].winfo_manager() for p in ("title", "zoom_out", "zoom_in", "design")],
+                             [""] * 4)
+            app.select_workspace("Enterprise programmer", "Programmer")
+            self.root.update()
+            self.assertFalse(panels.header.winfo_manager() or panels.saved.winfo_manager())
+            self.assertTrue(app.programmer_heading.winfo_manager())
+            self.assertTrue(all(parts[p].winfo_manager() for p in ("title", "zoom_out", "zoom_in", "design",
+                                                                   "grid", "fit")))
+            self.assertFalse(any(button.winfo_manager() for button in panels.view_zoom))
+
+    def test_an_active_key_is_as_large_as_its_neighbours(self):
+        sizes = set()
+        for style in ("Compact.TButton", "Active.Compact.TButton"):
+            button = ttk.Button(self.root, text="Moving", style=style)
+            sizes.add((button.winfo_reqwidth(), button.winfo_reqheight()))
+            button.destroy()
+        self.assertEqual(len(sizes), 1)
 
     def test_resizing_the_fixtures_page_never_freezes_the_window(self):
         """1536 -> 1152 -> 800 px wide: wrapping and the inventory's row count fed each other for

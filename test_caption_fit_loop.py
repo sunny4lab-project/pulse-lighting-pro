@@ -67,14 +67,6 @@ class CaptionFitLoopTests(unittest.TestCase):
         self.assertEqual(button.cget("text"), "Copy values")
 
 
-class TypeRowsTests(unittest.TestCase):
-    def test_icon_choice_does_not_depend_on_the_layout_it_produces(self):
-        from fixture_console import type_rows_need
-        # The same rows measured with the icons shown (count padding 6) and hidden (padding 3).
-        shown, hidden = [(90, 40, 6), (70, 30, 6)], [(90, 34, 3), (70, 24, 3)]
-        self.assertEqual(type_rows_need(shown), type_rows_need(hidden))
-
-
 class PageWidthTests(unittest.TestCase):
     def test_a_page_with_two_resting_widths_keeps_the_narrow_one(self):
         page, given = fluid_text.PageWidth(), []

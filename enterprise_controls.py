@@ -114,7 +114,7 @@ class FixturePool(ttk.Frame):
                 child.destroy()
             for i, value in enumerate(groups[:6]):
                 label = value
-                style = "Active.TButton" if value == group and not app.programmer_selected.get() else "Compact.TButton"
+                style = "Active.Compact.TButton" if value == group and not app.programmer_selected.get() else "Compact.TButton"
                 button = ttk.Button(self.groups, text=label[:12], style=style, command=lambda g=value:self.group(g))
                 button.grid(row=i//3,column=i%3,sticky="ew",padx=1,pady=1)
                 self.groups.columnconfigure(i%3,weight=1,uniform="group")
@@ -143,9 +143,17 @@ class FixturePool(ttk.Frame):
                 button.bind("<Control-Button-1>",lambda _,name=fixture.name:(self.choose(name,True),"break")[1])
                 button.grid(row=index//columns,column=index%columns,padx=1,pady=1,sticky="ew")
                 self.buttons[fixture.name]=button
-        if structure_changed or not self.signature or chosen!=self.signature[4]:
+        # Figma 88:1426: several selected fixtures with different values show "Mixed"
+        levels=[app.patch.levels.get(name,{}) for name in chosen]
+        mixed=len(levels)>1 and any(values!=levels[0] for values in levels[1:])
+        if structure_changed or not self.signature or (chosen,mixed)!=self.signature[4:]:
+            by_name={fixture.name:fixture for fixture in fixtures}
             for name,button in self.buttons.items():
-                button.configure(style="Selected.Tile.TButton" if name in chosen else "Tile.TButton")
+                fixture=by_name[name]
+                state="Mixed" if mixed and name in chosen else f"{fixture.universe:03}.{fixture.address:03}"
+                button.configure(style="Mixed.Tile.TButton" if state=="Mixed" else
+                                 "Selected.Tile.TButton" if name in chosen else "Tile.TButton",
+                                 text=f"{tile_name(name)}\n{state}")
         text=f"{len(chosen)} selected  ·  {self.page+1}/{pages}" if chosen else f"{count} fixtures  ·  {self.page+1}/{pages}"
         text=self.fit_caption(text,f"{len(chosen) if chosen else count} · {self.page+1}/{pages}")
         if text!=self.caption.cget("text"):
@@ -158,7 +166,7 @@ class FixturePool(ttk.Frame):
                  else f"Group {group} · {count} fixture{'s' if count!=1 else ''}")
             if hasattr(app,"programmer_message"):
                 app.programmer_message(text=who+(f" · {held} change{'s' if held!=1 else ''} held in programmer" if held else ""))
-        self.signature=(groups,group,app.programmer_selected.get(),fixture_key,chosen)
+        self.signature=(groups,group,app.programmer_selected.get(),fixture_key,chosen,mixed)
 
 
 class Dial(tk.Canvas):

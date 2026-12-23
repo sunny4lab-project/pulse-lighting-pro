@@ -1566,15 +1566,22 @@ class EnterpriseConsole(FullStudio):
         grid=ttk.Button(toolbar,text="Grid",style="Compact.TButton",
                         command=lambda:self.stage_grid.set(not self.stage_grid.get()))
         grid.pack(side="right",padx=(0,1))
-        ttk.Button(camera_bar,text="−",width=3,command=lambda:self.zoom_stage(1/1.25)).pack(side="left")
+        zoom_out=ttk.Button(camera_bar,text="−",width=3,command=lambda:self.zoom_stage(1/1.25))
+        zoom_out.pack(side="left")
         self.stage_zoom_label=ttk.Label(camera_bar,text="100%",width=6,anchor="center",style="Accent.TLabel")
         self.stage_zoom_label.pack(side="left",padx=2)
-        ttk.Button(camera_bar,text="+",width=3,command=lambda:self.zoom_stage(1.25)).pack(side="left")
+        zoom_in=ttk.Button(camera_bar,text="+",width=3,command=lambda:self.zoom_stage(1.25))
+        zoom_in.pack(side="left")
         # Figma 88:1186: the Visualizer's stage design (plan, stage size, placement, targets)
-        ttk.Button(camera_bar,text="Stage design…",style="Compact.TButton",
-                   command=lambda:self.select_workspace("Stage Design","Visualizer")).pack(side="right")
+        design=ttk.Button(camera_bar,text="Stage design…",style="Compact.TButton",
+                          command=lambda:self.select_workspace("Stage Design","Visualizer"))
+        design.pack(side="right")
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
         caption.pack(side="left",padx=8)
+        # The Visualizer page (Figma 86:2165) puts these in one row: visualizer_panels.arrange_toolbar
+        self.stage_toolbar_parts={"toolbar":toolbar,"grid":grid,"fit":fit,"zoom_out":zoom_out,
+                                  "zoom_in":zoom_in,"zoom_label":self.stage_zoom_label,"design":design,
+                                  "title":toolbar.winfo_children()[0]}
         # a narrow stage pane (Programmer at 1366 px) keeps every control with shorter captions
         titles=[w for w in toolbar.winfo_children() if isinstance(w,(ttk.Label,tk.Label))
                 and str(w.cget("text")).strip().upper()=="STAGE VISUALIZER"]

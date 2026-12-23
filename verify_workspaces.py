@@ -333,9 +333,8 @@ def verify():
                 and panels.inspector_values["Patch"].cget("text").startswith("U"),
                 "Clicking a fixture did not fill the Fixture inspector")
         group=app.patch.fixtures[name].group
-        layer=[w for w in all_widgets(panels.layer_rows) if isinstance(w,ttk.Button)
-               and any(isinstance(l,ttk.Label) and l.cget("text").startswith(group+" ·")
-                       for l in w.master.winfo_children())]
+        layer=[w for w in all_widgets(panels.layer_rows) if isinstance(w,ttk.Checkbutton)
+               and str(w.cget("text")).startswith(group+" ·")]
         require(len(layer)==1,"Stage layers has no row for the fixture group")
         layer[0].invoke()
         app.render_stage()
