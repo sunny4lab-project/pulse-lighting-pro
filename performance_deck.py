@@ -476,10 +476,7 @@ class PerformanceDeck:
             app.program_attributes({"Dimmer": round(action[1] * 255 / 100)}, names=names)
             self.message = f"Intensity {action[1]} % on {len(names)} fixtures"
         elif action[0] == "palette":
-            values = (app.palettes.get(action[1], {}) or {}).get(action[2]) or {}
-            names = fixtures_with(app, tuple(values))
-            if names:
-                app.program_attributes(dict(values), names=names)
+            names = app.program_palette(action[1], action[2])      # each fixture's own stored values
             self.message = f"{text} on {len(names)} fixtures" if names else f"No fixture has the attributes of {text}"
         elif action[0] == "colour":
             import service_template

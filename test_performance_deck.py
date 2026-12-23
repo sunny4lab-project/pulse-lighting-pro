@@ -70,7 +70,29 @@ class PerformanceDeckTests(unittest.TestCase):
         self.deck = app.performance_deck
 
     def tearDown(self):
+        self.app.palettes = {}
+        self.app.movement_limits = {}
         self.app.set_black(True)
+
+    def test_a_stored_position_is_recalled_from_the_presets_tab(self):
+        # Palettes hold values per fixture; the button looked for the fixture names as attributes and did nothing.
+        app = self.app
+        app.palettes = {"Position": {"Pulpit": {"Head 1": {"Pan": 40, "Tilt": 200}, "Gone": {"Pan": 1}}},
+                        "Color": {"Mix": {"Par 1": {"Red": 9}, "Par 2": {"Red": 7}}}}
+        self.deck.preset(("palette", "Position", "Pulpit"), "Pulpit")
+        self.assertEqual((app.patch.levels["Head 1"]["Pan"], app.patch.levels["Head 1"]["Tilt"]), (40, 200))
+        self.assertIn("1 fixture", self.deck.message)
+        self.deck.preset(("palette", "Color", "Mix"), "Mix")
+        self.assertEqual([app.patch.levels[n]["Red"] for n in ("Par 1", "Par 2")], [9, 7])
+        app.restore_programmer(app.history.undo(app.programmer_state()))
+        self.assertNotEqual(app.patch.levels["Par 1"]["Red"], 9)          # one undo step for the whole palette
+
+    def test_a_stored_position_respects_the_movement_limits(self):
+        app = self.app
+        app.palettes = {"Position": {"Wall": {"Head 1": {"Pan": 255, "Tilt": 128}}}}
+        app.movement_limits = {"Head 1": {"Pan": (0, 30000)}}
+        app.program_palette("Position", "Wall")
+        self.assertLessEqual(app.patch.levels["Head 1"]["Pan"], 30000 // 256)
 
     def settle(self):
         for _ in range(3):

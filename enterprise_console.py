@@ -770,6 +770,29 @@ class EnterpriseConsole(FullStudio):
         cue_playback.mark_overrides(self,list(values),("Pan","Tilt"))
         self.history.record(before,self.programmer_state())
         self.refresh_table()
+    def program_palette(self,category,name):
+        """Recall a stored palette on every fixture it holds (Live › Presets): each fixture gets its own
+        values, through the programmer's permission, movement limits and one undo step. Returns the names."""
+        stored=(self.palettes.get(category,{}) or {}).get(name) or {}
+        rows={fixture:values for fixture,values in stored.items()
+              if any(key in self.patch.levels.get(fixture,{}) for key in values)}
+        if not rows or not self.command_allowed("play"):
+            return []
+        before=self.programmer_state()
+        self.dynamic_playback=self.transition=self.hold_started=None
+        import cue_playback
+        for fixture,values in rows.items():
+            for axis in ("Pan","Tilt"):
+                if axis in values:
+                    fine=values.get(axis+"Fine")
+                    exact=values[axis]*257 if fine is None else values[axis]*256+fine
+                    set_position(self.patch,[fixture],axis,exact,self.movement_limits)
+            set_attributes(self.patch,[fixture],{key:value for key,value in values.items()
+                                                 if key not in ("Pan","PanFine","Tilt","TiltFine")})
+            cue_playback.mark_overrides(self,[fixture],values)
+        self.history.record(before,self.programmer_state())
+        self.refresh_table()
+        return list(rows)
     def programmer_targets(self):
         if self.programmer_selected.get():
             selected=self.group_selection if self.group_selection is not None else self.table.selection()
