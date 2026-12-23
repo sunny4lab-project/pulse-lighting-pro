@@ -17,7 +17,7 @@ from enterprise_theme import workspace_header
 from fixture_console import card, fixture_ids
 from patch_math import fixture_type
 from selection import patch_order
-from widget_updates import set_options
+from widget_updates import LightSwatch, set_options
 
 KIND_COLORS = {"movement": "#5ee0e6", "intensity": "#5de1a0", "colour": "#7f8cff"}
 PAN, TILT, GRID, CANVAS = "#5ee0e6", "#b48cff", "#1d3042", "#0a1520"
@@ -230,7 +230,7 @@ class EffectsWorkspace:
         colours = row("Colours")
         self.colour_buttons = []
         for index in (1, 0):
-            button = tk.Button(colours, width=3, relief="flat", command=lambda i=index: self.pick_colour(i))
+            button = LightSwatch(colours, None, lambda i=index: self.pick_colour(i), width=4)
             button.pack(side="right", padx=(4, 0))
             self.colour_buttons.insert(0, button)
         ttk.Checkbutton(params, text="Animate slow strobe",
@@ -277,8 +277,8 @@ class EffectsWorkspace:
             rgb = tuple(colors[index % len(colors)])
             uses = settings["shape"] in ("Color Wave", "Alternate Colors") or (
                 settings["shape"] == "Color Chase" and len(settings.get("colors", ())) > 2)
-            set_options(button, background="#%02x%02x%02x" % rgb if uses else "#1d3042",
-                        activebackground="#%02x%02x%02x" % rgb, state="normal" if uses else "disabled")
+            button.paint("#%02x%02x%02x" % rgb if uses else None)
+            set_options(button, state="normal" if uses else "disabled")
         set_options(self.apply_button, text="▶ Apply to selection" if layer is None else "Apply as new layer")
         set_options(self.retarget_button, state="normal" if layer is not None else "disabled")
         set_options(self.param_note, text=(f"Editing FX {layer.id:02} live: changes glide in without a restart."

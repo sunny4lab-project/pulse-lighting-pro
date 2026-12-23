@@ -632,6 +632,8 @@ class DesignSystem:
             keys = ()
         changes = {}
         for key in keys:
+            if key in ("background", "bg") and getattr(widget, "light_colour", False):
+                continue                      # the colour of a light, not of the interface
             if key in COLOR_OPTIONS:
                 try:
                     value = str(widget.cget(key))

@@ -10,7 +10,7 @@ imported channel chart); without them the control falls back to the plain 0–25
 import colorsys
 import math
 import tkinter as tk
-from widget_updates import set_options
+from widget_updates import LightSwatch, set_options
 from tkinter import ttk
 
 from enterprise_controls import AttributePanel, read_attribute
@@ -240,7 +240,7 @@ class FixtureControls(ttk.Frame):
         self.wheel = tk.Canvas(color.body, width=self.wheel_size, height=self.wheel_size, background=CARD,
                                highlightthickness=0)
         self.wheel.pack(side="left")
-        self.wheel_image = self.paint_wheel(self.wheel_size)
+        self.wheel_image = self.paint_wheel(self.wheel_size)      # corners stay clear: any theme shows through
         self.wheel.create_image(0, 0, image=self.wheel_image, anchor="nw")
         self.wheel_marker = self.wheel.create_oval(0, 0, 0, 0, outline="white", width=2)
         self.wheel.bind("<Button-1>", self.wheel_pick)
@@ -248,13 +248,8 @@ class FixtureControls(ttk.Frame):
         swatches.pack(side="left", padx=(10, 0))
         self.swatch_buttons = []
         for index, (label, value) in enumerate(SWATCHES):
-            # A label, not a tk.Button: macOS draws native buttons and ignores their background,
-            # which left every swatch white on the installed Mac build.
-            swatch = tk.Label(swatches, background=value, width=3, height=1, cursor="hand2",
-                              highlightthickness=1, highlightbackground=CARD, takefocus=True)
-            swatch.invoke = lambda v=value: self.program(self.rgb(v))
-            for sequence in ("<Button-1>", "<Return>", "<space>"):
-                swatch.bind(sequence, lambda _event, s=swatch: s.invoke())
+            swatch = LightSwatch(swatches, value, lambda v=value: self.program(self.rgb(v)), width=3, height=1,
+                                 highlightthickness=1, highlightbackground=CARD)
             swatch.bind("<Enter>", lambda _event, s=swatch: set_options(s, highlightbackground=ACCENT))
             swatch.bind("<Leave>", lambda _event, s=swatch: set_options(s, highlightbackground=CARD))
             self.swatch_buttons.append(swatch)
@@ -515,20 +510,24 @@ class FixtureControls(ttk.Frame):
     def paint_wheel(self, size):
         image = tk.PhotoImage(master=self, width=size, height=size)
         radius = size / 2 - 1
-        rows = []
+        rows, clear = [], []
         for y in range(size):
             row = []
             for x in range(size):
                 dx, dy = x - size / 2, y - size / 2
                 distance = math.hypot(dx, dy)
                 if distance > radius:
-                    row.append(CARD)
+                    row.append("#000000")
+                    clear.append((x, y))
                     continue
                 hue = (math.atan2(dy, dx) / math.tau) % 1
                 r, g, b = colorsys.hsv_to_rgb(hue, distance / radius, 1)
                 row.append("#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255)))
             rows.append("{" + " ".join(row) + "}")
         image.put(" ".join(rows))
+        for x, y in clear:
+            image.transparency_set(x, y, True) if hasattr(image, "transparency_set") else \
+                image.tk.call(image, "transparency", "set", x, y, 1)
         return image
 
     def wheel_pick(self, event):

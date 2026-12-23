@@ -65,6 +65,7 @@ def open_service_template(app, parent=None):
             ("Effect size %", ttk.Spinbox(form, from_=0, to=100, increment=5, textvariable=depth, width=8)),
             ("Transition (s)", ttk.Spinbox(form, from_=0, to=60, increment=.5, textvariable=fade, width=8)))
     swatch = tk.Label(form, width=4, relief="groove")
+    swatch.light_colour = True                 # shows the look's own colour, whatever the theme
     colour_row = ttk.Frame(form)
     swatch.pack(in_=colour_row, side="left")
 
@@ -90,7 +91,8 @@ def open_service_template(app, parent=None):
 
     def paint_swatch():
         value = colour.get()
-        swatch.configure(background=value or window.cget("background"), text="" if value else "—")
+        swatch.configure(text="" if value else "—")
+        swatch.tk.call(str(swatch), "configure", "-background", value or window.cget("background"))
 
     def fill():
         listing.delete(*listing.get_children())

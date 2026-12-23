@@ -1066,6 +1066,9 @@ def install_chrome(app, tabs, programmer, collapse):
         if mode == "Program":
             if not sidebar.winfo_manager():
                 sidebar.pack(in_=body, side="left", fill="y", before=main)
+                # Coming from Live or Setup the workspace list stayed blank on macOS, like the pages below.
+                if sys.platform == "darwin":
+                    root.after_idle(lambda: _nudge(nav_canvas))
             tabs.pack_configure(padx=10, pady=(6, 4))
         else:
             if sidebar.winfo_manager():

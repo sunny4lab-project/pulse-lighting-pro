@@ -2,6 +2,7 @@
 import math
 import re
 import tkinter as tk
+from widget_updates import LightSwatch
 import tkinter.font as tkfont
 from tkinter import ttk
 
@@ -263,9 +264,8 @@ class AttributePanel(ttk.Frame):
         colors=ttk.Frame(self)
         colors.pack(fill="x",pady=(3,4))
         for index,color in enumerate(COLOR_SWATCHES):
-            swatch=tk.Button(colors,background=color,activebackground=color,width=2,height=1,
-                             highlightthickness=1,highlightbackground=PANEL,highlightcolor=ACCENT,
-                             relief="flat",command=lambda rgb=color:self.color(rgb))
+            swatch=LightSwatch(colors,color,lambda rgb=color:self.color(rgb),width=2,height=1,
+                               highlightthickness=1,highlightbackground=PANEL,highlightcolor=ACCENT)
             swatch.grid(row=0,column=index,padx=2,sticky="ew")
             colors.columnconfigure(index,weight=1,uniform="swatch")
         self.readout=ttk.Label(self,style="Muted.TLabel")
