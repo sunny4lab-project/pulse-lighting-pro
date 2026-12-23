@@ -1100,7 +1100,7 @@ class ConsoleTests(unittest.TestCase):
         try:
             page.loop_var.set(True)
             page.set_loop()
-            page.snap_var.set("Snap: 0.5 s")
+            page.snap_var.set("Snap 0.5 s")
             page.set_snap()
             self.assertEqual((app.timeline_loop, app.timeline_snap), (True, .5))
             folder = tempfile.mkdtemp(dir=self.config.name)

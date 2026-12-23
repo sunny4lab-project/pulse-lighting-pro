@@ -552,14 +552,13 @@ def verify():
             app.test_network_loopback()
             require(message.call_count==1,"Simulated network operation did not complete")
         controls["Settings"].invoke()
-        controls["Stage grid"].invoke()
+        app.settings_checks["grid"].invoke()
         require(not app.stage_grid.get(),"Stage grid setting did not reach the stage")
-        for label,var in (("Snap fixture positions to grid",app.stage_snap),
-                          ("Animate slow strobe in preview",app.animate_strobe)):
+        for label,var in (("snap",app.stage_snap),("strobe",app.animate_strobe)):
             previous=var.get()
-            controls[label].invoke()
+            app.settings_checks[label].invoke()
             require(var.get()!=previous,f"{label} did not change its shared setting")
-            controls[label].invoke()
+            app.settings_checks[label].invoke()
         controls["Effects"].invoke()
         root.update()
         effect_panel=notebook.nametowidget(notebook.select())

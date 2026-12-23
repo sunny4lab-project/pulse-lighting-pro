@@ -1,9 +1,9 @@
-"""Timeline workspace (Figma frame 53:1191).
+"""Timeline workspace (Figma frame 86:2426).
 
 Drawn from the show's cue sequence (``app.cue_stack``: bank, executor, wait before the cue fires)
 and the cue engine's per-cue timing and recorded effect layers. Tracks: Cues, Fades (delay,
-fade-in, fade-out), Movement / Colour / Intensity (the layers each cue records) and Triggers
-(follow or the Timeline wait). Cues drag to a new time (snapped; past a neighbour reorders), a
+fade-in, fade-out), Movement / Color / Intensity (the layers each cue records) and Markers (when
+each cue fires, and by what: the Timeline wait or a follow). Cues drag to a new time (snapped; past a neighbour reorders), a
 fade resizes from its right edge, and a selected effect block can be edited or removed from its
 cue. Every edit goes through timeline_model and is one undo step (app.edit_show); playback goes
 through the console's go_cue (the same path as Show Control), so transitions, effects, overrides,
@@ -13,27 +13,83 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import cue_playback
+import design_system as ds
 import effect_layers as fx
+import fluid_text
 import timeline_model
-from enterprise_theme import workspace_header
+from enterprise_theme import workspace_header, wrap_in
 from fixture_console import card
 from timeline_math import format_clock, tick_step
 from widget_updates import set_options
 
-CANVAS, ROW, RULER, GUTTER = "#0a1520", "#0d1823", "#101c29", 112
+CANVAS, ROW, RULER = "#0d1823", "#0a1119", "#0d1823"
 CUE, FIRED, ACTIVE, NEXT = "#1c3446", "#14222f", "#1f5a60", "#e9ba73"
-TRACKS = (("Cues", "#55ebf0"), ("Fades", "#ab8afa"), ("Movement", "#b48cff"), ("Colour", "#6f9bff"),
-          ("Intensity", "#5de1a0"), ("Triggers", "#e9ba73"))
+TRACKS = (("Cues", "#55ebf0"), ("Fades", "#ab8afa"), ("Movement", "#b48cff"), ("Color", "#6f9bff"),
+          ("Intensity", "#5de1a0"), ("Markers", "#e9ba73"))
 KIND_TRACK = {"movement": 2, "colour": 3, "intensity": 4}
-BLOCK = {"movement": "#3a2a5c", "colour": "#1f3566", "intensity": "#1d4a3a"}
-TRACK_HEIGHT, RULER_HEIGHT = 38, 30
-SNAP_LABELS = {0.0: "Snap: off", .1: "Snap: 0.1 s", .5: "Snap: 0.5 s", 1.0: "Snap: 1 s", 5.0: "Snap: 5 s"}
-INSPECT = (("Start (s)", "start"), ("Wait (s)", "wait"), ("Fade in (s)", "fade_in"), ("Fade out (s)", "fade_out"),
-           ("Delay (s)", "delay"), ("Follow (s)", "follow"))
+BLOCK = {"movement": "#3a2a5c", "colour": "#15294a", "intensity": "#1d4a3a"}
+LOW_ROW, FULL_ROW = 44, 74            # a track in a 720 px and a 1024 px high window (Figma: 66 + 8)
+TALL_WINDOW = 960                     # from here the inspector stacks its fields, as in the frame
+SNAP_LABELS = {0.0: "Snap off", .1: "Snap 0.1 s", .5: "Snap 0.5 s", 1.0: "Snap 1 s", 5.0: "Snap 5 s"}
+INSPECT = (("Start", "start"), ("Wait", "wait"), ("Fade in", "fade_in"), ("Fade out", "fade_out"),
+           ("Delay", "delay"), ("Follow", "follow"))
+NONE = "—"
 
 
 def cue_label(app, key):
     return app.cue_names.get(key, f"Bank {key[0]} · Cue {key[1] + 1}")
+
+
+def number(value):
+    return f"{round(value, 3):.3f}".rstrip("0").rstrip(".")
+
+
+def seconds_text(value):
+    return f"{number(value)} s"
+
+
+def start_text(value):
+    """00:12.0, with as many decimals as the time has, so applying it unchanged never moves a cue."""
+    minutes = int(value // 60)
+    rest = number(value - minutes * 60)
+    whole, _, part = rest.partition(".")
+    return f"{minutes:02}:{int(whole):02}.{part or '0'}"
+
+
+def parse_time(text):
+    """Seconds from "2.5", "2.5 s" or "01:12.5"; None for a blank field, a dash or the default."""
+    text = text.strip().lower()
+    if not text or text in (NONE, "-") or text.startswith("default"):
+        return None
+    if text.endswith("s"):
+        text = text[:-1].strip()
+    minutes, colon, rest = text.partition(":")
+    if colon:
+        if not minutes.isdigit() or not 0 <= float(rest) < 60:
+            raise ValueError("time")
+        return int(minutes) * 60 + float(rest)
+    return float(text)
+
+
+def split_caption(text, room, measure, lines, cut=False):
+    """``text`` on at most ``lines`` lines of ``room`` pixels, broken between words. None when it does not
+    fit, or with ``cut`` the last line ends in "…". A no-break space keeps a number with its unit."""
+    done, words = [], [word for word in text.split(" ") if word]
+    while words and len(done) < lines:
+        last = len(done) == lines - 1
+        line = words.pop(0)
+        while words and measure(f"{line} {words[0]}") <= room:
+            line += " " + words.pop(0)
+        if measure(line) > room or (last and words):
+            if not cut:
+                return None
+            line = " ".join([line] + words)
+            words = []
+            while line and measure(line.rstrip(" ·") + "…") > room:
+                line = line[:-1]
+            line = line.rstrip(" ·") + "…"
+        done.append(line.rstrip(" ·"))
+    return "\n".join(done).replace("\u00a0", " ")
 
 
 class TimelineWorkspace:
@@ -42,59 +98,61 @@ class TimelineWorkspace:
         self.zoom = 1.0
         self.selected = None
         self.selected_layer = None
-        self.signature = self.marker_signature = None
+        self.signature = None
         self.drag = None
-        actions = workspace_header(page, "Programming / cue sequence", "Timeline",
-                                   "Arrange timed cues, transitions and effects for this show.")
-        ttk.Button(actions, text="＋ Add cue", style="Active.Compact.TButton", command=self.add_cue).pack(side="right")
+        self.row, self.ruler, self.gutter = LOW_ROW, 30, 112
+        self.low, self.inset = LOW_ROW, 7
+        actions = workspace_header(page, "Programming / cue sequence", "Timeline", "Sequence")
+        self.subtitle = actions.subtitle
+        self.inspector_button = ttk.Button(actions, text="Hide inspector", style="Key.TButton",
+                                           command=self.toggle_inspector)
+        self.inspector_button.pack(side="right")
+        ttk.Button(actions, text="＋ Add cue", style="Primary.Key.TButton",
+                   command=self.add_cue).pack(side="right", padx=(0, 10))
 
-        transport_card = card(page, "Transport")
+        transport_card = card(page, "00:00.0")
         transport_card.pack(fill="x", padx=8)
-        transport = transport_card.body
+        self.clock = transport_card.title
         self.transport_tag = transport_card.tag
-        for text, command in (("|◂", self.reset), ("▶ Play", self.play), ("❚❚ Hold", app.hold_cue),
-                              ("■ Stop", app.stop_playback)):
-            ttk.Button(transport, text=text, style="Compact.TButton", width=len(text) + 2,
-                       command=command).pack(side="left", padx=1)
-        self.clock = ttk.Label(transport, style="Metric.TLabel")
-        self.clock.pack(side="left", padx=(14, 4))
-        self.length = ttk.Label(transport, style="Muted.TLabel")
-        self.length.pack(side="left")
-        ttk.Button(transport, text="Fit timeline", style="Compact.TButton", width=11,
-                   command=lambda: self.set_zoom(1.0)).pack(side="right")
-        ttk.Button(transport, text="+", width=3, command=lambda: self.set_zoom(self.zoom * 1.25)).pack(side="right")
-        self.zoom_label = ttk.Label(transport, text="100%", width=6, anchor="center", style="Accent.TLabel")
-        self.zoom_label.pack(side="right")
-        ttk.Button(transport, text="−", width=3, command=lambda: self.set_zoom(self.zoom / 1.25)).pack(side="right")
-        self.snap_var = tk.StringVar(value=SNAP_LABELS[1.0])
-        snap = ttk.Combobox(transport, textvariable=self.snap_var, state="readonly", width=11,
-                            values=list(SNAP_LABELS.values()))
-        snap.pack(side="right", padx=6)
-        snap.bind("<<ComboboxSelected>>", lambda _e: self.set_snap())
+        transport = fluid_text.flow(ttk.Frame(transport_card.body))
+        transport.pack(fill="x")
+
+        def key(text, command, style="Key.TButton"):
+            button = ttk.Button(transport, text=text, style=style, command=command)
+            button.pack(side="left", padx=(0, 8))
+            return button
+        key("Play", self.play, "Primary.Key.TButton")
+        key("Hold", app.hold_cue)
+        key("Stop", app.stop_playback)
+        key("Start", self.reset)
         self.loop_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(transport, text="Loop", variable=self.loop_var, command=self.set_loop).pack(side="right", padx=6)
+        self.loop_button = key("Loop", lambda: (self.loop_var.set(not self.loop_var.get()), self.set_loop()))
+        self.snap_var = tk.StringVar(value=SNAP_LABELS[1.0])
+        snap = ttk.Combobox(transport, textvariable=self.snap_var, state="readonly", width=10,
+                            values=list(SNAP_LABELS.values()))
+        snap.pack(side="left", padx=(0, 8))
+        snap.bind("<<ComboboxSelected>>", lambda _e: self.set_snap())
+        key("−", lambda: self.set_zoom(self.zoom / 1.25))
+        self.zoom_label = ttk.Label(transport, text="100%", width=6, anchor="center", style="Accent.TLabel")
+        self.zoom_label.pack(side="left", padx=(0, 8))
+        key("+", lambda: self.set_zoom(self.zoom * 1.25))
+        key("Fit timeline", lambda: self.set_zoom(1.0))
 
         self.middle = ttk.Frame(page)
-        self.middle.pack(fill="x", padx=8, pady=6)
-        sequence_card = card(self.middle, "Timeline sequence")
+        self.middle.pack(fill="both", expand=True, padx=8, pady=(12, 8))
+        sequence_card = card(self.middle, "Sequence")
         sequence_card.pack(side="left", fill="both", expand=True)
         self.summary = sequence_card.tag
         sequence = sequence_card.body
-        toolbar = ttk.Frame(sequence)
-        toolbar.pack(fill="x", pady=(0, 6))
-        self.markers_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(toolbar, text="Markers", variable=self.markers_var, command=self.toggle_markers).pack(side="left")
-        self.inspector_button = ttk.Button(toolbar, text="Hide inspector ▸", style="Compact.TButton", width=16,
-                                           command=self.toggle_inspector)
-        self.inspector_button.pack(side="right")
-        self.hint = ttk.Label(toolbar, style="Muted.TLabel",
-                              text="Drag a cue to move it · drag a fade's edge to resize · click an effect to edit")
-        self.hint.pack(side="left", padx=10)
-        self.canvas = tk.Canvas(sequence, height=RULER_HEIGHT + len(TRACKS) * TRACK_HEIGHT + 4, width=300,
+        self.hint = ttk.Label(sequence, style="Muted.TLabel", justify="left",
+                              text="Drag blocks to move · drag fade handles to resize · click an effect to edit")
+        wrap_in(self.hint, sequence).pack(side="bottom", anchor="w", pady=(6, 0))
+        scroll = ttk.Scrollbar(sequence, orient="horizontal")
+        scroll.pack(side="bottom", fill="x")
+        self.canvas = tk.Canvas(sequence, height=self.ruler + len(TRACKS) * self.row, width=300,
                                 background=CANVAS, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
-        scroll = ttk.Scrollbar(sequence, orient="horizontal", command=self.canvas.xview)
-        scroll.pack(fill="x")
+        scroll.configure(command=self.canvas.xview)
         self.canvas.configure(xscrollcommand=scroll.set)
         self.canvas.bind("<ButtonPress-1>", self.press)
         self.canvas.bind("<B1-Motion>", self.motion)
@@ -102,67 +160,67 @@ class TimelineWorkspace:
         self.canvas.bind("<Configure>", lambda _e: self.redraw(force=True))
 
         self.inspector_card = card(self.middle, "Cue inspector")
-        self.inspector_card.pack(side="right", fill="y", padx=(8, 0))
+        self.inspector_card.pack(side="right", fill="y", padx=(12, 0), before=sequence_card)
         inspector = self.inspector_card.body
         self.inspector_tag = self.inspector_card.tag
-        ttk.Frame(inspector, width=280, height=1).pack()
-        self.inspector_title = ttk.Label(inspector, style="CardTitle.TLabel")
+        ttk.Frame(inspector, width=290, height=1).pack()
+        self.inspector_title = ttk.Label(inspector, style="CueTitle.TLabel", justify="left")
         self.inspector_title.pack(anchor="w")
-        self.inspector_subtitle = ttk.Label(inspector, style="Muted.TLabel")
+        self.inspector_subtitle = ttk.Label(inspector, style="Muted.TLabel", justify="left")
         self.inspector_subtitle.pack(anchor="w", pady=(0, 4))
-        fields = ttk.Frame(inspector)
+        fields = self.field_grid = ttk.Frame(inspector)
         fields.pack(fill="x")
-        self.fields = {}
-        for row, (label, key) in enumerate(INSPECT):
-            ttk.Label(fields, text=label, style="Muted.TLabel").grid(row=row // 2, column=(row % 2) * 2, sticky="w",
-                                                                     padx=(0, 4), pady=1)
-            var = self.fields[key] = tk.StringVar()
-            entry = ttk.Entry(fields, textvariable=var, width=7)
-            entry.grid(row=row // 2, column=(row % 2) * 2 + 1, sticky="w", padx=(0, 10), pady=1)
+        fields._own_layout = True                  # fit_height picks one or two columns
+        self.fields, self.field_cells, self.stacked = {}, [], None
+        for label, name in INSPECT:
+            cell = ttk.Frame(fields)
+            ttk.Label(cell, text=label, style="Muted.TLabel").pack(anchor="w")
+            var = self.fields[name] = tk.StringVar()
+            entry = ttk.Entry(cell, textvariable=var, width=10)
+            entry.pack(fill="x")
             entry.bind("<Return>", lambda _e: self.update_cue())
+            self.field_cells.append(cell)
         self.wait = tk.DoubleVar(value=0)          # older callers set the wait here
         self.wait.trace_add("write", lambda *_: self.fields["wait"].set(self._wait_text()))
         self.edit_buttons = []
-        buttons = ttk.Frame(inspector)
-        buttons.pack(fill="x", pady=(6, 0))
-        for text, command in (("Apply timing", self.update_cue), ("Update cue", self.rerecord),
-                              ("GO this cue", self.go_selected)):
-            button = ttk.Button(buttons, text=text, style="Compact.TButton", width=12, command=command)
-            button.pack(side="left", padx=(0, 3))
-            self.edit_buttons.append(button)
-        order = ttk.Frame(inspector)
-        order.pack(fill="x", pady=(3, 0))
-        for text, command in (("◂ Earlier", lambda: self.move(-1)), ("Later ▸", lambda: self.move(1)),
-                              ("Remove", self.remove)):
-            button = ttk.Button(order, text=text, style="Compact.TButton", width=10, command=command)
-            button.pack(side="left", padx=(0, 3))
-            self.edit_buttons.append(button)
-        ttk.Label(inspector, text="Effects in this cue", style="Section.TLabel").pack(anchor="w", pady=(8, 2))
-        self.layer_list = tk.Listbox(inspector, height=4, activestyle="none", exportselection=False,
+        rows = ((("Apply timing", self.update_cue, "Primary.Key.TButton"), ("Update cue", self.rerecord, "Key.TButton")),
+                (("GO this cue", self.go_selected, "Key.TButton"),),
+                (("Earlier", lambda: self.move(-1), "Key.TButton"), ("Later", lambda: self.move(1), "Key.TButton"),
+                 ("Remove", self.remove, "Key.TButton")))
+        for index, row in enumerate(rows):
+            holder = ttk.Frame(inspector)
+            holder.pack(fill="x", pady=(8 if not index else 6, 0))
+            for column, (text, command, style) in enumerate(row):
+                button = ttk.Button(holder, text=text, style=style, command=command)
+                button.grid(row=0, column=column, sticky="ew", padx=(0 if not column else 6, 0))
+                holder.columnconfigure(column, weight=1)
+                self.edit_buttons.append(button)
+        # Only a cue that recorded effects shows this part (the frame's cue has none).
+        self.layer_box = ttk.Frame(inspector)
+        ttk.Label(self.layer_box, text="Effects in this cue", style="Section.TLabel").pack(anchor="w", pady=(8, 2))
+        self.layer_list = tk.Listbox(self.layer_box, height=3, activestyle="none", exportselection=False,
                                      background="#0d1823", foreground="#d8e6f2", selectbackground="#1f5a60",
                                      highlightthickness=0, borderwidth=0)
         self.layer_list.pack(fill="x")
         self.layer_list.bind("<<ListboxSelect>>", lambda _e: self.choose_layer_from_list())
-        layer_row = ttk.Frame(inspector)
+        layer_row = ttk.Frame(self.layer_box)
         layer_row.pack(fill="x", pady=(3, 0))
         ttk.Label(layer_row, text="Rate", style="Muted.TLabel").pack(side="left")
         self.layer_rate = tk.StringVar()
-        ttk.Entry(layer_row, textvariable=self.layer_rate, width=5).pack(side="left", padx=(2, 6))
+        ttk.Entry(layer_row, textvariable=self.layer_rate, width=4).pack(side="left", padx=(2, 6))
         ttk.Label(layer_row, text="Depth", style="Muted.TLabel").pack(side="left")
         self.layer_depth = tk.StringVar()
-        ttk.Entry(layer_row, textvariable=self.layer_depth, width=5).pack(side="left", padx=(2, 6))
+        ttk.Entry(layer_row, textvariable=self.layer_depth, width=4).pack(side="left", padx=(2, 6))
+        layer_row = ttk.Frame(self.layer_box)
+        layer_row.pack(fill="x", pady=(4, 0))
         self.layer_buttons = []
         for text, command in (("Apply", self.apply_layer), ("Remove", self.remove_layer)):
-            button = ttk.Button(layer_row, text=text, style="Compact.TButton", width=7, command=command)
+            button = ttk.Button(layer_row, text=text, style="Compact.TButton", width=0, command=command)
             button.pack(side="left", padx=(0, 2))
             self.layer_buttons.append(button)
-        self.note = ttk.Label(inspector, style="Muted.TLabel", wraplength=270, justify="left")
+        self.note = ttk.Label(inspector, style="Muted.TLabel", justify="left")
         self.note.pack(anchor="w", pady=(6, 0))
-
-        self.markers_card = card(page, "Cue markers")
-        self.markers_card.pack(fill="x", padx=8, pady=(0, 8))
-        self.markers_tag = self.markers_card.tag
-        self.markers = self.markers_card.body
+        self.fit_height()
         self.load_settings()
         self.tick()
 
@@ -178,13 +236,14 @@ class TimelineWorkspace:
 
     def _wait_text(self):
         try:
-            return f"{float(self.wait.get()):g}"
+            return seconds_text(float(self.wait.get()))
         except (tk.TclError, ValueError):
             return ""
 
     def load_settings(self):
         app = self.app
         self.loop_var.set(bool(app.timeline_loop))
+        self.paint_loop()
         self.snap_var.set(SNAP_LABELS.get(float(app.timeline_snap), SNAP_LABELS[1.0]))
 
     def set_snap(self):
@@ -195,6 +254,10 @@ class TimelineWorkspace:
         value = bool(self.loop_var.get())
         if self.app.edit_show(lambda: setattr(self.app, "timeline_loop", value) or True) is None:
             self.loop_var.set(not value)
+        self.paint_loop()
+
+    def paint_loop(self):
+        set_options(self.loop_button, style="Active.Key.TButton" if self.loop_var.get() else "Key.TButton")
 
     def set_zoom(self, zoom):
         self.zoom = max(.25, min(8.0, zoom))
@@ -204,17 +267,32 @@ class TimelineWorkspace:
     def toggle_inspector(self):
         if self.inspector_card.winfo_manager():
             self.inspector_card.pack_forget()
-            set_options(self.inspector_button, text="◂ Show inspector")
+            set_options(self.inspector_button, text="Show inspector")
         else:
-            self.inspector_card.pack(side="right", fill="y", padx=(8, 0))
-            set_options(self.inspector_button, text="Hide inspector ▸")
+            self.inspector_card.pack(side="right", fill="y", padx=(12, 0), before=self.middle.pack_slaves()[0])
+            set_options(self.inspector_button, text="Hide inspector")
         self.redraw(force=True)
 
-    def toggle_markers(self):
-        if self.markers_var.get():
-            self.markers_card.pack(fill="x", padx=8, pady=(0, 8), after=self.middle)
-        else:
-            self.markers_card.pack_forget()
+    def fit_height(self):
+        """Track height and inspector layout for the window's height. They depend on the window and the
+        text size only, never on this page's own size, so they cannot chase each other."""
+        height = self.canvas.winfo_toplevel().winfo_height()
+        low, full, tall = ds.SYSTEM.px(LOW_ROW), ds.SYSTEM.px(FULL_ROW), ds.SYSTEM.px(TALL_WINDOW)
+        self.low = max(low, min(full, (height - ds.SYSTEM.px(580)) // len(TRACKS)))
+        self.ruler, self.gutter = ds.SYSTEM.px(30), ds.SYSTEM.px(112)
+        set_options(self.canvas, height=self.ruler + len(TRACKS) * self.low)
+        for label in (self.inspector_title, self.inspector_subtitle, self.note):
+            set_options(label, wraplength=ds.SYSTEM.px(290))      # a long cue name must not widen the card
+        stacked = height >= tall
+        if stacked == self.stacked:
+            return
+        self.stacked = stacked
+        columns = 1 if stacked else 2
+        for index, cell in enumerate(self.field_cells):
+            cell.grid(row=index // columns, column=index % columns, sticky="ew", pady=(0, 4),
+                      padx=(8 if index % columns else 0, 0))
+        self.field_grid.columnconfigure(0, weight=1, uniform="" if stacked else "fields")
+        self.field_grid.columnconfigure(1, weight=0 if stacked else 1, uniform="" if stacked else "fields")
 
     def tick(self):
         try:
@@ -234,23 +312,25 @@ class TimelineWorkspace:
                 float(app.timeline_snap), SNAP_LABELS[1.0]):
             self.load_settings()                    # undo / show open changed them
         length = timeline_model.length(app.cue_stack, self.timing)
-        set_options(self.clock, text=format_clock(status["position"]))
-        set_options(self.length, text=f"/ {format_clock(length)}")
+        clock = str(status["clock"])
+        set_options(self.clock, text=f"{format_clock(status['position'])} / {format_clock(length)}  ·  "
+                                     f"{clock[:1].upper()}{clock[1:]} clock")
         state = "HELD" if status["paused"] else "PLAYING" if status["running"] else "STOPPED"
-        set_options(self.transport_tag, text=f"{state} · {status['clock'].upper()} CLOCK"
-                                             + (" · LOOP" if app.timeline_loop else ""))
+        set_options(self.transport_tag, text=state + (" · LOOP" if app.timeline_loop else ""))
         count = len(app.cue_stack)
         set_options(self.summary, text=f"{format_clock(length)} · {count} CUE{'S' if count != 1 else ''}")
         if self.selected is not None and self.selected >= count:
             self.selected = None
+        if self.selected is None and self.layer_box.winfo_manager():
+            self.layer_box.pack_forget()
+        self.fit_height()
         self.redraw()
         self.refresh_inspector(status)
-        self.refresh_markers(status)
 
     # ----- drawing ----------------------------------------------------
     def scale(self, length):
         width = max(300, self.canvas.winfo_width())
-        return (width - GUTTER - 24) / max(30.0, length + 5) * self.zoom
+        return (width - self.gutter - 24) / max(30.0, length + 5) * self.zoom
 
     def cue_layers(self, key):
         return self.app.cue_effects.get(key, [])
@@ -278,132 +358,146 @@ class TimelineWorkspace:
         pps = self.scale(length)
         spans = timeline_model.spans(stack, self.timing)
         end = max([e for _, e in spans] + [30.0])
-        width = GUTTER + end * pps + 24
-        height = max(RULER_HEIGHT + len(TRACKS) * TRACK_HEIGHT + 4, c.winfo_height())
+        width = self.gutter + end * pps + 24
+        # The tracks share the canvas: the inspector beside it may make the card taller.
+        self.row = max(self.low, min(ds.SYSTEM.px(FULL_ROW + 16), (c.winfo_height() - self.ruler) // len(TRACKS)))
+        self.inset = max(7, round(self.row * .15))
+        height = max(self.ruler + len(TRACKS) * self.row, c.winfo_height())
         c.configure(scrollregion=(0, 0, width, height))
-        c.create_rectangle(0, 0, width, RULER_HEIGHT, fill=RULER, outline="")
-        step = tick_step(pps)
+        c.create_rectangle(0, 0, width, self.ruler, fill=RULER, outline="")
+        bottom = self.ruler + len(TRACKS) * self.row
+        for row, (label, colour) in enumerate(TRACKS):
+            y = self.ruler + row * self.row
+            c.create_rectangle(self.gutter - 6, y + 4, width - 2, y + self.row - 4, fill=ROW, outline="#2a4157")
+            c.create_oval(4, y + self.row / 2 - 4, 12, y + self.row / 2 + 4, fill=colour, outline="")
+            c.create_text(20, y + self.row / 2, text=label, anchor="w", fill="#a1b4c6", font=("Segoe UI", 9))
+        step = tick_step(pps, ds.SYSTEM.px(56))
         second = 0
         while second <= end:
-            x = GUTTER + second * pps
-            c.create_line(x, RULER_HEIGHT - 6, x, height, fill="#1a2836")
-            c.create_text(x + 3, 12, text=format_clock(second)[:5], anchor="w", fill="#8ba5bc", font=("Segoe UI", 8))
+            x = self.gutter + second * pps
+            c.create_line(x, self.ruler - 5, x, bottom - 4, fill="#1a2836")
+            c.create_text(x + 3, self.ruler / 2, text=f"{second:02}s" if end < 100 else format_clock(second)[:5],
+                          anchor="w", fill="#a1b4c6", font=("Segoe UI", 8))
             second += step
-        for row, (label, colour) in enumerate(TRACKS):
-            y = RULER_HEIGHT + row * TRACK_HEIGHT
-            c.create_rectangle(0, y + 2, width, y + TRACK_HEIGHT - 2, fill=ROW, outline="")
-            c.create_oval(10, y + 15, 17, y + 22, fill=colour, outline="")
-            c.create_text(24, y + TRACK_HEIGHT / 2, text=label, anchor="w", fill="#edf6fd", font=("Segoe UI", 9))
-        self.pps, self.height, self.spans = pps, height, spans
+        self.pps, self.height, self.spans = pps, bottom, spans
         if not stack:
             self.playhead = None
-            c.create_text(GUTTER + 12, RULER_HEIGHT + TRACK_HEIGHT / 2, anchor="w", fill="#a1b4c6",
-                          width=max(160, c.winfo_width() - GUTTER - 24),
+            c.create_text(self.gutter + 12, self.ruler + self.row / 2, anchor="w", fill="#a1b4c6",
+                          width=max(160, c.winfo_width() - self.gutter - 24),
                           text="No cues in the sequence yet. Store cues, then choose ＋ Add cue.")
             return
         upcoming = status["index"] if status["index"] < len(stack) else None
         for index, (key, (start, stop)) in enumerate(zip(keys, spans)):
             self.draw_cue(index, key, start, stop, status, upcoming, names[index], timings[index])
-        self.playhead = (c.create_line(0, RULER_HEIGHT - 4, 0, height, fill="#55ebf0", width=2),
-                         c.create_rectangle(0, 2, 0, RULER_HEIGHT - 6, fill="#14323f", outline="#55ebf0"),
-                         c.create_text(0, (RULER_HEIGHT - 4) / 2, fill="#55ebf0", font=("Segoe UI", 8, "bold")))
+        self.playhead = (c.create_line(0, self.ruler - 4, 0, height, fill="#55ebf0", width=2),
+                         c.create_rectangle(0, 2, 0, self.ruler - 6, fill="#14323f", outline="#55ebf0"),
+                         c.create_text(0, (self.ruler - 4) / 2, fill="#55ebf0", font=("Segoe UI", 8, "bold")))
         self.playhead_text = None
         self.place_playhead(status["position"])
 
     def draw_cue(self, index, key, start, stop, status, upcoming, name, timing):
         c, pps, app = self.canvas, self.pps, self.app
-        x0, x1 = GUTTER + start * pps + 1, GUTTER + stop * pps - 1
+        x0, x1 = self.gutter + start * pps + 1, self.gutter + stop * pps - 1
         tag = f"cue{index}"
         # Cues track
-        y = RULER_HEIGHT
+        y = self.ruler
         active = index == status["index"] - 1 and app.active_cue == key
         fill = ACTIVE if active else FIRED if index < status["index"] else CUE
         selected = index == self.selected
         # Figma 88:1447-1453: normal, selected and running (green) blocks
         outline = "#55ebf0" if selected else "#5de1a0" if active else NEXT if index == upcoming else "#2a4157"
-        c.create_rectangle(x0, y + 5, x1, y + TRACK_HEIGHT - 5, fill=fill, outline=outline,
+        c.create_rectangle(x0, y + self.inset, x1, y + self.row - self.inset, fill=fill, outline=outline,
                            width=2 if selected or active or index == upcoming else 1, tags=(tag, "cueblock"))
-        self.block_text(f"{index + 1:02} · {name}", x0, x1, y, tag)
+        self.block_text((name,), x0, x1, y, tag, lines=2)
         # Fades: delay (dashed), fade-in rising edge, fade-out drop for intensity
         fade_in, fade_out, delay, follow = timing
-        fy = RULER_HEIGHT + TRACK_HEIGHT
-        fx0 = x0 + delay * pps
+        fy, foot = self.ruler + self.row + self.inset, self.ruler + 2 * self.row - self.inset
+        c.create_rectangle(x0, fy, x1, foot, fill="#161f33", outline="#2a4157", tags=(tag,))
+        fx0 = min(x1, x0 + delay * pps)
         if delay:
-            c.create_line(x0, fy + TRACK_HEIGHT / 2, fx0, fy + TRACK_HEIGHT / 2, fill="#8ba5bc", dash=(3, 3),
-                          tags=(tag,))
-        fx1 = min(x1, fx0 + max(fade_in, .05) * pps)
-        c.create_polygon(fx0, fy + TRACK_HEIGHT - 6, fx1, fy + 6, fx1, fy + TRACK_HEIGHT - 6, fill="#2a2244",
-                         outline="#ab8afa", tags=(tag,))
-        c.create_rectangle(fx1 - 3, fy + 6, fx1 + 3, fy + TRACK_HEIGHT - 6, fill="#ab8afa", outline="",
-                           tags=(f"fade{index}", "fadehandle"))
+            c.create_line(x0, (fy + foot) / 2, fx0, (fy + foot) / 2, fill="#8ba5bc", dash=(3, 3), tags=(tag,))
+        fx1 = min(x1 - 3, fx0 + max(fade_in, .05) * pps)
+        c.create_polygon(fx0, foot - 1, fx1, fy + 1, fx1, foot - 1, fill="#263648", outline="#ab8afa", tags=(tag,))
         if fade_out:
             ox1 = min(x1, fx0 + fade_out * pps)
-            c.create_line(fx0, fy + 8, ox1, fy + TRACK_HEIGHT - 8, fill="#6b5aa8", dash=(2, 2), tags=(tag,))
-        label = f"{fade_in:g}/{fade_out:g} s" + (f" +{delay:g}" if delay else "")
-        if fx1 - x0 > 46 or x1 - fx1 > 50:
-            c.create_text((fx1 + 4) if x1 - fx1 > 50 else x0 + 4, fy + TRACK_HEIGHT / 2, text=label, anchor="w",
-                          fill="#cfc4f5", font=("Segoe UI", 8), tags=(tag,))
+            c.create_line(fx0, fy + 2, ox1, foot - 2, fill="#6b5aa8", dash=(2, 2), tags=(tag,))
+        c.create_rectangle(fx1 - 3, fy + 1, fx1 + 3, foot - 1, fill="#ab8afa", outline="",
+                           tags=(f"fade{index}", "fadehandle"))
+        full = f"{fade_in:g}/{fade_out:g} s" + (f" +{delay:g}" if delay else "")
+        captions = (full, f"{fade_in:g} s") if fade_in != fade_out or delay else (f"{fade_in:g} s",)
+        after = (fx1 + 4, x1) if x1 - fx1 >= fx1 - x0 else (fx0, fx1 - 4)
+        self.block_text(captions, *after, self.ruler + self.row, tag, whole=True)
         # Effect tracks
-        for row_offset, (kind, track) in enumerate(KIND_TRACK.items()):
+        for kind, track in KIND_TRACK.items():
             layers = [l for l in self.cue_layers(key) if fx.KIND_OF.get(l["shape"]) == kind]
             if not layers:
                 continue
-            ty = RULER_HEIGHT + track * TRACK_HEIGHT
-            lane = (TRACK_HEIGHT - 8) / len(layers)
-            for number, layer in enumerate(layers):
-                ly = ty + 4 + number * lane
+            ty = self.ruler + track * self.row
+            lane = (self.row - 2 * self.inset + 2) / len(layers)
+            for lane_index, layer in enumerate(layers):
+                ly = ty + self.inset - 1 + lane_index * lane
                 selected_layer = selected and self.selected_layer == layer["id"]
                 fx_tag = f"fx{index}:{layer['id']}"
                 c.create_rectangle(x0, ly + 1, x1, ly + lane - 1, fill=BLOCK[kind],
                                    outline="#55ebf0" if selected_layer else "#4a5f7a",
                                    width=2 if selected_layer else 1, tags=(fx_tag, "fxblock"))
                 count = len(layer.get("targets", ())) or f"group {layer.get('group')}"
-                text = f"{layer.get('name') or layer['shape']} · {count} · {layer.get('rate', .5):g} Hz"
-                if lane >= 14:
-                    self.block_text(text, x0, x1, ly - (TRACK_HEIGHT - lane) / 2, fx_tag)
-        # Triggers
-        ty = RULER_HEIGHT + 5 * TRACK_HEIGHT
-        wait = app.cue_stack[index][2]
-        trigger = f"wait {wait:g} s" if index else "start"
-        if follow is not None:
-            trigger += f" · follow {follow:g} s"
-        tx1 = min(x1, x0 + max(52, len(trigger) * 6.2))
-        c.create_rectangle(x0, ty + 8, tx1, ty + TRACK_HEIGHT - 8, fill="#3b3020", outline="#7a6a40", tags=(tag,))
-        self.block_text(trigger, x0, tx1, ty, tag)
+                name_ = layer.get("name") or layer["shape"]
+                if lane >= ds.SYSTEM.px(18):
+                    self.block_text((f"{name_} · {count} · {layer.get('rate', .5):g} Hz", name_), x0, x1,
+                                    ly - (self.row - lane) / 2, fx_tag)
+        # Markers: when the cue fires, and what fires it
+        ty = self.ruler + 5 * self.row
+        at = format_clock(start)
+        wait = f"wait\u00a0{app.cue_stack[index][2]:g}\u00a0s" if index else "start"
+        then = "" if follow is None else f"follow\u00a0{follow:g}\u00a0s"
+        c.create_rectangle(x0, ty + self.inset, x1, ty + self.row - self.inset, fill="#3b3020", outline="#7a6a40", tags=(tag,))
+        self.block_text((" · ".join(filter(None, (at, wait, then))), f"{at} · {wait}", at), x0, x1, ty, tag, lines=2)
 
-    def block_text(self, text, x0, x1, y, tag):
-        """A block's caption, measured in its font: a long cue name ends in "…" inside its block
-        instead of being cut mid-letter (the full name is in the Cue inspector)."""
+    def caption_font(self):
         import tkinter.font as tkfont
-        import design_system as ds
         # measured in the font the canvas really draws with (the design system remaps it), per size
         key = ds.SYSTEM.scale
         if getattr(self, "_block_font_key", None) != key:
             self._block_font = tkfont.Font(root=self.canvas, font=ds.SYSTEM.legacy_font(("Segoe UI", 8)))
             self._block_font_key = key
-        font = self._block_font
+        return self._block_font
+
+    def block_text(self, captions, x0, x1, y, tag, lines=1, whole=False):
+        """A block's caption, centred and measured in its font. ``captions`` go from the longest wording to
+        the shortest: the first that fits is used, on two lines where the track is high enough. Only
+        when none fits does the last one end in "…" (never with ``whole``), instead of being cut
+        mid-letter; the full name is in the Cue inspector."""
+        font = self.caption_font()
         room = x1 - x0 - 10
-        if room < font.measure("Ab…"):
+        if room < font.measure("0" if whole else "Ab…"):
             return
-        shown = text
-        if font.measure(shown) > room:
-            while shown and font.measure(shown.rstrip() + "…") > room:
-                shown = shown[:-1]
-            shown = shown.rstrip() + "…"
-        self.canvas.create_text(x0 + 6, y + TRACK_HEIGHT / 2, text=shown, anchor="w", fill="#edf6fd",
-                                font=("Segoe UI", 8), tags=(tag,))
+        if (self.row - 2 * self.inset - 4) < 2 * font.metrics("linespace"):
+            lines = 1
+        shown = None
+        for text in captions:
+            shown = split_caption(text, room, font.measure, 1) or split_caption(text, room, font.measure, lines)
+            if shown:
+                break
+        if not shown:
+            if whole:
+                return
+            shown = split_caption(captions[-1], room, font.measure, lines, cut=True)
+        self.canvas.create_text((x0 + x1) / 2, y + self.row / 2, text=shown, anchor="center", justify="center",
+                                fill="#edf6fd", font=("Segoe UI", 8), tags=(tag,))
 
     def place_playhead(self, position):
         playhead = getattr(self, "playhead", None)
         if not playhead:
             return
-        c, x = self.canvas, GUTTER + position * self.pps
+        c, x = self.canvas, self.gutter + position * self.pps
         line, box, label = playhead
         if abs(c.coords(line)[0] - x) < .5:
             return
-        c.coords(line, x, RULER_HEIGHT - 4, x, self.height)
-        c.coords(box, x - 24, 2, x + 24, RULER_HEIGHT - 6)
-        c.coords(label, x, (RULER_HEIGHT - 4) / 2)
+        c.coords(line, x, self.ruler - 4, x, self.height)
+        half = ds.SYSTEM.px(24)
+        c.coords(box, x - half, 2, x + half, self.ruler - 6)
+        c.coords(label, x, (self.ruler - 4) / 2)
         text = format_clock(position)[:5]
         if text != self.playhead_text:
             c.itemconfigure(label, text=text)
@@ -508,11 +602,12 @@ class TimelineWorkspace:
         self.wait.set(self.app.cue_stack[index][2])
         fade_in, fade_out, delay, follow = self.timing(key)
         own = self.app.cue_timing.get(key, {})
-        values = {"start": f"{timeline_model.starts(self.app.cue_stack)[index]:g}",
-                  "wait": f"{self.app.cue_stack[index][2]:g}",
-                  "fade_in": "" if own.get("fade_in") is None else f"{fade_in:g}",
-                  "fade_out": "" if own.get("fade_out") is None else f"{fade_out:g}",
-                  "delay": f"{delay:g}" if delay else "", "follow": "" if follow is None else f"{follow:g}"}
+        default = lambda name, value: f"Default · {seconds_text(value)}" if own.get(name) is None else seconds_text(value)
+        values = {"start": start_text(timeline_model.starts(self.app.cue_stack)[index]),
+                  "wait": seconds_text(self.app.cue_stack[index][2]),
+                  "fade_in": default("fade_in", fade_in), "fade_out": default("fade_out", fade_out),
+                  "delay": seconds_text(delay) if delay else NONE,
+                  "follow": NONE if follow is None else seconds_text(follow)}
         for name, var in self.fields.items():
             var.set(values[name])
         self.fill_layers(key)
@@ -527,6 +622,10 @@ class TimelineWorkspace:
             self.layer_list.insert(tk.END, f"FX {layer['id']:02} · {layer.get('name') or layer['shape']} · "
                                            f"{count} · {layer.get('rate', .5):g} Hz")
             self.layer_ids.append(layer["id"])
+        if self.layer_ids:
+            self.layer_box.pack(fill="x", before=self.note)
+        else:
+            self.layer_box.pack_forget()
         if self.selected_layer in self.layer_ids:
             row = self.layer_ids.index(self.selected_layer)
             self.layer_list.selection_set(row)
@@ -548,14 +647,17 @@ class TimelineWorkspace:
         index = self.selected
         if index is None:
             title, subtitle, tag = "No cue selected", "Click a cue on the timeline to edit it.", ""
+            heading = "Sequence · no cue selected"
         else:
             key = app.cue_stack[index][:2]
-            title = cue_label(app, key)
+            title = f"{index + 1:02} · {cue_label(app, key)}"
             state = ("On stage" if index == status["index"] - 1 and app.active_cue == key
                      else "Next" if index == status["index"] else "Fired" if index < status["index"] else "Queued")
-            subtitle = f"Cue {index + 1:02} · Bank {key[0]} · Executor {key[1] + 1} · {state}"
-            tag = f"CUE {index + 1:02}"
-        set_options(self.inspector_title, text=title[:28])
+            subtitle = f"Bank {key[0]} · Executor {key[1] + 1} · {state}"
+            tag = state.upper()
+            heading = f"Sequence · cue {index + 1:02} {cue_label(app, key)} selected"
+        set_options(self.inspector_title, text=title)
+        set_options(self.subtitle, text=heading)
         set_options(self.inspector_subtitle, text=subtitle)
         set_options(self.inspector_tag, text=tag)
         state = ["!disabled"] if index is not None else ["disabled"]
@@ -564,34 +666,6 @@ class TimelineWorkspace:
         layer_state = ["!disabled"] if index is not None and self.selected_layer is not None else ["disabled"]
         for button in self.layer_buttons:
             button.state(layer_state)
-
-    # ----- markers ----------------------------------------------------
-    def refresh_markers(self, status):
-        app = self.app
-        keys = [entry[:2] for entry in app.cue_stack]
-        signature = (tuple(app.cue_stack), tuple(cue_label(app, key) for key in keys),
-                     tuple(self.timing(key) for key in keys), status["index"], app.active_cue, self.selected)
-        if signature == self.marker_signature:
-            return
-        self.marker_signature = signature
-        for child in self.markers.winfo_children():
-            child.destroy()
-        set_options(self.markers_tag, text="TIMELINE SEQUENCE" if app.cue_stack else "")
-        if not app.cue_stack:
-            ttk.Label(self.markers, text="Cue markers appear here once the sequence has cues.",
-                      style="Muted.TLabel").pack(anchor="w")
-            return
-        starts = timeline_model.starts(app.cue_stack)
-        for index, key in enumerate(keys[:12]):
-            active = index == status["index"] - 1 and app.active_cue == key
-            fade_in = self.timing(key)[0]
-            marker = ttk.Button(self.markers, style="Active.Compact.TButton" if active or index == self.selected
-                                else "Compact.TButton",
-                                text=f"CUE {index + 1:02} / {format_clock(starts[index])[:5]}\n"
-                                     f"{cue_label(app, key)[:20]}\n{fade_in:g} s fade",
-                                command=lambda i=index: self.select(i))
-            marker.grid(row=0, column=index, sticky="nsew", padx=(0, 6))
-            self.markers.columnconfigure(index, weight=1, uniform="markers")
 
     # ----- actions ----------------------------------------------------
     def reset(self):
@@ -610,7 +684,6 @@ class TimelineWorkspace:
             self.app.timeline_stop()
         self.app.timeline_refresh()
         self.redraw(force=True)
-        self.marker_signature = None
         if self.selected is not None and self.selected < len(self.app.cue_stack):
             self.select(self.selected, layer=self.selected_layer)
 
@@ -625,8 +698,7 @@ class TimelineWorkspace:
         try:
             numbers = {}
             for name, var in self.fields.items():
-                text = var.get().strip()
-                numbers[name] = None if not text else float(text)
+                numbers[name] = parse_time(var.get())
             old_start = timeline_model.starts(app.cue_stack)[index]
             old_wait = app.cue_stack[index][2]
             if numbers["wait"] is not None and numbers["wait"] != old_wait:
@@ -642,7 +714,7 @@ class TimelineWorkspace:
                       "delay": numbers["delay"] or 0.0, "follow": numbers["follow"]}
             checked = cue_playback.validate_timing(timing)
         except ValueError as exc:
-            text = str(exc) if "must" in str(exc) or "apart" in str(exc) else "Times are seconds, e.g. 2.5"
+            text = str(exc) if "must" in str(exc) or "apart" in str(exc) else "Times are seconds, e.g. 2.5, or minutes and seconds, e.g. 01:12.5"
             set_options(self.note, text=text)
             if self.note.winfo_ismapped() is False:
                 messagebox.showerror("Update cue", text, parent=self.canvas)

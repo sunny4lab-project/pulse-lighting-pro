@@ -234,7 +234,7 @@ def _wrap_row(row, content, available, excess=0):
     for child, _info in infos:
         child.pack_forget()
     for number, members in enumerate(lines):
-        holder = tk.Frame(row, background=_background(row), highlightthickness=0, borderwidth=0)
+        holder = _holder(row)
         holder.pack(side="top", anchor="w" if side == "left" else "e")
         holder._fluid_holder = True
         for child, info in members:
@@ -669,6 +669,15 @@ def _line_need(row):
     return total
 
 
+def _holder(row):
+    """The frame of one line of a wrapped row, in the row's own colour. A ttk row gives a ttk line, which
+    follows the theme: its colour is a theme colour already, and a tk frame would map it to the theme
+    once more (nearly black behind the buttons in Studio Light)."""
+    if isinstance(row, ttk.Frame):
+        return ttk.Frame(row, style=str(row.cget("style")))
+    return tk.Frame(row, background=_background(row), highlightthickness=0, borderwidth=0)
+
+
 def _wrap_lines(row, width):
     """Wrap a row to ``width`` pixels (see _wrap_row, which works from a page's overflow)."""
     infos = [(child, child.pack_info()) for child in row.pack_slaves()]
@@ -692,7 +701,7 @@ def _wrap_lines(row, width):
     for child, _info in infos:
         child.pack_forget()
     for members in lines:
-        holder = tk.Frame(row, background=_background(row), highlightthickness=0, borderwidth=0)
+        holder = _holder(row)
         holder.pack(side="top", anchor="w", fill="x")
         holder._fluid_holder = True
         for child, info in members:

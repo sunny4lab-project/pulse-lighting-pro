@@ -154,6 +154,8 @@ BUTTONS = {
     "Tight.Active.Deck.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
     "Primary.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
     "Primary.Big.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
+    "Primary.Key.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
+    "Active.Key.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
     "Step.TButton": ("#14283a", "#21384f", "#121c27"),
     "Active.Step.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
 }

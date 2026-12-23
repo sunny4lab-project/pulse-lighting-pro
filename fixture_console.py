@@ -59,7 +59,7 @@ def card(parent, title, tag=""):
     frame.tag = tk.Label(head, text=tag, background=PANEL, foreground=ACCENT, font=("Segoe UI", 8, "bold"))
     frame.tag.pack(side="right")
     frame.head = head
-    title_label = head.winfo_children()[0]
+    title_label = frame.title = head.winfo_children()[0]
 
     def fit_tag(event):
         # A narrow pane keeps its title; the accent tag steps aside instead of overlapping it.

@@ -40,7 +40,7 @@ def native_window_checks(root,app,dashboard):
     button(settings,"Fullscreen").invoke()
     root.update()
     assert not root.attributes("-fullscreen")
-    button(settings,"Fit to Screen").invoke()
+    button(settings,"Fit to screen").invoke()
     root.update()
     left,top,right,bottom=work_area(root)
     assert root.winfo_width()<=right-left and root.winfo_height()<=bottom-top

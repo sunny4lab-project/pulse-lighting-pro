@@ -41,6 +41,7 @@ def configure_console_styles(root):
     style.configure("Monitor.Horizontal.TProgressbar",background=ACCENT,troughcolor="#263648",bordercolor=PANEL)
     style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
     style.map("Blackout.TButton", background=[("active", "#b73752")])
+    style.map("TCheckbutton", background=[("disabled", PANEL)], foreground=[("disabled", SUBTLE)])
     style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
     style.configure("Accent.TLabel", foreground=ACCENT)
     style.configure("Metric.TLabel", foreground=ACCENT, font=("Segoe UI", 18, "bold"))
@@ -142,6 +143,12 @@ def configure_console_styles(root):
     style.configure("Tight.Look.TButton", font=str(ds.font("body.bold")), padding=(6, 6))
     style.configure("Row.Look.TButton", font=str(ds.font("secondary.bold")), padding=(4, 4), justify="center")
     # Guided Setup (Figma 80:1485): primary actions, the step tabs.
+    # Review frames 86:2426 and 87:1531: 36 px keys with 14 px captions.
+    for name in ("Key.TButton", "Active.Key.TButton", "Primary.Key.TButton"):
+        style.configure(name, font=str(ds.font("secondary.bold")), padding=(12, 6), width=0)
+    style.configure("Active.Key.TButton", foreground="#c8f5eb")
+    style.configure("Primary.Key.TButton", foreground="#04222a")
+    style.configure("CueTitle.TLabel", font=str(ds.font("subheading")), foreground=ACCENT)
     style.configure("Primary.TButton", font=str(ds.font("button")), padding=(22, 8), foreground="#04222a")
     style.configure("Primary.Big.TButton", font=str(ds.font("subheading")), padding=(16, 10), foreground="#04222a")
     style.configure("Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10))
@@ -451,8 +458,10 @@ def workspace_header(parent, crumb, title, subtitle):
     text.pack(side="left", fill="x", expand=True)
     ttk.Label(text, text=crumb.upper(), style="Crumb.TLabel").pack(anchor="w")
     ttk.Label(text, text=title, style="PageTitle.TLabel").pack(anchor="w")
-    wrap_in(ttk.Label(text, text=subtitle, style="Muted.TLabel", justify="left"), text).pack(anchor="w")
+    subtitle_label = wrap_in(ttk.Label(text, text=subtitle, style="Muted.TLabel", justify="left"), text)
+    subtitle_label.pack(anchor="w")
     actions = ttk.Frame(header)
+    actions.subtitle = subtitle_label
     actions.pack(side="right", anchor="s")
 
     def fit_actions(_event=None):
@@ -763,51 +772,74 @@ def install_chrome(app, tabs, programmer, collapse):
     output_message.pack(side="right", padx=(0, 12))
 
     settings_page = scroll_workspace(tabs,"Settings")
-    # Review frame 87:1531: Interface · Workstation & sign-in · Window · Preview settings cards.
+    # Review frame 87:1531: Interface · Workstation & sign-in · Workspace layout over Window · Preview settings.
     from fixture_console import card as settings_card
+    from interface_settings import (build_interface_settings, build_workstation_settings, field, hint,
+                                    wrap_hints)
     workspace_header(settings_page, "System / settings", "Settings", "Personalize the console and workstation")
     settings_grid = ttk.Frame(settings_page)
     settings_grid.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-    for column in (0, 1):
-        settings_grid.columnconfigure(column, weight=1, uniform="settings")
-    # The interface and workstation sections bring their own titled frames; the sign-in options
-    # have long sentences, so that section spans the full width.
-    interface_card = ttk.Frame(settings_grid)
-    interface_card.body = interface_card
-    interface_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 8))
-    preview_card = settings_card(settings_grid, "Preview settings")
-    preview_card.grid(row=0, column=1, sticky="nsew", pady=(0, 8))
-    workstation_card = ttk.Frame(settings_grid)
-    workstation_card.body = workstation_card
-    workstation_card.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(0, 8))
-    window_card = settings_card(settings_grid, "Window")
-    window_card.grid(row=2, column=0, columnspan=2, sticky="nsew")
+    settings_grid._own_layout = True             # arrange_settings picks 3, 2 or 1 cards a row
+    interface_card, workstation_card, layout_card, window_card, preview_card = settings_cards = [
+        settings_card(settings_grid, title) for title in
+        ("Interface", "Workstation & sign-in", "Workspace layout", "Window", "Preview settings")]
+    # (row, column, columnspan) of each card, on six columns: three cards over two, then two a row, then one.
+    settings_layouts = {
+        3: ((0, 0, 2), (0, 2, 2), (0, 4, 2), (1, 0, 3), (1, 3, 3)),
+        2: ((0, 0, 3), (0, 3, 3), (1, 0, 3), (1, 3, 3), (2, 0, 6)),
+        1: tuple((row, 0, 6) for row in range(5))}
+    settings_across = [0]
+
+    def arrange_settings(_event=None):
+        # Measured on the notebook, which follows the window and never the cards inside it.
+        width = tabs.winfo_width()
+        across = 3 if width >= design.px(1080) else 2 if width >= design.px(700) else 1
+        if width < 2:
+            return
+        for widget, (_row, _column, span) in zip(settings_cards, settings_layouts[across]):
+            wrap_hints(widget, (width - design.px(60)) * span // 6 - 12)
+        if across == settings_across[0]:
+            return
+        settings_across[0] = across
+        for widget, (row, column, span) in zip(settings_cards, settings_layouts[across]):
+            widget.grid(row=row, column=column, columnspan=span, sticky="nsew", pady=(0, 12),
+                        padx=(6 if column else 0, 6 if column + span < 6 else 0))
+        for column in range(6):
+            settings_grid.columnconfigure(column, weight=1, uniform="settings")
+    tabs.bind("<Configure>", arrange_settings, add="+")
+    design.listeners.append(lambda _kind: arrange_settings())
+
     settings = preview_card.body
-    ttk.Label(settings, text="Stage refresh rate").pack(anchor="w")
-    ttk.Combobox(settings, textvariable=app.stage_fps, values=["Adaptive", "10", "20", "30"],
-                 state="readonly", width=10).pack(anchor="w")
-    ttk.Label(settings, text="Adaptive draws up to 15 FPS while the stage changes, checks 5 times a "
-                             "second when it is still, and stops drawing while the window is minimised.",
-              style="Muted.TLabel", wraplength=420).pack(anchor="w")
-    ttk.Label(settings, text="3D renderer").pack(anchor="w", pady=(8, 0))
-    ttk.Combobox(settings, textvariable=app.stage_renderer, values=["Auto", "GPU", "Vector"],
-                 state="readonly", width=10).pack(anchor="w")
-    renderer_status = ttk.Label(settings, style="Muted.TLabel", wraplength=420)
-    renderer_status.pack(anchor="w")
+    choices = ttk.Frame(settings)
+    choices.pack(fill="x")
+    refresh_side, renderer_side = ttk.Frame(choices), ttk.Frame(choices)
+    for column, side in enumerate((refresh_side, renderer_side)):
+        side.grid(row=0, column=column, sticky="nsew", padx=(12 if column else 0, 0))
+        choices.columnconfigure(column, weight=1, uniform="choices")
+    field(refresh_side, "Stage refresh", textvariable=app.stage_fps, values=["Adaptive", "10", "20", "30"])
+    hint(refresh_side, "Adaptive draws up to 15 FPS while the stage changes, checks 5 times a second when it is "
+                       "still, and stops drawing while the window is minimised.", share=.5)
+    field(renderer_side, "3D renderer", textvariable=app.stage_renderer, values=["Auto", "GPU", "Vector"])
+    renderer_status = hint(renderer_side, share=.5)
     app.stage_renderer.trace_add("write", lambda *_: renderer_status.configure(text=app.gpu_status()))
     settings.after(1500, lambda: renderer_status.configure(text=app.gpu_status()))
-    ttk.Checkbutton(settings, text="Stage grid", variable=app.stage_grid).pack(anchor="w")
-    ttk.Checkbutton(settings, text="Snap fixture positions to grid", variable=app.stage_snap).pack(anchor="w")
-    ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe).pack(anchor="w")
-    ttk.Button(settings,text="Save operator preferences",command=app.save_operator_preferences).pack(anchor="w")
-    from interface_settings import build_interface_settings, build_workstation_settings
+    grid_row = ttk.Frame(settings)
+    grid_row.pack(anchor="w")
+    app.settings_checks = {
+        "grid": ttk.Checkbutton(grid_row, text="Grid", variable=app.stage_grid),
+        "snap": ttk.Checkbutton(grid_row, text="Snap to grid", variable=app.stage_snap),
+        "strobe": ttk.Checkbutton(settings, text="Animate slow strobe in preview", variable=app.animate_strobe)}
+    app.settings_checks["grid"].pack(side="left", padx=(0, 14))
+    app.settings_checks["snap"].pack(side="left")
+    app.settings_checks["strobe"].pack(anchor="w", pady=(2, 8))
+    ttk.Button(settings, text="Save operator preferences", style="Key.TButton",
+               command=app.save_operator_preferences).pack(anchor="w")
     build_interface_settings(interface_card.body, app, scale_pct)
     build_workstation_settings(workstation_card.body, app)
-    window_buttons=ttk.Frame(window_card.body)
-    window_buttons.pack(anchor="w",pady=6)
-    ttk.Label(window_card.body, text="F11 toggles full screen. Use the operating system's display scaling "
-                                     "with the text size above.", style="Muted.TLabel",
-              wraplength=420).pack(anchor="w")
+    window_buttons=fluid_text.flow(ttk.Frame(window_card.body))
+    window_buttons.pack(fill="x",pady=(0,8))
+    hint(window_card.body, "Use the operating system's display scaling and the interface text size above. "
+                           "F11 toggles full screen.")
     def fit():
         root.attributes("-fullscreen",False)
         root.state("normal")
@@ -823,9 +855,9 @@ def install_chrome(app, tabs, programmer, collapse):
             except tk.TclError:
                 left,top,right,bottom=work_area(root)
                 fit_window(root,(right-left,bottom-top,left,top))
-    for index,(text,action) in enumerate((("Fit to Screen",fit),("Fullscreen",fullscreen),
-                                         ("Maximize",maximize),("Restore",lambda:root.state("normal")))):
-        ttk.Button(window_buttons,text=text,command=action).grid(row=index//2,column=index%2,sticky="ew")
+    for text,action in (("Fit to screen",fit),("Fullscreen",fullscreen),
+                        ("Maximize",maximize),("Restore",lambda:root.state("normal"))):
+        ttk.Button(window_buttons,text=text,style="Key.TButton",command=action).pack(side="left",padx=(0,8))
     root.bind("<F11>",fullscreen,add="+")
     # Emergency stop from the keyboard, in every Pulse window: blackout, and an armed Installation
     # Output session is blacked out and closed (set_black). Never releases anything.
@@ -1183,25 +1215,25 @@ def install_chrome(app, tabs, programmer, collapse):
 
     # Settings › Workspace layout: what each mode shows and which mode opens at start (remembered on
     # this workstation; shows are not changed).
-    layout_box = ttk.LabelFrame(settings, text="Workspace layout", padding=12)
-    layout_box.pack(anchor="w", fill="x", pady=(6, 6))
+    layout_box = layout_card.body
     deck = app.performance_deck
     panel_vars = {}
-    for row, (key, text) in enumerate((("preview", "Live: show the main stage preview"),
-                                       ("looks", "Live: show quick looks"),
-                                       ("cue_cards", "Live: show the current and next cue cards"))):
+    start_var = tk.StringVar(layout_box, value=app.operator_preferences.get("start_mode", "Last used"))
+    start_box = field(layout_box, "Open at startup", textvariable=start_var,
+                      values=("Last used", "Live", "Program", "Setup"))
+    ttk.Label(layout_box, text="Shown on Live", style="Muted.TLabel").pack(anchor="w")
+    for key, text in (("preview", "Stage preview"), ("cue_cards", "Cue stack (current and next)"),
+                      ("looks", "Quick looks")):
         var = tk.BooleanVar(layout_box, value=deck.shown_panels[key])
         ttk.Checkbutton(layout_box, text=text, variable=var,
                         command=lambda k=key, v=var: (deck.set_panels(**{k: v.get()}), save_layout())
-                        ).grid(row=row, column=0, columnspan=2, sticky="w")
+                        ).pack(anchor="w", pady=1)
         panel_vars[key] = var
-    ttk.Checkbutton(layout_box, text="Program: collapse the workspace sidebar to icons",
-                    variable=compact_requested).grid(row=3, column=0, columnspan=2, sticky="w")
-    ttk.Label(layout_box, text="Open at start").grid(row=4, column=0, sticky="w", pady=(8, 0))
-    start_var = tk.StringVar(layout_box, value=app.operator_preferences.get("start_mode", "Last used"))
-    start_box = ttk.Combobox(layout_box, textvariable=start_var, state="readonly", width=14,
-                             values=("Last used", "Live", "Program", "Setup"))
-    start_box.grid(row=4, column=1, sticky="w", padx=(10, 0), pady=(8, 0))
+    ttk.Label(layout_box, text="Shown in Program", style="Muted.TLabel").pack(anchor="w", pady=(6, 0))
+    expanded = tk.BooleanVar(layout_box, value=not compact_requested.get())
+    ttk.Checkbutton(layout_box, text="Sidebar expanded", variable=expanded,
+                    command=lambda: compact_requested.set(not expanded.get())).pack(anchor="w", pady=1)
+    compact_requested.trace_add("write", lambda *_: expanded.set(not compact_requested.get()))
 
     def save_layout(*_):
         app.operator_preferences["start_mode"] = start_var.get()
@@ -1227,8 +1259,8 @@ def install_chrome(app, tabs, programmer, collapse):
         select("Programmer",programmer, mode="Program")
         fit()
         save_layout()
-    ttk.Button(layout_box, text="Reset workspace layout", command=reset).grid(row=5, column=0, sticky="w",
-                                                                               pady=(10, 0))
+    ttk.Button(layout_box, text="Reset layout", style="Primary.Key.TButton",
+               command=reset).pack(anchor="w", pady=(10, 0))
     app.reset_workspace_layout = reset
 
     def set_segment(key, tone, text):
