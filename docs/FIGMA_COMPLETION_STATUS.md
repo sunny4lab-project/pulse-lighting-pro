@@ -1,6 +1,6 @@
 # Figma completion: status of `ui/figma-completion`
 
-Code: the commit "Timeline (Figma 86:2426) and Settings (87:1531)". Not part of the Sunday candidate (`a096e8a`) and not in its installer.
+Code: `7b21039`. Not part of the Sunday candidate (`a096e8a`) and not in its installer.
 Everything here was checked with **simulated or loopback output only**. Nothing was tested physically.
 
 | Frame | Node | State |
@@ -43,3 +43,13 @@ Other frames: see `RELEASE_CANDIDATE_STATUS.md`.
 
 - Effects is 18 px too wide at 1280 x 720, 100 %, with the owner's show. The candidate has this too.
 - At 1280 x 720, 125 %, the fixture control cards are cramped: the pan/tilt pad and some swatches are cut.
+- Live is 2 % too wide at 1366 x 768, 125 %. It was so before Timeline and Settings were changed.
+
+## Checks of `7b21039` on this Mac (23 December 2026)
+
+- Simulated: 590 unit tests ran, 12 skipped, none failed. `verify_layout_settles.py`: 5,909 steps, no freeze.
+- Simulated: small screens have only the Effects and Live widths listed above.
+- Simulated: a show written by the previous revision opens the same.
+- Loopback: `verify_integrations.py` 16/16.
+- Physical: nothing. Serial ports were blocked in every run.
+- Pages were compared with the frames from pictures the app drew of its own window.
