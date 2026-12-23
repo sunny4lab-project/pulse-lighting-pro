@@ -110,7 +110,9 @@ def verify():
             assert app.patch.levels["Target"][key]==75,category
 
         add=widget(timeline,ttk.Button,"Add cue")
-        bank,slot,delay=[w for w in add.master.winfo_children() if isinstance(w,ttk.Spinbox)]
+        # By their ranges: a row that wraps onto two lines changes the order Tk lists its children in.
+        boxes={int(float(w.cget("to"))):w for w in add.master.winfo_children() if isinstance(w,ttk.Spinbox)}
+        bank,slot,delay=boxes[9999],boxes[10],boxes[3600]
         bank.set(3)
         delay.set(0)
         for target in (1,2,3):
