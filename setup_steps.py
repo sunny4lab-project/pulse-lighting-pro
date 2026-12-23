@@ -42,7 +42,7 @@ class DmxMonitorStep:
         page.configure(style="Page.TFrame")
         # Fills a 1536 x 1024 window as drawn; scrolls on a smaller one instead of cutting the
         # inspector (Run RDM check) off at the bottom.
-        self.scroll = FitScroll(page, min_width=900, min_height=640)
+        self.scroll = FitScroll(page, min_width=700, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         head = self.head = tk.Frame(body, background=M.bg)
@@ -160,7 +160,7 @@ class AdvancedStep:
 
     def __init__(self, page, app):
         self.app, self.page = app, page
-        self.scroll = FitScroll(page, min_width=900, min_height=640)
+        self.scroll = FitScroll(page, min_width=700, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         head = self.head = tk.Frame(body, background=M.bg)
@@ -307,7 +307,7 @@ class FixturePatchStep:
     def __init__(self, page, app):
         self.app, self.page = app, page
         self.index = 0
-        self.scroll = FitScroll(page, min_width=900, min_height=640)
+        self.scroll = FitScroll(page, min_width=700, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         head = self.head = tk.Frame(body, background=M.bg)

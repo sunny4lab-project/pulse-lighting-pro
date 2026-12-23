@@ -24,7 +24,7 @@ from workspace_layout import FitScroll, M, ScrollList, card, font, label, menu_b
 # Figma 80:1358 geometry (px at 100 %): page padding 20, gaps 14, cue stack 472 wide, stage area
 # 1010, transport 906 + 576, cue rows 75 high, GO 446 × 96.
 PAD, GAP, INNER = 20, 14, 17
-MIN_W, MIN_H = 940, 430          # below this the page scrolls rather than clipping controls
+MIN_W, MIN_H = 600, 430          # below this the page scrolls rather than clipping controls
 SHORT = 640                      # viewport height (Figma px) below which the deck tightens (1280 × 720)
 
 VIEWS = (("3D", "Perspective"), ("Top", "Top"), ("Front", "Front"))
@@ -105,6 +105,7 @@ class PerformanceDeck:
         # ----- playback workspace: cue stack + preview -------------------------------------------
         top = self.top = tk.Frame(body, background=M.bg)
         top.grid(row=0, column=0, sticky="nsew")
+        top._own_layout = True                  # adapt() picks the layout
         top.rowconfigure(0, weight=1)
         top.columnconfigure(1, weight=1)
 
@@ -132,9 +133,11 @@ class PerformanceDeck:
         preview.rowconfigure(1, weight=1)
         head = tk.Frame(preview, background=M.panel)
         head.grid(row=0, column=0, sticky="ew")
-        label(head, "Main stage preview", role="subheading").pack(side="left")
+        self.preview_title = label(head, "Main stage preview", role="subheading")
+        self.preview_title.pack(side="left")
         fit = ttk.Button(head, text="Fit stage", style="Bar.TButton", command=self.fit_stage)
         fit.pack(side="right")
+        self.fit_button = fit
         self.view_button = menu_button(head, "Perspective", self.view_items)
         self.view_button.pack(side="right", padx=(0, px(10)))
         self.stage = tk.Canvas(preview, background="#0a1520", highlightthickness=0, borderwidth=0,
@@ -237,9 +240,10 @@ class PerformanceDeck:
         self.bpm_label.pack(side="right", padx=(px(8), 0))
         self.status_note = label(status, role="secondary", fg=M.muted)
         self.status_note.pack(side="right")
+        self.status_below = tk.Frame(status, background=M.bg)       # the note's own line on a narrow page
         self.status = status
 
-        self.wide = self.short = None
+        self.wide = self.short = self.narrow = self.keys_first = None
         self.relayout()
         self.set_panels()
         self.scroll.canvas.bind("<Configure>", lambda _e: self.adapt(), add="+")
@@ -316,9 +320,9 @@ class PerformanceDeck:
         self.looks = service_template.for_show(self.app)["looks"][:10]
         count = len(self.looks)
         # A short window (1280 x 720) has room for one row: every look sits side by side, names wrap.
-        # Beside the playback keys (a wider short window) the card is narrower: two rows of five.
+        # Beside the playback keys, or with large text on a narrow page, it is two rows of five.
         if self.short:
-            columns = max(1, count) if not self.wide or count <= 5 else (count + 1) // 2
+            columns = max(1, count) if not (self.wide or self.narrow) or count <= 5 else (count + 1) // 2
         else:
             columns = 3 if count <= 9 else 4
         tight = "Row." if self.short else ""
@@ -537,6 +541,40 @@ class PerformanceDeck:
             width, height = self.scroll.room()
         except tk.TclError:
             return
+        # Large text on a small window (1280 x 720 at 150 %): the preview heading and the button minimums
+        # give way and the engine note gets its own line, so nothing needs sideways scrolling.
+        narrow = 1 < width < px(900)
+        if narrow != self.narrow:
+            self.narrow = narrow
+            for button in (self.fit_button, self.view_button, self.stack_button):
+                button.configure(width=0 if narrow else "")
+            self.status_note.pack_forget()
+            if narrow:
+                self.preview_title.pack_forget()
+                self.status_below.pack(side="bottom", fill="x", before=self.status_line)
+                self.status_note.pack(in_=self.status_below, side="left")
+                self.status_note.lift(self.status_below)
+            else:
+                self.preview_title.pack(side="left")
+                self.status_below.pack_forget()
+                self.status_note.pack(side="right", after=self.bpm_label)
+            self.build_looks()
+        # Very little height (1280 x 720 at 175 % and more): the playback keys come first, so GO and HOLD are
+        # on screen without scrolling. The Live page has no other GO button.
+        keys_first = 1 < height < px(330)
+        if keys_first != self.keys_first:
+            self.keys_first = keys_first
+            self.transport.grid_configure(row=0 if keys_first else 1, pady=(0, px(GAP) if keys_first else 0))
+            self.top.grid_configure(row=1 if keys_first else 0)
+            self.body.rowconfigure(0, weight=0 if keys_first else 1)
+            self.body.rowconfigure(1, weight=1 if keys_first else 0)
+            # Below the keys the cue stack and the preview go one under the other, at full width.
+            self.preview_card.grid_configure(row=1 if keys_first else 0, column=0 if keys_first else 1)
+            self.top.columnconfigure(1, weight=0 if keys_first else 1)
+            self.top.rowconfigure(0, minsize=px(190) if keys_first else 0)
+            self.stack_card.grid_configure(padx=(0, 0 if keys_first else px(GAP)))
+            if not self.shown_panels["preview"]:
+                self.preview_card.grid_remove()
         short = 1 < height < px(SHORT)
         if short != self.short:
             self.short = short
@@ -583,7 +621,8 @@ class PerformanceDeck:
             self.top.grid_configure(pady=(0, px(10 if short else GAP)))
             self.status.grid_configure(pady=(px(4 if short else 14), 0))
             self.scroll.layout()
-        self.top.columnconfigure(0, weight=0, minsize=px(472) if width >= px(1300) or width <= 1 else px(380))
+        self.top.columnconfigure(0, weight=1 if keys_first else 0, minsize=0 if keys_first else px(472) if width >= px(1300) or width <= 1 else
+                                 px(330) if narrow else px(380))
         pad = int(str(self.body.cget("padx")).split()[0])
         need = self.playback_card.winfo_reqwidth() + self.looks_card.winfo_reqwidth() + px(GAP) + 2 * pad
         wide = (width >= need or width <= 1) and self.shown_panels["looks"]

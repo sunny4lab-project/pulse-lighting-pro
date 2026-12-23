@@ -52,6 +52,11 @@ def child(kind, value, step, show, out):
     with patch("enterprise_console.filedialog.askopenfilename", return_value=str(path)), \
          patch("enterprise_console.messagebox.askyesno", return_value=True):
         app.open_project()
+    selected = kind.endswith(" selected")          # every fixture selected: other cards are shown then
+    if selected:
+        app.group_selection = set(app.patch.fixtures)
+        app.programmer_selected.set(True)
+        app.refresh_table()
     report = {"kind": kind, "value": value, "steps": 0, "slowest_ms": 0, "slowest": "", "errors": []}
     root.report_callback_exception = lambda _t, error, _tb: report["errors"].append(repr(error))
     moves, limit, seen = [0], [None], {}
@@ -108,7 +113,7 @@ def child(kind, value, step, show, out):
 
     pages = [("Setup " + name, lambda n=name: app.select_setup_step(n)) for name in app.setup_step_buttons]
     pages += [(label, button.invoke) for label, button in app.nav_buttons.items()]
-    if kind == "resize":
+    if kind.startswith("resize"):
         ds.SYSTEM.set_scale(int(value))
         widths = list(range(1920, 1149, -step))
         for index, (name, open_page) in enumerate(pages):
@@ -160,8 +165,8 @@ def main():
         return 0
     import design_system as ds
     step = 48 if args.quick else args.step
-    jobs = [("resize", scale, step, args.show) for scale in ds.SCALES]
-    jobs += [("change", f"{w}x{h}", step, args.show) for w, h in SIZES]
+    jobs = [("resize" + state, scale, step, args.show) for state in ("", " selected") for scale in ds.SCALES]
+    jobs += [("change" + state, f"{w}x{h}", step, args.show) for state in ("", " selected") for w, h in SIZES]
     jobs = [job for job in jobs if not args.only or args.only in f"{job[0]} {job[1]}"]
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         reports = list(pool.map(run, jobs))

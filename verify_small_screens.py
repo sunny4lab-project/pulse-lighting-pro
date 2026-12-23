@@ -7,7 +7,7 @@ visits Live, Setup and every Program workspace, and reports:
   * truncated   - a button or label narrower or shorter than its own text
   * outside     - a control past the window edge that is not inside a scrolled area
   * h-overflow  - a page wider than the window (its right side needs sideways scrolling)
-  * essentials  - Blackout, Output or Master not fully on screen
+  * essentials  - Blackout, Output, Master, and GO / HOLD (and STOP in Program) not whole and on screen
 Executor fader banks scroll sideways by design and are not counted. Exit code 1 on any problem.
 Each size runs in its own process."""
 import argparse, json, os, subprocess, sys, tempfile, time
@@ -129,12 +129,25 @@ def child(size, scale, theme, out):
         rw, rh = root.winfo_width(), root.winfo_height()
         rx, ry = root.winfo_rootx(), root.winfo_rooty()
         res = {}
-        for key, attr in (("blackout", "blackout_button"), ("output", "output_button"), ("master", "master_spin")):
-            wd = getattr(app, attr, None)
+        controls = [("blackout", app.blackout_button), ("output", app.output_button), ("master", app.master_spin)]
+        mode = app.current_mode()
+        if mode == "Live":
+            controls += [("GO", app.performance_deck.go_button), ("HOLD", app.performance_deck.hold_button)]
+        elif mode == "Program":
+            controls += list(zip(("GO", "HOLD", "STOP"), app.program_keys))
+        for key, wd in controls:
             if wd is None:
                 res[key] = "missing attribute"; continue
             try:
                 x, y = wd.winfo_rootx() - rx, wd.winfo_rooty() - ry
+                need_w, need_h = text_need(wd) if isinstance(wd, TEXTY) else (0, 0)
+                canvas = scrolled(wd)
+                if canvas is not None:        # on a scrolled page it must be in view without scrolling
+                    top = canvas.winfo_rooty() - ry
+                    if y < top or y + wd.winfo_height() > top + canvas.winfo_height():
+                        res[key] = f"NOT in view {x},{y}"; continue
+                if wd.winfo_width() < need_w - 4 or wd.winfo_height() < need_h - 4:
+                    res[key] = f"CUT {wd.winfo_width()}x{wd.winfo_height()}"; continue
                 ok = wd.winfo_viewable() and x >= 0 and y >= 0 and x + wd.winfo_width() <= rw and y + wd.winfo_height() <= rh
                 res[key] = "visible" if ok else f"NOT visible {x},{y}"
             except tk.TclError as e:

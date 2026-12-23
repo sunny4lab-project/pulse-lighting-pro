@@ -61,19 +61,53 @@ class EffectsWorkspace:
             ttk.Button(actions, text=label, style="Compact.TButton",
                        command=lambda run=action: run(app)).pack(side="right", padx=(4, 0))
 
-        body = ttk.Frame(page)
+        body = self.body = ttk.Frame(page)
         body.pack(fill="both", expand=True, padx=8)
+        body._own_layout = True                     # arrange() picks the layout
+        self.layout = None
         self.build_library(body)
         self.build_parameters(body)
         self.build_editor(body)
+        self.arrange("wide")
+        # The window decides, never the page's own width: a layout chosen from what it changes can loop.
+        page.master.bind("<Configure>", lambda event: self.fit(event.width), add="+")
         self.build_assignments(page)
         self.load_editor()
         self.tick()
 
     # ----- layout -------------------------------------------------------------------------------
+    WIDE, SIDE = 1190, 900             # window widths (Figma px) for full captions and for three columns
+
+    def fit(self, width):
+        if width <= 1:
+            return
+        import design_system as ds
+        room = width / ds.SYSTEM.scale
+        self.arrange("wide" if room >= self.WIDE else "narrow" if room >= self.SIDE else "stacked")
+
+    def arrange(self, layout):
+        """wide: library, editor, parameters (Figma 53:1120). narrow: the same with short library captions.
+        stacked: the parameters under the editor (large text on a small window)."""
+        if layout == self.layout:
+            return
+        self.layout = layout
+        stacked = layout == "stacked"
+        body = self.body
+        self.library_frame.grid(row=0, column=0, rowspan=2 if stacked else 1, sticky="nsew")
+        self.editor_frame.grid(row=0, column=1, sticky="nsew", padx=(8, 0 if stacked else 8))
+        self.params_frame.grid(row=1 if stacked else 0, column=1 if stacked else 2, sticky="nsew",
+                               padx=(8 if stacked else 0, 0), pady=(8 if stacked else 0, 0))
+        body.columnconfigure(1, weight=1)
+        body.rowconfigure(0, weight=1)
+        for name, button in self.library_buttons.items():
+            set_options(button, text=self.library_caption(name))
+
+    def library_caption(self, name):
+        kind = self.library_kinds[name]
+        return f"● {name} · {kind}" if self.layout == "wide" else f"● {name}"
+
     def build_library(self, body):
         shell = card(body, "Effect library")
-        shell.pack(side="left", fill="y")
         library = shell.body
         self.library_frame = shell
         self.library_title = shell.tag
@@ -109,8 +143,10 @@ class EffectsWorkspace:
             kind = fx.KIND_OF.get(settings.get("shape"), "movement")
             if wanted in ("All types", "My presets", fx.KIND_LABEL[kind]):
                 entries.append((name, f"{fx.KIND_LABEL[kind]} preset"))
-        for name, kind in entries:
-            button = ttk.Button(self.library_list, text=f"● {name} · {kind}", width=22,
+        self.library_kinds = dict(entries)
+        for name, _kind in entries:
+            # As wide as the longest caption: 22 characters cut "Random movement · Movement".
+            button = ttk.Button(self.library_list, text=self.library_caption(name), width=0,
                                 style="Library.Compact.TButton", command=lambda n=name: self.choose(n))
             button.pack(fill="x")
             self.library_buttons[name] = button
@@ -118,7 +154,7 @@ class EffectsWorkspace:
 
     def build_editor(self, body):
         shell = card(body, "Effect")
-        shell.pack(side="left", fill="both", expand=True, padx=8)
+        self.editor_frame = shell
         centre = shell.body
         self.title = shell.head.winfo_children()[0]          # the card title shows the effect
         self.kind_label = shell.tag
@@ -147,13 +183,16 @@ class EffectsWorkspace:
                   wraplength=round(440 * ds.SYSTEM.scale),       # wraps at large text sizes, never clips
                   text="Layers: movement adds · colour blends · intensity multiplies · blackout wins"
                   ).pack(anchor="w")
+        # width=1: the label asks for one character whatever it says, and fills the card. Asking for its text
+        # made the page rest at two widths and go back and forth between them for ever (150 % and more).
         self.target = tk.Label(centre, background="#132637", foreground="#d8e6f2", anchor="w", padx=10, pady=6,
-                               font=("Segoe UI", 9))
+                               width=1, justify="left", font=("Segoe UI", 9))
         self.target.pack(fill="x", pady=(6, 0))
+        from enterprise_theme import wrap_in
+        wrap_in(self.target, centre, 28)
 
     def build_parameters(self, body):
         shell = card(body, "Parameters")
-        shell.pack(side="right", fill="y")
         params = shell.body
         self.params_frame = shell
         self.params_tag = shell.tag

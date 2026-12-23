@@ -764,10 +764,20 @@ def install_chrome(app, tabs, programmer, collapse):
         button = ttk.Button(modes_row, text=text, style="Mode.TButton", command=lambda m=mode: app.select_mode(m))
         button.pack(side="left", padx=(0, 10))
         app.mode_buttons[mode] = button
-    ttk.Button(program_right, text="STOP", style="Bar.TButton", command=stop_playback).pack(side="right")
-    ttk.Button(program_right, text="HOLD", style="Bar.TButton", command=app.hold_cue).pack(side="right", padx=(0, 6))
-    go_button = ttk.Button(program_right, text="GO · Next cue", style="Go.TButton", command=next_cue)
-    go_button.pack(side="right", padx=(0, 6))
+    # GO is packed first: Tk gives room in that order, so when a bar is too narrow GO is the last key to shrink.
+    # (Packed after STOP and HOLD it vanished at 1280 x 720 with 200 % text.)
+    keys = ttk.Frame(program_right, style="Modes.TFrame")
+    keys.pack(side="right")
+    go_button = ttk.Button(keys, text="GO · Next cue", style="Go.TButton", command=next_cue)
+    go_button.pack(side="left")
+    hold_button = ttk.Button(keys, text="HOLD", style="Bar.TButton", command=app.hold_cue)
+    stop_button = ttk.Button(keys, text="STOP", style="Bar.TButton", command=stop_playback)
+    for button in (hold_button, stop_button):
+        button.pack(side="left", padx=(6, 0))
+    app.program_keys = (go_button, hold_button, stop_button)
+    # Blackout, Output and Master get their room before the brand and the show name.
+    brand.pack_configure(after=master_label)
+    show_pill.pack_configure(after=brand)
     cue_status.pack(side="right", padx=(0, 12))
     output_message.pack(side="right", padx=(0, 12))
 
@@ -1185,7 +1195,7 @@ def install_chrome(app, tabs, programmer, collapse):
             if compact:
                 cue_status.pack_forget()
             else:
-                cue_status.pack(side="right", padx=(0, 12), after=go_button)
+                cue_status.pack(side="right", padx=(0, 12), after=keys)
             go_button.configure(text="GO" if compact else "GO · Next cue")
         # Large text on a small screen (200 % on 1920 × 1080 is 960 Figma px): the bar keeps PULSE,
         # the show, Master, Output and Blackout; the sub-brand and the rehearsal note step aside.
@@ -1200,11 +1210,29 @@ def install_chrome(app, tabs, programmer, collapse):
                 rehearsal.pack(side="right", padx=(0, 12), after=live_show)
             show_limit[0] = 16 if tight else 28
             paint_show()
+        # Smaller still (1366 x 768 at 150 %, 1280 x 720 at 200 %): keys as wide as their captions instead
+        # of ttk's 11-character minimum, so GO, HOLD, STOP, Output and Blackout are whole.
+        dense = width < 930
+        if dense != bar_state.get("dense"):
+            bar_state["dense"] = dense
+            for button in (output_button, go_button, hold_button, stop_button, *app.mode_buttons.values(), *setup_right.winfo_children()):
+                button.configure(width=0 if dense else "")
+        tiny = width < 760
+        if tiny != bar_state.get("tiny"):
+            bar_state["tiny"] = tiny
+            if tiny:
+                brand.pack_forget()
+                master_label.pack_forget()
+            else:
+                brand.pack(side="left", before=show_pill)
+                master_label.pack(side="right", after=app.master_spin)
+            show_limit[0] = 9 if tiny else 16 if tight else 28
+            paint_show()
         wide = width >= 1500
         if bool(output_message.winfo_manager()) != wide:
             if wide:
                 output_message.pack(side="right", padx=(0, 12),
-                                    after=cue_status if cue_status.winfo_manager() else go_button)
+                                    after=cue_status if cue_status.winfo_manager() else keys)
             else:
                 output_message.pack_forget()
     root.bind_class("PulseWindow", "<Configure>", adapt_width, add="+")

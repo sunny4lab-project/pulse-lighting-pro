@@ -174,6 +174,9 @@ def keep_inside(widths, total, keep, minimum=120):
     return widths
 
 
+PAGE_MIN = 800                      # Figma px
+
+
 def build_fixture_console(page, app, open_patch):
     density = {"compact": False}
     page.columnconfigure(0, weight=1)
@@ -206,6 +209,13 @@ def build_fixture_console(page, app, open_patch):
                 fit()
     page.bind("<Map>", catch_up, add="+")
 
+    # Below this width (1280 x 720 at 150 % and more) the page scrolls sideways: three panes squeezed into
+    # the window cut every tab, slider and swatch.
+    import design_system as ds
+    floor = ttk.Frame(page, height=1, width=round(PAGE_MIN * ds.SYSTEM.scale))
+    floor.grid(row=9, column=0, sticky="w")
+    ds.SYSTEM.listeners.append(lambda kind: floor.winfo_exists() and floor.configure(
+        width=round(PAGE_MIN * ds.SYSTEM.scale)))
     upper = ttk.Panedwindow(page, orient="horizontal")
     upper.grid(row=1, column=0, sticky="nsew", pady=(0, 10))
     library = card(upper, "Fixture library")
@@ -270,6 +280,7 @@ def build_fixture_console(page, app, open_patch):
                               text="Select fixtures in the inventory to control them here.\n"
                                    "Changes go through the programmer and its permissions.")
     on_size(details.body, lambda event: set_wrap(controls_hint, max(160, event.width - 4)))
+    on_size(details.body, lambda event: controls.stack_top(event.width))
 
     # -- Patch inspector -----------------------------------------------------------------------
     inspector = properties.body

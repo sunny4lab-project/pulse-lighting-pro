@@ -143,7 +143,7 @@ class FixtureControls(ttk.Frame):
         super().__init__(parent)
         self.app = app
         self.tab_buttons = {}
-        self.compact = False
+        self.compact = self.stacked = False
         self.gobo_note = None
         bar = self.tab_bar = ttk.Frame(self)
         bar.pack(fill="x", pady=(0, 8))
@@ -191,7 +191,7 @@ class FixtureControls(ttk.Frame):
         for column in range(6):
             page.columnconfigure(column, weight=1, uniform="control")
         # Row 1: intensity, pan/tilt, colour (Figma proportions 1 : 2.6 : 2.4).
-        row = ttk.Frame(page)
+        row = self.top_row = ttk.Frame(page)
         row.grid(row=0, column=0, columnspan=6, sticky="nsew")
         row.columnconfigure(0, weight=10, uniform="top")
         row.columnconfigure(1, weight=26, uniform="top")
@@ -593,6 +593,29 @@ class FixtureControls(ttk.Frame):
         else:
             note.pack(anchor="w")
 
+    def stack_top(self, width):
+        """Colour goes under intensity and pan/tilt while the pane is too narrow for the three side by side
+        (1280 x 720 at 125 %), where the pan/tilt pad shrank to a sliver and swatches were cut. The page calls
+        this with the pane's width, and only while it is shown: a hidden pane follows its content's width, so
+        the two layouts replaced each other for ever and froze the console (with fixtures selected)."""
+        import design_system as ds
+        stacked = 1 < width < 440 * ds.SYSTEM.scale
+        if width <= 1 or stacked == self.stacked:
+            return
+        self.stacked = stacked
+        self.top_row.columnconfigure(2, weight=0 if stacked else 24, uniform="" if stacked else "top")
+        self.cards["Pan"].grid_configure(padx=(0, 0 if stacked else 6))
+        self.cards["Red"].grid_configure(row=1 if stacked else 0, column=0 if stacked else 2,
+                                         columnspan=2 if stacked else 1, pady=(6 if stacked else 0, 0))
+        self.arrange_swatches()
+
+    def arrange_swatches(self):
+        columns = 6 if self.stacked else 3 if self.compact else 2
+        for index, button in enumerate(self.swatch_buttons):
+            set_options(button, width=2 if self.compact or self.stacked else 3)
+            button.grid_configure(row=index // columns, column=index % columns)
+        self.color_name.grid_configure(row=3, column=0, columnspan=columns)
+
     def set_compact(self, compact):
         """Tighter spacing for short windows; every card and control stays."""
         if compact == self.compact:
@@ -608,11 +631,7 @@ class FixtureControls(ttk.Frame):
                 card.grid_configure(pady=(gap, 0))
         self.place_gobo_note()
         # Swatches 3 × 2 instead of 2 × 3 and slimmer pan/tilt readouts lower the top row.
-        columns = 3 if compact else 2
-        for index, button in enumerate(self.swatch_buttons):
-            set_options(button, width=2 if compact else 3)
-            button.grid_configure(row=index // columns, column=index % columns)
-        self.color_name.grid_configure(row=3, column=0, columnspan=columns)
+        self.arrange_swatches()
         for box in self.readout_boxes:
             set_options(box, pady=1 if compact else 3)
             box.grid_configure(pady=(0, 2 if compact else 4))

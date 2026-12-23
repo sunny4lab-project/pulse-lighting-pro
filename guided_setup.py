@@ -32,7 +32,8 @@ def build_setup_header(parent, app, select_step):
     def wrap_hint(_event=None):
         # beside the Scan / Text size buttons on a small window: wrap, never clip
         try:
-            width = header.winfo_width() - actions.winfo_reqwidth() - 16
+            width = (header.winfo_width() - 2 * header.winfo_pixels(header.cget("padx"))
+                     - actions.winfo_reqwidth() - 16)
             if width > 120 and str(hint.cget("wraplength")) != str(width):
                 hint.configure(wraplength=width, justify="left")
         except tk.TclError:
@@ -94,7 +95,7 @@ class Connections:
     def __init__(self, page, app):
         self.app, self.page = app, page
         self.signature = None
-        self.scroll = FitScroll(page, min_width=900, min_height=480)
+        self.scroll = FitScroll(page, min_width=700, min_height=480)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         body.columnconfigure(0, weight=962)

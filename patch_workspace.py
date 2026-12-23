@@ -96,14 +96,14 @@ class PatchWorkspace:
         import fluid_text
         fluid_text.flow(tools)
         self.map = tk.Canvas(chart, height=ROWS * 26 + 8, background=CANVAS, highlightthickness=0)
-        self.map.pack(fill="both", expand=True, pady=(6, 4))
         # Only a new size redraws (the size is part of the refresh signature). On macOS a child also gets
         # <Configure> when it merely moves; a forced refresh there rebuilt the page inside its own
         # layout, which moved the map again, and opening Patch froze the console.
         self.map.bind("<Configure>", lambda _e: self.refresh())
         self.map.bind("<Button-1>", self.click_map)
         self.legend = ttk.Frame(chart)
-        self.legend.pack(fill="x")
+        self.legend.pack(side="bottom", fill="x")          # before the map, which gives way on a short window
+        self.map.pack(fill="both", expand=True, pady=(6, 4))
 
         # Packed before the map, so on a narrow window the map (which redraws to its width) gives
         # way and the universe and routing cards keep theirs; the column scrolls when the window

@@ -2209,6 +2209,8 @@ if __name__=="__main__":
     from window_layout import enable_windows_dpi
 
     enable_windows_dpi()
+    from macos_startup import skip_reopen_question
+    skip_reopen_question()          # after a crash, macOS must not hold the console back with a question
     root=tk.Tk()
     app=EnterpriseConsole(root)
     if len(sys.argv)==3 and sys.argv[1]=="--measure-interface":
