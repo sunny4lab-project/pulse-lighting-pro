@@ -10,7 +10,9 @@ While output runs, this module:
 
 * gives the interpreter lock back every 1 ms instead of 5 ms (``sys.setswitchinterval``), so the
   output thread is not kept waiting behind a long GUI redraw;
-* raises the output thread's priority (macOS QoS "user interactive", Windows "highest");
+* raises the output thread's priority: on macOS the real-time class that audio programs use, on Windows "highest".
+  macOS "user interactive" was not enough: on a busy Mac, or with the program behind other windows, a 40 ms wait took
+  up to 117 ms (diagnose_timing.py on GitHub's Macs), and 40 ms in the real-time class on the same machine;
 * asks Windows for 1 ms timer resolution (``timeBeginPeriod(1)``); and
 * tells macOS the app is doing latency-critical, user-initiated work, so App Nap and timer
   coalescing leave it alone (``NSProcessInfo beginActivityWithOptions:reason:``).
@@ -121,10 +123,37 @@ def end_output():
         _report.clear()
 
 
+class _Timebase(ctypes.Structure):
+    _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+
+def _mac_realtime():
+    """Put the calling thread in macOS's time-constraint class; 0 when it took effect.
+
+    The thread says what it needs: a frame about every 40 ms, a few milliseconds of work, soon after it wakes. It sleeps
+    between frames, so it cannot starve anything, and macOS itself takes the class away from a thread that never sleeps."""
+    libc = ctypes.CDLL(None)
+    base = _Timebase()
+    if libc.mach_timebase_info(ctypes.byref(base)) != 0 or not base.numer:
+        return -1
+    ticks = [int(ms * 1_000_000 * base.denom / base.numer) for ms in (40, 5, 10)]      # period, work, due within
+    policy = (ctypes.c_uint32 * 4)(*ticks, 1)
+    libc.pthread_self.restype = ctypes.c_void_p
+    libc.pthread_mach_thread_np.argtypes = [ctypes.c_void_p]
+    libc.pthread_mach_thread_np.restype = ctypes.c_uint32
+    libc.thread_policy_set.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
+    THREAD_TIME_CONSTRAINT_POLICY = 2
+    return libc.thread_policy_set(libc.pthread_mach_thread_np(libc.pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
+                                  policy, 4)
+
+
 def boost_output_thread():
     """Called on the output thread itself when it starts. Returns what took effect."""
     try:
         if sys.platform == "darwin":
+            refused = _mac_realtime()
+            if refused == 0:
+                return "macOS real-time"
             libc = ctypes.CDLL(None)
             QOS_CLASS_USER_INTERACTIVE = 0x21
             result = libc.pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0)

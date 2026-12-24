@@ -1,5 +1,6 @@
 import sys
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -51,6 +52,31 @@ class OutputSchedulingTests(unittest.TestCase):
         thread.start()
         thread.join()
         self.assertTrue(result[0])
+        if sys.platform == "darwin":
+            self.assertEqual(result, ["macOS real-time"])
+
+    def test_a_mac_that_refuses_real_time_gets_the_next_best(self):
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(output_scheduling, "_mac_realtime", return_value=4), \
+                mock.patch.object(output_scheduling.ctypes, "CDLL",
+                                  return_value=mock.Mock(pthread_set_qos_class_self_np=lambda *_: 0)):
+            self.assertEqual(output_scheduling.boost_output_thread(), "macOS QoS user-interactive")
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS scheduling")
+    def test_the_output_thread_wakes_on_time(self):
+        """Without it a 40 ms wait took 40 to 50 ms here, and up to 117 ms on a busy Mac."""
+        late = []
+
+        def wait():
+            output_scheduling.boost_output_thread()
+            for _ in range(20):
+                before = time.perf_counter()
+                threading.Event().wait(.04)
+                late.append((time.perf_counter() - before) * 1000 - 40)
+        thread = threading.Thread(target=wait)
+        thread.start()
+        thread.join()
+        self.assertLess(sorted(late)[len(late) // 2], 2, late)
 
 
 if __name__ == "__main__":
