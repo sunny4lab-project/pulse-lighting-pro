@@ -4,6 +4,7 @@ import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+import fluid_text
 import photo_lens
 import studio_layout
 import studio_structures
@@ -583,7 +584,7 @@ class PhotoSteps:
             row.pack(fill="x")
             ttk.Label(row, text=zone["name"]).pack(side="left")
             self.button(row, "✕", lambda z=zone: self.drop("zones", z), side="right")
-            row = ttk.Frame(card)
+            row = fluid_text.flow(ttk.Frame(card))
             row.pack(fill="x", pady=2)
             for label, key in (("Wide", "width"), ("Deep", "depth"), ("Face height", "height")):
                 ttk.Label(row, text=label, style="Muted.TLabel").pack(side="left")

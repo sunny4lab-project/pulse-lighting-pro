@@ -5,22 +5,32 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 ## Open
 | # | Weight | What | What to do |
 |---|---|---|---|
-| 1 | **Gate** | No photo of a real stage was tried. All results come from drawn stages whose sizes are known | 20 real photos, with the owner's yes |
-| 2 | **Gate** | Claude was never asked for real: there is no key. Only the connection was tested, against a stand-in. How well it recognises lights is unknown | The owner decides about a key and about sending photos |
-| 3 | **Gate** | Apple's people finder was not tried on a photo with real people. It may miss someone, who would then be sent unblurred | Look at "Find people" before every "Ask Claude" |
-| 4 | Medium | Wide phone lenses bend straight lines; there is no correction. Places near the edge of such a photo are less exact | Stand further back; correction is planned |
-| 5 | Medium | Where a head points is unknown until it is calibrated or its zone is chosen. The picture says so | Zones, or calibration |
-| 6 | Low | A rear or side photo must show all four corners of the stage floor | Raise the camera |
-| 7 | Low | An older Pulse opens a show with studio data, but saving there drops marks and zones | Keep a copy |
-| 8 | Low | The photo is not inside the show file. Moved or deleted, it must be added again | Keep photos in one folder |
-| 9 | Low | Gobos, prisms and strobes are not drawn; people cast no shadows; real lamp brightness is unknown | Judge brightness at the stage |
-| 10 | Low | Windows and Linux: the window was not opened there. People cannot be blurred, so the photo question says so | Test before use |
+| 1 | **Gate** | No photo of a real stage was tried | Real photos, with the owner's yes |
+| 2 | **Gate** | The app never asked Claude for real: there is no key. The same model answered the app's question through the development session, on drawn stages | The owner decides about a key and about sending photos |
+| 3 | **Gate** | Apple's people finder was not tried on real people. It may miss someone, who would then be sent unblurred | Look at "Find people" before every "Ask Claude" |
+| 4 | **Gate** | No scene was seen on real lights | Supervised session, after calibration |
+| 5 | Medium | "Edges and panels" names about as many false trusses as real ones | Remove them; or Claude |
+| 6 | Medium | Bright spots cannot find lamps that are off | Take the photo with the lamps on, or add them by hand |
+| 7 | Medium | Where a head points is unknown until it is calibrated or its zone is chosen. The picture says so | Zones, then calibration |
+| 8 | Medium | On Windows the window and the graphics drawing were not seen on a real PC. People cannot be blurred there, so the photo question says so | Test before use |
+| 9 | Medium | The console works harder while moving scenes play (18 % to 48 % of one core here). No DMX frame was late | Close the studio during a service |
+| 10 | Low | One number describes the lens. Fisheye photos stay bent | Stand further back |
+| 11 | Low | A rear or side photo must show all four corners of the stage floor | Raise the camera |
+| 12 | Low | An older Pulse opens a show with studio data, but saving there drops it | Keep a copy |
+| 13 | Low | The photo is not inside the show file. Moved or deleted, it must be added again | Keep photos in one folder |
+| 14 | Low | Gobos, prisms, strobes and shadows are not drawn; lamp brightness is unknown | Judge at the stage |
+| 15 | Low | On the 3D stage dressed with photos, what stands in front of a wall is painted on it | Use it for orientation only |
+| 16 | Low | No Figma frame exists for this window | The owner or designer decides |
 
-## Found and fixed while building
+## Found and fixed
 | What | Proof |
 |---|---|
+| Suggested movement ignored each head's stored limits | `test_movement_stays_inside_what_each_head_may_do` |
+| Things found in a photo were forgotten when the photo was changed or the show closed | `test_everything_found_can_be_corrected...` |
+| Corners of LED walls were taken for lamps (70 % right, now 91 %); slanted LED walls were missed | `measure_recognition.py` |
+| A picture process that ended by itself stopped the studio; now another starts, three times at most | `test_a_stopped_picture_process_is_replaced...` |
+| Automatic quality dropped too low while a view was being built | pictures |
+| "Only new brightness" did nothing at 100 % | `test_only_the_side_asked_for_is_made_again` |
+| Cut or squeezed keys at 150 and 200 % text, and a squeezed "Face height" box | measured at 100, 150, 200 % and 1280 x 680 |
 | Leaving the Photos step with an unmarked photo stopped the window with an error | `test_an_edited_scene_becomes_a_cue...` |
 | The window redrew 25 times a second even when nothing moved | `..._nothing_is_drawn_twice` |
-| "Warm, camera-friendly" gave orange, which makes skin look ill on camera | `test_the_four_example_requests` |
-| Faces were taken for lamps in the first drawn photo | brightness limit raised; wrong ones are easy to remove |
-| Buttons cut off (View, Set stage size, Add as cue while comparing) | pictures |

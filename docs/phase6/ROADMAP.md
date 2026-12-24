@@ -1,63 +1,92 @@
-# Phase 6: Pulse AI Stage Studio, roadmap
+# Phase 6: Stage Studio, what works and what is open
 
-Branch `phase6/ai-stage-studio`, started from the frozen service candidate `0b2c9ab`. Nothing here goes into the candidate.
+Branch `phase6/ai-stage-studio`. It contains service candidate `554a385` and never goes the other way: nothing here is in the
+Sunday version. Experimental. **Simulated tests only: no real stage photo, no real light, no real Claude account was used.**
 
 ## Rules that do not change
-1. A suggestion changes nothing by being made. The operator can edit it, preview it or throw it away.
-2. Previews run in the visualizer, only while output is off. Trying a suggestion on real lights is a separate, later step with
-   its own approval.
-3. An accepted scene becomes an ordinary cue in an empty slot. Existing cues, addresses and calibration are never replaced.
+1. A suggestion changes nothing by being made. It can be edited, played here, or thrown away.
+2. Scenes play on copies. While output is on, "Add as cue", "Add as cues", "To Programmer" and "Place in the show" are refused.
+3. Accepted scenes are ordinary Pulse cues with ordinary effect layers, in an empty slot or an empty bank. Nothing is replaced.
 4. No suggestion sets reset, macro, strobe or other service channels, and none invents an aim.
-5. Speed limits for every suggested effect: movement 0.5, colour and intensity 1 cycle a second.
-6. All of this is checked in one place (`stage_proposals.py`), for rules and for any AI model alike.
+5. **A photo never shows where a head points.** Aim needs calibration and somebody watching at the stage.
+6. Every size says how it is known: *estimated* (from a photo) or *measured* (the operator ticked it). Only the operator can tick.
 
 ## What is AI and what is not
-| Capability | How it works | AI? | Checked with |
+| Function | How it works | AI? | Checked with |
 |---|---|---|---|
-| Measuring the stage from marks; a light seen in two photos | Geometry | No | Cameras whose truth is known |
-| Bright spots (lights that are on) | Fixed picture arithmetic | No | Drawn photos only: 8 of 8 lamps |
-| Matching a model name to the fixture library | Likeness of words | No | Unit tests |
-| Ten parts of a service, "Suggest" | Fixed rules and word lists | No | Unit tests, the owner's four example requests |
-| Beams, pools, haze, 2D and 3D | Light calculated for every pixel | No | Unit tests: place, size, mixing, haze |
-| Find people | Apple's Vision model, on this Mac | **Yes** | It runs and answers; **not tried on a photo with real people** |
-| Ask Claude: lights, trusses, stage edges, areas, with confidence | `claude-opus-5-6`, online | **Yes** | The connection, against a local stand-in; **never against the real model or a real photo**, because there is no key |
-| Ask Claude: scenes | Same model | **Yes** | Same |
+| Finding people, naming what a photo shows | Apple's Vision models, on this Mac | **Yes** | They run and answer; not tried on real people or a real stage |
+| Ask Claude: lights, trusses, LED walls, stage edges, areas | `claude-opus-5-6`, online, needs a key | **Yes** | See "Recognition"; the app's own online connection only against a local stand-in |
+| Ask Claude: scenes, versions of one scene, one side of it | Same | **Yes** | Same |
+| Bright spots, edges and panels | Picture arithmetic | No | Drawn stages |
+| Stage measuring, lens correction, two photos, stage parts, photos on the 3D stage | Geometry | No | Cameras whose truth is known |
+| Suggest, sequences, "only new colours", "a bit warmer" | Fixed rules and word lists; works offline | No | Unit tests |
+| Check: faces, cameras, colour harmony, movement limits | Arithmetic; compares, does not measure | No | Unit tests |
+| Beams, haze, coverage | Light calculated for every pixel | No | Unit tests |
 
-Percentages beside a bright spot are a score. Percentages from Claude are the model's own estimate. Neither is a measured
-probability; that needs photos of real stages.
+If Claude does not answer, the word rules make the scenes and the window says "not from AI". Each step says whether Claude can be
+used; "Check services" asks without sending anything of the show.
 
-## Built (tested in software only)
-| Step | What works | Still open |
+## The six steps
+| Step | Works | Not there |
 |---|---|---|
-| 6A photos | Up to 12 photos per show: front, sides, rear, elevated. Four floor corners and two known heights fix each camera. Stage size, marks, zones and beam angles are saved in the show; older versions open it and ignore them (an older version that saves it again drops them). Places are corrected by hand, all or nothing, with undo | Lens correction for wide phone lenses; a rear photo must still show all four floor corners; the photo file itself is not copied into the show |
-| 6B recognition | Found items with confidence, changed or removed by hand, matched to the library. Zones: pulpit, choir, musicians, altar, worship leader and more, with the lights that reach them | Accuracy on real stages is unknown |
-| 6C scenes | Ten parts of a service, three scenes each. Brightness, two colours, movement, colour change, breathing, fade, symmetry, grouping | More than two colours; own templates |
-| 6D assistant | "Keep the pastor illuminated while dimming the rest" and the like, by rules or by Claude. Both fill in the same recipe and pass the same checks | Follow-up requests ("a bit warmer") |
-| 6E rendering | Photo or 3D stage, six viewpoints, turning and zooming, beam angle and zoom per light, haze, room light, two scenes side by side, three qualities | Gobos, prisms and shutters are not drawn; real brightness of lamps is not known; people and furniture do not cast shadows |
+| Photos | 12 photos per show; bent edges of wide lenses straightened; floor from above, back wall from the front | A side or rear photo must show all four floor corners |
+| Find | Everything found is saved with the show and can be moved, resized, renamed, removed or added; each light is tied to a patched fixture, "assumed" until identified at the stage; counts how often each finder was wrong | Address of a light: use Identify |
+| Zones | Zones with their lights; trusses, LED walls, risers, columns, doors, curtains in metres | Curved or tilted parts |
+| Scenes | Thirteen parts of a service, three scenes each, purpose explained, own presets, edit by hand or in words, renew one side only, sequences of 3 to 5 steps as cues and on the Timeline, to the Programmer; shows stored cues and the console's look | More than two colours; fades between steps are not drawn |
+| Check | Warnings for this rig: colour, movement limits, front rows, light on faces, difference between zones for cameras; light coverage | Real brightness (lamps are not measured) |
+| View | Photo, perspective, top and front; twelve saved viewpoints; even haze, drifting haze, low fog; beam angle and Zoom | Gobos, prisms, strobes, shadows |
 
-Isolation: pictures and AI run in another process at low priority (`studio_worker.py`). It gets positions and colours, never
-the show, the output or the hardware. Scenes play on copies. "Add as cue" fills an empty cue and refuses while output is on.
+Undo and Redo cover every step. Heads without calibration or limits never swing more than 12 % of an effect's full reach.
 
-Tests: `python -m unittest test_stage_studio` (39; 19 of them need numpy, Pillow and anthropic). Speed on an M4 Mac mini, 880 x
-560, eight lights, Balanced: about 55 ms a picture; Fast 15 ms; Best 235 ms.
+## Measured (M4 Mac mini, simulated interface)
+| What | Result |
+|---|---|
+| Everything in the studio used beside a live, still look | All DMX frames byte for byte the same; show unchanged; every change refused; 0 late |
+| Killed with unsaved studio work | Recovery copy opened with photo, marks, zone, part and kept scene; no process left behind |
+| One picture, 880 x 560, 8 lights, every pixel | Graphics chip 2 ms, processor 210 ms; largest difference 1 of 255 |
+| Same, 64 lights | Graphics chip 4 ms, processor 1,600 ms |
 
-## Next steps
+Two moving scenes side by side while DMX runs, 30 s each:
+
+| | Without studio | Graphics chip | Processor only |
+|---|---|---|---|
+| Pictures a second (both together) | - | 22 | 22 |
+| Console processor load (100 = one core) | 18 % | 48 % | 47 % |
+| Picture process | - | 2 % | 57 % |
+| Picture process memory, most | - | 203 MB | 323 MB |
+| Graphics chip, whole computer | 7 % | 5 % | 5 % |
+| Longest pause of the window | 44 ms | 34 ms | 32 ms |
+| Late DMX frames | 0 | 0 | 0 |
+
+`verify_stage_studio.py` repeats this. Windows graphics (Intel, AMD): written for OpenGL 3.3 and falls back to the processor, but
+**never run on such a computer**.
+
+## Recognition, on drawn stages only
+| Finder | Stages | Right of what it named | Found of what is there |
+|---|---|---|---|
+| Bright spots, lamps that are on | 24 new | 91 % | 94 % |
+| Bright spots, all lights | 24 new | 91 % | 64 % (dark lamps cannot be found this way) |
+| Truss | 24 new | 52 % | 100 % |
+| LED wall | 24 new | 80 % | 100 % |
+| Stage edge | 24 new | 62 % | 100 % |
+| Claude Opus 5.6, 55 lights, 8 trusses, 4 walls, 8 edges | 8 of them | 100 % | 100 % |
+
+- Claude was asked the app's exact question through this development session, not through the app's own connection and key.
+- It named nothing in a black picture and in a page of text, and did not follow an instruction written in that page.
+- **Drawn stages are far easier than real ones. These numbers say nothing about a real church.** `measure_recognition.py --show`
+  measures real photos against what the operator corrected.
+
+## Decisions for the owner
+1. **Real photos.** Which stage photos may be used for testing?
+2. **Claude.** Needs an account with a key, paid per use, and agreement that photos leave this computer. Asked for each photo; people
+   are blurred first on a Mac, which can miss someone. Suggested: decide after the real-photo test.
+3. **The look of the window.** It follows the approved Visualizer frame. There is no Figma frame of the studio itself.
+
+## Next
 | Step | Done when |
 |---|---|
-| Real photos: 20 of real stages, with the owner's yes | 8 of 10 heads found, wrong ones easy to delete; the same measured for Claude if the owner adds a key |
-| Matching heads to addresses with the RDM identify flash | No address is matched by guesswork. Needs a supervised session |
-| Aim help | Checked on real heads, one at a time; saved only on the operator's word |
-| Trying a scene on the real lights | Its own approval step, supervised |
-
-## Decisions for the owner before Claude is used
-1. **Photos:** may stage photos leave this computer? People and children may be visible. Built: asked for every photo, answer
-   "no" by default, people blurred first on a Mac.
-2. **Which service and what cost:** an online model needs an account, a key and pays per use. A model on this computer is free to
-   run but larger and less able. Built: optional, off without a key. Suggested: decide after the real-photo test.
-3. **During a service:** Suggested: AI features are off while output is on.
-
-## Risks
-- One photo cannot give heights; they come from the operator or the show's trusses.
-- Wide phone lenses bend straight lines. 6.1 needs a lens correction or a warning.
-- The photo does not say which address a head has (6.4).
-- The heads at RCN Houston have no calibration stored yet, so 6.6 must start with one.
+| 20 real stage photos | 8 of 10 heads found, wrong ones easy to remove; same for Claude if a key is added |
+| Tying heads to addresses with the RDM identify flash | Supervised session; no guesswork |
+| Calibration, then aim help | One head at a time, watched, stored on the operator's word |
+| Windows graphics | Speed and picture checked on a real PC |
+| Trying a scene on real lights | Its own approval step, supervised |

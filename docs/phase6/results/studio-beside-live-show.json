@@ -1,0 +1,114 @@
+{
+ "unchanged": {
+  "frames": 290,
+  "different_frames": 1,
+  "show_unchanged": true,
+  "refused": [
+   [
+    "place lights",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "add as cue",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "add a sequence",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "to Programmer",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "add as cue",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "add a sequence",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "to Programmer",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "add as cue",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "add a sequence",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ],
+   [
+    "to Programmer",
+    "Turn output off first. Suggestions are only tried in the visualizer."
+   ]
+  ],
+  "all_refused": true,
+  "late": 0,
+  "output_running": true
+ },
+ "benchmark": [
+  {
+   "case": "without the studio",
+   "seconds": 30.6,
+   "console_cpu_percent": 18.0,
+   "picture_process_cpu_percent": 0.0,
+   "picture_process_memory_mb": 0,
+   "graphics_chip_percent": 6.7,
+   "pictures_a_second": 0.0,
+   "one_picture_ms": null,
+   "engine": "",
+   "window_gap_ms_median": 6.2,
+   "window_gap_ms_99": 36.3,
+   "window_gap_ms_max": 43.5,
+   "dmx_frames": 764,
+   "dmx_late": 0,
+   "dmx_max_ms_so_far": 46.5
+  },
+  {
+   "case": "graphics chip",
+   "seconds": 30.3,
+   "console_cpu_percent": 47.9,
+   "picture_process_cpu_percent": 2.3,
+   "picture_process_memory_mb": 203,
+   "graphics_chip_percent": 5.3,
+   "pictures_a_second": 22.5,
+   "one_picture_ms": 1.3,
+   "engine": "graphics chip (Apple M4)",
+   "window_gap_ms_median": 6.4,
+   "window_gap_ms_99": 20.1,
+   "window_gap_ms_max": 33.7,
+   "dmx_frames": 759,
+   "dmx_late": 0,
+   "dmx_max_ms_so_far": 46.5
+  },
+  {
+   "case": "processor only",
+   "seconds": 30.3,
+   "console_cpu_percent": 47.4,
+   "picture_process_cpu_percent": 56.6,
+   "picture_process_memory_mb": 323,
+   "graphics_chip_percent": 4.7,
+   "pictures_a_second": 22.6,
+   "one_picture_ms": 24.9,
+   "engine": "processor",
+   "window_gap_ms_median": 6.3,
+   "window_gap_ms_99": 21.2,
+   "window_gap_ms_max": 31.9,
+   "dmx_frames": 760,
+   "dmx_late": 0,
+   "dmx_max_ms_so_far": 54.5
+  }
+ ],
+ "crash": {
+  "photos": 1,
+  "corners": 4,
+  "zones": 1,
+  "parts": 1,
+  "kept_scenes": 1,
+  "picture_processes_left": 0
+ },
+ "passed": true
+}
