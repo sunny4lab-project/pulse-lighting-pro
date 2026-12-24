@@ -19,3 +19,9 @@ sliders and graphs for every page. Each page's arrangement comes from its own fr
 ## Known
 - Fixtures scrolls sideways at 1280 x 720 with 150 % text.
 - Windows has not been run. Nothing on this branch has been tested on physical fixtures.
+
+## Checks on adf6580 (macOS, from source)
+- Unit tests: 600 run, 588 passed, 12 skipped, 0 failed.
+- 13 check scripts passed (simulated and loopback only): show compatibility, live show, restart, settings, integrations 16/16.
+- No-freeze sweep: 18 of 18, 11,818 steps; longest pause while resizing 0.55 s, on a text-size or theme change 1.8 s.
+- Physically verified: nothing on this branch. No installer has been built from it.
