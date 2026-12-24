@@ -112,7 +112,8 @@ def verify():
 
         add=widget(timeline,ttk.Button,"Add cue")
         # By their ranges: a row that wraps onto two lines changes the order Tk lists its children in.
-        boxes={int(float(w.cget("to"))):w for w in add.master.winfo_children() if isinstance(w,ttk.Spinbox)}
+        boxes={int(float(w.cget("to"))):w for part in add.master.master.winfo_children() for w in part.winfo_children()
+               if isinstance(w,ttk.Spinbox)}
         bank,slot,delay=boxes[9999],boxes[10],boxes[3600]
         bank.set(3)
         delay.set(0)
