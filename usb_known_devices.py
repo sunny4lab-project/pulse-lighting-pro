@@ -165,7 +165,11 @@ def usb_devices(platform=None, runner=subprocess.run):
         return _sysfs_devices(), ""
     if platform == "darwin":
         try:
-            result = runner(["ioreg", "-p", "IOUSB", "-l", "-w0"], capture_output=True, text=True, timeout=3)
+            # Full path and close_fds=False: Python then uses posix_spawn. Its other way, fork, stops every thread
+            # while macOS copies the application's memory map (20-37 ms every 16 s while lights run), which could
+            # make one DMX frame late. Python's own files are never inherited, so nothing leaks to ioreg.
+            result = runner(["/usr/sbin/ioreg", "-p", "IOUSB", "-l", "-w0"], capture_output=True, text=True, timeout=3,
+                            close_fds=False)
         except (OSError, subprocess.SubprocessError) as exc:
             return [], f"USB device list unavailable: {exc}"
         return parse_ioreg(result.stdout), ""

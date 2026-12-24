@@ -338,5 +338,22 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(line_scans([device_with([], scan="")], assignments), {})
 
 
+class UsbListingTests(unittest.TestCase):
+    def test_the_mac_listing_does_not_fork_the_console(self):
+        # fork stops every thread while the memory map is copied: a DMX frame could come late every 16 s
+        import types
+        import usb_known_devices
+        calls = []
+
+        def runner(command, **options):
+            calls.append((command, options))
+            return types.SimpleNamespace(stdout="")
+        with mock.patch.object(usb_known_devices, "_pyusb_devices", side_effect=ImportError):
+            usb_known_devices.usb_devices("darwin", runner)
+        command, options = calls[0]
+        self.assertTrue(command[0].startswith("/"), "posix_spawn needs the full path")
+        self.assertIs(options.get("close_fds"), False)
+
+
 if __name__ == "__main__":
     unittest.main()
