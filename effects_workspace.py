@@ -590,6 +590,7 @@ class EffectsWorkspace:
                                      position, positions)
                 pan.append(mid - dx * depth * scale)
                 tilt.append(mid - dy * depth * scale)
+            self.plotted = {"pan": pan, "tilt": tilt}          # what the graph shows, for checks
             self.curves = [ui_kit.curve_image(c, h, tilt, TILT, CANVAS, 2 * unit), ui_kit.curve_image(c, h, pan, PAN, CANVAS, 2 * unit)]
             for image, tag in zip(self.curves, ("tilt", "pan")):
                 c.create_image(left, 0, image=image, anchor="nw", tags=(tag,))

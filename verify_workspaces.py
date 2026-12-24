@@ -575,7 +575,7 @@ def verify():
         trace=graph.find_withtag("pan")
         layer=app.effects.get(layer.id)
         require(layer and layer.shape=="Circle" and layer.rate==1.5 and layer.depth==62
-                and len(layer.targets)==min(4,len(app.patch.fixtures)) and trace and len(set(graph.coords(trace[0])[1::2]))>4
+                and len(layer.targets)==min(4,len(app.patch.fixtures)) and trace and len(set(map(round,fxpage.plotted["pan"])))>4
                 and fxpage.cards[layer.id][0].winfo_ismapped(),
                 "Effects workspace did not create and edit a layer, plot it and show its assignment card")
         fxpage.layer_action(layer.id,"remove")

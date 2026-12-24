@@ -125,7 +125,6 @@ def verify():
         assert [s for _,s,_ in app.cue_stack]==[1,0,2]
         invoke(timeline,"Down")
         assert [s for _,s,_ in app.cue_stack]==[0,1,2]
-        listing.selection_clear(0,tk.END)
         listing.selection_set(2)
         invoke(timeline,"Remove")
         assert [s for _,s,_ in app.cue_stack]==[0,1]
