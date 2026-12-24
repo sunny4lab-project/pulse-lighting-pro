@@ -1,4 +1,4 @@
-# Defects: candidate 0b2c9ab
+# Defect register: candidate CANDIDATE
 
 ## Open
 | # | Weight | What | What to do |
@@ -7,16 +7,26 @@
 | 2 | **Gate** | No independent test by Codex yet | `QA_FOR_CODEX.md` |
 | 3 | **Gate** | The owner has not approved the new look | Look at `All pages side by side.pdf` |
 | 4 | Gate for Windows only | Windows was tested only on a GitHub machine: no real PC, no USB interface | Test on the PC that will be used |
-| 5 | Must do | Heads are not aimed. Every scene points straight ahead | Service guide, section 5 |
-| 6 | Low | A theme or text-size change pauses the window up to 1.9 s. Output keeps its timing | Not during a service |
-| 7 | Low | At 1280x720 with 200 % text, Programmer hides the zoom, Grid and Stage design keys | Scroll on the stage; Settings; Visualizer |
+| 5 | Gate for Intel Macs only | No real Intel Mac was tried. On GitHub's shared Intel Mac a frame is still late now and then (`TIMING.md`): in the measured run every one came while an unrelated real-time program stood still too, so that computer stops its processors | Run `diagnose_lock.py --witness 20` and the rehearsal on a real Intel Mac |
+| 6 | Must do | Heads are not aimed. Every scene points straight ahead | Service guide, section 5 |
+| 7 | Not tested | ProPresenter itself: the copy on this Mac is incomplete and cannot start (its Info.plist and resources are missing). A stand-in was used | Reinstall ProPresenter, then run it beside Pulse in the supervised session |
 | 8 | Low | Hardware, Effects and Show Control need a little downward scrolling at 1536x1024 | Scroll |
-| 9 | Low | If the program is killed while saving, a small hidden `.pulse-….tmp` file stays beside the show. The show itself is whole | Delete it |
+| 9 | Low | Opening a page or resizing a window can pause the window for up to about half a second. Output keeps its timing | None needed |
 | 10 | Low | Several test windows in one Python process can hang on macOS | `python run_tests.py` |
 | 11 | Info | Not notarized (Mac) or code-signed (Windows) | Right-click, Open; More info, Run anyway |
-| 12 | Explained | On GitHub's shared Mac the blackout timing test fails (7 late frames). That machine needs 43 to 111 ms for a bare 40 ms wait with none of this program running, so it cannot time DMX. The test is as strict as before; Windows, Ubuntu and this Mac pass | Codex repeats it on a real Mac |
 
-## Fixed since 1514719
+## Fixed since 0b2c9ab
+| What | Cause | Proof |
+|---|---|---|
+| **DMX frames up to 117 ms late on a busy Mac** or with Pulse behind other windows. `a096e8a` and `0b2c9ab` have this. It was first put down to GitHub's Mac; that was wrong | macOS delays the timers of ordinary threads. The output thread now runs in the real-time class | GitHub's Macs, 5 s: 42 and 31 late frames before, 0 and 0 after |
+| **Late frames when another part of Pulse is busy on an overloaded Mac** (63 ms on the Intel Mac) | A thread that lost the processor while it held Python's lock kept the output thread waiting. While output runs, Pulse's threads keep a steady priority; it is put back afterwards | GitHub's Intel Mac, 3 x 15 s: 103 late frames before (worst 553 ms), 1 after (68 ms) |
+| Windows: frame times rounded to 16 ms steps | A coarse clock. Frames now follow the fine one | GitHub's Windows: the blackout test 4 of 5 before, 8 of 8 after |
+| A theme or text-size change paused the window up to 1.9 s | Round shapes were drawn again each time | 0.7 s to 0.15 s; 243 pictures identical in five themes |
+| At 1280x720 with 200 % text, Programmer hid zoom, Grid and Stage design | No room | They are in a "…" menu; `test_phase4_ui.py` |
+| The stage-size caption covered lights in small panes | | Hidden there |
+| A killed run left hidden `.pulse-….tmp` files beside the show | | Removed at the next save or start, only Pulse's own names, older than 10 minutes; `test_leftovers.py` |
+
+## Fixed in 0b2c9ab, since 1514719
 | What | Proof |
 |---|---|
 | **Touching a slider, palette or remote control during a fade stopped the fade for every light.** The others stayed half way between two scenes. `a096e8a` still does this | `test_edit_during_fade.py` fails on the old code; `verify_service_show.py` reads it from the output |
