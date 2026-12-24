@@ -173,7 +173,7 @@ class FixturePool(ttk.Frame):
 
 class Dial(tk.Canvas):
     def __init__(self,parent,name,commit):
-        super().__init__(parent,width=52,height=68,background=PANEL,
+        super().__init__(parent,width=60,height=112,background=PANEL,
                          highlightthickness=1,highlightbackground=PANEL,highlightcolor=ACCENT,takefocus=True)
         self.name,self.commit=name,commit
         self.high=channel_max(name)
@@ -197,8 +197,8 @@ class Dial(tk.Canvas):
         if self.value is None:
             return
         self.focus_set()
-        radius=self.winfo_width()/2
-        angle=math.degrees(math.atan2(event.x-radius,25-event.y))%360
+        cx,cy,_radius=self.face()
+        angle=math.degrees(math.atan2(event.x-cx,cy-event.y))%360
         self.pending=round(angle/360*self.high)
         self.paint()
 
@@ -212,26 +212,35 @@ class Dial(tk.Canvas):
             self.commit(self.name,min(self.high,max(0,self.value+direction)))
         return "break"
 
+    def face(self):
+        """Centre and radius of the ring: as large as the column allows, 60 px across at most (100 %)."""
+        import design_system as ds
+        radius=max(14,min(ds.px(28),(self.winfo_width()-10)/2))
+        return self.winfo_width()/2,radius+5,radius
+
     def paint(self):
         self.delete("all")
-        cx=self.winfo_width()/2
-        radius=max(10,min(20,(self.winfo_width()-6)/2))
+        cx,cy,radius=self.face()
         value=self.pending if self.pending is not None else self.value
-        self.create_oval(cx-radius,25-radius,cx+radius,25+radius,outline=RING,width=4)
+        box=(cx-radius,cy-radius,cx+radius,cy+radius)
+        self.create_oval(*box,outline=RING,width=6)
         if value is not None:
-            angle=value/self.high*math.tau
-            self.create_line(cx+math.sin(angle)*(radius-7),25-math.cos(angle)*(radius-7),
-                             cx+math.sin(angle)*radius,25-math.cos(angle)*radius,fill=ACCENT,width=2)
+            turn=value/self.high
+            if turn>0:
+                self.create_arc(*box,start=90,extent=-min(359.9,turn*360),style="arc",outline=ACCENT,width=6)
+            angle=turn*math.tau
+            self.create_line(cx+math.sin(angle)*radius*.35,cy-math.cos(angle)*radius*.35,
+                             cx+math.sin(angle)*(radius-6),cy-math.cos(angle)*(radius-6),fill=TEXT,width=3,capstyle="round")
         # Percent for every attribute, as in Figma 85:1348 ("Pan 50%"); Exact DMX values gives raw numbers.
         label="—" if value is None else f"{round(value/self.high*100)}%"
         import tkinter.font as tkfont
-        name_font,value_font=("Segoe UI",8),("Segoe UI",7)
+        name_font,value_font=("Segoe UI",9),("Segoe UI",11,"bold")
         import design_system as ds
         line=tkfont.Font(root=self,font=ds.SYSTEM.legacy_font(name_font)).metrics("linespace")
         small=tkfont.Font(root=self,font=ds.SYSTEM.legacy_font(value_font)).metrics("linespace")
-        top=25+radius+3
-        self.create_text(cx,top,text=self.name,fill=TEXT,font=name_font,anchor="n")
-        self.create_text(cx,top+line,text=label,fill=SUBTLE,font=value_font,anchor="n")
+        top=cy+radius+5
+        self.create_text(cx,top,text=self.name,fill=SUBTLE,font=name_font,anchor="n")
+        self.create_text(cx,top+line,text=label,fill=TEXT,font=value_font,anchor="n")
         needed=int(top+line+small+2)
         if int(self.cget("height"))<needed:            # large text sizes: grow, never overlap or clip
             self.configure(height=needed)
@@ -243,7 +252,7 @@ class AttributePanel(ttk.Frame):
         self.app=app
         self.controls={}
         self.category="Position"
-        self.xy=tk.Canvas(self,height=76,background=WELL,highlightthickness=0)
+        self.xy=tk.Canvas(self,height=150,background=WELL,highlightthickness=1,highlightbackground=RING)
         selectors=ttk.Frame(self)
         selectors.pack(fill="x",pady=(0,4))
         for index,category in enumerate(CATEGORIES):
@@ -257,6 +266,16 @@ class AttributePanel(ttk.Frame):
         self.xy.bind("<Button-1>",self.preview_pointer)
         self.xy.bind("<B1-Motion>",self.preview_pointer)
         self.xy.bind("<ButtonRelease-1>",self.commit_pointer)
+        column=getattr(parent,"master",None)
+        if isinstance(column,tk.Canvas):
+            def fit_pad(event):
+                # The column's height comes from the window, never from the pad, so this settles at once.
+                import design_system as ds
+                room=event.height/ds.SYSTEM.scale
+                height=ds.px(96 if room<400 else 130 if room<500 else 170)
+                if int(self.xy.cget("height"))!=height:
+                    self.xy.configure(height=height)
+            column.bind("<Configure>",fit_pad,add="+")
         self.positions=(None,None)
         self.pending=None
         self.dials=ttk.Frame(self)
@@ -265,8 +284,8 @@ class AttributePanel(ttk.Frame):
         colors=ttk.Frame(self)
         colors.pack(fill="x",pady=(3,4))
         for index,color in enumerate(COLOR_SWATCHES):
-            swatch=LightSwatch(colors,color,lambda rgb=color:self.color(rgb),width=2,height=1,
-                               highlightthickness=1,highlightbackground=PANEL,highlightcolor=ACCENT)
+            swatch=LightSwatch(colors,color,lambda rgb=color:self.color(rgb),width=2,height=2,
+                               highlightthickness=2,highlightbackground=PANEL,highlightcolor=ACCENT)
             swatch.grid(row=0,column=index,padx=2,sticky="ew")
             colors.columnconfigure(index,weight=1,uniform="swatch")
         self.readout=ttk.Label(self,style="Muted.TLabel")
@@ -283,7 +302,7 @@ class AttributePanel(ttk.Frame):
         for index,name in enumerate(CATEGORIES[category]):
             dial=Dial(self.dials,name,lambda key,value:self.app.program_attributes({key:value}))
             self.knobs[name]=dial
-            dial.grid(row=index//4,column=index%4,sticky="ew",padx=1)
+            dial.grid(row=index//4,column=index%4,sticky="ew",padx=1,pady=(0,4))
             self.dials.columnconfigure(index%4,weight=1,uniform="dial")
         self.refresh()
 
@@ -330,12 +349,15 @@ class AttributePanel(ttk.Frame):
         c=self.xy
         w,h=c.winfo_width(),c.winfo_height()
         c.delete("all")
-        c.create_line(8,h/2,w-8,h/2,fill=RING)
-        c.create_line(w/2,8,w/2,h-8,fill=RING)
+        for part in (1,2,3):
+            colour=RING if part==2 else "#1d2d3f"
+            c.create_line(8,8+(h-16)*part/4,w-8,8+(h-16)*part/4,fill=colour)
+            c.create_line(8+(w-16)*part/4,8,8+(w-16)*part/4,h-8,fill=colour)
         pan,tilt=self.pending if self.pending is not None else self.positions
         if pan is not None and tilt is not None:
             x,y=8+pan/65535*(w-16),8+(1-tilt/65535)*(h-16)
-            c.create_oval(x-5,y-5,x+5,y+5,fill=ACCENT,outline="")
+            c.create_oval(x-13,y-13,x+13,y+13,outline=ACCENT,width=2)
+            c.create_oval(x-6,y-6,x+6,y+6,fill=ACCENT,outline="")
 
     def color(self,rgb):
         values={key:int(rgb[i:i+2],16) for key,i in zip(("Red","Green","Blue"),(1,3,5))}
@@ -347,6 +369,7 @@ class Fader(tk.Canvas):
         super().__init__(parent,height=height,width=40,background="#102131",takefocus=True,
                          highlightthickness=1,highlightbackground="#102131",highlightcolor=ACCENT)
         self.variable=variable
+        self.edge=7
         self.bind("<Configure>",lambda _:self.paint())
         self.bind("<Button-1>",self.pointer)
         self.bind("<B1-Motion>",self.pointer)
@@ -361,18 +384,33 @@ class Fader(tk.Canvas):
 
     def pointer(self,event):
         self.focus_set()
-        self.set(100*(1-(event.y-7)/max(1,self.winfo_height()-14)))
+        self.set(100*(1-(event.y-self.edge)/max(1,self.winfo_height()-2*self.edge)))
 
     def paint(self):
         self.delete("all")
-        x,h=self.winfo_width()/2,self.winfo_height()
-        if h<=14:
+        import design_system as ds
+        w,h=self.winfo_width(),self.winfo_height()
+        x,tall=w/2,h>=ds.px(120)
+        # A console fader: a slot with its scale and a wide cap with a finger line. Short strips get a lower cap.
+        cap=ds.px(26 if tall else 16)/2
+        half=max(10,min(ds.px(24 if tall else 17),w/2-3))
+        edge=self.edge=round(cap+2)
+        if h<=2*edge:
             return
-        y=h-7-(h-14)*self.variable.get()/100
-        self.create_line(x,7,x,h-7,width=2,fill="#35536c")
-        if y<h-7:
-            self.create_line(x,y,x,h-7,width=2,fill=ACCENT)
-        self.create_line(x-8,y,x+8,y,width=9,capstyle="round",fill=ACCENT if self.variable.get() else "#8ba5bc")
+        value=self.variable.get()
+        y=h-edge-(h-2*edge)*value/100
+        if tall and w>=ds.px(56):
+            for mark in range(0,101,10):
+                my=h-edge-(h-2*edge)*mark/100
+                reach=ds.px(20 if mark%50==0 else 13)
+                self.create_line(x-reach,my,x+reach,my,fill="#35536c" if mark%50==0 else "#263b4e")
+        self.create_line(x,edge,x,h-edge,width=ds.px(6),fill="#0a141f",capstyle="round")
+        if y<h-edge:
+            self.create_line(x,y,x,h-edge,width=ds.px(6),fill=ACCENT,capstyle="round")
+        on=value>0
+        self.create_rectangle(x-half,y-cap,x+half,y+cap,fill="#dbe7f1" if on else "#8ba5bc",outline="#0a1119")
+        self.create_rectangle(x-half,y+cap*.45,x+half,y+cap,fill="#a9bed5" if on else "#6b839b",outline="")
+        self.create_line(x-half+3,y,x+half-3,y,width=ds.px(3),fill="#0b7f88" if on else "#24394a")
 
 
 def build_bank(parent,app):
@@ -383,6 +421,7 @@ def build_bank(parent,app):
         card=ttk.Frame(parent,style="Executor.TFrame",padding=(8,8))
         card.grid(row=0,column=index,sticky="nsew",padx=(0 if index==0 else 10,0))
         parent.columnconfigure(index,weight=1,uniform="executor")
+        ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel",anchor="center").pack(fill="x")
         status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True,anchor="center",
                          justify="center",width=1)
         status.pack(fill="x")
@@ -393,16 +432,16 @@ def build_bank(parent,app):
         # The keys are packed from the bottom first, so on a short window the fader gives up height,
         # never GO, FLASH or Store.
         store=ttk.Button(card,text="Store",style="Compact.TButton",width=1,command=lambda i=index:app.store(i))
-        store.pack(side="bottom",fill="x",pady=(4,0))
+        store.pack(side="bottom",fill="x",pady=(6,0))
         flash=ttk.Button(card,text="FLASH",style="Compact.TButton",width=1)
-        flash.pack(side="bottom",fill="x",pady=(4,0))
+        flash.pack(side="bottom",fill="x",pady=(6,0),ipady=3)
         for press,release in (("<ButtonPress-1>","<ButtonRelease-1>"),("<KeyPress-space>","<KeyRelease-space>")):
             flash.bind(press,lambda _,i=index:app.flash_on(i))
             flash.bind(release,lambda _:app.flashes.clear())
         flash.bind("<Leave>",lambda _:app.flashes.clear())
-        ttk.Button(card,text="GO",style="Active.Compact.TButton",width=1,command=lambda i=index:app.go(i)).pack(side="bottom",fill="x",pady=(4,0))
-        percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel",anchor="center")
-        percent.pack(side="bottom",fill="x")
+        ttk.Button(card,text="GO",style="Active.Compact.TButton",width=1,command=lambda i=index:app.go(i)).pack(side="bottom",fill="x",pady=(4,0),ipady=5)
+        percent=ttk.Label(card,text=f"{variable.get()}%",style="ExecutorValue.TLabel",anchor="center")
+        percent.pack(side="bottom",fill="x",pady=(2,2))
         variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
         fader=Fader(card,variable,40)
         fader.configure(width=1)
@@ -418,7 +457,8 @@ def build_deck(parent,app,compact=False):
         card=ttk.Frame(parent,style="Executor.TFrame",padding=(6,5))
         card.grid(row=0,column=index,sticky="nsew",padx=(0,8))
         parent.columnconfigure(index,weight=1,uniform="executor")
-        ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel").pack(anchor="w")
+        if not compact:
+            ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel").pack(anchor="w")
         # Compact (Programmer, Figma 85:1348): ten strips share the width; a long cue name wraps.
         narrow={"width":1} if compact else {}
         status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True,**narrow)
@@ -429,10 +469,10 @@ def build_deck(parent,app,compact=False):
         status.bind("<Return>",lambda _,i=index:app.rename_cue(i))
         app.executor_labels[index].append(status)
         ttk.Button(card,text="GO",style="Active.Compact.TButton",command=lambda i=index:app.go(i),**narrow).pack(fill="x",pady=2)
-        fader=Fader(card,variable,50 if compact else 150)
+        fader=Fader(card,variable,56 if compact else 150)
         fader.pack()
         faders.append(fader)
-        percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel")
+        percent=ttk.Label(card,text=f"{variable.get()}%",style="ExecutorValue.TLabel")
         percent.pack()
         variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
         flash=ttk.Button(card,text="FLASH",style="Compact.TButton",**narrow)
@@ -499,7 +539,7 @@ class OutputMonitor(ui_kit.Panel):
             label.pack(side="left")
             meter=ttk.Progressbar(row,maximum=512,style="Monitor.Horizontal.TProgressbar")
             meter.pack(side="left",fill="x",expand=True)
-            self.bars.append((label,meter))
+            self.bars.append((label,meter,row))
         self.status=ttk.Label(self,style="Status.TLabel")
         self.status.pack(anchor="w")
 
@@ -539,7 +579,7 @@ class OutputMonitor(ui_kit.Panel):
             if retained and self.cues.exists(retained[0]):
                 self.cues.selection_set(retained)
         shown=universes[:3]
-        for index,(label,meter) in enumerate(self.bars):
+        for index,(label,meter,row) in enumerate(self.bars):
             if index<len(shown):
                 universe,slots=shown[index]
                 label.configure(text=f"U{universe:03}  {slots}/512")
@@ -547,6 +587,11 @@ class OutputMonitor(ui_kit.Panel):
             else:
                 label.configure(text="—")
                 meter.configure(value=0)
+            # Only patched universes take a line (always one), so the card is no taller than it needs to be.
+            if index and index>=len(shown):
+                row.pack_forget()
+            elif not row.winfo_manager():
+                row.pack(fill="x",pady=1,before=self.status)
         more=f"  ·  +{len(universes)-3} universes" if len(universes)>3 else ""
         self.status.configure(text=f"{status}  ·  {preview}{more}")
         self.last=key

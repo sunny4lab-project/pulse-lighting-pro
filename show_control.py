@@ -105,7 +105,7 @@ class ShowControl:
         self.upcoming = self.cue_card(cards, 1, "Next cue", "STANDBY")
 
         master_card = card(cards, "Master output")
-        master_card.tag.configure(text="LIVE OUTPUT")
+        master_card.tag.configure(text="GRAND MASTER")
         master_card.grid(row=0, column=2, sticky="nsew", padx=(4, 0))
         self.master_tag = master_card.tag
         master = master_card.body

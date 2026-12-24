@@ -151,16 +151,25 @@ class VisualizerPanels:
         ttk.Button(actions, text="Save view", style="Compact.TButton", command=self.save_view).pack(side="right")
         ttk.Button(actions, text="Edit stage", style="Primary.Compact.TButton",
                    command=lambda: app.select_workspace("Stage Design", "Visualizer")).pack(side="right", padx=(0, 8))
-        self.view_zoom = [ttk.Button(app.stage_toolbar_parts["toolbar"], text=text, width=3, style="Compact.TButton",
+        self.view_zoom = [ttk.Button(app.stage_toolbar_parts["toolbar"], text=text, width=2, style="Compact.TButton",
                                      command=lambda f=factor: app.zoom_stage(f))
                           for text, factor in (("−", 1 / 1.25), ("+", 1.25))]
 
-        self.saved = ui_kit.Panel(page, text="Saved views")
+        self.saved = ui_kit.Panel(page, text="Camera views")
+        self.standard_row = fluid_text.flow(ttk.Frame(self.saved))
+        self.standard_row.pack(fill="x")
+        self.standard_buttons = {}
+        for view in stage_views.STANDARD_VIEWS:
+            button = ttk.Button(self.standard_row, text=view["name"], style="Compact.TButton", width=0,
+                                command=lambda v=view: self.apply_standard(v))
+            button.pack(side="left", padx=(0, 8))
+            self.standard_buttons[view["name"]] = button
         self.saved_caption = ttk.Label(self.saved, style="Muted.TLabel")
-        self.saved_caption.pack(anchor="w")
+        self.saved_caption.pack(anchor="w", pady=(8, 0))
         self.cards = ttk.Frame(self.saved)
         self.cards.pack(fill="x", pady=(4, 0))
         self.camera_bar = camera_bar
+        self.arrange_toolbar(False)
         self.menu = tk.Menu(self.saved, tearoff=False)
         self.tick()
 
@@ -183,26 +192,21 @@ class VisualizerPanels:
                 self.arrange_toolbar(False)
 
     def arrange_toolbar(self, visualizer):
-        """One row on the Visualizer (views, Grid, Fit stage, zoom); the Programmer keeps its own
-        arrangement, with the zoom under the stage."""
+        """One row above the stage (views, Grid, Fit stage, zoom); the Programmer adds Stage design. Under the stage
+        only the zoom and a hint are left, so the stage gets the height."""
         parts = self.app.stage_toolbar_parts
         for part in ("grid", "fit"):
             parts[part].pack_forget()
-        if visualizer:
-            for part in ("zoom_out", "zoom_in", "design"):
-                parts[part].pack_forget()
-            parts["grid"].pack(side="left", padx=(0, 6))
-            parts["fit"].pack(side="left", padx=(0, 6))
-            for button in self.view_zoom:
-                button.pack(side="left", padx=(0, 6))
-        else:
-            for button in self.view_zoom:
-                button.pack_forget()
-            parts["fit"].pack(side="right")
-            parts["grid"].pack(side="right", padx=(0, 6))
-            parts["zoom_out"].pack(side="left", before=parts["zoom_label"])
-            parts["zoom_in"].pack(side="left", after=parts["zoom_label"])
-            parts["design"].pack(side="right", before=parts["zoom_out"])
+        for part in ("zoom_out", "zoom_in", "design"):
+            parts[part].pack_forget()
+        if not visualizer:
+            parts["design"].pack(side="right")
+        for button in self.view_zoom:
+            button.pack_forget()
+        parts["grid"].pack(side="left", padx=(0, 6))
+        parts["fit"].pack(side="left", padx=(0, 6))
+        for button in self.view_zoom:
+            button.pack(side="left", padx=(0, 6))
 
     def tick(self):
         try:
@@ -343,6 +347,16 @@ class VisualizerPanels:
         app.stage_show_beams.set(view["beams"])
         app.update_zoom_label()
 
+    def apply_standard(self, view):
+        """A standard camera; the layers shown and hidden stay as the operator has them."""
+        app = self.app
+        app.stage_view.set(view["mode"])
+        app.stage_orbit = tuple(view["orbit"])
+        app.stage_zoom = view["zoom"]
+        app.stage_offset = (0, 0)
+        app.update_zoom_label()
+        self.refresh_views()
+
     def save_view(self, name=None):
         app = self.app
         if name is None:
@@ -398,7 +412,8 @@ class VisualizerPanels:
     def refresh_views(self):
         app = self.app
         views = app.stage_views
-        caption = f"{len(views)} of {stage_views.MAX_VIEWS} · {app.show_name.get() or 'Unsaved show'}"
+        caption = (f"Saved with {app.show_name.get() or 'this show'} · {len(views)} of {stage_views.MAX_VIEWS}" if views else
+                   "Your own views: set up a camera and choose Save view to keep it with the show.")
         if self.saved_caption.cget("text") != caption:
             self.saved_caption.configure(text=caption)
         signature = tuple((v["name"], stage_views.caption(v)) for v in views)
@@ -415,6 +430,13 @@ class VisualizerPanels:
             style = "Active.Compact.TButton" if active else "Compact.TButton"
             if title.cget("style") != style:
                 title.configure(style=style)
+        here = (app.stage_view.get(), tuple(app.stage_orbit) if app.stage_view.get() == "3D" else None, app.stage_zoom,
+                tuple(app.stage_offset))
+        for view in stage_views.STANDARD_VIEWS:
+            there = (view["mode"], tuple(view["orbit"]) if view["mode"] == "3D" else None, view["zoom"], (0, 0))
+            button, style = self.standard_buttons[view["name"]], "Active.Compact.TButton" if here == there else "Compact.TButton"
+            if button.cget("style") != style:
+                button.configure(style=style)
         now = time.monotonic()
         look = app.stage_render_key
         unchanged = look is not None and look == self.thumbnail_look and self.thumbnail_due > 0
@@ -436,14 +458,11 @@ class VisualizerPanels:
         self.card_widgets = []
         self.thumbnail_pending = set()
         if not views:
-            import design_system as ds
-            ttk.Label(self.cards, text="Set up a camera and choose Save view to keep it with the show.",
-                      style="Muted.TLabel", justify="left",
-                      wraplength=round(420 * ds.SYSTEM.scale)).pack(anchor="w", pady=6)
+            tk.Frame(self.cards, width=1, height=1, background=PANEL).pack()      # gives the cards' room back
             return
         for index, view in enumerate(views):
             card = ttk.Frame(self.cards, padding=4)
-            canvas = tk.Canvas(card, width=150, height=84, background=CARD, highlightthickness=1,
+            canvas = tk.Canvas(card, width=190, height=107, background=CARD, highlightthickness=1,
                                highlightbackground="#22344a", cursor="hand2")
             canvas.pack()
             line = ttk.Frame(card)

@@ -10,6 +10,13 @@ import stage3d
 
 MAX_VIEWS = 12
 VIEW_MODES = ("3D", "Top", "Front")
+# Camera positions every show has, seen from the room (not stored; Save view keeps your own).
+STANDARD_VIEWS = tuple({"name": name, "mode": mode, "orbit": [yaw, pitch], "zoom": zoom, "offset": [0.0, 0.0]}
+                       for name, mode, yaw, pitch, zoom in (
+                           ("Main stage", "3D", *stage3d.DEFAULT_ORBIT, 1.0), ("House left", "3D", 38.0, 18.0, 1.0),
+                           ("House right", "3D", -38.0, 18.0, 1.0), ("Balcony", "3D", 0.0, 38.0, 1.0),
+                           ("Close", "3D", 0.0, 9.0, 1.45), ("Side", "3D", 88.0, 12.0, 1.0),
+                           ("Top plan", "Top", 0.0, 16.0, 1.0), ("Front", "Front", 0.0, 16.0, 1.0)))
 MODE_LABELS = {"3D": "Perspective", "Top": "Top plan", "Front": "Front elevation"}
 
 

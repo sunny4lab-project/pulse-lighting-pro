@@ -155,11 +155,11 @@ class PerformanceDeck:
         cues.columnconfigure(1, weight=1, uniform="deck cues")
         self.current_box = card(cues, background=M.accent_soft, border=M.accent)
         self.current_box.grid(row=0, column=0, sticky="nsew")
-        self.current_caption = label(self.current_box, role="secondary.bold", fg=M.accent)
+        self.current_caption = label(self.current_box, role="label.bold", fg=M.accent)
         self.current_name = label(self.current_box, role="page")
-        self.next_box = card(cues)
+        self.next_box = card(cues, border=M.warn)
         self.next_box.grid(row=0, column=1, sticky="nsew")
-        self.next_caption = label(self.next_box, role="secondary.bold", fg=M.muted)
+        self.next_caption = label(self.next_box, role="label.bold", fg=M.warn)
         self.next_name = label(self.next_box, role="page")
         for widget in (self.current_caption, self.current_name, self.next_caption, self.next_name):
             widget.pack(anchor="w")
@@ -172,7 +172,7 @@ class PerformanceDeck:
         playback_head.grid(row=0, column=0, columnspan=3, sticky="ew")
         label(playback_head, "Playback", role="section").pack(side="left")
         # Cue progress, visible in every layout (the current / next cards fold away at 1280 x 720).
-        self.countdown = label(playback_head, role="secondary.bold", fg=M.accent)
+        self.countdown = label(playback_head, role="label.bold", fg=M.accent)
         self.countdown.pack(side="right")
         self.progress = tk.Canvas(playback, height=px(6), background=M.raised, highlightthickness=0, borderwidth=0)
         self.progress.grid(row=3, column=0, sticky="ew", pady=(px(10), 0))
@@ -233,7 +233,7 @@ class PerformanceDeck:
 
         status = tk.Frame(body, background=M.bg)
         status.grid(row=2, column=0, sticky="ew")
-        self.status_line = label(status, role="body", fg=M.warn)
+        self.status_line = label(status, role="body.bold", fg=M.warn)
         self.status_line.pack(side="left")
         # Tempo: TAP sets the effect tempo from the operator's taps (two or more), BPM shows what runs.
         self.tap_button = ttk.Button(status, text="TAP", style="Seg.Bar.TButton", width=5, command=self.tap)
@@ -348,7 +348,7 @@ class PerformanceDeck:
             self.looks_grid.columnconfigure(column, weight=1 if column < columns else 0, uniform="look" if column < columns else "")
         rows = (count + columns - 1) // columns
         for row in range(4):
-            self.looks_grid.rowconfigure(row, minsize=px(44 if self.short else 52 if rows > 2 else 69) if row < rows else 0)
+            self.looks_grid.rowconfigure(row, minsize=px(46 if self.short else 56 if rows > 2 else 69) if row < rows else 0)
 
     def rebuild_looks(self):
         self.build_looks()
@@ -843,7 +843,7 @@ class PerformanceDeck:
         # Clear distinction: a green outline while the rig is driven, the normal outline in preview.
         set_colours(self.scroll.shell, highlightbackground=M.good if output_on else M.bg,
                     highlightcolor=M.good if output_on else M.border)
-        self.paint_progress(progress)
+        self.paint_progress(progress, f"●  On stage  ·  {current[2]}" if current is not None else "Stopped  ·  no cue on stage")
         universes = sorted({f.universe for f in app.patch.fixtures.values()})
         rig = (f"{len(app.patch.fixtures)} fixture{'s' if len(app.patch.fixtures) != 1 else ''} · "
                f"{len(universes)} universe{'s' if len(universes) != 1 else ''}") if app.patch.fixtures else "No fixtures"
@@ -885,9 +885,13 @@ class PerformanceDeck:
                 return (f"Next cue follows in {at - now:.1f} s", None)
         return ("", None)
 
-    def paint_progress(self, progress):
+    def paint_progress(self, progress, idle=""):
+        """The playback card always says what playback is doing: held, fading, following, on stage or stopped."""
         text, fraction = progress
-        set_text(self.countdown, text)
+        limit = 44
+        set_text(self.countdown, text or (idle if len(idle) <= limit else idle[:limit - 1] + "…"))
+        set_colours(self.countdown, foreground=M.warn if text.startswith("HOLD") else M.accent if text else
+                    M.good if idle.startswith("●") else M.muted)
         try:
             width = self.progress.winfo_width()
         except tk.TclError:
@@ -912,11 +916,12 @@ class PerformanceDeck:
         for row, (_number, _key, _name, fade, state) in zip(self.rows, rows):
             current, upcoming = state == "On stage", state == "Next"
             background = M.accent_soft if current else M.raised
-            border = M.accent if current else M.border
+            border = M.accent if current else M.warn if upcoming else M.border
+            set_colours(row["number"], foreground=M.warn if upcoming else M.accent)
             for widget in row["widgets"]:
                 set_colours(widget, background=background)
             set_colours(row["frame"], highlightbackground=border, highlightcolor=border)
-            detail = fade + ("  ·  Current" if current else "  ·  Next" if upcoming else "")
+            detail = ("On stage  ·  " if current else "Next  ·  " if upcoming else "") + fade
             set_text(row["detail"], detail)
             if current:
                 self.cue_list.see(row["frame"])

@@ -29,7 +29,7 @@ def build_dashboard(page, app):
                command=lambda: app.select_workspace("Enterprise programmer", "Visualizer")).pack(side="left")
     ttk.Button(stage_actions, text="Edit stage (F12)", style="Compact.TButton",
                command=app.open_stage_view).pack(side="left", padx=(8, 0))
-    app.dashboard_stage = tk.Canvas(stage, width=300, height=300, background="#0a1520", highlightthickness=0)
+    app.dashboard_stage = tk.Canvas(stage, width=300, height=250, background="#0a1520", highlightthickness=0)
     app.dashboard_stage.pack(fill="both", expand=True)
     cue_actions = ttk.Frame(cues)
     cue_actions.pack(side="bottom", fill="x", pady=(10, 0))
@@ -37,7 +37,7 @@ def build_dashboard(page, app):
                command=lambda: app.go_next_cue()).pack(side="left")
     ttk.Button(cue_actions, text="Open Timeline", style="Compact.TButton",
                command=lambda: app.select_workspace("Timeline")).pack(side="left", padx=(8, 0))
-    queue = ttk.Treeview(cues, columns=("name", "state"), show="tree headings", height=8)
+    queue = ttk.Treeview(cues, columns=("name", "state"), show="tree headings", height=6)
     for column, text, width, stretch in (("#0", "Cue", 48, False), ("name", "Name", 120, True), ("state", "State", 96, False)):
         queue.heading(column, text=text, anchor="w")
         queue.column(column, width=width, minwidth=40, stretch=stretch)

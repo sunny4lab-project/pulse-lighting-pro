@@ -177,13 +177,13 @@ def keep_inside(widths, total, keep, minimum=120):
     return widths
 
 
-PAGE_MIN = 800                      # Figma px
+PAGE_MIN = 560                      # Figma px
 
 
 def build_fixture_console(page, app, open_patch):
     density = {"compact": False}
     page.columnconfigure(0, weight=1)
-    page.rowconfigure(2, weight=1)
+    page.rowconfigure(3, weight=1)
     heading = ttk.Frame(page)
     heading.grid(row=0, column=0, sticky="ew")
     actions = workspace_header(heading, "Control / Fixture management", "Fixtures",
@@ -221,11 +221,44 @@ def build_fixture_console(page, app, open_patch):
         width=round(PAGE_MIN * ds.SYSTEM.scale)))
     upper = ttk.Panedwindow(page, orient="horizontal")
     upper.grid(row=1, column=0, sticky="nsew", pady=(0, 10))
-    library = card(upper, "Fixture library")
+    # On a narrow page (1280 x 720 at 150 %) the controls get the full width and the library and the inspector
+    # stand side by side under them, instead of three squeezed panes that scrolled sideways. They belong to the
+    # page, so either row can hold them.
+    aside = ttk.Panedwindow(page, orient="horizontal")
+    library = card(page, "Fixture library")
     details = card(upper, "Fixture controls")
-    properties = card(upper, "Patch inspector")
-    for panel, weight in ((library, 2), (details, 5), (properties, 3)):
-        upper.add(panel, weight=weight)
+    properties = card(page, "Patch inspector")
+    panes = {"narrow": None}
+
+    def arrange_panes(_event=None):
+        width = page.master.winfo_width()
+        narrow = 1 < width < 900 * ds.SYSTEM.scale
+        if narrow == panes["narrow"]:
+            return
+        first = panes["narrow"] is None
+        panes["narrow"] = narrow
+        for host in (upper, aside):
+            for pane in host.panes():
+                host.forget(pane)
+        if narrow:
+            upper.add(details, weight=1)
+            aside.add(library, weight=1)
+            aside.add(properties, weight=1)
+            aside.grid(row=2, column=0, sticky="ew", pady=(0, 10))
+        else:
+            aside.grid_remove()
+            for panel, weight in ((library, 2), (details, 5), (properties, 3)):
+                upper.add(panel, weight=weight)
+        for panel in (library, properties):
+            panel.lift()
+        if not first:
+            laid_out.clear()
+            for host in (upper, aside):
+                if host.winfo_width() > 1 and host.winfo_manager():
+                    fit_panels(SimpleNamespace(widget=host, width=host.winfo_width()))
+    arrange_panes()
+    page.master.bind("<Configure>", arrange_panes, add="+")
+    ds.SYSTEM.listeners.append(lambda kind: kind == "scale" and page.winfo_exists() and arrange_panes())
 
     controls_title = details.head.winfo_children()[0]
 
@@ -262,8 +295,8 @@ def build_fixture_console(page, app, open_patch):
     small = tk.PhotoImage(master=library, width=min(art.width(), 232), height=76)
     left, upper_edge = max(0, (art.width() - small.width()) // 2), 20
     small.tk.call(small, "copy", art, "-from", left, upper_edge, left + small.width(), upper_edge + 76)
-    medium = tk.PhotoImage(master=library, width=small.width(), height=min(art.height(), 170))
-    medium.tk.call(medium, "copy", art, "-from", left, 0, left + medium.width(), medium.height())
+    medium = tk.PhotoImage(master=library, width=small.width(), height=min(art.height(), 124))
+    medium.tk.call(medium, "copy", art, "-from", left, 12, left + medium.width(), 12 + medium.height())
     artwork = ttk.Label(library.body, image=medium, anchor="center")
     artwork.images = {False: medium, True: small}
     summary = ttk.Label(library.body, wraplength=290, justify="left")
@@ -398,11 +431,13 @@ def build_fixture_console(page, app, open_patch):
 
     # -- Fixture inventory ---------------------------------------------------------------------
     fixtures = card(page, "Fixture inventory")
-    fixtures.grid(row=2, column=0, sticky="nsew")
+    fixtures.grid(row=3, column=0, sticky="nsew")
     # The row is placed, so its fourteen buttons wrap in a narrow window instead of widening the page;
     # the shelf only follows its height.
-    shelf = ttk.Frame(fixtures.body, height=30)
-    shelf.pack(side="top", fill="x", pady=(0, 6))
+    inventory_count = tk.Label(fixtures.head, background=PANEL, foreground=ACCENT, font=str(ds.font("card")))
+    inventory_count.pack(side="left", padx=(8, 18))
+    shelf = ttk.Frame(fixtures.head, height=30)          # on the card's title line: more rows of the table show
+    shelf.pack(side="left", fill="x", expand=True)
     tools = fluid_text.flow(ttk.Frame(shelf), shown=page.winfo_ismapped)
     fitting.append(tools._fluid_refit)
     tools.place(x=0, y=0, relwidth=1)
@@ -421,8 +456,6 @@ def build_fixture_console(page, app, open_patch):
     # page scrolled sideways and the inspector sat off-screen.
     upper.configure(width=640)
     lower.configure(width=640)
-    inventory_count = tk.Label(fixtures.head, background=PANEL, foreground=ACCENT, font=("Segoe UI", 10, "bold"))
-    inventory_count.pack(side="left", padx=(6, 18))
     columns = ("Name", "Type", "Universe", "Address", "Channels", "Group", "Status")
     table = ttk.Treeview(listing, columns=columns, height=6, selectmode="extended")
     table.heading("#0", text="Fixture ID")
@@ -469,8 +502,6 @@ def build_fixture_console(page, app, open_patch):
 
     # Selection tools: ordered selection (odd/even, halves, mirror order), cloning and a
     # temporary Highlight override. One compact row with the inventory actions (Figma 85:2069).
-    tool_labels = {"First half": "1st ½", "Second half": "2nd ½", "Outside in": "Out→In",
-                   "Centre out": "In→Out"}
 
     def select_with(tool):
         current = list(app.programmer_targets()) if app.programmer_selected.get() else []
@@ -478,10 +509,17 @@ def build_fixture_console(page, app, open_patch):
         app.set_selection(selection.apply_tool(tool, current, pool))
         refresh()
 
-    for tool in selection.TOOLS:
-        label = tool_labels.get(tool, tool)
-        ttk.Button(tools, text=label, width=len(label) + 1, style="Compact.TButton",
-                   command=lambda t=tool: select_with(t)).pack(side="left", padx=(0, 3))
+    # The five everyday choices are keys; halves and orders are one menu, so the row stays readable.
+    everyday = ("All", "None", "Invert", "Odd", "Even")
+    for tool in everyday:
+        ttk.Button(tools, text=tool, width=0, style="Compact.TButton",
+                   command=lambda t=tool: select_with(t)).pack(side="left", padx=(0, 6))
+    from workspace_layout import menu_button
+    order_button = menu_button(tools, "Halves & order", lambda: [
+        (tool, lambda t=tool: select_with(t)) for tool in selection.TOOLS if tool not in everyday],
+        style="Compact.TButton")
+    order_button.configure(width=0)
+    order_button.pack(side="left", padx=(0, 18))
 
     def clone_selected():
         chosen = list(app.programmer_targets()) if app.programmer_selected.get() else []
@@ -520,7 +558,7 @@ def build_fixture_console(page, app, open_patch):
         app.refresh_table()
         status_line.configure(text=f"Copied {chosen[0]}'s values to {len(chosen) - 1} fixture(s).")
 
-    highlight_button = ttk.Button(tools, text="Highlight", width=10, style="Compact.TButton")
+    highlight_button = ttk.Button(tools, text="Highlight", width=0, style="Compact.TButton")
 
     def toggle_highlight():
         if getattr(app, "highlight", None):
@@ -530,12 +568,12 @@ def build_fixture_console(page, app, open_patch):
         set_options(highlight_button, style="Active.Compact.TButton" if app.highlight else "Compact.TButton")
 
     highlight_button.configure(command=toggle_highlight)
-    export_button = ttk.Button(tools, text="Export", width=7, style="Compact.TButton")
-    for button in (ttk.Button(tools, text="Clone", width=6, style="Compact.TButton", command=clone_selected),
-                   ttk.Button(tools, text="Copy values", width=12, style="Compact.TButton",
+    export_button = ttk.Button(tools, text="Export", width=0, style="Compact.TButton")
+    for button in (ttk.Button(tools, text="Clone", width=0, style="Compact.TButton", command=clone_selected),
+                   ttk.Button(tools, text="Copy values", width=0, style="Compact.TButton",
                               command=copy_from_first),
                    highlight_button, export_button):
-        button.pack(side="left", padx=(0, 3))
+        button.pack(side="left", padx=(0, 6))
     app.select_with, app.clone_selected, app.copy_from_first = select_with, clone_selected, copy_from_first
     app.toggle_highlight = toggle_highlight
 
@@ -578,7 +616,7 @@ def build_fixture_console(page, app, open_patch):
         refresh()
 
     add_target = tk.Label(presets.head, text="+ Target", background="#102131", foreground=TEXT,
-                          font=("Segoe UI", 8), padx=8, pady=2, cursor="hand2")
+                          font=str(ds.font("button")), padx=12, pady=5, cursor="hand2")
     add_target.pack(side="right")
     add_target.bind("<Button-1>", lambda _: edit_target())
     stage_caption = ttk.Label(presets.body, style="Muted.TLabel")
@@ -627,13 +665,17 @@ def build_fixture_console(page, app, open_patch):
         if width < 2 or laid_out.get(event.widget) == width:
             return
         laid_out[event.widget] = width
-        if event.widget is upper:
+        if event.widget is aside:
+            edges = [0, width // 2, width]
+            widths = [width // 2, width - width // 2]
+        elif event.widget is upper and panes["narrow"]:
+            return
+        elif event.widget is upper:
             # Figma 85:1957: library 258, controls 674, inspector 332.
-            image = artwork.images[width < 1150 or page.master.winfo_height() < 760]
+            image = artwork.images[width < 1150 or page.master.winfo_height() < 760 * ds.SYSTEM.scale]
             if str(artwork.cget("image")) != str(image):
                 artwork.configure(image=image)
-            edges = [0, round(width * .204), round(width * .737), width]
-            import design_system as ds
+            edges = [0, round(width * .215), round(width * .737), width]
             scale = max(1.0, ds.SYSTEM.scale)
             widths = keep_inside([right - left for left, right in zip(edges, edges[1:])], width,
                                  [(2, properties.winfo_reqwidth()), (0, round(204 * scale))],
@@ -650,6 +692,7 @@ def build_fixture_console(page, app, open_patch):
 
     upper.bind("<Configure>", fit_panels)
     lower.bind("<Configure>", fit_panels)
+    aside.bind("<Configure>", fit_panels)
 
     def clear_selection():
         app.group_selection = set()
@@ -990,6 +1033,7 @@ def build_fixture_console(page, app, open_patch):
             open_patch_button.configure(text="Open Patch Manager", style="TButton")
             apply.grid_configure(row=12, column=0, columnspan=2, padx=0)
             open_patch_button.grid_configure(row=13, column=0, columnspan=2, padx=0)
+        table.configure(height=4 if compact else 6)
         stage_caption.pack_configure(pady=(0, 3 if compact else 6))
         heading.winfo_children()[0].configure(padding=(8, 0, 8, 2) if compact else (8, 4, 8, 8))
         if compact:

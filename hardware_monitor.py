@@ -70,7 +70,7 @@ class OutputMonitor:
         body = tk.Frame(self.frame, background=M.panel)
         body.pack(fill="both", expand=True, pady=(px(10), 0))
         self.canvas = tk.Canvas(body, background=M.panel, highlightthickness=0, borderwidth=0,
-                                width=px(300), height=px(228))
+                                width=px(300), height=px(250))
         self.canvas.pack(side="left", fill="both", expand=True)
         side = self.side = ui_kit.outlined(body, background=M.panel, highlightthickness=1, highlightbackground=M.border,
                                     padx=px(16), pady=px(14), width=px(272))
@@ -110,7 +110,7 @@ class OutputMonitor:
         px = self._px
         try:
             self.frame.configure(padx=px(17), pady=px(16))
-            self.canvas.configure(height=px(228))
+            self.canvas.configure(height=px(250))
             self.side.configure(width=px(272), padx=px(16), pady=px(14))
             self.side_width.configure(width=px(240))
             for widget in (self.slot_name, self.slot_facts, self.confirm, self.stats):
@@ -124,7 +124,7 @@ class OutputMonitor:
         width = max(self._px(300), self.canvas.winfo_width())
         gap = self._px(6)
         cell_w = (width - gap * (self.COLUMNS - 1)) / self.COLUMNS
-        cell_h = self._px(53)
+        cell_h = self._px(58)
         return width, gap, cell_w, cell_h
 
     def layout(self):
@@ -136,14 +136,14 @@ class OutputMonitor:
         if not self.cells:
             for index in range(self.PAGE):
                 self.cells.append(self.canvas.create_rectangle(0, 0, 1, 1, fill=M.raised, outline=M.border))
-                self.numbers.append(self.canvas.create_text(0, 0, text="", fill=M.muted, font=font("secondary")))
-                self.texts.append(self.canvas.create_text(0, 0, text="0", fill=M.text, font=font("value")))
+                self.numbers.append(self.canvas.create_text(0, 0, text="", fill=M.muted, font=font("body")))
+                self.texts.append(self.canvas.create_text(0, 0, text="0", fill=M.text, font=font("subheading")))
             self.marker = self.canvas.create_rectangle(0, 0, 1, 1, outline=M.accent, width=2)
         for index in range(self.PAGE):
             row, column = divmod(index, self.COLUMNS)
             x0, y0 = column * (cell_w + gap), row * (cell_h + gap)
             self.canvas.coords(self.cells[index], x0 + 1, y0 + 1, x0 + cell_w - 1, y0 + cell_h - 1)
-            self.canvas.coords(self.numbers[index], x0 + cell_w / 2, y0 + cell_h * .28)
+            self.canvas.coords(self.numbers[index], x0 + cell_w / 2, y0 + cell_h * .27)
             self.canvas.coords(self.texts[index], x0 + cell_w / 2, y0 + cell_h * .66)
         self.place_marker()
 
@@ -274,7 +274,8 @@ class OutputMonitor:
                     fill = M.bad_soft
                 else:
                     owner = owners.setdefault(label.fixture, len(owners))
-                    fill = M.raised if owner % 2 == 0 else M.control
+                    # Two shades tell neighbouring fixtures apart; a channel with a level is lit.
+                    fill = M.accent_soft if value else M.raised if owner % 2 == 0 else M.control
                 text = f"{round(value * 100 / 255)}" if percent else str(value)
                 shown = (fill, f"{slot + 1:03}", text, "normal", value > 0)
             if self.shown[index] != shown:
@@ -286,7 +287,7 @@ class OutputMonitor:
                     self.canvas.itemconfigure(self.cells[index], fill=shown[0], outline=M.border)
                     self.canvas.itemconfigure(self.numbers[index], text=shown[1])
                     self.canvas.itemconfigure(self.texts[index], text=shown[2],
-                                              fill=M.accent if shown[4] else M.text)
+                                              fill=M.accent if shown[4] else M.muted)
         self.prev_button.state(["!disabled"])
         self.next_button.state(["!disabled"])
 

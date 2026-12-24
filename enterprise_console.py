@@ -29,6 +29,7 @@ from fixture_attributes import set_position, set_attributes
 from playback_mix import mix_levels
 from virtual_beams import DEFAULT_CALIBRATION, aim_angles, beam_color, beam_state, calibration, draw_effects, optical_profile
 import stage3d
+import stage_glyphs
 import gpu_stage
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
 
@@ -149,7 +150,7 @@ class EnterpriseConsole(FullStudio):
         body=ttk.Frame(panel); body.grid(row=1,column=0,sticky="nsew")
         left_column=ui_kit.Panel(body,text="Groups & fixtures",padding=(8,8))
         left_column.pack(side="left",fill="y",padx=4)
-        _shell,left=scroll_column(left_column,"left",236)
+        _shell,left=scroll_column(left_column,"left",276)
         self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
         self.groups.pack(fill="x",pady=(0,4))
         self.fixture_pool=FixturePool(left,self)
@@ -233,7 +234,7 @@ class EnterpriseConsole(FullStudio):
         self.visualizer_panels=VisualizerPanels(self,body,stage_panel.shell,camera_bar)
         right_column=ui_kit.Panel(body,text="Attributes",padding=(8,8))
         right_column.pack(side="right",fill="y",padx=4,before=stage_panel)
-        _shell,right=scroll_column(right_column,"right",300)
+        _shell,right=scroll_column(right_column,"right",336)
         self.attributes={}
         self.movement_limits={}
         self.attribute_panel=AttributePanel(right,self)
@@ -262,7 +263,8 @@ class EnterpriseConsole(FullStudio):
         lower._own_layout=True
         executor_card=ui_kit.Panel(lower,text="Executors")
         executor_card.grid(row=0,column=0,sticky="nsew")
-        bottom=ttk.Frame(executor_card); bottom.pack(fill="x",pady=(0,8))
+        # Bank, master and fade share the card's title line: the stage and the attributes get that height.
+        bottom=ttk.Frame(executor_card.head); bottom.pack(side="left",fill="x",expand=True,padx=(20,0))
         ttk.Label(bottom,text="Bank",style="Muted.TLabel").pack(side="left",padx=(0,6))
         ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=5).pack(side="left")
         ttk.Label(bottom,text="Grand master",style="Muted.TLabel").pack(side="left",padx=(14,6))
@@ -884,10 +886,22 @@ class EnterpriseConsole(FullStudio):
         current=card(grid,"Current show"); current.grid(row=0,column=0,sticky="nsew",padx=(0,6),pady=(0,8))
         body=current.body
         self.show_title=ttk.Label(body,text="Unsaved show",style="Metric.TLabel"); self.show_title.pack(anchor="w")
-        self.show_summary=ttk.Label(body,style="Muted.TLabel"); self.show_summary.pack(anchor="w",pady=(0,6))
-        # width=1: a long folder path wraps in its card instead of pushing the four cards into one column
-        self.show_status=wrap_in(ttk.Label(body,text='Unsaved local show',justify="left",width=1),body,margin=30)
-        self.show_status.pack(anchor="w",fill="x")
+        self.show_state=ttk.Label(body,text="Not saved yet",style="ShowState.Warn.TLabel"); self.show_state.pack(anchor="w",pady=(2,8))
+        self.show_summary=ttk.Label(body,style="FactValue.TLabel"); self.show_summary.pack(anchor="w",pady=(0,4))
+        self.show_status=ttk.Label(body,text='Unsaved local show')       # full path and messages, for tools
+        def file_facts(parent,names):
+            # width=1: a long name or folder wraps in its card instead of pushing the cards into one column
+            table=ttk.Frame(parent); table.pack(fill="x",pady=(2,4)); table.columnconfigure(1,weight=1)
+            made={}
+            for row,name in enumerate(names):
+                ttk.Label(table,text=name,style="Fact.TLabel").grid(row=row,column=0,sticky="nw",pady=3)
+                value=ttk.Label(table,style="FactValue.TLabel",justify="left",width=1)
+                value.grid(row=row,column=1,sticky="ew",padx=(16,0),pady=3)
+                value.bind("<Configure>",lambda e:str(e.widget.cget("wraplength"))==str(max(80,e.width-4)) or
+                           e.widget.configure(wraplength=max(80,e.width-4)))
+                made[name]=value
+            return made
+        self.show_file=file_facts(body,("File","Folder","Last saved"))
         row=ttk.Frame(body); row.pack(anchor="w",pady=(8,0))
         ttk.Button(row,text="Save show",style="Active.Compact.TButton",command=self.save_show).pack(side="left")
         ttk.Button(row,text="Save show as…",style="Compact.TButton",command=self.save_project).pack(side="left",padx=6)
@@ -897,8 +911,9 @@ class EnterpriseConsole(FullStudio):
         self.recovery_status=wrap_in(ttk.Label(body,text="Autosave starts after saving or opening a show.",
                                                justify="left"),body)
         self.recovery_status.pack(anchor="w",fill="x")
+        self.show_file.update(file_facts(body,("Autosaves","Newest","Previous file")))
         ttk.Button(body,text="Recover an autosave",style="Active.Compact.TButton",
-                   command=self.recover_project).pack(fill="x",pady=8)
+                   command=self.recover_project).pack(fill="x",pady=8,ipady=3)
         ttk.Label(body,text="Recovered shows open with Output OFF and blackout on.",style="Muted.TLabel").pack(anchor="w")
         self.autosave_project=None
         self.operator_preferences=load_preferences()
@@ -935,10 +950,42 @@ class EnterpriseConsole(FullStudio):
                     "Effect layers":str(layers),"Output":"Live" if live is not None and live.running else "Off"}
             for key,value in values.items():
                 if self.show_details[key].cget("text")!=value: self.show_details[key].configure(text=value)
+            if self.show_title.winfo_viewable(): self.refresh_show_file()
         except (tk.TclError,AttributeError):
             pass
         try: self.r.after(1500,self.refresh_show_manager)
         except tk.TclError: pass
+
+    def mark_saved(self):
+        """Remember the show as it is now (just opened or saved), to tell later whether it changed."""
+        import show_status
+        self.saved_fingerprint=show_status.fingerprint(self)
+        self.saved_checked=0
+    def refresh_show_file(self):
+        """Shows page: file, folder, saved or changed, previous file and autosaves (from the disk)."""
+        import show_status
+        found=show_status.facts(self.autosave_project)
+        live=getattr(self,"live_output",None)
+        now=time.monotonic()
+        # Comparing writes the show to a temporary file: every 4 s, only on this page, never while lights run.
+        if self.autosave_project and now>=getattr(self,"saved_checked",0) and not (live is not None and live.running):
+            self.saved_checked=now+4
+            self.show_changed=show_status.fingerprint(self)!=getattr(self,"saved_fingerprint",None)
+        if not self.autosave_project:
+            state,style=("●  Not saved yet: choose Save show","Warn") if self.patch.fixtures else ("New show","Warn")
+        elif getattr(self,"show_changed",False):
+            state,style="●  Changes not saved","Warn"
+        else:
+            state,style="●  All changes saved","Good"
+        if self.show_state.cget("text")!=state:
+            self.show_state.configure(text=state,style=f"ShowState.{style}.TLabel")
+        versions=found["versions"]
+        texts={"File":found["file"] or "No file yet","Folder":found["folder"] or "—",
+               "Last saved":found["saved"] or "Never","Autosaves":f"{versions} kept" if versions else "None yet",
+               "Newest":found["newest"] or "—",
+               "Previous file":f"Kept, from {found['backup']}" if found["backup"] else "None yet"}
+        for name,text in texts.items():
+            if self.show_file[name].cget("text")!=text: self.show_file[name].configure(text=text)
 
     def store_next_cue(self):
         """Store cue (Programmer heading): record into the first empty executor of this bank."""
@@ -1079,6 +1126,7 @@ class EnterpriseConsole(FullStudio):
             self.retire_unsaved_session("saved")
             self.autosave_due=0
             self.show_status.configure(text=f"{path} · saved {time.strftime('%H:%M:%S')}")
+            self.mark_saved()
             self.show_message=f"Saved {Path(path).name} at {time.strftime('%H:%M')}"
         except Exception as exc:
             messagebox.showerror("Save show",str(exc),parent=self.r)
@@ -1112,6 +1160,7 @@ class EnterpriseConsole(FullStudio):
                 self.autosave_due=0
                 self.show_name.set(Path(path).stem[:30])
                 self.show_status.configure(text=path)
+                self.mark_saved()
             except Exception as exc: messagebox.showerror("Save show",str(exc))
     def write_project(self,path,backup=False):
         save_show(path,self.patch,self.cues,self.positions,stage_dimensions=self.stage_dims,
@@ -1278,6 +1327,7 @@ class EnterpriseConsole(FullStudio):
                 if self.autosave_project is not None:
                     self.retire_unsaved_session("replaced")
                 self.autosave_due=0
+                self.mark_saved()
                 if recovery:
                     self.recovery_status.configure(text="Recovered preview. Save as a new show to resume autosave.")
                 return True
@@ -1593,12 +1643,12 @@ class EnterpriseConsole(FullStudio):
         views=(("3D","Perspective"),("Top","Top"),("Front","Front"))
         buttons={}
         for value,label in views:
-            buttons[value]=ttk.Button(toolbar,text=label,style="Compact.TButton",
+            buttons[value]=ttk.Button(toolbar,text=label,style="Compact.TButton",width=0,
                                       command=lambda v=value:self.stage_view.set(v))
             buttons[value].pack(side="left",padx=(0,6))
-        fit=ttk.Button(toolbar,text="Fit stage",style="Compact.TButton",command=self.fit_stage)
+        fit=ttk.Button(toolbar,text="Fit stage",style="Compact.TButton",width=0,command=self.fit_stage)
         fit.pack(side="right")
-        grid=ttk.Button(toolbar,text="Grid",style="Compact.TButton",
+        grid=ttk.Button(toolbar,text="Grid",style="Compact.TButton",width=0,
                         command=lambda:self.stage_grid.set(not self.stage_grid.get()))
         grid.pack(side="right",padx=(0,6))
         zoom_out=ttk.Button(camera_bar,text="−",width=3,style="Compact.TButton",command=lambda:self.zoom_stage(1/1.25))
@@ -1608,7 +1658,7 @@ class EnterpriseConsole(FullStudio):
         zoom_in=ttk.Button(camera_bar,text="+",width=3,style="Compact.TButton",command=lambda:self.zoom_stage(1.25))
         zoom_in.pack(side="left")
         # Figma 88:1186: the Visualizer's stage design (plan, stage size, placement, targets)
-        design=ttk.Button(camera_bar,text="Stage design…",style="Compact.TButton",
+        design=ttk.Button(toolbar,text="Stage design…",style="Compact.TButton",width=0,
                           command=lambda:self.select_workspace("Stage Design","Visualizer"))
         design.pack(side="right")
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
@@ -1617,7 +1667,7 @@ class EnterpriseConsole(FullStudio):
         self.stage_toolbar_parts={"toolbar":toolbar,"grid":grid,"fit":fit,"zoom_out":zoom_out,
                                   "zoom_in":zoom_in,"zoom_label":self.stage_zoom_label,"design":design}
         # a narrow stage pane (Programmer at 1366 px) keeps every control with shorter captions
-        fluid_text.short_texts(toolbar,{fit:"Fit",grid:"Grid"},{buttons["3D"]:"3D"})
+        fluid_text.short_texts(toolbar,{fit:"Fit",design:"Design…"},{buttons["3D"]:"3D"})
         captions={"3D":"Perspective camera · drag to orbit · Shift-drag to pan · scroll to zoom",
                   "Top":"Top plan · drag fixtures to position · Shift-drag to pan",
                   "Front":"Front elevation · height from fixture mounting"}
@@ -1929,9 +1979,13 @@ class EnterpriseConsole(FullStudio):
             else:
                 draw_effects(c,x,y,min(w,h)*camera[1],state,values,elapsed,strobe,optics=optics)
             marker,color,lit=self.stage_markers[f.name]
-            if scene is None and bool(level)!=lit:
-                c.itemconfigure(marker,fill=color if level else "#263648")
-                self.stage_markers[f.name]=(marker,color,bool(level))
+            if scene is None:
+                # The lens shows the light it gives (its group's colour when the fixture has no colour of its own).
+                rgb=tuple(state[4])
+                lens=("#263648" if not level else color if not any(rgb) else beam_color(rgb,max(.45,state[3])))
+                if lens!=lit:
+                    c.itemconfigure(marker,fill=lens)
+                    self.stage_markers[f.name]=(marker,color,lens)
         if pool is not None:
             pool.end()
         if scene is not None:
@@ -1989,7 +2043,7 @@ class EnterpriseConsole(FullStudio):
             if not compact:
                 pending.append((x+9,y,stage3d.short_label(name)))
             self.stage_hits.append((name,x,y))
-            self.stage_markers[name]=(marker,color,False)
+            self.stage_markers[name]=(marker,color,None)
         for x,y,text in pending:            # labels last, clear of every marker and of each other
             stage3d.place_label(c,labels,x,y,text)
 
@@ -2022,13 +2076,14 @@ class EnterpriseConsole(FullStudio):
         if vector_room and cam.eye[1]<D:
             poly([(0,D,0),(W,D,0),(W,D,H),(0,D,H)],fill="#0b1622",outline="#22344a")
             poly([(W*.32,D,H*.34),(W*.68,D,H*.34),(W*.68,D,H*.82),(W*.32,D,H*.82)],
-                 fill="#0e223b",outline="#2a4a73")
+                 fill="#12304f",outline="#3d6796")
         for x in (0,W) if vector_room else ():
             line((x,0,0),(x,D,0),fill="#22344a")
             line((x,D,0),(x,D,H),fill="#22344a")
             line((x,D,H),(x,D*.55,H),fill="#1a2838",dash=(3,4))
         if cam.eye[2]>0 and not gpu:
-            poly([(0,0,0),(W,0,0),(W,D,0),(0,D,0)],fill="#0f1b28",outline="#405369")
+            poly([(0,0,-.35),(W,0,-.35),(W,0,0),(0,0,0)],fill="#1d2d3f",outline="#405369")
+            poly([(0,0,0),(W,0,0),(W,D,0),(0,D,0)],fill="#13202e",outline="#4d647b")
             if room:
                 poly([(W*.19,D*.26,0),(W*.81,D*.26,0),(W*.81,D*.74,0),(W*.19,D*.74,0)],
                      fill="#1b2a3b",outline="#2c4058")
@@ -2038,12 +2093,23 @@ class EnterpriseConsole(FullStudio):
                     line((0,D*i/8,0),(W,D*i/8,0),fill="#1d2d3f")
         compact=w<320
         if not compact:
-            c.create_text(w/2,16,text=f"PERSPECTIVE / {W:g} × {D:g} × {H:g} m",fill="#a9bed5",tags=layout)
+            c.create_text(w-10,8,anchor="ne",text=f"{W:g} × {D:g} × {H:g} m",fill="#8ba5bc",
+                          font=("Segoe UI",8),tags=layout)
         self.stage_hits=[None]*len(placements)
         self.stage_world=[None]*len(placements)
         self.stage_markers={}
         rows=max(1,(len(placements)+7)//8)
         projected=[]
+        if not compact and vector_room:
+            spots=[(*(position or ((i%8+.5)/8,.12+.76*(i//8)/max(1,rows-1))),mount)
+                   for i,(_n,_g,position,mount) in enumerate(placements)]
+            for start,end in stage_glyphs.trusses(spots,self.stage_dims):
+                top,bottom,web=stage_glyphs.lattice(start,end)
+                points=[cam.project(point) for point in web]
+                if all(points):
+                    c.create_line(*[v for point in points for v in point[:2]],fill="#3c5166",tags=layout)
+                for a,b in (top,bottom):
+                    line(a,b,fill="#6b839b",width=2)
         for index,(name,group,position,mount) in enumerate(placements):
             px,py=position or ((index%8+.5)/8,.12+.76*(index//8)/max(1,rows-1))
             elevation=mount[0] if mount else 0
@@ -2056,21 +2122,24 @@ class EnterpriseConsole(FullStudio):
             if point is None:
                 marker=c.create_oval(-20,-20,-10,-10,tags="preview-marker")
                 self.stage_hits[index]=(name,-10000,-10000)
-                self.stage_markers[name]=(marker,color,False)
+                self.stage_markers[name]=(marker,color,None)
                 continue
             x,y,_=point
             px,py,elevation=self.stage_world[index]
             if elevation>.05 and not gpu:
                 line(stage3d.world_point(px,py,elevation,self.stage_dims),
                      stage3d.world_point(px,py,0,self.stage_dims),fill="#22344a",dash=(2,3))
-            radius=2 if compact else max(3,min(8,cam.scale_at(depth)*.13))
+            radius=2 if compact else max(4.5,min(12,cam.scale_at(depth)*.15))
+            if not compact and not gpu:
+                stage_glyphs.moving_head(c,x,y,radius,hanging=stage_glyphs.hangs(placements[index][3],H),
+                                         body="#5b7188",tags="preview-marker")
             marker=c.create_oval(x-radius,y-radius,x+radius,y+radius,fill="" if gpu else "#263648",
                                  outline=color,width=1 if compact else 1.5,tags="preview-marker")
             labels.append((x-radius,y-radius,x+radius,y+radius))
             if not compact:
-                pending.append((x+radius+2,y,stage3d.short_label(name)))
+                pending.append((x+radius*1.6+3,y,stage3d.short_label(name)))
             self.stage_hits[index]=(name,x,y)
-            self.stage_markers[name]=(marker,color,False)
+            self.stage_markers[name]=(marker,color,None)
         for x,y,text in pending:            # labels last, clear of every marker and of each other
             stage3d.place_label(c,labels,x,y,text)
 
@@ -2211,10 +2280,12 @@ class EnterpriseConsole(FullStudio):
         radius=cam.scale_at(end[2])*radius_m
         # Tk has no alpha. Stipple gives see-through beams where Tk supports it (not macOS);
         # elsewhere the dim outer layers keep the stage readable.
-        for layer,(spread,gain,stipple) in enumerate(((1+softness*.5,.35,"gray25"),(.6,.55,"gray50"),(.22,.9,""))):
-            r=radius*spread
-            points=(start[0],start[1],end[0]+nx*r,end[1]+ny*r,end[0]-nx*r,end[1]-ny*r)
-            fill=beam_color(rgb,brightness*gain)
+        lens=max(1.0,min(5.0,cam.scale_at(start[2])*.07))
+        core=tuple(channel+(1-channel)*.35 for channel in rgb)
+        for layer,(spread,gain,stipple) in enumerate(((1+softness*.5,.34,"gray25"),(.62,.62,"gray50"),(.24,1.0,""))):
+            r=radius*spread; r0=lens*spread
+            points=(start[0]+nx*r0,start[1]+ny*r0,end[0]+nx*r,end[1]+ny*r,end[0]-nx*r,end[1]-ny*r,start[0]-nx*r0,start[1]-ny*r0)
+            fill=beam_color(core if layer==2 else rgb,brightness*gain)
             if pool is not None:
                 pool.polygon((index,layer),points,fill,stipple if BEAM_STIPPLE else "")
             else:

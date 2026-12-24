@@ -31,19 +31,19 @@ DEFAULT_THEME, DEFAULT_SCALE = "Midnight", 100
 # Type scale, Figma pixels at 100 %: the approved Effects frame (53:1120). Larger text is the operator's
 # text size (100-200 %), never a page's own choice.
 TYPE = {
-    "secondary": (12, "normal"), "secondary.bold": (12, "semibold"),
-    "body": (13, "normal"), "body.bold": (13, "semibold"),
-    "label": (13, "medium"), "label.bold": (13, "semibold"),
-    "field": (12, "medium"),
-    "tag": (10.5, "bold"), "tag.plain": (10.5, "medium"),
-    "button": (13, "semibold"),
-    "card": (14.5, "bold"),
-    "section": (15, "bold"),
-    "value": (16, "semibold"),
+    "secondary": (13, "normal"), "secondary.bold": (13, "semibold"),
+    "body": (14, "normal"), "body.bold": (14, "semibold"),
+    "label": (14, "medium"), "label.bold": (14, "semibold"),
+    "field": (14, "medium"),
+    "tag": (12, "bold"), "tag.plain": (12, "medium"),
+    "button": (14, "semibold"),
+    "card": (16, "bold"),
+    "section": (17, "bold"),
+    "value": (17, "semibold"),
     "subheading": (18, "bold"),
-    "metric": (22, "bold"),
+    "metric": (24, "bold"),
     "page": (28, "bold"),
-    "display": (30, "bold"),
+    "display": (28, "bold"),
 }
 # Inter's Medium and Semi Bold are families of their own to Tk, which only knows normal and bold.
 WEIGHT_FAMILY = {"medium": ("Inter Medium", "normal"), "semibold": ("Inter SemiBold", "bold")}
@@ -90,8 +90,8 @@ DRAWN = Theme("Drawn", "Colours as written in the pages",
 THEMES = {
     # The approved Effects frame (Figma 53:1120): near-black navy, thin slate outlines, cyan.
     "Midnight": Theme("Midnight", "Navy and cyan",
-                      bg="#080f18", panel="#0d1823", raised="#112233", control="#0a1520", border="#24394a",
-                      muted="#a1b4c6", text="#edf6fd", accent="#57e3ec", accent_text="#05202b",
+                      bg="#070d15", panel="#0f1c29", raised="#17293b", control="#0a141f", border="#2e475b",
+                      muted="#b0c1d0", text="#f1f8fe", accent="#57e3ec", accent_text="#05202b",
                       accent_soft="#153541", accent_soft_text="#55ebf0", good="#49e8a3", warn="#f0bd76",
                       bad="#ff8a9a", bad_soft="#3d1620", blackout="#b82f4a"),
     # Figma 80:1036 Studio Workbench.

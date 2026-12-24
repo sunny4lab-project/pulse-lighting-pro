@@ -128,7 +128,7 @@ class FixtureControls(ttk.Frame):
         """Six tabs on one row when their captions fit, else two rows of three (1280 px windows),
         so no caption is cut."""
         buttons = list(self.tab_buttons.values())
-        need = max(b.winfo_reqwidth() for b in buttons) * len(buttons) + 6 * len(buttons)
+        need = sum(b.winfo_reqwidth() for b in buttons) + 6 * len(buttons)      # as wide as each caption
         columns = len(buttons) if event.width >= need else 3
         if getattr(self, "_tab_columns", None) == columns:
             return
@@ -137,7 +137,7 @@ class FixtureControls(ttk.Frame):
             button.grid_configure(row=index // columns, column=index % columns, pady=(0, 4 if columns < 6 else 0))
         for index in range(len(buttons)):
             self.tab_bar.columnconfigure(index, weight=1 if index < columns else 0,
-                                         uniform="tab" if index < columns else "")
+                                         uniform="tab" if index < columns < 6 else "")
 
     def __init__(self, parent, app):
         super().__init__(parent)
@@ -148,9 +148,9 @@ class FixtureControls(ttk.Frame):
         bar = self.tab_bar = ttk.Frame(self)
         bar.pack(fill="x", pady=(0, 8))
         for index, name in enumerate(TABS):
-            button = ttk.Button(bar, text=name, style="Compact.TButton", command=lambda n=name: self.show_tab(n))
+            button = ttk.Button(bar, text=name, style="Compact.TButton", width=0, command=lambda n=name: self.show_tab(n))
             button.grid(row=0, column=index, sticky="ew", padx=(0, 6))
-            bar.columnconfigure(index, weight=1, uniform="tab")
+            bar.columnconfigure(index, weight=1)
             self.tab_buttons[name] = button
         bar.bind("<Configure>", self.fit_tabs, add="+")
         self.pages = {name: ttk.Frame(self) for name in TABS}

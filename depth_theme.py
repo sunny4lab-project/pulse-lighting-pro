@@ -152,7 +152,8 @@ NEUTRAL = ("raised", "border")
 QUIET = ("panel", "panel")
 SOFT = ("accent_soft", "line")
 STRONG = ("accent", "accent")
-STOP = ("blackout", ("blackout", "text", .12))
+STOP = (("panel", "blackout", .55), "blackout")              # ready: a red key
+STOPPED = ("blackout", "text")                               # blackout is on: full red with a bright outline
 BUTTONS = {
     "TButton": NEUTRAL, "Bar.TButton": NEUTRAL, "Mode.TButton": NEUTRAL, "Step.TButton": NEUTRAL,
     "Nav.TButton": QUIET, "Tile.TButton": ("control", "border"),
@@ -161,10 +162,11 @@ BUTTONS = {
     "Tight.Active.Deck.TButton": SOFT, "Active.Key.TButton": SOFT, "Active.Step.TButton": SOFT,
     "Go.TButton": STRONG, "Big.Go.TButton": STRONG, "Primary.TButton": STRONG, "Primary.Big.TButton": STRONG,
     "Primary.Key.TButton": STRONG, "Primary.Compact.TButton": STRONG,
-    "Blackout.TButton": STOP,
+    "Blackout.TButton": STOP, "Active.Blackout.TButton": STOPPED, "Now.Compact.TButton": SOFT,
+    "On.Bar.TButton": (("panel", "good", .22), "good"), "Wait.Bar.TButton": (("panel", "warn", .18), "warn"),
 }
 # The surface a button's corners are blended into.
-ON_BAR = {"Bar.TButton", "Active.Bar.TButton", "Mode.TButton", "Active.Mode.TButton", "Go.TButton", "Blackout.TButton",
+ON_BAR = {"Bar.TButton", "Active.Bar.TButton", "Mode.TButton", "Active.Mode.TButton", "Go.TButton", "Blackout.TButton", "Active.Blackout.TButton", "On.Bar.TButton", "Wait.Bar.TButton",
           "Nav.TButton", "Active.Nav.TButton"}
 
 
@@ -253,18 +255,18 @@ def apply_depth(root, style, **_legacy):
 
     def trough(across):
         def draw(c):
-            size, middle = 16, 7
+            size, middle = 24, 10
             rows = [[None] * size for _ in range(size)]
             for i in range(size):
-                for j in (middle, middle + 1):
+                for j in range(middle, middle + 4):
                     y, x = (j, i) if across else (i, j)
                     rows[y][x] = c("border")
             return rows
-        return picture(root, 16, 16, draw)
+        return picture(root, 24, 24, draw)
 
     def knob(fill, ring):
-        return picture(root, 16, 16, lambda c: rounded_pixels(c(fill), c(ring), c("panel"), width=16, height=16,
-                                                              radius=8, line=2))
+        return picture(root, 24, 24, lambda c: rounded_pixels(c(fill), c(ring), c("panel"), width=24, height=24,
+                                                              radius=12, line=2))
     for orientation in ("Horizontal", "Vertical"):
         across = orientation == "Horizontal"
         element(f"Surface{orientation}.track", {"normal": trough(across)}, (2, 0, 2, 0) if across else (0, 2, 0, 2),
@@ -288,14 +290,14 @@ def apply_depth(root, style, **_legacy):
         def draw(c):
             ring = ("panel", "border", .6) if dim else "accent" if on else ("border", "text", .25)
             fill = "accent" if on and not dim else "control"
-            rows = rounded_pixels(resolve(_theme(), fill), resolve(_theme(), ring), c("panel"), width=15, height=15, radius=radius)
+            rows = rounded_pixels(resolve(_theme(), fill), resolve(_theme(), ring), c("panel"), width=18, height=18, radius=radius)
             if on:
                 ink = c("accent_text" if not dim else "muted")
-                strokes = [((3.6, 7.8), (6.4, 10.4), (11.2, 4.8))] if radius < 7 else [((7.4, 7.5), (7.6, 7.5))]
-                _stroke(rows, strokes, ink, 1.8 if radius < 7 else 5)
-            return [[None] * 21] * 2 + [[None] + row + [None] * 5 for row in rows] + [[None] * 21] * 2
-        return picture(root, 21, 19, draw)
-    for kind, radius in (("Checkbutton", 4), ("Radiobutton", 7.5)):
+                strokes = [((4.4, 9.4), (7.7, 12.6), (13.6, 5.8))] if radius < 7 else [((8.9, 9), (9.1, 9))]
+                _stroke(rows, strokes, ink, 2.1 if radius < 7 else 6)
+            return [[None] * 25] * 2 + [[None] + row + [None] * 6 for row in rows] + [[None] * 25] * 2
+        return picture(root, 25, 22, draw)
+    for kind, radius in (("Checkbutton", 5), ("Radiobutton", 9)):
         made = {"normal": box(False, radius), "selected": box(True, radius), "disabled": box(False, radius, True)}
         images[f"Surface{kind}"] = {**made, "off": box(True, radius, True)}
         style.element_create(f"Surface{kind}.indicator", "image", made["normal"],

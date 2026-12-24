@@ -8,6 +8,7 @@ upstage, which matches the Top view (audience at the top edge) and the Front
 view.
 """
 import math
+from functools import lru_cache
 
 DEFAULT_ORBIT = (0.0, 16.0)   # audience-level view, as in the Figma stage   # yaw, pitch in degrees
 PITCH_LIMITS = (5.0, 80.0)
@@ -35,10 +36,22 @@ def _dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
+@lru_cache(maxsize=32)
+def _audience_box(dims):
+    """Screen box of the whole stage from the default view, for a focal length of 1."""
+    camera = Camera.__new__(Camera)
+    camera._aim(dims, DEFAULT_ORBIT)
+    camera.near, camera.focal, camera.cx, camera.cy = .1, 1.0, 0.0, 0.0
+    width, depth, height = dims
+    points = [camera.project((x, y, z)) for x in (0, width) for y in (0, depth) for z in (0, height)]
+    points = [p for p in points if p]
+    return (min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points))
+
+
 class Camera:
     """A pinhole camera orbiting the stage centre."""
 
-    def __init__(self, dims, w, h, orbit=DEFAULT_ORBIT, zoom=1.0, offset=(0, 0)):
+    def _aim(self, dims, orbit):
         width, depth, height = dims
         yaw, pitch = (math.radians(a) for a in clamp_orbit(*orbit))
         target = (width / 2, depth / 2, height * .25)
@@ -48,9 +61,18 @@ class Camera:
         self.forward = _norm(tuple(-a for a in away))
         self.right = _norm(_cross(self.forward, (0.0, 0.0, 1.0)))
         self.up = _cross(self.right, self.forward)
-        self.focal = min(w * 1.05, h * 1.55) * zoom
-        self.cx, self.cy = w / 2 + offset[0], h / 2 + offset[1]
+
+    def __init__(self, dims, w, h, orbit=DEFAULT_ORBIT, zoom=1.0, offset=(0, 0)):
+        self._aim(dims, orbit)
         self.near = .1
+        # The stage fills the picture whatever the window's shape: measured once, from the audience view, so
+        # orbiting never changes the size.
+        self.focal, self.cx, self.cy = 1.0, 0.0, 0.0
+        left, top, right, bottom = _audience_box(dims)
+        fit = min(w * .93 / (right - left), h * .84 / (bottom - top))
+        self.focal = fit * zoom
+        self.cx = w / 2 + offset[0]
+        self.cy = h * .53 - (top + bottom) / 2 * fit * zoom + offset[1]
 
     def depth(self, point):
         return _dot(tuple(p - e for p, e in zip(point, self.eye)), self.forward)
@@ -103,7 +125,7 @@ def place_label(canvas,placed,x,y,text,gap=2):
     The label is measured as drawn (the design system sets the real font and size, which grows with
     the interface text size), so labels never overlap whatever the scale. Labels that would collide
     are left out; the markers stay, and the fixture name is still shown on hover and selection."""
-    item=canvas.create_text(x,y,text=text,anchor="w",fill="#a9bed5",font=("Segoe UI",7),tags="preview-marker")
+    item=canvas.create_text(x,y,text=text,anchor="w",fill="#d5e2ee",font=("Segoe UI",7),tags="preview-marker")
     box=canvas.bbox(item)
     if box is None:
         return True

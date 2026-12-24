@@ -24,7 +24,7 @@ def configure_console_styles(root):
     style.configure("Compact.TButton",padding=(4,2),font=("Segoe UI",8))
     style.configure("Nav.TButton",padding=(6,2),font=("Segoe UI",9))
     style.configure("Active.Nav.TButton",background="#245756",foreground="#c8f5eb")
-    style.configure("Tile.TButton",padding=(1,1),font=("Segoe UI",7),anchor="w",background=CONTROL)
+    style.configure("Tile.TButton",padding=(8,6),font=str(__import__("design_system").font("button")),anchor="w",background=CONTROL)
     style.configure("Selected.Tile.TButton",background="#245756",foreground="#c8f5eb")
     style.map("Selected.Tile.TButton",background=[("active","#316764")])
     style.configure("Mixed.Tile.TButton",background="#245756",foreground="#e9ba73")
@@ -32,12 +32,13 @@ def configure_console_styles(root):
     style.configure("Go.TButton",background="#294f51",foreground="#c8f5eb",padding=(4,2),font=("Segoe UI",8,"bold"))
     style.map("Go.TButton",background=[("active","#386b67")])
     style.configure("Executor.TFrame",background=CONTROL)
-    style.configure("Executor.TLabel",background=CONTROL,font=("Segoe UI",8))
-    style.configure("Active.Executor.TLabel",background="#245756",foreground="#c8f5eb")
-    style.configure("ExecutorIndex.TLabel",background=CONTROL,foreground=ACCENT,font=("Segoe UI",8,"bold"))
+    style.configure("Executor.TLabel",background=CONTROL,font=("Segoe UI",10))
+    style.configure("Active.Executor.TLabel",background="#245756",foreground="#c8f5eb",font=("Segoe UI",10,"bold"))
+    style.configure("ExecutorIndex.TLabel",background=CONTROL,foreground=ACCENT,font=("Segoe UI",10,"bold"))
+    style.configure("ExecutorValue.TLabel",background=CONTROL,foreground=TEXT,font=("Segoe UI",12,"bold"))
     style.configure("Section.TLabel",foreground=TEXT,font=("Segoe UI",9,"bold"))
     style.configure("Muted.TLabel",foreground=SUBTLE,font=("Segoe UI",8))
-    style.configure("Monitor.Treeview",rowheight=19)
+    style.configure("Monitor.Treeview",rowheight=28)
     style.configure("Monitor.Horizontal.TProgressbar",background=PANEL,troughcolor=PANEL)
     style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
     style.map("Blackout.TButton", background=[("active", "#b73752")])
@@ -60,7 +61,7 @@ def configure_console_styles(root):
                     background="#4fdbe3", foreground="#04222a")
     style.map("Big.Go.TButton", background=[("active", ACCENT), ("disabled", "#20414a")])
     style.configure("Status.TLabel", foreground="#e9ba73")
-    style.configure("Treeview", background=PANEL, fieldbackground=PANEL, rowheight=22, borderwidth=0)
+    style.configure("Treeview", background=PANEL, fieldbackground=PANEL, rowheight=32, borderwidth=0)
     style.map("Treeview", background=[("selected", "#245756")], foreground=[("selected", TEXT)])
     style.configure("Treeview.Heading", background=CONTROL, foreground=SUBTLE, borderwidth=0,
                     font=("Segoe UI", 8, "bold"), padding=(6, 6))
@@ -74,7 +75,7 @@ def configure_console_styles(root):
     for field in ("TEntry", "TSpinbox", "TCombobox"):
         # The arrow buttons inherit light/dark bevel colours from clam, which drew
         # them as bright empty boxes on the dark theme. Match them to the field.
-        style.configure(field, padding=(6, 4), insertcolor=TEXT, arrowsize=12,
+        style.configure(field, padding=(8, 6), insertcolor=TEXT, arrowsize=14,
                         background=CONTROL, arrowcolor=SUBTLE, lightcolor=CONTROL,
                         darkcolor=CONTROL, bordercolor=BACKGROUND)
         style.map(field, bordercolor=[("focus", ACCENT), ("!focus", BACKGROUND)],
@@ -83,7 +84,7 @@ def configure_console_styles(root):
     for orientation in ("Horizontal", "Vertical"):
         style.configure(f"{orientation}.TScale", background=PANEL, troughcolor="#1a2a3a",
                         lightcolor="#3a6f80", darkcolor="#3a6f80", bordercolor="#1a2a3a",
-                        gripcount=0, sliderlength=16, arrowsize=14)
+                        gripcount=0, sliderlength=22, arrowsize=14)
     style.configure("TNotebook", background=BACKGROUND, bordercolor=CONTROL)
     style.configure("TNotebook.Tab", background=CONTROL, foreground=SUBTLE, padding=(10, 5))
     style.map("TNotebook.Tab", background=[("selected", PANEL)],
@@ -111,17 +112,23 @@ def configure_console_styles(root):
     style.configure("SidebarGroup.TLabel", background="#0d1823", foreground=SUBTLE,
                     font=str(ds.font("tag")))
     for name in ("Bar.TButton", "Active.Bar.TButton", "Mode.TButton", "Active.Mode.TButton"):
-        style.configure(name, font=str(ds.font("button")), padding=(12, 5))
-    style.configure("Nav.TButton", font=str(ds.font("label")), padding=(7, 4), anchor="w", foreground=SUBTLE)
+        style.configure(name, font=str(ds.font("button")), padding=(12, 6))
+    style.configure("Nav.TButton", font=str(ds.font("label")), padding=(8, 5), anchor="w", foreground=SUBTLE)
     style.configure("Active.Nav.TButton", font=str(ds.font("label.bold")), anchor="w", foreground=ACCENT)
     style.configure("Active.Bar.TButton", foreground="#c8f5eb")
     style.configure("Active.Mode.TButton", foreground="#c8f5eb")
-    style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 5))
-    style.configure("Blackout.TButton", font=str(ds.font("button")), padding=(16, 5))
+    style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 7))
+    style.configure("Blackout.TButton", font=str(ds.font("label.bold")), padding=(16, 7))
     # An active key has the size of its neighbours (Figma 88:1411), so choosing one moves nothing.
     for name in ("Compact.TButton", "Active.Compact.TButton"):
-        style.configure(name, font=str(ds.font("secondary.bold")), padding=(8, 3))
-    style.configure("Primary.Compact.TButton", font=str(ds.font("secondary.bold")), padding=(12, 5), width=0)
+        style.configure(name, font=str(ds.font("button")), padding=(10, 5))
+    style.configure("Now.Compact.TButton", font=str(ds.font("button")), padding=(10, 5), foreground=ACCENT, width=0)
+    style.configure("Active.Blackout.TButton", font=str(ds.font("label.bold")), padding=(16, 7), foreground="#ffffff")
+    for name, colour in (("On.Bar.TButton", "#5de1a0"), ("Wait.Bar.TButton", "#e9ba73")):
+        style.configure(name, font=str(ds.font("button")), padding=(12, 6), foreground=colour)
+    for name, colour in (("ShowState.Good.TLabel", "#5de1a0"), ("ShowState.Warn.TLabel", "#e9ba73")):
+        style.configure(name, foreground=colour, font=str(ds.font("label.bold")))
+    style.configure("Primary.Compact.TButton", font=str(ds.font("button")), padding=(14, 7), width=0)
     # Performance Deck (Figma 80:1358): large playback keys and quick-look tiles.
     style.configure("Deck.TButton", font=str(ds.font("section")), padding=(12, 10))
     style.configure("Active.Deck.TButton", font=str(ds.font("section")), padding=(12, 10), foreground="#c8f5eb")
@@ -136,16 +143,16 @@ def configure_console_styles(root):
     style.configure("Tight.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6))
     style.configure("Tight.Active.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6), foreground="#c8f5eb")
     # Live quick-access tabs (Looks / Groups / Presets): small segmented buttons in a card heading.
-    style.configure("Seg.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(6, 3))
+    style.configure("Seg.Bar.TButton", font=str(ds.font("button")), padding=(10, 5))
     # Figma 87:2237: the second playback row (Stop, Release, Cue stack settings) is small on 1280 x 720.
-    style.configure("Small.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(6, 5))
-    style.configure("Seg.Active.Bar.TButton", font=str(ds.font("secondary.bold")), padding=(6, 3), foreground="#c8f5eb")
+    style.configure("Small.Bar.TButton", font=str(ds.font("button")), padding=(6, 5))
+    style.configure("Seg.Active.Bar.TButton", font=str(ds.font("button")), padding=(10, 5), foreground="#c8f5eb")
     style.configure("Tight.Look.TButton", font=str(ds.font("body.bold")), padding=(6, 6))
-    style.configure("Row.Look.TButton", font=str(ds.font("secondary.bold")), padding=(4, 4), justify="center")
+    style.configure("Row.Look.TButton", font=str(ds.font("button")), padding=(4, 4), justify="center")
     # Guided Setup (Figma 80:1485): primary actions, the step tabs.
     # Review frames 86:2426 and 87:1531: 36 px keys with 14 px captions.
     for name in ("Key.TButton", "Active.Key.TButton", "Primary.Key.TButton"):
-        style.configure(name, font=str(ds.font("secondary.bold")), padding=(12, 6), width=0)
+        style.configure(name, font=str(ds.font("button")), padding=(12, 7), width=0)
     style.configure("Active.Key.TButton", foreground="#c8f5eb")
     style.configure("Primary.Key.TButton", foreground="#04222a")
     style.configure("CueTitle.TLabel", font=str(ds.font("subheading")), foreground=ACCENT)
@@ -156,7 +163,7 @@ def configure_console_styles(root):
     # Page surface, footer (engine status) and the Live rehearsal note.
     style.configure("Page.TFrame", background=BACKGROUND)
     style.configure("Footer.TFrame", background="#0d1823")
-    style.configure("Footer.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("secondary.bold")))
+    style.configure("Footer.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("label.bold")))
     style.configure("FooterMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("field")))
     for tone, colour in {"Live": "#5de1a0", "Armed": "#e9ba73", "Fault": "#ff8a9a", "Off": "#e9ba73"}.items():
         style.configure(f"Footer.{tone}.TLabel", background="#0d1823", foreground=colour,
@@ -553,6 +560,19 @@ def tooltip(button,text):
     button.bind("<Destroy>",leave,add="+")
 
 
+def cue_captions(app, letters=24):
+    """("NOW  Worship", "NEXT  Sermon") for the bar: the cue on stage and the one GO brings."""
+    def name(key):
+        text = str(app.cue_names.get(key, f"Cue {key[0]}/{key[1] + 1}")) if key else ""
+        return text if len(text) <= letters else text[:letters - 1].rstrip() + "…"
+    try:
+        upcoming = app.next_cue_key()
+    except (tk.TclError, KeyError, IndexError, TypeError):
+        upcoming = None
+    return (f"NOW  {name(app.active_cue)}" if app.active_cue else "NOW  No cue",
+            f"NEXT  {name(upcoming)}" if upcoming else "NEXT  End of stack" if app.cues else "NEXT  No cues")
+
+
 def install_chrome(app, tabs, programmer, collapse):
     root = app.r
     root.configure(background=BACKGROUND)
@@ -659,8 +679,11 @@ def install_chrome(app, tabs, programmer, collapse):
     modes_row.pack(fill="x", before=tabs)
     mode_sides = {mode: ttk.Frame(modes_row, style="Modes.TFrame") for mode in ("Live", "Program", "Setup")}
     program_right = mode_sides["Program"]
-    cue_status = ttk.Button(program_right, style="Active.Compact.TButton",
+    cue_status = ttk.Button(program_right, style="Now.Compact.TButton", width=0,
                             command=lambda: app.select_workspace("Show Control"))
+    next_status = ttk.Button(program_right, style="Compact.TButton", width=0,
+                             command=lambda: app.select_workspace("Show Control"))
+    app.cue_status, app.next_status = cue_status, next_status
     output_message = ttk.Label(program_right, style="Muted.TLabel", anchor="e")
     live_right = mode_sides["Live"]
     rehearsal = ttk.Label(live_right, style="Rehearsal.TLabel")
@@ -752,10 +775,12 @@ def install_chrome(app, tabs, programmer, collapse):
             if state == getattr(app, "_painted_output", None):
                 return                  # unchanged: no configure (each one repaints on macOS)
             app._painted_output = state
-            output_button.configure(text="Output: ON" if live.running else
-                                    "Output: RECONNECTING" if waiting else "Output: OFF",
-                                    style="Active.Bar.TButton" if live.running else "Bar.TButton")
-            blackout_button.configure(text="BLACKOUT ACTIVE" if app.patch.blackout else "BLACKOUT")
+            output_button.configure(text="●  Output: ON" if live.running else
+                                    "●  Output: RECONNECTING" if waiting else "Output: OFF",
+                                    style="On.Bar.TButton" if live.running else
+                                    "Wait.Bar.TButton" if waiting else "Bar.TButton")
+            blackout_button.configure(text="BLACKOUT ACTIVE" if app.patch.blackout else "BLACKOUT",
+                                      style="Active.Blackout.TButton" if app.patch.blackout else "Blackout.TButton")
             text = live.message
             output_message.configure(text=text if len(text) <= 60 else text[:59] + "…")
             app.output_message_full = text
@@ -801,7 +826,8 @@ def install_chrome(app, tabs, programmer, collapse):
     # Blackout, Output and Master get their room before the brand and the show name.
     brand.pack_configure(after=master_label)
     show_pill.pack_configure(after=brand)
-    cue_status.pack(side="right", padx=(0, 12))
+    next_status.pack(side="right", padx=(0, 12))
+    cue_status.pack(side="right", padx=(0, 6))
     output_message.pack(side="right", padx=(0, 12))
 
     settings_page = scroll_workspace(tabs,"Settings")
@@ -1235,13 +1261,19 @@ def install_chrome(app, tabs, programmer, collapse):
             paint_sidebar()
         # On narrow windows (or large text) the Program row keeps GO / HOLD / STOP and drops the
         # cue name and the output message, which the Live deck and the footer show.
-        compact = width < 1320          # "No active cue" was cut at 1280 px
-        if compact != bar_state.get("compact"):
-            bar_state["compact"] = compact
-            if compact:
-                cue_status.pack_forget()
-            else:
-                cue_status.pack(side="right", padx=(0, 12), after=keys)
+        compact = width < 1320
+        # The cue on stage and the next one stay in sight as long as there is room beside the keys.
+        shown = 2 if width >= 1130 else 1 if width >= 1000 else 0
+        if (compact, shown) != bar_state.get("compact"):
+            bar_state["compact"] = (compact, shown)
+            next_status.pack_forget()
+            cue_status.pack_forget()
+            if shown == 2:
+                next_status.pack(side="right", padx=(0, 12), after=keys)
+            if shown:
+                cue_status.pack(side="right", padx=(0, 6 if shown == 2 else 12),
+                                after=next_status if shown == 2 else keys)
+            bar_state["cue_letters"] = 24 if width >= 1500 else 16 if width >= 1320 else 12
             go_button.configure(text="GO" if compact else "GO · Next cue")
         # Large text on a small screen (200 % on 1920 × 1080 is 960 Figma px): the bar keeps PULSE,
         # the show, Master, Output and Blackout; the sub-brand and the rehearsal note step aside.
@@ -1375,9 +1407,11 @@ def install_chrome(app, tabs, programmer, collapse):
         badge = f"●  {'LIVE OUTPUT' if tone == 'Live' else state}"
         if output_badge.cget("text") != badge:
             output_badge.configure(text=badge, style=f"Badge.{tone}.TLabel")
-        cue = f"Cue · {app.cue_names.get(app.active_cue, app.active_cue)}" if app.active_cue else "No active cue"
-        if cue != cue_status.cget("text"):
-            cue_status.configure(text=cue)
+        now_text, next_text = cue_captions(app, bar_state.get("cue_letters", 24))
+        if now_text != cue_status.cget("text"):
+            cue_status.configure(text=now_text, style="Now.Compact.TButton" if app.active_cue else "Compact.TButton")
+        if next_text != next_status.cget("text"):
+            next_status.configure(text=next_text)
         counts = {}
         for fixture in app.patch.fixtures.values():
             counts[fixture.universe] = counts.get(fixture.universe, 0) + 1

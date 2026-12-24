@@ -12,13 +12,14 @@ Grid snap is a working aid, not saved. The Figma frame also draws pitch and roll
 truss height; the show model has neither (mounting height, yaw and type only), so they are not
 offered. Nothing here sends DMX: the plan never changes fixture levels.
 """
+import math
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 import design_system as ds
 import position_presets
 from stage_layout import dimensions, mounting
-from workspace_layout import FitScroll, M, card, label, px, ruled, set_colours, set_text
+from workspace_layout import FitScroll, M, card, font, label, px, ruled, set_colours, set_text
 
 MOUNTS = ("Truss", "Ceiling", "Floor", "Wall")
 SNAPS = (0.0, 0.25, 0.5, 1.0)
@@ -227,6 +228,7 @@ class StageDesign:
         app, c = self.app, self.canvas
         signature = (tuple(sorted(app.positions.items())), tuple(app.stage_dims),
                      tuple(sorted((k, tuple(v)) for k, v in app.stage_targets.items())), self.selected, self.zoom,
+                     tuple(sorted(app.mounts.items())),
                      self.snap.get(), c.winfo_width(), c.winfo_height(),
                      tuple(sorted((n, f.universe, f.address) for n, f in app.patch.fixtures.items())))
         if signature == self.signature and not force:
@@ -250,19 +252,54 @@ class StageDesign:
         c.create_text((left + right) / 2, bottom + px(12), text="AUDIENCE / DOWNSTAGE", fill=M.muted)
         for name, (tx, ty, tz) in app.stage_targets.items():
             px_, py_ = left + tx * width * scale, top + ty * depth * scale
-            c.create_oval(px_ - 6, py_ - 6, px_ + 6, py_ + 6, fill=M.good, outline="")
-            c.create_text(px_ + 10, py_, text=f"{name} · Z {tz:g} m", anchor="w", fill=M.good)
+            reach = px(9)
+            c.create_oval(px_ - reach, py_ - reach, px_ + reach, py_ + reach, outline=M.good, width=2)
+            c.create_line(px_ - reach - 4, py_, px_ + reach + 4, py_, fill=M.good)
+            c.create_line(px_, py_ - reach - 4, px_, py_ + reach + 4, fill=M.good)
+            c.create_text(px_ + reach + 8, py_, text=f"{name} · {tz:g} m high", anchor="w", fill=M.good, font=font("label.bold"))
         self.hits = []
-        from stage3d import short_label
-        radius = px(7)
-        for name, (fx, fy) in sorted(app.positions.items()):
-            fixture = app.patch.fixtures.get(name)
-            if fixture is None:
-                continue
-            cx, cy = left + fx * width * scale, top + fy * depth * scale
+        from stage3d import place_label, short_label
+        import stage_glyphs
+        placed_at = [(name, app.patch.fixtures[name], left + fx * width * scale, top + fy * depth * scale)
+                     for name, (fx, fy) in sorted(app.positions.items()) if name in app.patch.fixtures]
+        # Trusses first: two chords with their lattice, from above.
+        bars = stage_glyphs.trusses([(*app.positions[name], app.mounts.get(name)) for name, *_ in placed_at], app.stage_dims)
+        for (x0, y0, z), (x1, y1, _z) in bars:
+            ax, ay, bx, by, half = left + x0 * scale, top + y0 * scale, left + x1 * scale, top + y1 * scale, px(5)
+            level = ay == by
+            count = max(2, round(max(abs(bx - ax), abs(by - ay)) / px(16)))
+            web = []
+            for i in range(count + 1):
+                along, side = i / count, half if i % 2 else -half
+                web += ([ax + (bx - ax) * along, ay + side] if level else [ax + side, ay + (by - ay) * along])
+            c.create_line(*web, fill=M.border)
+            for side in (-half, half):
+                c.create_line(ax + (0 if level else side), ay + (side if level else 0), bx + (0 if level else side),
+                              by + (side if level else 0), fill=M.muted, width=2)
+            c.create_text(ax + (px(4) if level else px(12)), ay - px(16) if level else ay, anchor="w", fill=M.muted,
+                          text=f"Truss · {z:g} m")
+        # A tile with name and address where every tile has room; else a moving head seen from above with its label.
+        half_w, half_h = px(52), px(23)
+        roomy = len(placed_at) <= 24 and all(
+            abs(a[2] - b[2]) >= 2 * half_w + 4 or abs(a[3] - b[3]) >= 2 * half_h + 4
+            for i, a in enumerate(placed_at) for b in placed_at[i + 1:])
+        radius = px(9)
+        for name, fixture, cx, cy in placed_at:
             chosen = name == self.selected
+            if roomy:
+                c.create_rectangle(cx - half_w, cy - half_h, cx + half_w, cy + half_h, width=2 if chosen else 1,
+                                   fill=M.accent_soft if chosen else M.raised, outline=M.accent if chosen else M.muted)
+                c.create_text(cx, cy - px(9), text=short_label(name), fill=M.accent if chosen else M.text, font=font("label.bold"))
+                c.create_text(cx, cy + px(10), text=f"U{fixture.universe} / {fixture.address:03}", fill=M.muted, font=font("body"))
+                self.hits.append((name, cx, cy))
+                continue
+            yaw = math.radians(app.mounts.get(name, (0, 0, ""))[1])
+            c.create_rectangle(cx - radius * 1.25, cy - radius * .55, cx + radius * 1.25, cy + radius * .55,
+                               fill=M.raised, outline=M.muted)
             c.create_oval(cx - radius, cy - radius, cx + radius, cy + radius,
                           fill=M.accent if chosen else M.control, outline=M.accent if chosen else M.muted, width=2)
+            c.create_line(cx, cy, cx + math.sin(yaw) * radius, cy - math.cos(yaw) * radius, width=2,
+                          fill=M.accent_text if chosen else M.accent)
             if chosen:
                 item = c.create_text(cx, cy - radius - px(9), text=f"{name} · U{fixture.universe} / "
                                      f"{fixture.address:03}", fill=M.accent)
@@ -273,10 +310,12 @@ class StageDesign:
                     c.move(item, c.winfo_width() - 2 - box[2], 0)
             self.hits.append((name, cx, cy))
         # labels after every marker, beside it and only where they do not overlap another label
-        from stage3d import place_label
         placed = []
-        for name, cx, cy in self.hits:
-            place_label(c, placed, cx + radius + 3, cy, short_label(name))
+        for name, cx, cy in () if roomy else self.hits:
+            if stage_glyphs.hangs(app.mounts.get(name), app.stage_dims[2]) and bars:
+                place_label(c, placed, cx - radius * 1.25, cy + radius + px(12), short_label(name))     # clear of the truss
+            else:
+                place_label(c, placed, cx + radius * 1.25 + 4, cy, short_label(name))
         placed = sum(1 for name in app.patch.fixtures if name in app.positions)
         set_text(self.status, f"{placed} / {len(app.patch.fixtures)} placed  •  "
                               f"{self.mode.get()}  •  Top view / "
@@ -284,7 +323,7 @@ class StageDesign:
         set_text(self.zoom_label, f"{round(self.zoom * 100)}%")
 
     def fixture_at(self, x, y):
-        reach = px(12) ** 2
+        reach = px(24) ** 2
         best = min(self.hits, key=lambda hit: (hit[1] - x) ** 2 + (hit[2] - y) ** 2, default=None)
         if best is not None and (best[1] - x) ** 2 + (best[2] - y) ** 2 <= reach:
             return best[0]
