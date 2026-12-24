@@ -288,7 +288,8 @@ def _relax_widths(content):
                                        ttk.Menubutton)):
                 continue
             width = str(widget.cget("width"))
-            if width in ("", "0") or int(float(width)) <= 0 or not widget.winfo_manager():
+            # width=1 is a widget that takes the room it is given and wraps in it: never let it ask for more.
+            if width in ("", "0") or int(float(width)) <= 1 or not widget.winfo_manager():
                 continue
             widget._fluid_width = width
             widget.configure(width=0)
