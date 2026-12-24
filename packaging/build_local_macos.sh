@@ -7,6 +7,7 @@
 #
 # PREVIEW=1 makes a separate "Pulse Lighting Pro Preview" app instead: its own name, bundle identifier and settings
 # folder, so it installs beside the console and leaves it alone. GUARD=<command> runs the self-tests through it.
+# UNIVERSAL=1 builds one app for Apple Silicon and Intel. DMG=<file name> names the installer; QUICK=1 skips the timing test.
 set -euo pipefail
 name=PulseLightingPro; identifier=com.sunny4lab.pulselightingpro; volume="Pulse Lighting Pro"; extra=()
 dmg=installers/PulseLightingPro-macOS-local.dmg
@@ -15,10 +16,13 @@ if [ -n "${PREVIEW:-}" ]; then
   extra=(--runtime-hook packaging/preview_settings.py)
   dmg=installers/PulseLightingPro-macOS-PREVIEW.dmg
 fi
+if [ -n "${UNIVERSAL:-}" ]; then extra+=(--target-architecture universal2); fi
+if [ -n "${DMG:-}" ]; then dmg="installers/$DMG"; fi
 python=${PYTHON:-python3.12}
 "$python" -m venv .build-venv
 . .build-venv/bin/activate
 python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18' mido python-rtmidi
+if [ -n "${UNIVERSAL:-}" ]; then bash packaging/universal_packages.sh "$python"; fi
 rm -rf build dist staging
 revision=$(git rev-parse HEAD 2>/dev/null || head -1 REVISION)
 case "$revision" in *Format*|"") echo "Source revision unknown: use git clone or GitHub Download ZIP"; exit 1;; esac
@@ -48,6 +52,11 @@ XDG_CONFIG_HOME="$settings" ${GUARD:-} "$app" --smoke-test
 XDG_CONFIG_HOME="$settings" ${GUARD:-} "$app" --measure-interface installers/interface-timing-macos.json
 shasum -a 256 "$dmg" | tee installers/SHA256SUMS-macos-local.txt
 echo "Built $dmg from ${revision:0:7}; timing in installers/interface-timing-macos.json"
+if [ -n "${UNIVERSAL:-}" ]; then            # the Intel half, through Rosetta
+  XDG_CONFIG_HOME="$settings" ${GUARD:-} arch -x86_64 "$app" --smoke-test && echo "Intel start-up test passed"
+  find "dist/$name.app" \( -name '*.so' -o -name '*.dylib' -o -path '*/MacOS/*' \) -type f -exec lipo -archs {} \; | sort | uniq -c
+fi
+if [ -n "${QUICK:-}" ]; then exit 0; fi
 # DMX timing on this Mac (simulated show, mock USB and loopback only: nothing is sent to the rig),
 # quiet and under concurrent operator load. A stalled size prints where it stopped (after 120 s)
 # into installers/benchmark-macos.log; the installer above is already complete either way.
