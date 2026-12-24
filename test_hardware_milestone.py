@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import usb_dmx
 from usb_dmx import IN_OUTPUT, UNSUPPORTED, AssignmentStore, HardwareManager
