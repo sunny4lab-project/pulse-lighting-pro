@@ -101,7 +101,13 @@ class DepthStyleTest(unittest.TestCase):
         self.assertEqual(self.style.layout("TLabelframe")[0][0], "SurfaceCard.border")
         self.assertIn("SurfaceEntry.field", str(self.style.layout("TEntry")))
         pixels = sum(image.width() * image.height() for states in first.values() for image in states.values())
-        self.assertLess(pixels * 4, 512 * 1024, "all surfaces together stay under 512 KB")
+        self.assertLess(pixels * 4, 2 * 1024 * 1024, "all surfaces together stay under 2 MB")
+        # ttk repeats a picture's middle: small ones made macOS take over a second to draw a page (Effects).
+        middle = 2 * depth_theme.BORDER
+        for name in ("SurfaceCard.border", "SurfaceWell.border"):
+            image = first[name]["normal"]
+            pieces = (650 / (image.width() - middle)) * (370 / (image.height() - middle))
+            self.assertLess(pieces, 20, f"{name}: pieces to fill a graph")
         button = ttk.Button(self.root, text="GO", style="Big.Go.TButton")
         button.pack()
         self.root.update()

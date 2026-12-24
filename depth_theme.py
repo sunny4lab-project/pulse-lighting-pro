@@ -10,7 +10,7 @@ import math
 import tkinter as tk
 from tkinter import ttk
 
-WIDE, HIGH = 256, 96   # the pictures ttk repeats, see surface()
+CARD, CONTROL = (256, 96), (64, 32)   # sizes of the pictures ttk repeats, see surface()
 SIZE = 24          # image edge in pixels; the stretched centre is SIZE - 2 * BORDER
 BORDER = 9
 _IMAGES = []
@@ -133,13 +133,14 @@ def repaint_all(_palette=None, root=None):
     _IMAGES[:] = alive
 
 
-def surface(master, fill, border, backdrop="panel", *, radius=6):
+def surface(master, fill, border, backdrop="panel", *, radius=6, size=CONTROL):
     """A card, button or field background. ttk repeats a picture's middle to fill the widget; with a small picture
     that was over a thousand pieces for one card, and macOS took more than a second to draw the Effects page after
-    each change of the window's size. So the picture is large, and ``element`` gives the small one as its least size."""
+    each change of the window's size. So the picture is large (``size``: CARD for what can fill
+    a page, CONTROL for buttons and fields), and ``element`` gives the small one as its least size."""
     small = picture(master, SIZE, SIZE, lambda c: rounded_pixels(
         c(fill), c(border), c(backdrop), width=SIZE, height=SIZE, radius=radius))
-    large = tk.PhotoImage(master=master, width=WIDE, height=HIGH)
+    large = tk.PhotoImage(master=master, width=size[0], height=size[1])
     large._small = small
     small._grown = (large,)
     _spread(small, large)
@@ -181,7 +182,7 @@ def apply_depth(root, style, **_legacy):
             if state in made:
                 spec.append((state if state != "pressed" else "pressed !disabled", made[state]))
         options = {"border": border, "sticky": sticky}
-        if made["normal"].width() == WIDE:
+        if hasattr(made["normal"], "_small"):
             options.update(width=least, height=least)
         if padding is not None:
             options["padding"] = padding
@@ -200,14 +201,14 @@ def apply_depth(root, style, **_legacy):
             ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])
 
     # Cards: every LabelFrame, and "Card.TFrame".
-    element("SurfaceCard.border", {"normal": surface(root, "panel", "border", "bg", radius=8)}, BORDER)
+    element("SurfaceCard.border", {"normal": surface(root, "panel", "border", "bg", radius=8, size=CARD)}, BORDER)
     style.layout("TLabelframe", [("SurfaceCard.border", {"sticky": "nsew"})])
     style.layout("Card.TFrame", [("SurfaceCard.border", {"sticky": "nsew"})])
-    element("SurfaceWell.border", {"normal": surface(root, "control", "border", radius=6)}, BORDER)
+    element("SurfaceWell.border", {"normal": surface(root, "control", "border", radius=6, size=CARD)}, BORDER)
     style.layout("Well.TFrame", [("SurfaceWell.border", {"sticky": "nsew"})])
     style.layout("Executor.TFrame", [("SurfaceWell.border", {"sticky": "nsew"})])
-    element("SurfaceChosen.border", {"normal": surface(root, "accent_soft", "line", radius=6)}, BORDER)
-    element("SurfaceNote.border", {"normal": surface(root, "raised", "raised", radius=5)},
+    element("SurfaceChosen.border", {"normal": surface(root, "accent_soft", "line", radius=6, size=CARD)}, BORDER)
+    element("SurfaceNote.border", {"normal": surface(root, "raised", "raised", radius=5, size=CARD)},
             BORDER)
     style.layout("Note.TFrame", [("SurfaceNote.border", {"sticky": "nsew"})])
 
@@ -235,7 +236,7 @@ def apply_depth(root, style, **_legacy):
         ("Spinbox.padding", {"sticky": "nsew", "children": [("Spinbox.textarea", {"sticky": "nsew"})]})]})])
 
     # Tables: a quiet heading strip.
-    element("SurfaceHeading.cell", {"normal": surface(root, "control", "control", "control", radius=0)}, 2, least=8)
+    element("SurfaceHeading.cell", {"normal": surface(root, "control", "control", "control", radius=0, size=CARD)}, 2, least=8)
     style.layout("Treeview.Heading", [("SurfaceHeading.cell", {"sticky": "nsew"}), ("Treeheading.padding", {
         "sticky": "nsew", "children": [("Treeheading.image", {"side": "right", "sticky": ""}),
                                        ("Treeheading.text", {"sticky": "ew"})]})])
