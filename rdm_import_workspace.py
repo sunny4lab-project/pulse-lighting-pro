@@ -6,6 +6,7 @@ the Hardware Manager's existing RDM results; it never sends RDM or DMX itself.
 import json
 import time
 import tkinter as tk
+import ui_kit
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -439,7 +440,7 @@ def open_mapping_review(app, focus=()):
                    "are never driven.").pack(anchor="w", pady=(0, 8))
     panes = ttk.Frame(body)
     panes.pack(fill="both", expand=True)
-    right = ttk.LabelFrame(panes, text="Channel chart", padding=8, width=560)
+    right = ui_kit.Panel(panes, text="Channel chart", width=560)
     right.pack(side="right", fill="y", padx=(8, 0))     # packed first so the chart keeps its width
     left = ttk.Frame(panes)
     left.pack(side="left", fill="both", expand=True)

@@ -26,7 +26,7 @@ from patch_math import FIXTURE_TYPES, fixture_statuses, fixture_type
 import position_presets
 import selection
 
-BORDER = "#1d3042"
+BORDER = "#35536c"
 MUTED = "#6f8397"
 TILE = "#0f2130"
 TILE_ACTIVE = "#163a44"
@@ -51,12 +51,15 @@ def fixture_ids(fixtures, types):
 
 def card(parent, title, tag=""):
     """A Figma card: white title, accent tag on the right, content frame below."""
-    frame = tk.Frame(parent, background=PANEL, highlightthickness=1, highlightbackground=BORDER,
-                     padx=12, pady=10)
-    head = tk.Frame(frame, background=PANEL)
-    head.pack(fill="x", pady=(0, 8))
-    tk.Label(head, text=title, background=PANEL, foreground=TEXT, font=("Segoe UI", 11, "bold")).pack(side="left")
-    frame.tag = tk.Label(head, text=tag, background=PANEL, foreground=ACCENT, font=("Segoe UI", 8, "bold"))
+    import design_system as ds
+    from depth_theme import round_corners
+    frame = tk.Frame(parent, background=PANEL, highlightthickness=1, highlightbackground=BORDER, highlightcolor=BORDER)
+    head = tk.Frame(frame, background=PANEL, padx=14)
+    head.pack(fill="x")
+    tk.Label(head, text=title, background=PANEL, foreground=TEXT, font=str(ds.font("card"))).pack(side="left", pady=13)
+    frame.rule = tk.Frame(frame, background=BORDER, height=1)
+    frame.rule.pack(fill="x")
+    frame.tag = tk.Label(head, text=tag, background=PANEL, foreground=ACCENT, font=str(ds.font("tag")))
     frame.tag.pack(side="right")
     frame.head = head
     title_label = frame.title = head.winfo_children()[0]
@@ -69,10 +72,10 @@ def card(parent, title, tag=""):
         elif not fits and frame.tag.winfo_manager():
             frame.tag.pack_forget()
     head.bind("<Configure>", fit_tag, add="+")
-    body = ttk.Frame(frame)
+    body = ttk.Frame(frame, padding=(12, 10))
     body.pack(fill="both", expand=True)
     frame.body = body
-    return frame
+    return round_corners(frame)
 
 
 def section(parent, title):

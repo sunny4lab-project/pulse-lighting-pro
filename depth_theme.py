@@ -1,15 +1,18 @@
-"""3D interface look for the console: bevelled buttons, raised cards, inset fields.
+"""Surfaces of the approved interface (Figma 53:1120, 85-88): flat fills, thin outlines, rounded corners.
 
-Every surface is a small nine-slice image drawn once at start-up with plain
-Tk PhotoImage (no Pillow) and stretched by ttk. Nothing is redrawn per frame,
-so the depth costs no CPU while the console runs and only a few kilobytes of
-memory in total. Pressed buttons are drawn inset, so presses read as physical.
+ttk stretches small images over its controls (nine-slice), so each surface is drawn once, without Pillow, and
+costs nothing while the console runs. A surface is described by theme roles, not by colours; a theme change
+draws the same images again. Corners are anti-aliased against the surface they sit on.
+
+The module keeps its name: it replaced an earlier bevelled look.
 """
+import math
 import tkinter as tk
 from tkinter import ttk
 
 SIZE = 24          # image edge in pixels; the stretched centre is SIZE - 2 * BORDER
-BORDER = 6
+BORDER = 9
+_IMAGES = []
 
 
 def _rgb(color):
@@ -21,104 +24,87 @@ def _hex(rgb):
     return "#%02x%02x%02x" % tuple(max(0, min(255, round(c))) for c in rgb)
 
 
+def mix(a, b, t):
+    return _hex(tuple(x + (y - x) * t for x, y in zip(_rgb(a), _rgb(b))))
+
+
 def shade(color, amount):
     """Lighten (amount > 0) towards white or darken (amount < 0) towards black."""
-    r, g, b = _rgb(color)
-    target = 255 if amount > 0 else 0
-    a = abs(amount)
-    return _hex((r + (target - r) * a, g + (target - g) * a, b + (target - b) * a))
+    return mix(color, "#ffffff" if amount > 0 else "#000000", abs(amount))
 
 
-def bevel_pixels(base, width=SIZE, height=SIZE, *, inset=False, rim=None, shadow_rows=0,
-                 backdrop=None, radius=2, band=BORDER, flat_body=False):
-    """Rows of hex colours (None = transparent) for a bevelled surface.
+def _coverage(x, y, width, height, radius):
+    """How much of pixel (x, y) lies inside a rounded rectangle (0-1), by sampling 4 x 4 points."""
+    cx = min(max(x + .5, radius), width - radius)
+    cy = min(max(y + .5, radius), height - radius)
+    distance = math.hypot(x + .5 - cx, y + .5 - cy)
+    if distance <= radius - 1:
+        return 1.0
+    if distance >= radius + 1:
+        return 0.0
+    hits = sum(math.hypot(x + (i + .5) / 4 - cx, y + (j + .5) / 4 - cy) <= radius for i in range(4) for j in range(4))
+    return hits / 16
 
-    Raised: light top edge, vertical gradient, dark lower edge.
-    Inset:  dark top edge and a lighter lower lip, as a surface pressed in.
-    ttk tiles the centre of an image element instead of stretching it, so the
-    gradient lives only in the top and bottom ``band`` rows and the centre is
-    flat; otherwise stretched widgets would show stripes. ``flat_body`` keeps
-    the whole body the base colour (cards, so their contents blend in).
-    ``shadow_rows`` adds a soft drop shadow under the surface, blended into ``backdrop``.
-    """
-    top, bottom = (shade(base, -.16), shade(base, .06)) if inset else (shade(base, .16), shade(base, -.14))
-    rim = rim or shade(base, -.5)
-    light, dark = shade(base, .38), shade(base, -.38)
-    body = height - shadow_rows
+
+def rounded_pixels(fill, border, backdrop, *, width=SIZE, height=SIZE, radius=6, line=1, clear=True):
+    """Rows of colours for a rounded surface with an outline; None = transparent (outside the corner)."""
     rows = []
     for y in range(height):
-        if y >= body:
-            fade = (y - body + 1) / (shadow_rows + 1)
-            color = _hex(tuple(s + (b - s) * fade for s, b in zip(_rgb("#020508"), _rgb(backdrop or "#0a1119"))))
-            rows.append([None if x < radius or x >= width - radius else color for x in range(width)])
-            continue
-        if flat_body or band <= y < body - band:
-            fill = base
-        elif y < band:
-            t = y / max(1, band)
-            fill = _hex(tuple(a + (b - a) * t for a, b in zip(_rgb(top), _rgb(base))))
-        else:
-            t = (y - (body - band)) / max(1, band - 1)
-            fill = _hex(tuple(a + (b - a) * t for a, b in zip(_rgb(base), _rgb(bottom))))
         row = []
         for x in range(width):
-            edge = x in (0, width - 1) or y in (0, body - 1)
-            corner = (min(x, width - 1 - x) + min(y, body - 1 - y)) < radius
-            if corner:
-                row.append(None)
-            elif edge:
-                row.append(rim)
-            elif y == 1:
-                row.append(dark if inset else light)
-            elif y == body - 2:
-                row.append(light if inset else dark)
-            elif x == 1 and not flat_body:
-                row.append(shade(fill, -.12) if inset else shade(fill, .08))
-            elif x == width - 2 and not flat_body:
-                row.append(shade(fill, .04) if inset else shade(fill, -.12))
-            else:
-                row.append(fill)
+            outer = _coverage(x, y, width, height, radius)
+            if outer == 0:
+                row.append(None if clear else backdrop)
+                continue
+            inside = line <= x < width - line and line <= y < height - line
+            inner = _coverage(x - line, y - line, width - 2 * line, height - 2 * line, max(0, radius - line)) \
+                if inside else 0.0
+            colour = mix(border, fill, inner)
+            row.append(colour if outer == 1 else mix(backdrop, colour, outer))
         rows.append(row)
     return rows
 
 
-def photo(master, rows):
-    height, width = len(rows), len(rows[0])
-    image = tk.PhotoImage(master=master, width=width, height=height)
-    data = " ".join("{" + " ".join(c or "#000000" for c in row) + "}" for row in rows)
-    image.put(data, to=(0, 0))
-    for y, row in enumerate(rows):
-        for x, color in enumerate(row):
-            if color is None:
-                image.transparency_set(x, y, True)
-    image._legacy_rows = rows          # Midnight pixels, re-mapped when the theme changes
-    try:
+# ----- roles ------------------------------------------------------------------------------------------------
+
+def resolve(theme, token):
+    """A role ("raised"), a literal "#rrggbb", or a mix ("raised", "text", .08) as a colour of this theme."""
+    if isinstance(token, tuple):
+        return mix(resolve(theme, token[0]), resolve(theme, token[1]), token[2])
+    if token.startswith("#"):
         import design_system
-        if design_system.SYSTEM._serves(image):
-            _IMAGES.append(image)
-            if design_system.SYSTEM.theme.name != "Midnight":
-                repaint(image, design_system.SYSTEM.palette)
-    except ImportError:
-        pass
+        return design_system.SYSTEM.palette(token)          # a colour as the pages write it
+    if token == "line":
+        return theme.line()
+    return getattr(theme, token)
+
+
+def _theme():
+    import design_system
+    return design_system.SYSTEM.theme
+
+
+def _paint(image):
+    theme = _theme()
+    rows = image._draw(lambda token: resolve(theme, token))
+    image.put(" ".join("{" + " ".join(c or "#000000" for c in row) + "}" for row in rows), to=(0, 0))
+    for y, row in enumerate(rows):
+        for x, colour in enumerate(row):
+            if colour is None:
+                image.tk.call(image, "transparency", "set", x, y, 1)
+
+
+def picture(master, width, height, draw):
+    """An image drawn by ``draw(colour_of) -> rows``, drawn again when the theme changes."""
+    image = tk.PhotoImage(master=master, width=width, height=height)
+    image._draw = draw
+    _paint(image)
+    _IMAGES.append(image)
     return image
 
 
-_IMAGES = []
-
-
-def repaint(image, palette):
-    """Redraw a depth image in the theme's colours (same shape, same transparency)."""
-    rows = [[palette(c) if c else None for c in row] for row in image._legacy_rows]
-    data = " ".join("{" + " ".join(c or "#000000" for c in row) + "}" for row in rows)
-    image.put(data, to=(0, 0))
-    for y, row in enumerate(rows):
-        for x, color in enumerate(row):
-            if color is None:
-                image.transparency_set(x, y, True)
-
-
-def repaint_all(palette, root=None):
-    """Repaint the depth images of ``root``'s interpreter only; images of earlier (possibly
+def repaint_all(_palette=None, root=None):
+    """Redraw the surfaces of ``root``'s interpreter in the current theme; images of earlier (possibly
     destroyed) interpreters are dropped without calling into them."""
     tk_app = getattr(root, "tk", None)
     alive = []
@@ -126,53 +112,50 @@ def repaint_all(palette, root=None):
         if tk_app is not None and image.tk is not tk_app:
             continue
         try:
-            repaint(image, palette)
+            _paint(image)
             alive.append(image)
         except tk.TclError:
             pass
     _IMAGES[:] = alive
 
 
-# style name -> (normal, hover, disabled) base colours
+def surface(master, fill, border, backdrop="panel", *, radius=6, size=SIZE, height=None):
+    return picture(master, size, height or size, lambda c: rounded_pixels(
+        c(fill), c(border), c(backdrop), width=size, height=height or size, radius=radius))
+
+
+# ----- buttons: (fill, outline) by kind ---------------------------------------------------------------------
+NEUTRAL = ("raised", "border")
+QUIET = ("panel", "panel")
+SOFT = ("accent_soft", "line")
+STRONG = ("accent", "accent")
+STOP = ("blackout", ("blackout", "text", .12))
 BUTTONS = {
-    "TButton": ("#1b3146", "#26425d", "#121c27"),
-    "Nav.TButton": ("#14283a", "#21384f", "#121c27"),
-    "Tile.TButton": ("#16293b", "#22394f", "#121c27"),
-    "Active.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Active.Compact.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Active.Nav.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Selected.Tile.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Mixed.Tile.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Go.TButton": ("#2b5a5b", "#386b67", "#1b3a3c"),
-    "Big.Go.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
-    "Blackout.TButton": ("#a8283f", "#bd3a54", "#4a2029"),
-    "Bar.TButton": ("#1b3146", "#26425d", "#121c27"),
-    "Mode.TButton": ("#14283a", "#21384f", "#121c27"),
-    "Active.Bar.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Active.Mode.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Active.Deck.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Tight.Active.Deck.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Primary.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
-    "Primary.Big.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
-    "Primary.Key.TButton": ("#47d3dc", "#6aeef4", "#20414a"),
-    "Active.Key.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
-    "Step.TButton": ("#14283a", "#21384f", "#121c27"),
-    "Active.Step.TButton": ("#25615f", "#2f716e", "#1b3a3c"),
+    "TButton": NEUTRAL, "Bar.TButton": NEUTRAL, "Mode.TButton": NEUTRAL, "Step.TButton": NEUTRAL,
+    "Nav.TButton": QUIET, "Tile.TButton": ("control", "border"),
+    "Active.TButton": SOFT, "Active.Compact.TButton": SOFT, "Active.Nav.TButton": SOFT, "Selected.Tile.TButton": SOFT,
+    "Mixed.Tile.TButton": SOFT, "Active.Bar.TButton": SOFT, "Active.Mode.TButton": SOFT, "Active.Deck.TButton": SOFT,
+    "Tight.Active.Deck.TButton": SOFT, "Active.Key.TButton": SOFT, "Active.Step.TButton": SOFT,
+    "Go.TButton": STRONG, "Big.Go.TButton": STRONG, "Primary.TButton": STRONG, "Primary.Big.TButton": STRONG,
+    "Primary.Key.TButton": STRONG, "Primary.Compact.TButton": STRONG,
+    "Blackout.TButton": STOP,
 }
+# The surface a button's corners are blended into.
+ON_BAR = {"Bar.TButton", "Active.Bar.TButton", "Mode.TButton", "Active.Mode.TButton", "Go.TButton", "Blackout.TButton",
+          "Nav.TButton", "Active.Nav.TButton"}
 
 
-def apply_depth(root, style, *, panel="#0d1823", background="#0a1119", control="#102131", accent="#55ebf0"):
-    """Install the 3D element images and layouts. Safe to call more than once per root."""
+def apply_depth(root, style, **_legacy):
+    """Install the surfaces and ttk layouts. Safe to call more than once per root."""
     cache = getattr(root, "_depth_images", None)
     if cache is not None:
         return cache
     images = {}
 
-    def element(name, rows_by_state, border, padding=None, sticky="nsew"):
-        made = {state: photo(root, rows) for state, rows in rows_by_state.items()}
+    def element(name, made, border, padding=None, sticky="nsew"):
         images[name] = made
         spec = [made["normal"]]
-        for state in ("disabled", "pressed", "active", "focus", "selected"):
+        for state in ("disabled", "pressed", "active", "focus", "selected", "alternate"):
             if state in made:
                 spec.append((state if state != "pressed" else "pressed !disabled", made[state]))
         options = {"border": border, "sticky": sticky}
@@ -180,55 +163,122 @@ def apply_depth(root, style, *, panel="#0d1823", background="#0a1119", control="
             options["padding"] = padding
         style.element_create(name, "image", spec[0], *spec[1:], **options)
 
-    for style_name, (normal, hover, disabled) in BUTTONS.items():
-        name = f"Depth{len(images)}.border"
-        element(name, {"normal": bevel_pixels(normal), "active": bevel_pixels(hover),
-                       "pressed": bevel_pixels(shade(normal, -.08), inset=True),
-                       "disabled": bevel_pixels(disabled, rim=shade(disabled, -.3))}, BORDER,
-                padding=(3, 2, 3, 2))
+    for style_name, (fill, border) in BUTTONS.items():
+        name = f"Surface{len(images)}.border"
+        hover = "raised" if fill == "panel" else (fill, "text", .10)
+        element(name, {"normal": surface(root, fill, border),
+                       "active": surface(root, hover, border if fill != "panel" else "raised"),
+                       "pressed": surface(root, (fill if fill != "panel" else "raised", "bg", .35), border),
+                       "disabled": surface(root, "panel" if fill == "panel" else ("panel", "raised", .5),
+                                           "panel" if fill == "panel" else ("panel", "border", .55))},
+                BORDER, padding=(3, 2, 3, 2))
         style.layout(style_name, [(name, {"sticky": "nsew", "children": [
-            ("Button.focus", {"sticky": "nsew", "children": [
-                ("Button.padding", {"sticky": "nsew", "children": [
-                    ("Button.label", {"sticky": "nsew"})]})]})]})])
-    style.configure("TButton", focuscolor=accent)
+            ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])
 
-    # Raised cards for every LabelFrame, with a drop shadow onto the page.
-    element("DepthCard.border", {"normal": bevel_pixels(panel, 32, 34, shadow_rows=3, backdrop=panel,
-                                                         radius=3, rim="#1d3043", flat_body=True)},
-            (8, 8, 8, 11))
-    style.layout("TLabelframe", [("DepthCard.border", {"sticky": "nsew"})])
+    # Cards: every LabelFrame, and "Card.TFrame".
+    element("SurfaceCard.border", {"normal": surface(root, "panel", "border", "bg", radius=8)}, BORDER)
+    style.layout("TLabelframe", [("SurfaceCard.border", {"sticky": "nsew"})])
+    style.layout("Card.TFrame", [("SurfaceCard.border", {"sticky": "nsew"})])
+    element("SurfaceWell.border", {"normal": surface(root, "control", "border", radius=6)}, BORDER)
+    style.layout("Well.TFrame", [("SurfaceWell.border", {"sticky": "nsew"})])
+    style.layout("Executor.TFrame", [("SurfaceWell.border", {"sticky": "nsew"})])
+    element("SurfaceChosen.border", {"normal": surface(root, "accent_soft", "line", radius=6)}, BORDER)
+    element("SurfaceNote.border", {"normal": surface(root, "raised", "raised", radius=5)},
+            BORDER)
+    style.layout("Note.TFrame", [("SurfaceNote.border", {"sticky": "nsew"})])
 
-    # Inset entry fields; the rim lights up in the accent colour on focus.
-    field = {"normal": bevel_pixels(control, inset=True, rim="#060c12", band=4),
-             "focus": bevel_pixels(control, inset=True, rim=accent, band=4),
-             "disabled": bevel_pixels(shade(control, -.2), inset=True, rim="#060c12", band=4)}
+    # Fields: one well, no separate arrow boxes; the outline is the accent while typing.
     for kind in ("Entry", "Combobox", "Spinbox"):
-        name = f"Depth{kind}.field"
-        element(name, field, (5, 5, 5, 5), padding=(2, 1, 2, 1))
-        layout = style.layout(f"T{kind}")
-        style.layout(f"T{kind}", _replace(layout, f"{kind}.field", name))
+        name = f"Surface{kind}.field"
+        element(name, {"normal": surface(root, "control", "border", radius=5),
+                       "focus": surface(root, "control", "accent", radius=5),
+                       "disabled": surface(root, "panel", ("panel", "border", .55), radius=5)}, BORDER, padding=(4, 1, 4, 1))
+    arrows = {}
+    for direction, points in (("down", ((2.5, 3.5), (6, 7), (9.5, 3.5))), ("up", ((2.5, 6.5), (6, 3), (9.5, 6.5)))):
+        arrows[direction] = {"normal": line_picture(root, 12, [points], "muted", 1.3, "control"),
+                             "disabled": line_picture(root, 12, [points], "border", 1.3, "control")}
+    element("Field.chevron", arrows["down"], 0, sticky="")
+    element("Field.up", arrows["up"], 0, sticky="")
+    element("Field.down", arrows["down"], 0, sticky="")
+    style.layout("TEntry", [("SurfaceEntry.field", {"sticky": "nsew", "children": [
+        ("Entry.padding", {"sticky": "nsew", "children": [("Entry.textarea", {"sticky": "nsew"})]})]})])
+    style.layout("TCombobox", [("SurfaceCombobox.field", {"sticky": "nsew", "children": [
+        ("Combobox.downarrow", {"side": "right", "sticky": "ns", "children": [("Field.chevron", {"sticky": ""})]}),
+        ("Combobox.padding", {"sticky": "nsew", "children": [("Combobox.textarea", {"sticky": "nsew"})]})]})])
+    style.layout("TSpinbox", [("SurfaceSpinbox.field", {"side": "top", "sticky": "nsew", "children": [
+        ("null", {"side": "right", "sticky": "ns", "children": [
+            ("Spinbox.uparrow", {"side": "top", "sticky": "e"}), ("Spinbox.downarrow", {"side": "bottom", "sticky": "e"})]}),
+        ("Spinbox.padding", {"sticky": "nsew", "children": [("Spinbox.textarea", {"sticky": "nsew"})]})]})])
 
-    # Gradient table headings.
-    element("DepthHeading.cell", {"normal": bevel_pixels(control, radius=0, band=4),
-                                  "active": bevel_pixels("#22394f", radius=0, band=4)}, (4, 4, 4, 4))
-    style.layout("Treeview.Heading", _replace(style.layout("Treeview.Heading"), "Treeheading.cell",
-                                              "DepthHeading.cell"))
+    # Tables: a quiet heading strip.
+    element("SurfaceHeading.cell", {"normal": picture(root, 8, 8, lambda c: [[c("control")] * 8] * 8)}, 2)
+    style.layout("Treeview.Heading", [("SurfaceHeading.cell", {"sticky": "nsew"}), ("Treeheading.padding", {
+        "sticky": "nsew", "children": [("Treeheading.image", {"side": "right", "sticky": ""}),
+                                       ("Treeheading.text", {"sticky": "ew"})]})])
+    style.layout("Treeview", [("Treeview.treearea", {"sticky": "nsew"})])
 
-    # Rounded progress bars: inset trough, glossy accent fill.
-    element("DepthBar.trough", {"normal": bevel_pixels("#14212e", 16, 12, inset=True, rim="#060c12",
-                                                        radius=2, band=4)}, (5, 4, 5, 4), padding=(2, 2, 2, 2))
-    element("DepthBar.pbar", {"normal": bevel_pixels(accent, 16, 12, rim=shade(accent, -.35), radius=3, band=4)},
-            (5, 4, 5, 4))
-    style.layout("Horizontal.TProgressbar", [("DepthBar.trough", {"sticky": "nsew", "children": [
-        ("DepthBar.pbar", {"side": "left", "sticky": "ns"})]})])
+    # Bars, sliders, tick boxes and scroll bars.
+    def pill(fill, backdrop="panel", width=14, height=6):
+        return picture(root, width, height, lambda c: rounded_pixels(c(fill), c(fill), c(backdrop), width=width,
+                                                                     height=height, radius=height / 2))
+    element("SurfaceBar.trough", {"normal": pill("border")}, (4, 0, 4, 0), sticky="ew")
+    element("SurfaceBar.pbar", {"normal": pill("accent", "border")}, (4, 0, 4, 0), sticky="ew")
+    style.layout("Horizontal.TProgressbar", [("SurfaceBar.trough", {"sticky": "ew", "children": [
+        ("SurfaceBar.pbar", {"side": "left", "sticky": ""})]})])
 
-    # Raised scrollbar thumbs.
-    for orientation in ("Vertical", "Horizontal"):
-        name = f"Depth{orientation}.thumb"
-        element(name, {"normal": bevel_pixels("#22384d", 14, 14, radius=3, band=4),
-                        "active": bevel_pixels("#2d4a64", 14, 14, radius=3, band=4)}, (4, 4, 4, 4))
-        style.layout(f"{orientation}.TScrollbar", _replace(style.layout(f"{orientation}.TScrollbar"),
-                                                           f"{orientation}.Scrollbar.thumb", name))
+    def trough(across):
+        def draw(c):
+            size, middle = 16, 7
+            rows = [[None] * size for _ in range(size)]
+            for i in range(size):
+                for j in (middle, middle + 1):
+                    y, x = (j, i) if across else (i, j)
+                    rows[y][x] = c("border")
+            return rows
+        return picture(root, 16, 16, draw)
+
+    def knob(fill, ring):
+        return picture(root, 16, 16, lambda c: rounded_pixels(c(fill), c(ring), c("panel"), width=16, height=16,
+                                                              radius=8, line=2))
+    for orientation in ("Horizontal", "Vertical"):
+        across = orientation == "Horizontal"
+        element(f"Surface{orientation}.track", {"normal": trough(across)}, (2, 0, 2, 0) if across else (0, 2, 0, 2),
+                sticky="ew" if across else "ns")
+        element(f"Surface{orientation}.knob", {"normal": knob("accent", "panel"), "active": knob(("accent", "text", .3), "panel"),
+                                               "disabled": knob("border", "panel")}, 0, sticky="")
+        style.layout(f"{orientation}.TScale", [(f"Surface{orientation}.track", {"sticky": "ew" if across else "ns"}),
+                                               (f"{orientation}.Scale.slider", {"side": "left" if across else "top",
+                                                "sticky": "", "children": [(f"Surface{orientation}.knob", {"sticky": ""})]})])
+
+        def thumb(fill, across=across):
+            w, h = (16, 8) if across else (8, 16)
+            return picture(root, w, h, lambda c: rounded_pixels(c(fill), c(fill), c("bg"), width=w, height=h, radius=3))
+        # Nothing to scroll (ttk calls that "disabled"): nothing to see.
+        blank = picture(root, 8, 8, lambda c: [[None] * 8 for _ in range(8)])
+        element(f"Surface{orientation}.thumb", {"normal": thumb("border"), "active": thumb(("border", "text", .25)),
+                                                "disabled": blank}, 3)
+        style.layout(f"{orientation}.TScrollbar", [(f"{orientation}.Scrollbar.trough", {"sticky": "ew" if across else "ns",
+                     "children": [(f"Surface{orientation}.thumb", {"expand": "1", "sticky": "nsew"})]})])
+
+    def box(on, radius, dim=False):
+        def draw(c):
+            ring = ("panel", "border", .6) if dim else "accent" if on else ("border", "text", .25)
+            fill = "accent" if on and not dim else "control"
+            rows = rounded_pixels(resolve(_theme(), fill), resolve(_theme(), ring), c("panel"), width=15, height=15, radius=radius)
+            if on:
+                ink = c("accent_text" if not dim else "muted")
+                strokes = [((3.6, 7.8), (6.4, 10.4), (11.2, 4.8))] if radius < 7 else [((7.4, 7.5), (7.6, 7.5))]
+                _stroke(rows, strokes, ink, 1.8 if radius < 7 else 5)
+            return [[None] * 21] * 2 + [[None] + row + [None] * 5 for row in rows] + [[None] * 21] * 2
+        return picture(root, 21, 19, draw)
+    for kind, radius in (("Checkbutton", 4), ("Radiobutton", 7.5)):
+        made = {"normal": box(False, radius), "selected": box(True, radius), "disabled": box(False, radius, True)}
+        images[f"Surface{kind}"] = {**made, "off": box(True, radius, True)}
+        style.element_create(f"Surface{kind}.indicator", "image", made["normal"],
+                             ("disabled selected", images[f"Surface{kind}"]["off"]), ("disabled", made["disabled"]),
+                             ("selected", made["selected"]), border=0, sticky="")
+        style.layout(f"T{kind}", [(f"{kind}.padding", {"sticky": "nsew", "children": [
+            (f"Surface{kind}.indicator", {"side": "left", "sticky": ""}), (f"{kind}.label", {"side": "left", "sticky": "nsew"})]})])
     root._depth_images = images
     return images
 
@@ -244,11 +294,71 @@ def _replace(layout, old, new):
     return result
 
 
+# ----- line icons -------------------------------------------------------------------------------------------
+
+def _segment_distance(px_, py, a, b):
+    (ax, ay), (bx, by) = a, b
+    dx, dy = bx - ax, by - ay
+    length = dx * dx + dy * dy
+    t = 0 if length == 0 else max(0, min(1, ((px_ - ax) * dx + (py - ay) * dy) / length))
+    return math.hypot(px_ - ax - t * dx, py - ay - t * dy)
+
+
+def _stroke(rows, lines, colour, width):
+    """Draw anti-aliased round-ended lines onto rows of colours (None = clear)."""
+    half = width / 2
+    for y, row in enumerate(rows):
+        for x, under in enumerate(row):
+            near = min(_segment_distance(x + .5, y + .5, a, b) for line in lines for a, b in zip(line, line[1:]))
+            cover = max(0, min(1, half + .5 - near))
+            if cover > 0:
+                row[x] = colour if under is None and cover > .85 else mix(under or colour, colour, cover) if under else \
+                    (colour if cover > .5 else None)
+
+
+def line_picture(master, size, lines, colour="muted", width=1.3, backdrop=None, scale=1.0):
+    """A line icon. With ``backdrop`` its edges are smooth on that surface; without, they are cut out."""
+    pixels = max(1, round(size * scale))
+
+    def draw(c):
+        rows = [[c(backdrop) if backdrop else None] * pixels for _ in range(pixels)]
+        rows = [list(row) for row in rows]
+        _stroke(rows, [[(x * scale, y * scale) for x, y in line] for line in lines], c(colour), width * scale)
+        return rows
+    return picture(master, pixels, pixels, draw)
+
+
+# ----- rounded corners for plain frames ---------------------------------------------------------------------
+
+def round_corners(frame, backdrop="bg", fill="panel", border="border", radius=8):
+    """Round a tk.Frame that has a one-pixel outline: four small pictures cover its square corners. The frame,
+    its children and its padding stay as they are."""
+    root = frame._root()
+    store = root.__dict__.setdefault("_corner_images", {})
+    frame._corner_look = (backdrop, fill, border, radius)
+    key = (backdrop, fill, border, radius)
+    if key not in store:
+        size = 2 * radius + 2
+
+        def corner(ox, oy):
+            return picture(root, radius, radius, lambda c: [row[ox:ox + radius] for row in rounded_pixels(
+                c(fill), c(border), c(backdrop), width=size, height=size, radius=radius, clear=False)[oy:oy + radius]])
+        far = size - radius
+        store[key] = [corner(0, 0), corner(far, 0), corner(0, far), corner(far, far)]
+    if getattr(frame, "_corners", None):                 # already round: new colours
+        for cap, image in zip(frame._corners, store[key]):
+            cap.configure(image=image)
+        return frame
+    frame._corners = []
+    for image, (relx, rely, anchor) in zip(store[key], ((0, 0, "nw"), (1, 0, "ne"), (0, 1, "sw"), (1, 1, "se"))):
+        cap = tk.Label(frame, image=image, borderwidth=0, highlightthickness=0, padx=0, pady=0)
+        cap._is_corner = True
+        frame._corners.append(cap)
+        cap.place(relx=relx, rely=rely, anchor=anchor, bordermode="outside")
+        cap.lift()
+    return frame
+
+
 def bevel_canvas_box(canvas, x0, y0, x1, y1, fill, tags=(), width=1, outline=None):
-    """Draw a raised box on a Canvas: body, top highlight, lower shade. Three items."""
-    items = [canvas.create_rectangle(x0, y0, x1, y1, fill=fill, outline=outline or shade(fill, -.45),
-                                     width=width, tags=tags)]
-    if x1 - x0 > 4 and y1 - y0 > 4:
-        items.append(canvas.create_line(x0 + 1, y0 + 1, x1 - 1, y0 + 1, fill=shade(fill, .28), tags=tags))
-        items.append(canvas.create_line(x0 + 1, y1 - 1, x1 - 1, y1 - 1, fill=shade(fill, -.3), tags=tags))
-    return items
+    """A flat box on a Canvas."""
+    return [canvas.create_rectangle(x0, y0, x1, y1, fill=fill, outline=outline or fill, width=width, tags=tags)]

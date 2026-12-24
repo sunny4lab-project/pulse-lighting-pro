@@ -1,11 +1,12 @@
 import tkinter as tk
+import ui_kit
 from tkinter import filedialog, messagebox, ttk
 
 from integration_profiles import FIELDS
 
 
 def install_mapping_panel(app, shell):
-    panel = ttk.LabelFrame(shell, text="MIDI and OSC mapping profiles", padding=6)
+    panel = ui_kit.Panel(shell, text="MIDI and OSC mapping profiles")
     panel.pack(fill="x", pady=8)
     profile = app.control_profiles
     row = ttk.Frame(panel)

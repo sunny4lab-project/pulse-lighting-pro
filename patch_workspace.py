@@ -7,15 +7,18 @@ through the existing import / bulk edit path, which keeps its checks.
 """
 from dataclasses import replace
 import tkinter as tk
+import ui_kit
 from tkinter import font as tkfont, messagebox, ttk
 
 import design_system
-from depth_theme import bevel_canvas_box
 from enterprise_controls import tile_name
 from enterprise_theme import workspace_header
 from patch_math import suggest_moves, universe_usage
 
-FIXTURE_COLORS = ("#2f7d84", "#4d5fb8", "#7b52b8", "#2f8a6a", "#8a6a2f", "#3c6fa0", "#8a3f6a", "#5a7d2f")
+from depth_theme import mix
+
+# The fixture hues, half way to the card, so the numbers read and a conflict (red) stands out.
+FIXTURE_COLORS = tuple(mix(hue, "#0d1823", .38) for hue in ("#2f7d84", "#4d5fb8", "#7b52b8", "#2f8a6a", "#8a6a2f", "#3c6fa0", "#8a3f6a", "#5a7d2f"))
 CONFLICT, EMPTY, CANVAS = "#a8283f", "#1a2836", "#0a1520"
 COLUMNS, ROWS = 32, 8
 
@@ -55,32 +58,21 @@ class PatchWorkspace:
         self.signature = None
         actions = workspace_header(page, "Setup / DMX addressing", "Patch",
                                    "Assign fixture addresses and inspect channel usage across DMX universes.")
-        ttk.Button(actions, text="Export fixture patch", style="Compact.TButton",
-                   command=export_patch).pack(side="right", padx=(4, 0))
-        ttk.Button(actions, text="Review RDM channel mapping", style="Compact.TButton",
-                   command=self.review_rdm_mapping).pack(side="right", padx=(4, 0))
-        ttk.Button(actions, text="Import RDM fixtures", style="Compact.TButton",
-                   command=self.import_rdm).pack(side="right", padx=(4, 0))
-        ttk.Button(actions, text="Import / bulk edit fixture patch", style="Active.Compact.TButton",
+        ttk.Button(actions, text="Export", style="Compact.TButton",
+                   command=export_patch).pack(side="right", padx=(8, 0))
+        ttk.Button(actions, text="Review RDM mapping", style="Compact.TButton",
+                   command=self.review_rdm_mapping).pack(side="right", padx=(8, 0))
+        ttk.Button(actions, text="Import RDM", style="Compact.TButton",
+                   command=self.import_rdm).pack(side="right", padx=(8, 0))
+        ttk.Button(actions, text="Import / bulk edit", style="Primary.Compact.TButton",
                    command=import_patch).pack(side="right")
 
-        metrics = ttk.Frame(page)
-        metrics.pack(fill="x", padx=8)
-        self.cards = {}
-        for column, name in enumerate(("Selected universe", "Assigned addresses", "Patched fixtures",
-                                       "Address conflicts")):
-            card = ttk.LabelFrame(metrics, text=name, padding=8)
-            card.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 4, 0))
-            metrics.columnconfigure(column, weight=1, uniform="patch cards")
-            value = ttk.Label(card, style="Metric.TLabel")
-            value.pack(anchor="w")
-            detail = ttk.Label(card, style="Muted.TLabel")
-            detail.pack(anchor="w")
-            self.cards[name] = (value, detail)
+        figures = ui_kit.metric_row(page, ("Selected universe", "Assigned addresses", "Patched fixtures", "Address conflicts"))
+        self.cards = {name: (box.value, box.detail) for name, box in figures.items()}
 
         middle = ttk.Frame(page)
-        middle.pack(fill="both", expand=True, padx=8, pady=6)
-        chart = ttk.LabelFrame(middle, text="DMX channel map", padding=8)
+        middle.pack(fill="both", expand=True, padx=8, pady=(0, 12))
+        chart = ui_kit.Panel(middle, text="DMX channel map")
         chart.pack(side="left", fill="both", expand=True)
         tools = ttk.Frame(chart)
         tools.pack(fill="x")
@@ -110,23 +102,19 @@ class PatchWorkspace:
         # is short (they were cut off at 1280x720, 125 %).
         from enterprise_theme import scroll_column
         side_shell, side = scroll_column(middle, "right", 316)
-        side_shell.pack_configure(padx=(8, 0), before=chart)
-        universes = ttk.LabelFrame(side, text="Universes", padding=6)
+        side_shell.pack_configure(padx=(12, 0), before=chart.shell)
+        universes = ui_kit.Panel(side, text="Universes")
         universes.pack(fill="x")
         self.universe_list = ttk.Frame(universes)
         self.universe_list.pack(fill="x")
-        routing = ttk.LabelFrame(side, text="Output routing", padding=6)
-        routing.pack(fill="x", pady=(8, 0))
+        routing = ui_kit.Panel(side, text="Output routing")
+        routing.pack(fill="x", pady=(12, 0))
         self.routing_rows = {}
         for label in ("Protocol", "Output node", "Universe"):
-            row = ttk.Frame(routing, padding=(4, 3))
-            row.pack(fill="x")
-            ttk.Label(row, text=label, style="Muted.TLabel").pack(side="left")
-            self.routing_rows[label] = ttk.Label(row)
-            self.routing_rows[label].pack(side="right")
+            self.routing_rows[label] = ui_kit.fact_row(routing, label)
         ttk.Button(routing, text="Edit routing", style="Compact.TButton",
                    command=self.edit_routing).pack(anchor="w", pady=(6, 0))
-        self.fix_box = ttk.LabelFrame(side, text="Suggested fix", padding=8)
+        self.fix_box = ui_kit.Panel(side, text="Suggested fix")
         self.fix_title = ttk.Label(self.fix_box, style="CardTitle.TLabel", wraplength=280, justify="left")
         self.fix_title.pack(anchor="w")
         self.fix_detail = ttk.Label(self.fix_box, style="Muted.TLabel", wraplength=280, justify="left")
@@ -136,15 +124,15 @@ class PatchWorkspace:
         self.fix_button.pack(anchor="w")
         self.moves = []
 
-        table_frame = ttk.LabelFrame(page, text="Fixture assignments", padding=6)
+        table_frame = ui_kit.Panel(page, text="Fixture assignments")
         table_frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self.table = ttk.Treeview(table_frame, columns=("group", "range", "channels", "status"),
                                   show="tree headings", height=7, selectmode="browse")
-        self.table.heading("#0", text="Fixture")
+        self.table.heading("#0", text="Fixture", anchor="w")
         self.table.column("#0", width=180)
         for column, label, width in (("group", "Group", 140), ("range", "DMX range", 120),
                                      ("channels", "Channels", 80), ("status", "Status", 120)):
-            self.table.heading(column, text=label)
+            self.table.heading(column, text=label, anchor="w")
             self.table.column(column, width=width, stretch=column == "group")
         self.table.tag_configure("conflict", foreground="#ff8a9a")
         self.table.pack(fill="both", expand=True)
@@ -283,13 +271,12 @@ class PatchWorkspace:
                     fill = CONFLICT if any(n in conflicts for n in names) else colors[names[0]]
                     if self.selected in names:
                         fill = "#55a8b0"
-                    bevel_canvas_box(c, x + 1, y, x + cell_w - 1, y + cell_h, fill, tags=(f"slot{slot}",))
-                    if slot in starts and cell_w > 22:
-                        c.create_text(x + cell_w / 2, y + cell_h / 2, text=f"{slot:03}", fill="#edf6fd",
-                                      font=("Segoe UI", 7, "bold"), tags=(f"slot{slot}",))
+                    c.create_rectangle(x + 1, y, x + cell_w - 1, y + cell_h, fill=fill, outline="", tags=(f"slot{slot}",))
                 else:
-                    c.create_rectangle(x + 1, y, x + cell_w - 1, y + cell_h, fill=EMPTY, outline="",
-                                       tags=(f"slot{slot}",))
+                    c.create_rectangle(x + 1, y, x + cell_w - 1, y + cell_h, fill=EMPTY, outline="", tags=(f"slot{slot}",))
+                if cell_w > 21:
+                    c.create_text(x + cell_w / 2, y + cell_h / 2, text=str(slot), fill="#edf6fd" if names else "#5b7083",
+                                  font=("Segoe UI", 6, "bold") if slot in starts else ("Segoe UI", 6), tags=(f"slot{slot}",))
         self.slot_names = slots
 
     def draw_legend(self, members, colors):

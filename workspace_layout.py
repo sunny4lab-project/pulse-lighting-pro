@@ -11,7 +11,7 @@ from tkinter import ttk
 import design_system as ds
 from enterprise_theme import _on_shown_tab, hide_while_unmapped, set_item_width, set_scrollregion
 
-M = ds.THEMES["Midnight"]      # role colours (mapped one-to-one to the selected theme)
+M = ds.DRAWN      # role colours (mapped one-to-one to the selected theme)
 
 
 def px(value):
@@ -215,10 +215,16 @@ class ScrollList:
 
 
 def card(parent, *, background=None, border=None):
-    """A Figma panel: page-raised surface with a one-pixel outline."""
-    return tk.Frame(parent, background=background or M.panel, highlightthickness=1,
-                    highlightbackground=border or M.border, highlightcolor=border or M.border,
-                    borderwidth=0)
+    """A Figma panel: page-raised surface with a one-pixel outline and round corners."""
+    from depth_theme import round_corners
+    fill, line = background or M.panel, border or M.border
+    try:
+        behind = original(parent.cget("background"))
+    except tk.TclError:                        # a ttk frame has no colour of its own to ask for
+        behind = M.bg
+    frame = tk.Frame(parent, background=fill, highlightthickness=1, highlightbackground=line, highlightcolor=line,
+                     borderwidth=0)
+    return round_corners(frame, behind if str(behind).startswith("#") else M.bg, fill, line, 8 if fill == M.panel else 6)
 
 
 def original(colour):
@@ -273,5 +279,10 @@ def set_colours(widget, **colours):
         changes = {key: value for key, value in colours.items() if str(widget.cget(key)) != mapped(value)}
         if changes:
             widget.configure(**changes)
+            look = getattr(widget, "_corner_look", None)
+            if look is not None and changes.keys() & {"background", "highlightbackground"}:
+                from depth_theme import round_corners
+                round_corners(widget, look[0], changes.get("background", look[1]),
+                              changes.get("highlightbackground", look[2]), look[3])
     except tk.TclError:
         pass

@@ -15,6 +15,7 @@ Every control calls the console's existing playback and programmer methods; noth
 the output worker. Blackout, Output and Master stay in the persistent control bar above.
 """
 import tkinter as tk
+import ui_kit
 from widget_updates import set_options
 from tkinter import ttk
 
@@ -97,7 +98,7 @@ class PerformanceDeck:
         self.message = ""
         self.scroll = FitScroll(page, min_width=MIN_W, min_height=MIN_H)
         self.scroll.shell.pack(fill="both", expand=True)
-        self.scroll.shell.configure(highlightthickness=2, highlightbackground=M.border, highlightcolor=M.border)
+        self.scroll.shell.configure(highlightthickness=2, highlightbackground=M.bg, highlightcolor=M.bg)
         body = self.body = self.scroll.content
         body.columnconfigure(0, weight=1)
         body.rowconfigure(0, weight=1)
@@ -839,7 +840,7 @@ class PerformanceDeck:
             set_colours(self.status_line, foreground=M.warn)
         set_text(self.status_line, line)
         # Clear distinction: a green outline while the rig is driven, the normal outline in preview.
-        set_colours(self.scroll.shell, highlightbackground=M.good if output_on else M.border,
+        set_colours(self.scroll.shell, highlightbackground=M.good if output_on else M.bg,
                     highlightcolor=M.good if output_on else M.border)
         self.paint_progress(progress)
         universes = sorted({f.universe for f in app.patch.fixtures.values()})
@@ -920,7 +921,7 @@ class PerformanceDeck:
                 self.cue_list.see(row["frame"])
 
     def make_row(self, index, number, name, fade):
-        frame = tk.Frame(self.cue_list.body, background=M.raised, highlightthickness=1,
+        frame = ui_kit.outlined(self.cue_list.body, background=M.raised, highlightthickness=1,
                          highlightbackground=M.border, highlightcolor=M.accent, takefocus=1, cursor="hand2")
         frame.pack(fill="x")
         number_label = label(frame, f"{number:02}", role="subheading", fg=M.accent, bg=M.raised)

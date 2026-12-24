@@ -10,6 +10,7 @@ Nothing here sends DMX or RDM by itself: Scan looks for USB interfaces; "Run RDM
 (the Hardware page's check, which refuses while Output is on).
 """
 import tkinter as tk
+import ui_kit
 from tkinter import ttk
 
 import design_system as ds
@@ -19,12 +20,23 @@ STEPS = (("Connections", "Guided Setup"), ("Fixture patch", "Setup fixture patch
          ("DMX monitor", "Setup DMX monitor"), ("Advanced", "Setup advanced"))
 
 
+STEP_HEADINGS = {
+    "Connections": ("Hardware setup", "Connect your interface, patch your fixtures and check your DMX route."),
+    "Fixture patch": ("Fixture patch", "Add fixtures, set DMX addresses and confirm the patch."),
+    "DMX monitor": ("DMX monitor", "Review transmitted or preview channel values."),
+    "Advanced": ("Advanced setup", "Engineering preferences and supervised acceptance."),
+}
+
+
 def build_setup_header(parent, app, select_step):
     """The Setup header (title, Scan now, Text size) and the four-step tab row."""
     header = tk.Frame(parent, background=M.bg)
     titles = tk.Frame(header, background=M.bg)
     titles.grid(row=0, column=0, sticky="w")
-    label(titles, "Hardware setup", role="display", bg=M.bg).pack(anchor="w")
+    crumb = label(titles, "SETUP / CONNECTIONS", role="tag", fg=M.accent, bg=M.bg)
+    crumb.pack(anchor="w")
+    title = label(titles, "Hardware setup", role="page", bg=M.bg)
+    title.pack(anchor="w")
     hint = label(titles, "Connect your interface, patch your fixtures and check your DMX route.",
                  role="label", fg=M.muted, bg=M.bg)
     hint.pack(anchor="w")
@@ -40,7 +52,11 @@ def build_setup_header(parent, app, select_step):
             pass
     header.bind("<Configure>", wrap_hint, add="+")
     actions = tk.Frame(header, background=M.bg)
-    actions.grid(row=0, column=1, sticky="ne")
+    actions.grid(row=0, column=1, sticky="e")
+    slots = {"Connections": tk.Frame(actions, background=M.bg)}
+    for name, step in getattr(app, "setup_steps_ui", {}).items():        # each step brings its own actions
+        slots[name] = tk.Frame(actions, background=M.bg)
+        step.head_buttons(slots[name])
     header.columnconfigure(0, weight=1)
 
     def scan():
@@ -49,7 +65,7 @@ def build_setup_header(parent, app, select_step):
             hardware.request_scan()
             app.setup_message = "Scanning for interfaces…"
 
-    scan_button = ttk.Button(actions, text="Scan now", style="Primary.TButton", command=scan)
+    scan_button = ttk.Button(slots["Connections"], text="Scan now", style="Primary.Compact.TButton", command=scan)
     scan_button.pack(side="left")
 
     def sizes():
@@ -57,7 +73,7 @@ def build_setup_header(parent, app, select_step):
         current = round(ds.SYSTEM.scale * 100)
         return [((("● " if percent == current else "   ") + f"{percent} %"),
                  lambda p=percent: apply_scale(app, p)) for percent in ds.SCALES]
-    size_button = menu_button(actions, "Text size", sizes)
+    size_button = menu_button(slots["Connections"], "Text size", sizes, style="Compact.TButton")
     size_button.pack(side="left")
     steps = tk.Frame(parent, background=M.bg)
     buttons = {}
@@ -73,7 +89,7 @@ def build_setup_header(parent, app, select_step):
         scan_button.pack_configure(padx=(0, px(12)))
         steps.configure(padx=px(24))
         steps.pack_configure(pady=(px(16), px(0)))
-        steps.rowconfigure(0, minsize=px(58))
+        steps.rowconfigure(0, minsize=px(38))
         for column, button in enumerate(buttons.values()):
             button.grid_configure(padx=(0 if column == 0 else px(12), 0))
     header.pack(fill="x")
@@ -86,6 +102,15 @@ def build_setup_header(parent, app, select_step):
             wanted = "Active.Step.TButton" if name == active else "Step.TButton"
             if button.cget("style") != wanted:
                 button.configure(style=wanted)
+        heading, text = STEP_HEADINGS[active]
+        set_text(crumb, f"SETUP / {active.upper()}")
+        set_text(title, heading)
+        set_text(hint, text)
+        for name, slot in slots.items():
+            if name == active:
+                slot.pack()
+            else:
+                slot.pack_forget()
     return header, steps, buttons, paint
 
 
@@ -107,7 +132,7 @@ class Connections:
         head = tk.Frame(found, background=M.panel)
         head.grid(row=0, column=0, sticky="ew")
         head.columnconfigure(0, weight=1)
-        self.found_title = label(head, role="subheading")
+        self.found_title = label(head, role="section")
         self.found_title.grid(row=0, column=0, sticky="w")
         self.found_detail = label(head, role="label", fg=M.muted, wraplength=px(640))
         self.found_detail.grid(row=1, column=0, sticky="w")
@@ -135,13 +160,13 @@ class Connections:
         step = self.step = card(body)
         step.grid(row=0, column=1, sticky="nsew")
         step.columnconfigure(0, weight=1)
-        self.step_title = label(step, role="subheading")
+        self.step_title = label(step, role="section")
         self.step_title.grid(row=0, column=0, sticky="w")
         self.step_detail = label(step, role="label", fg=M.muted, wraplength=px(440))
         self.step_detail.grid(row=1, column=0, sticky="w")
         self.step_box = card(step, background=M.accent_soft, border=M.accent)
         self.step_box.grid(row=2, column=0, sticky="ew")
-        self.step_box_title = label(self.step_box, role="subheading", fg=M.accent_soft_text, bg=M.accent_soft)
+        self.step_box_title = label(self.step_box, role="section", fg=M.accent_soft_text, bg=M.accent_soft)
         self.step_box_title.pack(anchor="w")
         self.step_box_text = label(self.step_box, role="label", bg=M.accent_soft, wraplength=px(420))
         self.step_box_text.pack(anchor="w")
@@ -353,7 +378,7 @@ class Connections:
             set_colours(entry["facts"]["DMX line"][1], foreground=M.good if responders else M.warn)
 
     def make_device(self, index):
-        frame = tk.Frame(self.devices, background=M.raised, highlightthickness=1, highlightbackground=M.border)
+        frame = ui_kit.outlined(self.devices, background=M.raised, highlightthickness=1, highlightbackground=M.border)
         frame.grid(row=index, column=0, sticky="ew")
         title = label(frame, role="page", bg=M.raised)
         title.grid(row=0, column=0, columnspan=3, sticky="w")
@@ -363,7 +388,7 @@ class Connections:
         for column, name in enumerate(("DMX route", "RDM support", "DMX line")):
             caption = label(frame, name, role="body", fg=M.muted, bg=M.raised)
             caption.grid(row=2, column=column, sticky="w")
-            value = label(frame, role="subheading", bg=M.raised)
+            value = label(frame, role="section", bg=M.raised)
             value.grid(row=3, column=column, sticky="w")
             frame.columnconfigure(column, weight=1)
             facts[name] = (caption, value)

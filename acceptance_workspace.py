@@ -6,6 +6,7 @@ while this session is open and the supervisor has not authorised the armed steps
 """
 import json
 import tkinter as tk
+import ui_kit
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from acceptance_session import FAIL, NA, PASS, STEP_BY_ID, STEPS, AcceptanceSession, evidence_for, interface_choices
@@ -72,7 +73,7 @@ def open_acceptance(app, manager):
 
     body = ttk.Frame(window, padding=(10, 0))
     body.pack(fill="both", expand=True)
-    steps_box = ttk.LabelFrame(body, text="Steps", padding=6)
+    steps_box = ui_kit.Panel(body, text="Steps")
     steps_box.pack(side="left", fill="both", expand=True)
     table = ttk.Treeview(steps_box, columns=("title", "result"), show="tree headings", selectmode="browse")
     table.heading("#0", text="Step")
@@ -86,7 +87,7 @@ def open_acceptance(app, manager):
     table.tag_configure("locked", foreground="#56697c")
     table.pack(fill="both", expand=True)
 
-    detail = ttk.LabelFrame(body, text="Selected step", padding=8)
+    detail = ui_kit.Panel(body, text="Selected step")
     detail.pack(side="right", fill="both", padx=(8, 0))
     ttk.Frame(detail, width=440, height=1).pack()
     step_title = ttk.Label(detail, style="HwDevice.TLabel", wraplength=430, justify="left")

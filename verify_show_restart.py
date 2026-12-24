@@ -21,8 +21,7 @@ def prepare(app, project):
     app.bank.set(2)
     store=next(w for w in all_widgets(app.r) if isinstance(w,ttk.Button)
                and w.cget("text")=="Store current look")
-    selector=next(w for w in store.master.winfo_children() if isinstance(w,ttk.Combobox))
-    selector.set("Choir")
+    app.service_look.set("Choir")
     with patch("programming_panel.simpledialog.askinteger",return_value=4):
         store.invoke()
     assert app.cue_names[(2,3)]=="Choir"

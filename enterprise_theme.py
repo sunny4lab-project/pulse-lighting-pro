@@ -15,7 +15,7 @@ def configure_console_styles(root):
     style = ttk.Style(root)
     style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=CONTROL,
                     font=("Segoe UI", 10), bordercolor=BACKGROUND, troughcolor=BACKGROUND)
-    style.configure("TButton", padding=(9, 5), background=CONTROL)
+    style.configure("TButton", padding=(9, 5), background=CONTROL, width=-8)
     style.configure("TButton",lightcolor=CONTROL,darkcolor=CONTROL,bordercolor=CONTROL)
     style.map("TButton", background=[("active", "#35536c")])
     style.map("TCombobox",fieldbackground=[("readonly",CONTROL)],foreground=[("readonly",TEXT)],
@@ -31,13 +31,13 @@ def configure_console_styles(root):
     style.map("Mixed.Tile.TButton",background=[("active","#316764")])
     style.configure("Go.TButton",background="#294f51",foreground="#c8f5eb",padding=(4,2),font=("Segoe UI",8,"bold"))
     style.map("Go.TButton",background=[("active","#386b67")])
-    style.configure("Executor.TFrame",background="#202d3d")
-    style.configure("Executor.TLabel",background="#202d3d",font=("Segoe UI",8))
+    style.configure("Executor.TFrame",background=CONTROL)
+    style.configure("Executor.TLabel",background=CONTROL,font=("Segoe UI",8))
     style.configure("Active.Executor.TLabel",background="#245756",foreground="#c8f5eb")
-    style.configure("ExecutorIndex.TLabel",background="#202d3d",foreground=ACCENT,font=("Segoe UI",8,"bold"))
+    style.configure("ExecutorIndex.TLabel",background=CONTROL,foreground=ACCENT,font=("Segoe UI",8,"bold"))
     style.configure("Section.TLabel",foreground=TEXT,font=("Segoe UI",9,"bold"))
     style.configure("Muted.TLabel",foreground=SUBTLE,font=("Segoe UI",8))
-    style.configure("Monitor.Treeview",background="#202d3d",fieldbackground="#202d3d",rowheight=17)
+    style.configure("Monitor.Treeview",rowheight=19)
     style.configure("Monitor.Horizontal.TProgressbar",background=ACCENT,troughcolor="#263648",bordercolor=PANEL)
     style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
     style.map("Blackout.TButton", background=[("active", "#b73752")])
@@ -51,18 +51,17 @@ def configure_console_styles(root):
                            "Fault": ("#ff8a9a", "#45161f"), "Off": ("#a1b4c6", "#1a2836")}.items():
         style.configure(f"Badge.{tone}.TLabel", foreground=fg, background=bg, font=("Segoe UI", 9, "bold"))
         style.configure(f"Dot.{tone}.TLabel", foreground=fg, font=("Segoe UI", 9))
-    style.configure("Crumb.TLabel", foreground=ACCENT, font=("Segoe UI", 8, "bold"))
+    style.configure("Crumb.TLabel", foreground=ACCENT, font=str(__import__("design_system").font("tag")))
     style.configure("PageTitle.TLabel", foreground=TEXT, font=("Segoe UI", 20, "bold"))
     style.configure("CardTitle.TLabel", foreground=TEXT, font=("Segoe UI", 18, "bold"))
     style.configure("Big.Go.TButton", font=("Segoe UI", 12, "bold"), padding=(10, 14),
                     background="#4fdbe3", foreground="#04222a")
     style.map("Big.Go.TButton", background=[("active", ACCENT), ("disabled", "#20414a")])
     style.configure("Status.TLabel", foreground="#e9ba73")
-    style.configure("Treeview", background=BACKGROUND, fieldbackground=BACKGROUND, rowheight=24)
-    style.map("Treeview", background=[("selected", "#245756")], foreground=[("selected", "#c8f5eb")])
-    style.configure("Treeview.Heading", background=CONTROL, foreground=SUBTLE,
-                    bordercolor=PANEL, font=("Segoe UI", 9, "bold"), padding=(6, 4))
-    style.map("Treeview.Heading", background=[("active", "#35536c")])
+    style.configure("Treeview", background=PANEL, fieldbackground=PANEL, rowheight=22, borderwidth=0)
+    style.map("Treeview", background=[("selected", "#245756")], foreground=[("selected", TEXT)])
+    style.configure("Treeview.Heading", background=CONTROL, foreground=SUBTLE, borderwidth=0,
+                    font=("Segoe UI", 8, "bold"), padding=(6, 6))
     style.configure("Active.Compact.TButton", background="#245756", foreground="#c8f5eb")
     style.map("Active.Compact.TButton", background=[("active", "#316764")])
     for name in ("Library.Compact.TButton", "Library.Active.Compact.TButton"):
@@ -80,10 +79,9 @@ def configure_console_styles(root):
                   background=[("active", "#35536c"), ("!active", CONTROL)],
                   arrowcolor=[("disabled", "#4b5d6e"), ("active", TEXT)])
     for orientation in ("Horizontal", "Vertical"):
-        style.configure(f"{orientation}.TScale", background="#3a6f80", troughcolor="#1a2a3a",
+        style.configure(f"{orientation}.TScale", background=PANEL, troughcolor="#1a2a3a",
                         lightcolor="#3a6f80", darkcolor="#3a6f80", bordercolor="#1a2a3a",
                         gripcount=0, sliderlength=16, arrowsize=14)
-        style.map(f"{orientation}.TScale", background=[("active", ACCENT)])
     style.configure("TNotebook", background=BACKGROUND, bordercolor=CONTROL)
     style.configure("TNotebook.Tab", background=CONTROL, foreground=SUBTLE, padding=(10, 5))
     style.map("TNotebook.Tab", background=[("selected", PANEL)],
@@ -91,9 +89,8 @@ def configure_console_styles(root):
     style.configure("TLabelframe", bordercolor=CONTROL, lightcolor=CONTROL, darkcolor=CONTROL)
     style.configure("TLabelframe.Label", foreground=ACCENT, font=("Segoe UI", 9, "bold"))
     for orientation in ("Horizontal", "Vertical"):
-        style.configure(f"{orientation}.TScrollbar", background=CONTROL, troughcolor=BACKGROUND,
-                        bordercolor=PANEL, lightcolor=CONTROL, darkcolor=CONTROL, arrowsize=11)
-        style.map(f"{orientation}.TScrollbar", background=[("active", "#35536c")])
+        style.configure(f"{orientation}.TScrollbar", background=BACKGROUND, troughcolor=BACKGROUND, bordercolor=BACKGROUND,
+                        lightcolor=BACKGROUND, darkcolor=BACKGROUND, borderwidth=0, troughrelief="flat")
     for kind in ("TRadiobutton", "TCheckbutton"):
         style.configure(kind, indicatorbackground="#102131", indicatorforeground="#04222a",
                         indicatorcolor="#102131", upperbordercolor="#35536c", lowerbordercolor="#35536c")
@@ -105,23 +102,24 @@ def configure_console_styles(root):
     style.configure("Bar.TFrame", background="#0d1823")
     style.configure("Modes.TFrame", background="#0a1119")
     style.configure("Sidebar.TFrame", background="#0d1823")
-    style.configure("Brand.TLabel", background="#0d1823", foreground=ACCENT, font=str(ds.font("page")))
-    style.configure("BrandSub.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("label.bold")))
+    style.configure("Brand.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("value")))
+    style.configure("BrandSub.TLabel", background="#0d1823", foreground=ACCENT, font=str(ds.font("tag")))
     style.configure("BarMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("label")))
     style.configure("SidebarTitle.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("section")))
     style.configure("SidebarGroup.TLabel", background="#0d1823", foreground=SUBTLE,
-                    font=str(ds.font("secondary.bold")))
+                    font=str(ds.font("tag")))
     for name in ("Bar.TButton", "Active.Bar.TButton", "Mode.TButton", "Active.Mode.TButton"):
-        style.configure(name, font=str(ds.font("button")), padding=(12, 7))
-    style.configure("Nav.TButton", font=str(ds.font("label")), padding=(10, 3), anchor="w")
-    style.configure("Active.Nav.TButton", font=str(ds.font("label.bold")), anchor="w")
+        style.configure(name, font=str(ds.font("button")), padding=(12, 5))
+    style.configure("Nav.TButton", font=str(ds.font("label")), padding=(7, 4), anchor="w", foreground=SUBTLE)
+    style.configure("Active.Nav.TButton", font=str(ds.font("label.bold")), anchor="w", foreground=ACCENT)
     style.configure("Active.Bar.TButton", foreground="#c8f5eb")
     style.configure("Active.Mode.TButton", foreground="#c8f5eb")
-    style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 7))
-    style.configure("Blackout.TButton", font=str(ds.font("button")), padding=(16, 7))
+    style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 5))
+    style.configure("Blackout.TButton", font=str(ds.font("button")), padding=(16, 5))
     # An active key has the size of its neighbours (Figma 88:1411), so choosing one moves nothing.
     for name in ("Compact.TButton", "Active.Compact.TButton"):
-        style.configure(name, font=str(ds.font("secondary")), padding=(4, 2))
+        style.configure(name, font=str(ds.font("secondary.bold")), padding=(8, 3))
+    style.configure("Primary.Compact.TButton", font=str(ds.font("secondary.bold")), padding=(12, 5), width=0)
     # Performance Deck (Figma 80:1358): large playback keys and quick-look tiles.
     style.configure("Deck.TButton", font=str(ds.font("section")), padding=(12, 10))
     style.configure("Active.Deck.TButton", font=str(ds.font("section")), padding=(12, 10), foreground="#c8f5eb")
@@ -149,18 +147,18 @@ def configure_console_styles(root):
     style.configure("Active.Key.TButton", foreground="#c8f5eb")
     style.configure("Primary.Key.TButton", foreground="#04222a")
     style.configure("CueTitle.TLabel", font=str(ds.font("subheading")), foreground=ACCENT)
-    style.configure("Primary.TButton", font=str(ds.font("button")), padding=(22, 8), foreground="#04222a")
+    style.configure("Primary.TButton", font=str(ds.font("button")), padding=(16, 5), foreground="#04222a")
     style.configure("Primary.Big.TButton", font=str(ds.font("subheading")), padding=(16, 10), foreground="#04222a")
     style.configure("Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10))
     style.configure("Active.Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10), foreground="#c8f5eb")
     # Page surface, footer (engine status) and the Live rehearsal note.
     style.configure("Page.TFrame", background=BACKGROUND)
     style.configure("Footer.TFrame", background="#0d1823")
-    style.configure("Footer.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("body")))
-    style.configure("FooterMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("body")))
+    style.configure("Footer.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("secondary.bold")))
+    style.configure("FooterMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("field")))
     for tone, colour in {"Live": "#5de1a0", "Armed": "#e9ba73", "Fault": "#ff8a9a", "Off": "#e9ba73"}.items():
         style.configure(f"Footer.{tone}.TLabel", background="#0d1823", foreground=colour,
-                        font=str(ds.font("body.bold")))
+                        font=str(ds.font("secondary.bold")))
     style.configure("Rehearsal.TLabel", background=BACKGROUND, foreground="#e9ba73", font=str(ds.font("label.bold")))
     style.configure("Live.Rehearsal.TLabel", background=BACKGROUND, foreground="#5de1a0",
                     font=str(ds.font("label.bold")))
@@ -169,7 +167,15 @@ def configure_console_styles(root):
     root.option_add("*TCombobox*Listbox.selectBackground", "#245756")
     root.option_add("*TCombobox*Listbox.selectForeground", TEXT)
     from depth_theme import apply_depth
-    apply_depth(root, style, panel=PANEL, background=BACKGROUND, control=CONTROL, accent=ACCENT)
+    apply_depth(root, style)
+    import ui_kit
+    ui_kit.configure(style)
+    # Captions on the strong (accent) keys, and quiet disabled ones.
+    for name in ("Go.TButton", "Big.Go.TButton", "Deck.Big.Go.TButton", "Tight.Big.Go.TButton", "Primary.TButton",
+                 "Primary.Big.TButton", "Primary.Key.TButton", "Primary.Compact.TButton"):
+        style.configure(name, foreground="#04222a")
+        style.map(name, foreground=[("disabled", "#5b7083")])
+    style.map("TButton", foreground=[("disabled", "#5b7083")])
     return style
 
 
@@ -262,7 +268,7 @@ def scroll_column(parent,side,width,*,allow_horizontal=False):
     shell.pack(side=side,fill="y",padx=4)
     import design_system as ds
     # The column grows with the text size (100-200 %), so its headings and buttons are not cut off.
-    canvas=tk.Canvas(shell,width=round(width*ds.SYSTEM.scale),background=PANEL,highlightthickness=0)
+    canvas=tk.Canvas(shell,width=round(width*ds.SYSTEM.scale),background=BACKGROUND if allow_horizontal else PANEL,highlightthickness=0)
     def rescale(kind):
         if kind=="scale":
             try: canvas.configure(width=round(width*ds.SYSTEM.scale))
@@ -452,7 +458,7 @@ def wrap_in(label, container, margin=0):
 
 def workspace_header(parent, crumb, title, subtitle):
     """Figma workspace heading: breadcrumb, large title, subtitle and a right-hand action area."""
-    header = ttk.Frame(parent, padding=(8, 4, 8, 8))
+    header = ttk.Frame(parent, padding=(8, 8, 8, 14))
     header.pack(fill="x")
     text = ttk.Frame(header)
     text.pack(side="left", fill="x", expand=True)
@@ -462,7 +468,7 @@ def workspace_header(parent, crumb, title, subtitle):
     subtitle_label.pack(anchor="w")
     actions = ttk.Frame(header)
     actions.subtitle = subtitle_label
-    actions.pack(side="right", anchor="s")
+    actions.pack(side="right", anchor="center")
 
     def fit_actions(_event=None):
         # When the title and the action buttons do not fit side by side, the buttons go on a
@@ -476,7 +482,7 @@ def workspace_header(parent, crumb, title, subtitle):
             if not below and need > width:
                 actions.pack_configure(side="bottom", anchor="e", before=text)
             elif below and need + 40 <= width:
-                actions.pack_configure(side="right", anchor="s", before=text)
+                actions.pack_configure(side="right", anchor="center", before=text)
         except tk.TclError:
             pass
     header.bind("<Configure>", fit_actions, add="+")
@@ -591,7 +597,11 @@ def install_chrome(app, tabs, programmer, collapse):
     app.legacy_header.pack_forget()
     style = configure_console_styles(root)
     style.layout("Workspace.TNotebook.Tab", [])
-    tabs.configure(style="Workspace.TNotebook")
+    # Pages only: the frame and focus outline round them take the page's colour.
+    style.configure("Workspace.TNotebook", background=BACKGROUND, bordercolor=BACKGROUND, lightcolor=BACKGROUND,
+                    darkcolor=BACKGROUND, focuscolor=BACKGROUND, borderwidth=0, padding=0)
+    style.map("Workspace.TNotebook", bordercolor=[("focus", BACKGROUND)], lightcolor=[("focus", BACKGROUND)])
+    tabs.configure(style="Workspace.TNotebook", takefocus=False)
     tabs.pack_configure(padx=10, pady=(3, 4))
     def theme_scales(widget):
         for child in widget.winfo_children():
@@ -610,9 +620,18 @@ def install_chrome(app, tabs, programmer, collapse):
     header.pack(fill="x", before=tabs)
     brand = ttk.Frame(header, style="Bar.TFrame")
     brand.pack(side="left")
-    ttk.Label(brand, text="PULSE", style="Brand.TLabel").pack(side="left")
-    brand_sub = ttk.Label(brand, text="LIGHTING PRO", style="BrandSub.TLabel")
-    brand_sub.pack(side="left", padx=(10, 18), pady=(6, 0))
+    # The mark and two-line name of the approved frame (Figma 53:1122).
+    import ui_kit
+    mark = ttk.Frame(brand, style="Chosen.TFrame", padding=(8, 5))
+    mark.pack(side="left", padx=(0, 11))
+    mark_icon = ttk.Label(mark, style="ChosenText.TLabel", image=ui_kit.icon(header, "brand", "accent", "accent_soft"))
+    mark_icon.pack()
+    ui_kit.follow_scale(mark_icon, lambda: mark_icon.configure(image=ui_kit.icon(header, "brand", "accent", "accent_soft")))
+    brand_text = ttk.Frame(brand, style="Bar.TFrame")
+    brand_text.pack(side="left", padx=(0, 24))
+    ttk.Label(brand_text, text="PULSE LIGHTING", style="Brand.TLabel").pack(anchor="w")
+    brand_sub = ttk.Label(brand_text, text="P R O", style="BrandSub.TLabel")
+    brand_sub.pack(anchor="w")
     from workspace_layout import menu_button
 
     def show_items():
@@ -676,8 +695,10 @@ def install_chrome(app, tabs, programmer, collapse):
     footer_parts = {}
     for key in ("output", "blackout", "interface", "engine", "routes", "universes", "fixtures", "preview"):
         segment = ttk.Frame(footer, style="Footer.TFrame")
-        if key in ("output", "blackout", "interface"):
-            segment.pack(side="left", padx=(0, 24))
+        if key in ("output", "blackout", "interface", "universes", "fixtures"):
+            if footer.pack_slaves():                # thin rules between the parts, as in the frame
+                tk.Frame(footer, background="#35536c", width=1, height=15).pack(side="left", padx=(0, 18))
+            segment.pack(side="left", padx=(0, 18))
         footer_parts[key] = (None, segment)
         dot = ttk.Label(segment, text="●", style="Dot.Off.TLabel")      # state kept for tools and tests
         text = ttk.Label(segment, style="Footer.TLabel")
@@ -760,7 +781,7 @@ def install_chrome(app, tabs, programmer, collapse):
     master_label.pack(side="right")
     # The Figma control bar has no separate output badge: the Output button and the footer show the
     # output state. The badge is kept (unpacked) for its state text.
-    for text, mode in (("LIVE", "Live"), ("PROGRAM", "Program"), ("SETUP", "Setup")):
+    for text, mode in (("Live", "Live"), ("Program", "Program"), ("Setup", "Setup")):
         button = ttk.Button(modes_row, text=text, style="Mode.TButton", command=lambda m=mode: app.select_mode(m))
         button.pack(side="left", padx=(0, 10))
         app.mode_buttons[mode] = button
@@ -1045,9 +1066,18 @@ def install_chrome(app, tabs, programmer, collapse):
         for label, caption, glyph in entries:
             button = ttk.Button(side_nav, text=label, style="Nav.TButton",
                                 command=lambda a=label: app.select_workspace(caption_of[a], a))
+            button.configure(compound="left", image=ui_kit.icon(root, label, "muted", "panel", gap=10))
             button.pack(fill="x", pady=1)
             buttons[label] = button
             tooltip(button, label)
+    def paint_icons():
+        slim = app.sidebar_collapsed() if hasattr(app, "sidebar_collapsed") else False
+        for name, button in buttons.items():
+            chosen = name == current[0]
+            button.configure(image=ui_kit.icon(root, name, "accent" if chosen else "muted",
+                                               "accent_soft" if chosen else "panel", gap=0 if slim else 10))
+    app.paint_nav_icons = paint_icons
+    ui_kit.follow_scale(sidebar, paint_icons)
     lock_button = ttk.Button(side_tail, text="Lock console", style="Bar.TButton",
                              command=lambda: app.lock_console() if hasattr(app, "lock_console") else None)
     lock_button.pack(fill="x", pady=(6, 0))
@@ -1103,11 +1133,14 @@ def install_chrome(app, tabs, programmer, collapse):
             app.operator_preferences["workspace_page"] = label
         # macOS (Aqua) leaves a scrolled workspace blank after a tab switch until the next scroll or
         # pointer event (seen on the installed Mac build); re-scroll it in place to force the redraw.
-        root.after_idle(lambda: redraw_scrolled(root.nametowidget(tab) if isinstance(tab, str) else tab))
+        shown = root.nametowidget(tab) if isinstance(tab, str) else tab
+        ui_kit.on_page(shown)
+        root.after_idle(lambda: (ui_kit.on_page(shown), redraw_scrolled(shown)))
         for name, button in buttons.items():
             wanted = "Active.Nav.TButton" if name == label else "Nav.TButton"
             if button.cget("style") != wanted:
                 button.configure(style=wanted)
+        paint_icons()
         try:                                 # keep the active workspace visible in a scrolled sidebar
             button = buttons[label]
             total = max(1, side_nav.winfo_height())
@@ -1169,13 +1202,17 @@ def install_chrome(app, tabs, programmer, collapse):
             heading.configure(text="" if collapsed else heading._title)
         width = 3 if collapsed else ""        # ttk buttons keep an 11-character minimum otherwise
         for label, _caption, glyph in names:
-            text = glyph if collapsed else label
+            text = "" if collapsed else label
             if buttons[label].cget("text") != text:
-                buttons[label].configure(text=text, width=width)
-        lock_button.configure(text="🔒" if collapsed else "Lock console", width=width)
+                buttons[label].configure(text=text, width=width, compound="image" if collapsed else "left")
+        lock_button.configure(text="" if collapsed else "Lock console", width=width, compound="image" if collapsed else "left",
+                              image=ui_kit.icon(root, "lock", "muted", "raised", gap=0 if collapsed else 8))
         switch_button.configure(width=width)
+        app.sidebar_collapsed = lambda: compact_requested.get() or narrow[0]
+        paint_icons()
         root.after_idle(fit_nav)
-        switch_button.configure(text="⇄" if collapsed else "Switch operator")
+        switch_button.configure(text="" if collapsed else "Switch operator", compound="image" if collapsed else "left",
+                                image=ui_kit.icon(root, "switch", "muted", "panel", gap=0 if collapsed else 10))
         app.operator_preferences["sidebar_collapsed"] = compact_requested.get()
         app.operator_preferences["compact_navigation"] = compact_requested.get()
 
@@ -1210,10 +1247,10 @@ def install_chrome(app, tabs, programmer, collapse):
         if tight != bar_state.get("tight"):
             bar_state["tight"] = tight
             if tight:
-                brand_sub.pack_forget()
+                brand_text.pack_forget()
                 rehearsal.pack_forget()
             else:
-                brand_sub.pack(side="left", padx=(10, 18), pady=(6, 0))
+                brand_text.pack(side="left", padx=(0, 24))
                 rehearsal.pack(side="right", padx=(0, 12), after=live_show)
             show_limit[0] = 16 if tight else 28
             paint_show()

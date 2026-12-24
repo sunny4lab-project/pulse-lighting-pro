@@ -13,28 +13,54 @@ def install_programming(app, tabs):
     # cue stack. Every control of the earlier page is kept, each in the card of its subject.
     from enterprise_theme import workspace_header
     from fixture_console import card
-    workspace_header(page, "Program / scenes", "Scenes & palettes", "Build reusable service looks and cue stacks")
+    import ui_kit
+    import design_system as ds
+    from widget_updates import LightSwatch
+    actions = workspace_header(page, "Program / scenes", "Scenes & palettes", "Build reusable service looks and cue stacks")
     cards = ttk.Frame(page)
     cards.pack(fill="x", padx=8)
+    cards._own_layout = True
+
+    def arrange(event=None):
+        # Three cards over the stack; on a narrow page one card a row. From the window, not from the cards.
+        width = page.master.winfo_width() / ds.SYSTEM.scale
+        columns = 3 if width >= 800 or width <= 2 else 1
+        if columns == getattr(cards, "_columns", None):
+            return
+        cards._columns = columns
+        for index, frame in enumerate((looks_card, palette_card, fade_card)):
+            frame.grid(row=index // columns, column=index % columns, sticky="nsew",
+                       padx=(0 if index % columns == 0 else 12, 0), pady=(0 if index < columns else 12, 0))
+        for column in range(3):
+            cards.columnconfigure(column, weight=1 if column < columns else 0, uniform="scene cards" if column < columns else "")
     for column in range(3):
         cards.columnconfigure(column, weight=1, uniform="scene cards")
     looks_card, palette_card, fade_card = (card(cards, title) for title in
                                            ("Service looks", "Palettes", "Fade & playback"))
-    for column, frame in enumerate((looks_card, palette_card, fade_card)):
-        frame.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 6, 0))
+    arrange()
+    page.master.bind("<Configure>", arrange, add="+")
     stack_card = card(page, "Cue stack and timeline")
-    stack_card.pack(fill="both", expand=True, padx=8, pady=8)
+    stack_card.pack(fill="both", expand=True, padx=8, pady=(12, 8))
     panel = looks_card.body
     app.programmer_selected = tk.BooleanVar()
-    ttk.Checkbutton(panel, text="Program only the selected fixtures",
-                    variable=app.programmer_selected).pack(anchor="w")
 
     services=("Prayer","Praise","Worship","Sermon","Choir","Offering","Closing")
     service=tk.StringVar(value=services[0])
-    service_row=ttk.Frame(panel)
-    service_row.pack(fill="x",pady=4)
-    ttk.Label(service_row,text="Service look").pack(side="left")
-    ttk.Combobox(service_row,textvariable=service,state="readonly",values=services,width=12).pack(side="left")
+    choices=ttk.Frame(panel)
+    choices.pack(fill="x")
+    choice_buttons={}
+    for index,name in enumerate(services):
+        button=choice_buttons[name]=ttk.Button(choices,text=name,style="Compact.TButton",command=lambda n=name:service.set(n))
+        button.grid(row=index//3,column=index%3,sticky="ew",padx=(0 if index%3==0 else 8,0),pady=(0,8))
+        choices.columnconfigure(index%3,weight=1,uniform="service looks")
+    def paint_choices(*_):
+        for name,button in choice_buttons.items():
+            wanted="Active.Compact.TButton" if name==service.get() else "Compact.TButton"
+            if str(button.cget("style"))!=wanted:
+                button.configure(style=wanted)
+    service.trace_add("write",paint_choices)
+    paint_choices()
+    app.service_look=service
 
     def store_service():
         if app.bench_connected or not app.patch.fixtures:
@@ -58,13 +84,11 @@ def install_programming(app, tabs):
         app.store(slot-1)
         app.timeline_refresh()
 
-    ttk.Button(service_row,text="Store current look",command=store_service).pack(side="left")
-
-    row = ttk.Frame(panel)
-    row.pack(fill="x", pady=4)
+    ttk.Button(panel,text="Store current look",style="Primary.Compact.TButton",command=store_service).pack(fill="x",pady=(2,12))
     group_master = tk.IntVar(value=100)
-    ttk.Label(row, text="Target group master").pack(side="left")
-    ttk.Spinbox(row, from_=0, to=100, width=5, textvariable=group_master).pack(side="left")
+    ui_kit.field_row(panel, "Group master", ttk.Spinbox, unit="%", from_=0, to=100, width=5, textvariable=group_master)
+    row = ttk.Frame(panel)
+    row.pack(fill="x")
 
     def set_master():
         group = app.target.get()
@@ -82,20 +106,16 @@ def install_programming(app, tabs):
         app.group_masters[group] = value
         app.history.record(before, app.programmer_state())
 
-    ttk.Button(row, text="Set group master", command=set_master).pack(side="left")
-    ttk.Button(row, text="Undo", command=lambda: app.restore_programmer(app.history.undo(app.programmer_state()))).pack(side="left")
-    ttk.Button(row, text="Redo", command=lambda: app.restore_programmer(app.history.redo(app.programmer_state()))).pack(side="left")
+    ttk.Button(row, text="Set group master", style="Compact.TButton", command=set_master).pack(side="left")
+    ttk.Checkbutton(row, text="Selected fixtures only", variable=app.programmer_selected).pack(side="left", padx=(12, 0))
 
     panel = palette_card.body
-    row = ttk.Frame(panel)
-    row.pack(fill="x", pady=4)
     kind = tk.StringVar(value="Color")
     title = tk.StringVar()
-    names = ttk.Combobox(row, textvariable=title, width=24)
-    names.pulse_role = "palette name"      # found by role in checks: fluid layout may narrow its width
-    ttk.Combobox(row, textvariable=kind, values=list(PALETTE_ATTRIBUTES),
-                 state="readonly", width=11).pack(side="left")
-    names.pack(side="left")
+    ui_kit.field_row(panel, "Category", ttk.Combobox, textvariable=kind, values=list(PALETTE_ATTRIBUTES), state="readonly",
+                     width=12).pulse_role = "palette category"
+    names = ui_kit.field_row(panel, "Name", ttk.Combobox, textvariable=title, width=14)
+    names.pulse_role = "palette name"
 
     def refresh_palettes(*args):
         names.configure(values=sorted(app.palettes.get(kind.get(), {})))
@@ -128,8 +148,9 @@ def install_programming(app, tabs):
             app.history.record(before, app.programmer_state())
             app.refresh_table()
 
-    def pick_color():
-        color, _ = colorchooser.askcolor(parent=app.r)
+    def pick_color(color=None):
+        if color is None:
+            color, _ = colorchooser.askcolor(parent=app.r)
         if color is not None:
             before = app.programmer_state()
             app.transition = app.hold_started = None
@@ -138,9 +159,17 @@ def install_programming(app, tabs):
             app.history.record(before, app.programmer_state())
             app.refresh_table()
 
-    ttk.Button(row, text="Store palette", command=store_palette).pack(side="left")
-    ttk.Button(row, text="Recall palette", command=recall_palette).pack(side="left")
-    ttk.Button(row, text="Pick color", command=pick_color).pack(side="left")
+    swatches = ttk.Frame(panel)
+    swatches.pack(fill="x", pady=(2, 12))
+    for index, value in enumerate(("#ffffff", "#f6ce8a", "#e66889", "#b29bff", "#5aa9ff", "#72ddf1", "#70e0ab", "#eb6b62")):
+        rgb = tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+        LightSwatch(swatches, value, lambda c=rgb: pick_color(c), width=3, highlightthickness=0,
+                    pady=3).pack(side="left", padx=(0, 6))
+    row = ttk.Frame(panel)
+    row.pack(fill="x")
+    ttk.Button(row, text="Store palette", style="Primary.Compact.TButton", command=store_palette).pack(side="left", padx=(0, 8))
+    ttk.Button(row, text="Recall palette", style="Compact.TButton", width=0, command=recall_palette).pack(side="left", padx=(0, 8))
+    ttk.Button(row, text="Pick color", style="Compact.TButton", width=0, command=pick_color).pack(side="left")
 
     def snapshot():
         path = filedialog.asksaveasfilename(parent=app.r, defaultextension=".json",
@@ -151,29 +180,32 @@ def install_programming(app, tabs):
             except (OSError, ValueError) as exc:
                 messagebox.showerror("Save snapshot", str(exc), parent=app.r)
 
+    ttk.Button(actions, text="Save snapshot", style="Primary.Compact.TButton", command=snapshot).pack(side="right")
+    for text, step in (("Redo", app.history.redo), ("Undo", app.history.undo)):
+        ttk.Button(actions, text=text, style="Compact.TButton",
+                   command=lambda move=step: app.restore_programmer(move(app.programmer_state()))).pack(side="right", padx=(0, 8))
+
     panel = fade_card.body
-    row = ttk.Frame(panel)
-    row.pack(fill="x", pady=4)
-    for label, var, upper in [("Fade in (s)", app.fade_seconds, 60), ("Fade out (s)", app.fade_out_seconds, 60),
-                              ("Effect phase (°)", app.effect_phase, 360)]:
-        ttk.Label(row, text=label).pack(side="left")
-        ttk.Spinbox(row, textvariable=var, from_=0, to=upper, increment=1, width=6,
-                    state="readonly").pack(side="left")
-    ttk.Button(row, text="HOLD / Resume fade", command=app.hold_cue).pack(side="left")
-    ttk.Button(row, text="Save snapshot", command=snapshot).pack(side="left")
+    for label, unit, var, upper in (("Fade in", "s", app.fade_seconds, 60), ("Fade out", "s", app.fade_out_seconds, 60),
+                                    ("Effect phase", "°", app.effect_phase, 360)):
+        ui_kit.field_row(panel, label, ttk.Spinbox, unit=unit, textvariable=var, from_=0, to=upper, increment=1, width=6,
+                         state="readonly")
+    ttk.Button(panel, text="HOLD / Resume fade", style="Compact.TButton", width=0, command=app.hold_cue).pack(anchor="w", pady=(2, 0))
 
     panel = stack_card.body
-    listing = tk.Listbox(panel, height=9, exportselection=False)
-    listing.pack(fill="both", expand=True)
     row = ttk.Frame(panel)
-    row.pack(fill="x", pady=4)
+    import fluid_text
+    fluid_text.flow(row)
+    row.pack(fill="x", pady=(0, 10))
+    listing = CueTable(panel)
+    listing.pack(fill="both", expand=True)
     bank = tk.IntVar(value=1)
     slot = tk.IntVar(value=1)
     delay = tk.DoubleVar(value=2)
     clock_source = tk.StringVar(value="Internal")
     for label, var, low, high in (("Bank", bank, 1, 9999), ("Executor", slot, 1, 10), ("Delay (s)", delay, 0, 3600)):
-        ttk.Label(row, text=label).pack(side="left")
-        ttk.Spinbox(row, textvariable=var, from_=low, to=high, width=6).pack(side="left")
+        ttk.Label(row, text=label, style="Muted.TLabel").pack(side="left", padx=(0, 6))
+        ttk.Spinbox(row, textvariable=var, from_=low, to=high, width=4).pack(side="left", padx=(0, 12))
 
     app.cue_stack = []
     current = 0
@@ -186,11 +218,14 @@ def install_programming(app, tabs):
     lost_external = False
 
     def refresh():
-        listing.delete(0, tk.END)
-        elapsed = 0
-        for b, s, wait in app.cue_stack:
+        elapsed, rows = 0, []
+        for number, (b, s, wait) in enumerate(app.cue_stack, 1):
             elapsed += wait
-            listing.insert(tk.END, f"{elapsed:7.1f} s     Bank {b}     Executor {s + 1}")
+            timing = app.cue_timing.get((b, s), {})
+            fades = [timing.get(key) for key in ("fade_in", "fade_out")]
+            rows.append((f"{number:02}", app.cue_names.get((b, s), "Unnamed"), f"{b} / {s + 1}", f"{elapsed:.1f} s", f"{wait:g} s",
+                         *(f"{value:g} s" if value is not None else "default" for value in fades)))
+        listing.fill(rows)
 
     def add_cue():
         try:
@@ -352,13 +387,56 @@ def install_programming(app, tabs):
     app.timeline_go = manual_go
     app.timeline_hold = hold
     app.timeline_refresh = refresh
+    page.bind("<Map>", lambda _e: refresh(), add="+")        # names and times set since on other pages
     for label, command in (("Add cue", add_cue), ("Remove", remove_cue),
                            ("Up", lambda: move_cue(-1)), ("Down", lambda: move_cue(1)),
                            ("Stack GO", manual_go), ("Play timeline", play), ("Reset", stop)):
-        ttk.Button(row, text=label, command=command).pack(side="left")
-    from enterprise_theme import wrap_in
-    wrap_in(ttk.Label(panel,text="Timeline clock · external playback waits for valid timecode",justify="left"),panel).pack(anchor="w")
-    selector=ttk.Combobox(panel,textvariable=clock_source,state="readonly",
-                          values=("Internal","MIDI Timecode","SMPTE LTC"),width=18)
-    selector.pack(anchor="w")
-    selector.bind("<<ComboboxSelected>>",lambda _:stop())
+        ttk.Button(row, text=label, command=command, width=0,
+                   style="Primary.Compact.TButton" if label == "Add cue" else "Compact.TButton").pack(side="left", padx=(0, 6))
+    clock_row = ttk.Frame(panel)
+    clock_row.pack(fill="x", pady=(10, 0), before=listing)
+    clock_row.pack_configure(side="bottom")
+    ttk.Label(clock_row, text="Clock source", style="Muted.TLabel").pack(side="left", padx=(0, 10))
+    clock_buttons = {}
+
+    def choose_clock(name):
+        clock_source.set(name)
+        stop()
+    for name in ("Internal", "MIDI Timecode", "SMPTE LTC"):
+        clock_buttons[name] = ttk.Button(clock_row, text=name, width=0, style="Compact.TButton", command=lambda n=name: choose_clock(n))
+        clock_buttons[name].pack(side="left", padx=(0, 6))
+    waiting = ttk.Label(clock_row, style="Muted.TLabel")
+    waiting.pack(side="left", padx=(8, 0))
+
+    def paint_clock(*_):
+        for name, button in clock_buttons.items():
+            button.configure(style="Active.Compact.TButton" if name == clock_source.get() else "Compact.TButton")
+        waiting.configure(text="" if clock_source.get() == "Internal" else "Playback waits for valid timecode")
+    clock_source.trace_add("write", paint_clock)
+    paint_clock()
+
+
+class CueTable(ttk.Treeview):
+    """The Timeline's cues as a table, chosen by row number."""
+    COLUMNS = (("#0", "Cue", 60, False), ("look", "Look", 200, True), ("where", "Bank / Executor", 130, False),
+               ("at", "At", 90, False), ("wait", "Delay", 90, False), ("in", "Fade in", 90, False), ("out", "Fade out", 90, False))
+
+    def __init__(self, parent):
+        super().__init__(parent, columns=[key for key, *_ in self.COLUMNS[1:]], show="tree headings", height=7, selectmode="browse")
+        for key, text, width, stretch in self.COLUMNS:
+            self.heading(key, text=text, anchor="w")
+            self.column(key, width=width, minwidth=40, stretch=stretch, anchor="w")
+        self.tag_configure("odd", background="#112030")
+
+    def fill(self, rows):
+        self.delete(*self.get_children())
+        for index, (number, *values) in enumerate(rows):
+            self.insert("", "end", text=number, values=values, tags=("odd",) if index % 2 == 0 else ())
+
+    def curselection(self):
+        return tuple(self.index(item) for item in self.selection())
+
+    def selection_set(self, index):
+        children = self.get_children()
+        if isinstance(index, int) and 0 <= index < len(children):
+            super().selection_set(children[index])

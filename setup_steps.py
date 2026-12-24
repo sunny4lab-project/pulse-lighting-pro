@@ -45,19 +45,6 @@ class DmxMonitorStep:
         self.scroll = FitScroll(page, min_width=700, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
-        head = self.head = tk.Frame(body, background=M.bg)
-        head.pack(fill="x")
-        titles = tk.Frame(head, background=M.bg)
-        titles.pack(side="left", anchor="w")
-        label(titles, "DMX monitor", role="page", bg=M.bg).pack(anchor="w")
-        label(titles, "Review transmitted or preview channel values", role="label", fg=M.muted,
-              bg=M.bg).pack(anchor="w")
-        self.next_button = ttk.Button(head, text="Next step", style="Primary.TButton",
-                                      command=lambda: app.select_setup_step("Advanced"))
-        self.next_button.pack(side="right")
-        self.pause_button = ttk.Button(head, text="Pause", style="Bar.TButton", command=self.toggle_pause)
-        self.pause_button.pack(side="right", padx=(0, px(10)))
-
         cards = self.cards = tk.Frame(body, background=M.bg)
         cards.pack(fill="x")
         self.kpis = {}
@@ -85,10 +72,17 @@ class DmxMonitorStep:
         page.bind("<Map>", lambda _e: self.refresh(force=True), add="+")
         self.tick()
 
+    def head_buttons(self, parent):
+        """The step's own actions, beside the Setup heading."""
+        self.next_button = ttk.Button(parent, text="Next step", style="Primary.Compact.TButton",
+                                      command=lambda: self.app.select_setup_step("Advanced"))
+        self.next_button.pack(side="right")
+        self.pause_button = ttk.Button(parent, text="Pause", style="Compact.TButton", command=self.toggle_pause)
+        self.pause_button.pack(side="right", padx=(0, 10))
+
     def relayout(self):
         try:
-            self.body.configure(padx=px(17), pady=px(14))
-            self.head.pack_configure(pady=(0, px(14)))
+            self.body.configure(padx=px(24), pady=px(16))
             self.cards.pack_configure(pady=(0, px(12)))
             for box in self.kpi_boxes:
                 box.configure(padx=px(12), pady=px(10))
@@ -137,6 +131,7 @@ class DmxMonitorStep:
 
 def build_dmx_monitor_step(page, app):
     app.setup_dmx_monitor = DmxMonitorStep(page, app)
+    app.__dict__.setdefault("setup_steps_ui", {})["DMX monitor"] = app.setup_dmx_monitor
     return app.setup_dmx_monitor
 
 
@@ -163,25 +158,13 @@ class AdvancedStep:
         self.scroll = FitScroll(page, min_width=700, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
-        head = self.head = tk.Frame(body, background=M.bg)
-        head.pack(fill="x")
-        titles = tk.Frame(head, background=M.bg)
-        titles.pack(side="left", anchor="w")
-        label(titles, "Advanced setup", role="page", bg=M.bg).pack(anchor="w")
-        label(titles, "Engineering preferences and supervised acceptance", role="label", fg=M.muted,
-              bg=M.bg).pack(anchor="w")
-        ttk.Button(head, text="Done", style="Primary.TButton",
-                   command=lambda: app.select_mode("Program")).pack(side="right")
-        ttk.Button(head, text="Back to Connections", style="Bar.TButton",
-                   command=lambda: app.select_setup_step("Connections")).pack(side="right", padx=(0, px(10)))
-
         top = self.top = tk.Frame(body, background=M.bg)
         top.pack(fill="x")
         top.columnconfigure(0, weight=1, uniform="advanced-setup")
         top.columnconfigure(1, weight=1, uniform="advanced-setup")
         timing = self.timing_card = card(top)
         timing.grid(row=0, column=0, sticky="nsew")
-        label(timing, "Driver and output timing", role="subheading").pack(anchor="w")
+        label(timing, "Driver and output timing", role="section").pack(anchor="w")
         self.driver = field(timing, "USB driver", "")
         field(timing, "Refresh rate", "25 Hz")
         field(timing, "sACN priority", "100 (fixed source ID)")
@@ -191,7 +174,7 @@ class AdvancedStep:
 
         rdm = self.rdm_card = card(top)
         rdm.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
-        label(rdm, "RDM discovery", role="subheading").pack(anchor="w")
+        label(rdm, "RDM discovery", role="section").pack(anchor="w")
         auto = getattr(app, "hardware_auto_rdm", None)
         if auto is not None:
             tk.Checkbutton(rdm, text="Discover automatically on new interfaces", variable=auto,
@@ -207,7 +190,7 @@ class AdvancedStep:
 
         engineering = self.engineering = card(body)
         engineering.pack(fill="x")
-        label(engineering, "Engineering and acceptance", role="subheading").pack(anchor="w")
+        label(engineering, "Engineering and acceptance", role="section").pack(anchor="w")
         label(engineering, "Supervised fixture acceptance session", role="section").pack(anchor="w", pady=(px(10), 0))
         label(engineering, "Review physical fixture identity, channel mapping and tested output behavior.",
               role="body", fg=M.muted).pack(anchor="w", pady=(px(6), 0))
@@ -225,10 +208,15 @@ class AdvancedStep:
         page.bind("<Map>", lambda _e: self.refresh(), add="+")
         self.tick()
 
+    def head_buttons(self, parent):
+        ttk.Button(parent, text="Done", style="Primary.Compact.TButton",
+                   command=lambda: self.app.select_mode("Program")).pack(side="right")
+        ttk.Button(parent, text="Back to Connections", style="Compact.TButton",
+                   command=lambda: self.app.select_setup_step("Connections")).pack(side="right", padx=(0, 10))
+
     def relayout(self):
         try:
-            self.body.configure(padx=px(17), pady=px(14))
-            self.head.pack_configure(pady=(0, px(14)))
+            self.body.configure(padx=px(24), pady=px(16))
             self.top.pack_configure(pady=(0, px(12)))
             for box in (self.timing_card, self.rdm_card, self.engineering):
                 box.configure(padx=px(14), pady=px(12))
@@ -273,6 +261,7 @@ class AdvancedStep:
 
 def build_advanced_step(page, app):
     app.setup_advanced = AdvancedStep(page, app)
+    app.__dict__.setdefault("setup_steps_ui", {})["Advanced"] = app.setup_advanced
     return app.setup_advanced
 
 
@@ -310,25 +299,13 @@ class FixturePatchStep:
         self.scroll = FitScroll(page, min_width=700, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
-        head = self.head = tk.Frame(body, background=M.bg)
-        head.pack(fill="x")
-        titles = tk.Frame(head, background=M.bg)
-        titles.pack(side="left", anchor="w")
-        label(titles, "Fixture patch", role="page", bg=M.bg).pack(anchor="w")
-        label(titles, "Add fixtures, set DMX addresses and confirm the patch", role="label", fg=M.muted,
-              bg=M.bg).pack(anchor="w")
-        ttk.Button(head, text="+ Add fixtures", style="Primary.TButton",
-                   command=lambda: self.call("import_fixture_patch")).pack(side="right")
-        ttk.Button(head, text="Open saved show", style="Bar.TButton",
-                   command=app.open_project).pack(side="right", padx=(0, px(10)))
-
         top = self.top = tk.Frame(body, background=M.bg)
         top.pack(fill="x")
         top.columnconfigure(0, weight=1, uniform="fixture-patch")
         top.columnconfigure(1, weight=1, uniform="fixture-patch")
         methods = self.methods = card(top)
         methods.grid(row=0, column=0, sticky="nsew")
-        label(methods, "Choose an import method", role="subheading").pack(anchor="w")
+        label(methods, "Choose an import method", role="section").pack(anchor="w")
         self.method_cards = []
         for title, detail, name in (("Profile library", "Find a fixture by manufacturer or model", "open_profile_library"),
                                     ("Import RDM fixtures", "Discover compatible equipment", "import_rdm_fixtures"),
@@ -347,7 +324,7 @@ class FixturePatchStep:
 
         address = self.address = card(top)
         address.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
-        label(address, "Universe & address", role="subheading").pack(anchor="w")
+        label(address, "Universe & address", role="section").pack(anchor="w")
         label(address, "Fixture", role="body", fg=M.muted).pack(anchor="w", pady=(px(10), px(4)))
         self.fixture = tk.StringVar(page)
         self.fixture_box = ttk.Combobox(address, textvariable=self.fixture, state="readonly")
@@ -368,7 +345,7 @@ class FixturePatchStep:
 
         guided = self.guided = card(body)
         guided.pack(fill="x")
-        label(guided, "Guided address check for non-RDM fixtures", role="subheading").pack(anchor="w")
+        label(guided, "Guided address check for non-RDM fixtures", role="section").pack(anchor="w")
         label(guided, "Confirm one fixture at a time", role="section").pack(anchor="w", pady=(px(10), 0))
         self.step_line = label(guided, role="body", fg=M.muted)
         self.step_line.pack(anchor="w", pady=(px(6), 0))
@@ -385,10 +362,15 @@ class FixturePatchStep:
         ds.SYSTEM.listeners.append(lambda kind: self.relayout() if kind == "scale" else None)
         page.bind("<Map>", lambda _e: self.refresh(), add="+")
 
+    def head_buttons(self, parent):
+        ttk.Button(parent, text="+  Add fixtures", style="Primary.Compact.TButton",
+                   command=lambda: self.call("import_fixture_patch")).pack(side="right")
+        ttk.Button(parent, text="Open saved show", style="Compact.TButton",
+                   command=self.app.open_project).pack(side="right", padx=(0, 10))
+
     def relayout(self):
         try:
-            self.body.configure(padx=px(17), pady=px(14))
-            self.head.pack_configure(pady=(0, px(14)))
+            self.body.configure(padx=px(24), pady=px(16))
             self.top.pack_configure(pady=(0, px(12)))
             for box in (self.methods, self.address, self.guided):
                 box.configure(padx=px(14), pady=px(12))
@@ -518,4 +500,5 @@ class FixturePatchStep:
 
 def build_fixture_patch_step(page, app):
     app.setup_fixture_patch = FixturePatchStep(page, app)
+    app.__dict__.setdefault("setup_steps_ui", {})["Fixture patch"] = app.setup_fixture_patch
     return app.setup_fixture_patch

@@ -5,6 +5,7 @@ manufacturer, model and personality and saved to the operator's profile library,
 so it is applied automatically to every identical fixture from then on.
 """
 import tkinter as tk
+import ui_kit
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -129,7 +130,7 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
 
     body = ttk.Frame(frame)
     body.pack(fill="both", expand=True, pady=(6, 0))
-    chart_frame = ttk.LabelFrame(body, text="Channels", padding=6, width=320)
+    chart_frame = ui_kit.Panel(body, text="Channels", width=320)
     chart_frame.pack(side="right", fill="y", padx=(8, 0))
     left = ttk.Frame(body)
     left.pack(side="left", fill="both", expand=True)
@@ -358,7 +359,7 @@ def open_profile_editor(parent, app, responder, on_save, initial=None, hints=Non
         ttk.Entry(fields, textvariable=values[key], width=60).grid(row=row, column=1, sticky="ew", padx=(8, 0))
     fields.columnconfigure(1, weight=1)
 
-    grid_frame = ttk.LabelFrame(frame, text=f"{footprint} DMX channels", padding=6)
+    grid_frame = ui_kit.Panel(frame, text=f"{footprint} DMX channels")
     grid_frame.pack(fill="both", expand=True, pady=(8, 0))
     canvas = tk.Canvas(grid_frame, highlightthickness=0, background="#0b1118")
     scroll = ttk.Scrollbar(grid_frame, orient="vertical", command=canvas.yview)

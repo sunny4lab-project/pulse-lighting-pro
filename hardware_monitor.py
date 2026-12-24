@@ -6,6 +6,7 @@ at 2.5 updates per second costs well under 1 % CPU. It never sends anything: val
 from dmx_monitor.MonitorSource (transmitted frames, or a labelled preview).
 """
 import tkinter as tk
+import ui_kit
 from tkinter import ttk
 
 from dmx_monitor import MonitorSource, patched_universes, slot_labels
@@ -22,7 +23,7 @@ SEVERITY_COLORS = {"Fault": BAD, "Warning": WARN, "Info": SUBTLE}
 
 def card(parent, title):
     """Figma card: dark panel, 1 px border, bold title row with a right-hand action area."""
-    frame = tk.Frame(parent, background=PANEL, highlightthickness=1, highlightbackground=BORDER, padx=12, pady=10)
+    frame = ui_kit.outlined(parent, background=PANEL, highlightthickness=1, highlightbackground=BORDER, padx=12, pady=10)
     head = tk.Frame(frame, background=PANEL)
     head.pack(fill="x", pady=(0, 6))
     tk.Label(head, text=title, background=PANEL, foreground=TEXT, font=("Segoe UI", 11, "bold")).pack(side="left")
@@ -49,7 +50,7 @@ class OutputMonitor:
         self.app = app
         self.source = MonitorSource(app)
         self.universe_titles, self.presence = universe_titles, presence
-        self.frame = tk.Frame(parent, background=M.panel, highlightthickness=1, highlightbackground=M.border)
+        self.frame = ui_kit.outlined(parent, background=M.panel, highlightthickness=1, highlightbackground=M.border)
         head = self.frame.head = tk.Frame(self.frame, background=M.panel)
         head.pack(fill="x")
         label(head, "DMX monitor", role="subheading").pack(side="left")
@@ -70,7 +71,7 @@ class OutputMonitor:
         self.canvas = tk.Canvas(body, background=M.panel, highlightthickness=0, borderwidth=0,
                                 width=px(300), height=px(228))
         self.canvas.pack(side="left", fill="both", expand=True)
-        side = self.side = tk.Frame(body, background=M.panel, highlightthickness=1, highlightbackground=M.border,
+        side = self.side = ui_kit.outlined(body, background=M.panel, highlightthickness=1, highlightbackground=M.border,
                                     padx=px(16), pady=px(14), width=px(272))
         side.pack(side="right", fill="y", padx=(px(14), 0))
         # Fixed width (the labels wrap at 240 px) but the height follows the text: a long profile

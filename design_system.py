@@ -28,23 +28,30 @@ from tkinter import ttk
 SCALES = (100, 125, 150, 175, 200)
 DEFAULT_THEME, DEFAULT_SCALE = "Midnight", 100
 
-# Type scale, Figma pixels at 100 %. Body text 16–18, secondary labels never below 14.
+# Type scale, Figma pixels at 100 %: the approved Effects frame (53:1120). Larger text is the operator's
+# text size (100-200 %), never a page's own choice.
 TYPE = {
-    "secondary": (14, "normal"), "secondary.bold": (14, "bold"),
-    "body": (16, "normal"), "body.bold": (16, "bold"),
-    "label": (17, "normal"), "label.bold": (17, "bold"),
-    "button": (17, "bold"),
-    "value": (21, "bold"),
-    "section": (21, "bold"),
-    "subheading": (24, "bold"),
+    "secondary": (12, "normal"), "secondary.bold": (12, "semibold"),
+    "body": (13, "normal"), "body.bold": (13, "semibold"),
+    "label": (13, "medium"), "label.bold": (13, "semibold"),
+    "field": (12, "medium"),
+    "tag": (10.5, "bold"), "tag.plain": (10.5, "medium"),
+    "button": (13, "semibold"),
+    "card": (14.5, "bold"),
+    "section": (15, "bold"),
+    "value": (16, "semibold"),
+    "subheading": (18, "bold"),
+    "metric": (22, "bold"),
     "page": (28, "bold"),
-    "display": (32, "bold"),
+    "display": (30, "bold"),
 }
+# Inter's Medium and Semi Bold are families of their own to Tk, which only knows normal and bold.
+WEIGHT_FAMILY = {"medium": ("Inter Medium", "normal"), "semibold": ("Inter SemiBold", "bold")}
 
 # Font sizes the existing pages use (points) and the type role each becomes.
-LEGACY_SIZE_ROLE = {6: "secondary", 7: "secondary", 8: "secondary", 9: "body", 10: "body", 11: "label",
+LEGACY_SIZE_ROLE = {6: "secondary", 7: "secondary", 8: "secondary", 9: "secondary", 10: "body", 11: "label",
                     12: "value", 13: "section", 14: "section", 15: "subheading", 16: "subheading",
-                    17: "subheading", 18: "page", 19: "page", 20: "page", 21: "page", 22: "display"}
+                    17: "subheading", 18: "metric", 19: "metric", 20: "page", 21: "page", 22: "display"}
 LEGACY_FAMILIES = {"Segoe UI", "Helvetica", "Arial", "Inter", "TkDefaultFont", "SF Pro Text"}
 
 # Control dimensions, Figma pixels at 100 %.
@@ -64,17 +71,29 @@ class Theme:
             accent, accent_text, accent_soft, accent_soft_text)
         self.good, self.warn, self.bad, self.bad_soft, self.blackout = good, warn, bad, bad_soft, blackout
 
+    def line(self):
+        """Outline of an active or selected control: the accent, half as strong (Figma #39818d on Midnight)."""
+        return self.accent if self.light or self.name == "High Contrast" else _hex(
+            _mix(_rgb(self.panel), _rgb(self.accent), .5))
+
     def tokens(self):
         return {k: v for k, v in vars(self).items() if isinstance(v, str) and v.startswith("#")}
 
 
+# The palette the pages' colours are written in. Every theme, Midnight included, is a mapping of it.
+DRAWN = Theme("Drawn", "Colours as written in the pages",
+              bg="#0a1119", panel="#0d1823", raised="#202d3d", control="#102131", border="#35536c",
+              muted="#a1b4c6", text="#edf6fd", accent="#55ebf0", accent_text="#04222a",
+              accent_soft="#245756", accent_soft_text="#c8f5eb", good="#5de1a0", warn="#e9ba73",
+              bad="#ff8a9a", bad_soft="#45161f", blackout="#a8283f")
+
 THEMES = {
-    # The palette the console was drawn in: navy and cyan. Identity mapping.
+    # The approved Effects frame (Figma 53:1120): near-black navy, thin slate outlines, cyan.
     "Midnight": Theme("Midnight", "Navy and cyan",
-                      bg="#0a1119", panel="#0d1823", raised="#202d3d", control="#102131", border="#35536c",
-                      muted="#a1b4c6", text="#edf6fd", accent="#55ebf0", accent_text="#04222a",
-                      accent_soft="#245756", accent_soft_text="#c8f5eb", good="#5de1a0", warn="#e9ba73",
-                      bad="#ff8a9a", bad_soft="#45161f", blackout="#a8283f"),
+                      bg="#080f18", panel="#0d1823", raised="#112233", control="#0a1520", border="#24394a",
+                      muted="#a1b4c6", text="#edf6fd", accent="#57e3ec", accent_text="#05202b",
+                      accent_soft="#153541", accent_soft_text="#55ebf0", good="#49e8a3", warn="#f0bd76",
+                      bad="#ff8a9a", bad_soft="#3d1620", blackout="#b82f4a"),
     # Figma 80:1036 Studio Workbench.
     "Graphite": Theme("Graphite", "Charcoal and lime",
                       bg="#181a1d", panel="#1e2125", raised="#2b3036", control="#22262b", border="#49525b",
@@ -109,7 +128,7 @@ COLOR_OPTIONS = frozenset((
     "lightcolor", "darkcolor", "arrowcolor", "focuscolor"))
 STYLE_SCALED = ("padding", "rowheight", "arrowsize", "sliderlength", "thickness", "borderwidth_scaled")
 
-_MIDNIGHT = THEMES["Midnight"]
+_MIDNIGHT = DRAWN
 
 
 def _rgb(value):
@@ -204,7 +223,7 @@ class Palette:
         if hit is not None:
             return hit
         explicit = self.EXPLICIT.get(key)
-        if self.theme is _MIDNIGHT or key in ("#ffffff", "#000000"):
+        if key in ("#ffffff", "#000000"):
             result = key                       # pure white text on coloured buttons; black canvases
         elif explicit is not None:
             role, amount = explicit
@@ -318,7 +337,8 @@ class DesignSystem:
             existing = set(tk_app.splitlist(tk_app.call("font", "names")))
             for role, (size, weight) in TYPE.items():
                 name = f"Pulse.{role}"
-                options = ("-family", self._family_for(tk_app), "-size", -self.px(size), "-weight", weight)
+                family, weight = self._face(tk_app, weight)
+                options = ("-family", family, "-size", -self.px(size), "-weight", weight)
                 tk_app.call("font", "configure" if name in existing else "create", name, *options)
         except tk.TclError:
             return False
@@ -334,19 +354,36 @@ class DesignSystem:
         except tk.TclError:
             return "Helvetica"
 
+    def _face(self, tk_app, weight):
+        """(family, Tk weight): Inter's own Medium or Semi Bold when this system has it, else the nearest."""
+        base = self._family_for(tk_app)
+        if weight not in WEIGHT_FAMILY:
+            return base, weight
+        family, tk_weight = WEIGHT_FAMILY[weight]
+        known = self.__dict__.setdefault("_faces", {})
+        if family not in known:
+            try:
+                known[family] = str(tk_app.call("font", "actual", (family, 13), "-family")).startswith("Inter")
+            except tk.TclError:
+                known[family] = False
+        if base == "Inter" and known[family]:
+            return family, tk_weight
+        return base, "bold" if weight == "semibold" else "normal"
+
     def _configure_defaults(self, tk_app):
         for name, role in (("TkDefaultFont", "body"), ("TkTextFont", "body"), ("TkMenuFont", "body"),
                            ("TkHeadingFont", "body.bold"), ("TkCaptionFont", "label.bold"),
                            ("TkSmallCaptionFont", "secondary"), ("TkTooltipFont", "secondary"),
                            ("TkIconFont", "body")):
             size, weight = TYPE[role]
+            weight = "bold" if weight in ("bold", "semibold") else "normal"
             try:
                 family = ("-family", self.family) if self.family and sys.platform != "darwin" else ()
                 tk_app.call("font", "configure", name, *family, "-size", -self.px(size), "-weight", weight)
             except tk.TclError:
                 pass
         try:
-            tk_app.call("font", "configure", "TkFixedFont", "-size", -self.px(15))
+            tk_app.call("font", "configure", "TkFixedFont", "-size", -self.px(13))
         except tk.TclError:
             pass
 
@@ -375,7 +412,8 @@ class DesignSystem:
         for tk_app in list(self.interps):
             try:
                 for role, (size, weight) in TYPE.items():
-                    tk_app.call("font", "configure", f"Pulse.{role}", "-family", self._family_for(tk_app),
+                    family, weight = self._face(tk_app, weight)
+                    tk_app.call("font", "configure", f"Pulse.{role}", "-family", family,
                                 "-size", -self.px(size), "-weight", weight)
             except tk.TclError:
                 del self.interps[tk_app]          # that interpreter has gone

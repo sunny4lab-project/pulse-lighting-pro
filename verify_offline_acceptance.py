@@ -44,7 +44,7 @@ def phase(action, folder):
             patch_page=pages["Patch Manager"]
             csv_path=folder/"patch.csv"
             with patch("workspace_panels.filedialog.asksaveasfilename",return_value=str(csv_path)):
-                widget(patch_page,ttk.Button,"Export fixture patch").invoke()
+                widget(patch_page,ttk.Button,"Export").invoke()
             assert len(csv_path.read_text(encoding="utf-8").splitlines())==33
             first=next(iter(app.patch.fixtures))
             original_position=app.positions[first]
@@ -53,22 +53,21 @@ def phase(action, folder):
                                  f"{first},2,1,Choir,Virtual Head 16ch\n",encoding="utf-8")
             with (patch("workspace_panels.filedialog.askopenfilename",return_value=str(edit_path)),
                   patch("workspace_panels.messagebox.askyesno",return_value=True)):
-                widget(patch_page,ttk.Button,"Import / bulk edit fixture patch").invoke()
+                widget(patch_page,ttk.Button,"Import / bulk edit").invoke()
                 assert app.patch.fixtures[first].universe==2 and app.patch.group("Choir")==[first]
                 assert app.positions[first]==original_position
                 assert app.patch.blackout and app.patch.simulation_only and not app.armed
             with (patch("workspace_panels.filedialog.askopenfilename",return_value=str(csv_path)),
                   patch("workspace_panels.messagebox.askyesno",return_value=True)):
-                widget(patch_page,ttk.Button,"Import / bulk edit fixture patch").invoke()
+                widget(patch_page,ttk.Button,"Import / bulk edit").invoke()
             assert app.patch.fixtures[first].universe==1 and len(app.patch.fixtures)==32
             timeline=pages["Scenes and Cues"]
             with patch("programming_panel.colorchooser.askcolor",return_value=((34,75,203),"#224bcb")):
                 widget(timeline,ttk.Button,"Pick color").invoke()
             assert all(values["Red"]==34 and values["Blue"]==203 for values in app.patch.levels.values())
             store=widget(timeline,ttk.Button,"Store current look")
-            chooser=widget(store.master,ttk.Combobox)
             for i,name in enumerate(("Prayer","Praise","Worship","Sermon","Choir","Offering","Closing")):
-                chooser.set(name)
+                app.service_look.set(name)
                 app.patch.set_level(app.patch.fixtures,"Dimmer",80+i*12)
                 app.patch.set_level(app.patch.fixtures,"Blue",35+i*24)
                 with patch("programming_panel.simpledialog.askinteger",return_value=i+1):

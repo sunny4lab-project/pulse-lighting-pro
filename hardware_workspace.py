@@ -8,6 +8,7 @@ Output arms the assigned routes, and the isolated dimmer bench keeps its own che
 """
 import time
 import tkinter as tk
+import ui_kit
 from widget_updates import set_options
 from tkinter import messagebox, ttk
 
@@ -236,11 +237,11 @@ def build_hardware_manager(page, app, *, manager=None):
     ttk.Button(advanced_bar, text="Advanced output review…", style="Compact.TButton",
                command=open_output).pack(side="right")
     app.toggle_hardware_advanced = toggle_advanced
-    devices_box = ttk.LabelFrame(advanced_body, text="Interfaces and universe routes", padding=6)
+    devices_box = ui_kit.Panel(advanced_body, text="Interfaces and universe routes")
     devices_box.pack(fill="x", pady=(0, 8))
     advanced_top = ttk.Frame(advanced_body)
     advanced_top.pack(fill="x")
-    inspector = ttk.LabelFrame(advanced_top, text="Interface inspector", padding=10)
+    inspector = ui_kit.Panel(advanced_top, text="Interface inspector")
     inspector.pack(side="right", fill="y", padx=(8, 0))
     ttk.Frame(inspector, width=300, height=1).pack()
     columns = (("identity", "Identity", 120), ("universe", "Universes", 64), ("route", "Route", 110),
@@ -257,7 +258,7 @@ def build_hardware_manager(page, app, *, manager=None):
     table.pack(fill="both", expand=True)
     scan_note = ttk.Label(devices_box, style="Muted.TLabel")
     scan_note.pack(anchor="w", pady=(4, 0))
-    rdm_box = ttk.LabelFrame(advanced_top, text="RDM devices on the selected interface's line", padding=6)
+    rdm_box = ui_kit.Panel(advanced_top, text="RDM devices on the selected interface's line")
     rdm_box.pack(side="left", fill="both", expand=True)
     rdm_bar = ttk.Frame(rdm_box)
     rdm_bar.pack(fill="x")
@@ -330,7 +331,7 @@ def build_hardware_manager(page, app, *, manager=None):
     hint.pack(anchor="w", pady=(8, 0))
 
     # ----- network nodes ------------------------------------------------
-    network_box = ttk.LabelFrame(advanced_body, text="Network DMX nodes (Art-Net · sACN)", padding=6)
+    network_box = ui_kit.Panel(advanced_body, text="Network DMX nodes (Art-Net · sACN)")
     network_box.pack(fill="x", padx=8, pady=(0, 8))
     network_bar = ttk.Frame(network_box)
     network_bar.pack(fill="x")
@@ -432,7 +433,7 @@ def build_hardware_manager(page, app, *, manager=None):
     # ----- routing + engineering tools ----------------------------------
     lower = ttk.Frame(advanced_body)
     lower.pack(fill="x", pady=(0, 4))
-    routing = ttk.LabelFrame(routes_tab, text="Universe routing", padding=6)
+    routing = ui_kit.Panel(routes_tab, text="Universe routing")
     routing.pack(fill="both", expand=True, before=config)
     route_table = ttk.Treeview(routing, columns=("fixtures", "interface", "driver", "port", "state"),
                                show="headings", height=5, style="Hw.Treeview")
@@ -443,7 +444,7 @@ def build_hardware_manager(page, app, *, manager=None):
     route_table.tag_configure("ready", foreground=GOOD)
     route_table.tag_configure("problem", foreground=WARN)
     route_table.pack(fill="both", expand=True)
-    tools = ttk.LabelFrame(lower, text="Engineering tools", padding=8)
+    tools = ui_kit.Panel(lower, text="Engineering tools")
     tools.pack(fill="x")
     ttk.Frame(tools, width=300, height=1).pack()
 
@@ -748,7 +749,7 @@ def build_hardware_manager(page, app, *, manager=None):
         for key, name, line, device in entries:
             entry = device_cards.get(key)
             if entry is None:
-                frame = tk.Frame(device_list, background=M.raised, highlightthickness=1, highlightbackground=M.border,
+                frame = ui_kit.outlined(device_list, background=M.raised, highlightthickness=1, highlightbackground=M.border,
                                  padx=px(14), pady=px(12), cursor="hand2", takefocus=1)
                 frame.pack(fill="x", pady=(0, px(10)))
                 title_label = wl_label(frame, role="section", bg=M.raised)

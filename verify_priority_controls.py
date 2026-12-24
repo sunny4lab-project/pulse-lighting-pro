@@ -67,7 +67,7 @@ def verify():
                 flash.event_generate("<ButtonRelease-1>",x=3,y=3)
                 assert not app.flashes
         live=pages["Live Console"]
-        widget(live,tk.Scale).set(50)
+        widget(live,ttk.Scale).set(50)
         invoke(live,"Restore preview")
         assert not app.patch.blackout and not app.armed and app.master.get()==50
         assert mix_levels(app.patch,app.cues,app.faders,master=50)["Target"]==24
@@ -98,7 +98,8 @@ def verify():
         tabs.select(timeline)
         root.update()
         store=widget(timeline,ttk.Button,"Store palette")
-        selectors=[w for w in store.master.winfo_children() if isinstance(w,ttk.Combobox)]
+        by_role={getattr(w,"pulse_role",""):w for w in all_widgets(timeline)}
+        selectors=[by_role["palette name"],by_role["palette category"]]
         for category,attrs in PALETTE_ATTRIBUTES.items():
             key=next(k for k in app.attributes if k in attrs)
             selectors[1].set(category)
@@ -118,7 +119,7 @@ def verify():
         for target in (1,2,3):
             slot.set(target)
             add.invoke()
-        listing=widget(timeline,tk.Listbox)
+        listing=widget(timeline,ttk.Treeview)
         listing.selection_set(1)
         invoke(timeline,"Up")
         assert [s for _,s,_ in app.cue_stack]==[1,0,2]

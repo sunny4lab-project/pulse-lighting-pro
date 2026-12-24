@@ -7,6 +7,7 @@ identically. It never arms output; arming stays in Installation Output.
 """
 import time
 import tkinter as tk
+import ui_kit
 from widget_updates import set_options
 from tkinter import ttk
 
@@ -74,7 +75,7 @@ class ShowControl:
         ttk.Button(actions, text="Open output arming", style="Compact.TButton",
                    command=self.open_output).pack(side="right", padx=(0, 8))
 
-        self.banner = tk.Frame(page, background="#3a1820", highlightthickness=1, highlightbackground="#a8283f")
+        self.banner = ui_kit.outlined(page, background="#3a1820", highlightthickness=1, highlightbackground="#a8283f")
         self.banner_title = tk.Label(self.banner, background="#3a1820", foreground="#ff8a9a",
                                      font=("Segoe UI", 12, "bold"), anchor="w",
                                      text="● Output interrupted · GO paused")
@@ -204,7 +205,7 @@ class ShowControl:
         preflight_card = card(side, "Live preflight")
         preflight_card.pack(fill="x")
         preflight = preflight_card.body
-        self.preflight_box = tk.Frame(preflight, background="#0d1622", highlightthickness=1,
+        self.preflight_box = ui_kit.outlined(preflight, background="#0d1622", highlightthickness=1,
                                       highlightbackground="#2b3c52")
         self.preflight_box.pack(fill="x")
         self.preflight_state = ttk.Label(self.preflight_box, style="Section.TLabel")

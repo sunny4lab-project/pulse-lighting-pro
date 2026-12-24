@@ -137,34 +137,34 @@ class EnterpriseConsole(FullStudio):
         actions=workspace_header(heading,"Program / programmer","Programmer",
                                  "Select fixtures, set attributes, store cues")
         self.programmer_subtitle=actions.master.winfo_children()[0].winfo_children()[2]
-        ttk.Button(actions,text="Store cue",style="Active.Compact.TButton",
+        ttk.Button(actions,text="Store cue",style="Primary.Compact.TButton",
                    command=self.store_next_cue).pack(side="right")
         ttk.Button(actions,text="Release programmer",style="Compact.TButton",
                    command=lambda:self.programmer_message(self.release_overrides())).pack(side="right",padx=(0,8))
         self.programmer_heading=heading
         panel.rowconfigure(1,weight=1)
         panel.columnconfigure(0,weight=1)
+        import ui_kit
         body=ttk.Frame(panel); body.grid(row=1,column=0,sticky="nsew")
-        left_column,left=scroll_column(body,"left",232)
-        ttk.Label(left,text="GROUPS / FIXTURE POOL",style="Section.TLabel").pack(anchor="w",pady=(0,2))
+        left_column=ui_kit.Panel(body,text="Groups & fixtures",padding=(8,8))
+        left_column.pack(side="left",fill="y",padx=4)
+        _shell,left=scroll_column(left_column,"left",236)
         self.groups=ttk.Combobox(left,textvariable=self.target,values=["All"],state="readonly")
-        self.groups.pack(fill="x")
+        self.groups.pack(fill="x",pady=(0,4))
         self.fixture_pool=FixturePool(left,self)
         self.fixture_pool.pack(fill="x",pady=(2,5))
-        ttk.Label(left,text="Movement preview").pack(anchor="w")
+        ttk.Label(left,text="Movement preview",style="Section.TLabel").pack(anchor="w",pady=(8,4))
         ttk.Combobox(left,textvariable=self.pattern,values=MOVEMENT_PATTERNS,state="readonly").pack(fill="x")
         for label,var,maximum in [("Rate",self.effect_rate,4),("Depth",self.effect_depth,127),("Spread",self.effect_spread,360)]:
-            ttk.Label(left,text=label).pack(anchor="w")
-            tk.Scale(left,variable=var,from_=0,to=maximum,resolution=.1 if label=="Rate" else 1,orient="horizontal").pack(fill="x")
+            ui_kit.slider(left,label,var,0,maximum,.1 if label=="Rate" else 1)
         self.monitor=ttk.Label(left,text="No fixtures patched"); self.monitor.pack(anchor="w")
-        stage_panel=ttk.Frame(body,padding=(3,0,3,3))
+        stage_panel=self.stage_card=ui_kit.Panel(body,text="Stage preview")
         toolbar=ttk.Frame(stage_panel)
-        toolbar.pack(fill="x",pady=(0,3))
-        ttk.Label(toolbar,text="STAGE VISUALIZER",style="Section.TLabel").pack(side="left")
+        toolbar.pack(fill="x",pady=(0,8))
         self.stage=tk.Canvas(stage_panel,bg="#0d151f",highlightthickness=0)
         self.stage.pack(fill="both",expand=True)
         camera_bar=ttk.Frame(stage_panel)
-        camera_bar.pack(fill="x",pady=(3,0))
+        camera_bar.pack(fill="x",pady=(8,0))
         stage_panel.pack(side="left",fill="both",expand=True,padx=4)
         self.positions={}
         self.stage_dims=DEFAULT_DIMENSIONS
@@ -229,10 +229,10 @@ class EnterpriseConsole(FullStudio):
         for sequence in ("<MouseWheel>","<Button-4>","<Button-5>"):
             self.stage.bind(sequence,self.wheel_stage)
         from visualizer_panels import VisualizerPanels
-        self.visualizer_panels=VisualizerPanels(self,body,stage_panel,camera_bar)
-        right_column,right=scroll_column(body,"right",300)
-        right_column.pack_configure(before=stage_panel)
-        ttk.Label(right,text="ATTRIBUTE PROGRAMMER",style="Section.TLabel").pack(anchor="w",pady=(0,4))
+        self.visualizer_panels=VisualizerPanels(self,body,stage_panel.shell,camera_bar)
+        right_column=ui_kit.Panel(body,text="Attributes",padding=(8,8))
+        right_column.pack(side="right",fill="y",padx=4,before=stage_panel)
+        _shell,right=scroll_column(right_column,"right",300)
         self.attributes={}
         self.movement_limits={}
         self.attribute_panel=AttributePanel(right,self)
@@ -254,23 +254,26 @@ class EnterpriseConsole(FullStudio):
         restore.pack(fill="x",pady=2)
         ttk.Button(restore,text="Preview blackout",style="Compact.TButton",command=lambda:self.set_black(True)).pack(side="left")
         ttk.Button(restore,text="Restore preview",style="Compact.TButton",command=lambda:self.set_black(False)).pack(side="left")
-        bottom=ttk.Frame(panel); bottom.grid(row=2,column=0,sticky="ew",pady=(4,2))
-        ttk.Label(bottom,text="EXECUTOR BANK",style="Section.TLabel").pack(side="left",padx=(0,5))
-        ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=6).pack(side="left")
-        ttk.Label(bottom,text="Grand master").pack(side="left",padx=8)
-        ttk.Spinbox(bottom,from_=0,to=100,textvariable=self.master,width=5,state="readonly").pack(side="left")
+        # Figma 85:1348: the executor card (bank, master, fade, ten strips) beside the cue stack / output monitor.
         lower=ttk.Frame(panel)
-        lower.grid(row=3,column=0,sticky="ew")
+        lower.grid(row=2,column=0,sticky="ew",padx=4,pady=(12,4))
         lower.columnconfigure(0,weight=1)
-        lower.columnconfigure(1,weight=0)
-        playback=ttk.Frame(lower)
-        playback.grid(row=0,column=0,sticky="nsew",padx=(0,5))
+        lower._own_layout=True
+        executor_card=ui_kit.Panel(lower,text="Executors")
+        executor_card.grid(row=0,column=0,sticky="nsew")
+        bottom=ttk.Frame(executor_card); bottom.pack(fill="x",pady=(0,8))
+        ttk.Label(bottom,text="Bank",style="Muted.TLabel").pack(side="left",padx=(0,6))
+        ttk.Spinbox(bottom,from_=1,to=9999,textvariable=self.bank,width=5).pack(side="left")
+        ttk.Label(bottom,text="Grand master",style="Muted.TLabel").pack(side="left",padx=(14,6))
+        ttk.Spinbox(bottom,from_=0,to=100,textvariable=self.master,width=4,state="readonly").pack(side="left")
+        playback=ttk.Frame(executor_card)
+        playback.pack(fill="x")
         executor_shell,self.executor=horizontal_strip(playback)
         self.executor_shell=executor_shell
         executor_shell.pack(fill="x")
         self.programmer_faders=build_deck(self.executor,self,compact=True)
         self.output_monitor=OutputMonitor(lower,self)
-        self.output_monitor.grid(row=0,column=1,sticky="nsew")
+        self.output_monitor.grid(row=0,column=1,sticky="nsew",padx=(12,0))
         # Executors (review frame 87:1186): heading, one "Executor bank" card, ten strips.
         live=ttk.Frame(tabs,padding=(12,8))
         tabs.add(live,text="Live Console")
@@ -295,7 +298,9 @@ class EnterpriseConsole(FullStudio):
         ttk.Spinbox(bank_box,from_=1,to=9999,textvariable=self.bank,width=5).pack(side="left")
         ttk.Button(bar,text="›",width=3,style="Compact.TButton",command=lambda:step_bank(1)).pack(side="left")
         ttk.Label(bar,text="Grand master").pack(side="left",padx=(16,4))
-        tk.Scale(bar,from_=0,to=100,orient="horizontal",variable=self.master,length=180).pack(side="left",padx=(0,10))
+        ttk.Scale(bar,from_=0,to=100,variable=self.master,length=180,
+                  command=lambda raw:self.master.set(round(float(raw)))).pack(side="left",padx=(0,8))
+        ttk.Label(bar,textvariable=self.master,width=4,style="FactValue.TLabel").pack(side="left",padx=(0,10))
         self.executor_blackout=ttk.Button(bar,text="BLACKOUT",style="Blackout.TButton",
                                           command=lambda:self.set_black(True))
         self.executor_blackout.pack(side="left")
@@ -344,8 +349,8 @@ class EnterpriseConsole(FullStudio):
         self.r.after(800,self.offer_unsaved_session)
         self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
         self.r.after(1000,self.autosave_tick)
-        ttk.Label(bottom,text='Fade seconds').pack(side='left')
-        ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=5).pack(side='left')
+        ttk.Label(bottom,text='Fade',style="Muted.TLabel").pack(side='left',padx=(14,6))
+        ttk.Spinbox(bottom,from_=0,to=60,increment=.5,textvariable=self.fade_seconds,width=4).pack(side='left')
         stage_only=False
         attributes_visible=None
         executors_visible=None              # None: follow the window height
@@ -356,10 +361,10 @@ class EnterpriseConsole(FullStudio):
             narrow=panel.winfo_width()<1000*scale
             short=panel.winfo_height()<500*scale
             show_executors=not stage_only and (not short if executors_visible is None else executors_visible)
-            if show_executors and not lower.winfo_manager():
-                lower.grid()
-            elif not show_executors and lower.winfo_manager():
-                lower.grid_remove()
+            if show_executors and not playback.winfo_manager():
+                playback.pack(fill="x")
+            elif not show_executors and playback.winfo_manager():
+                playback.pack_forget()
             try:
                 executors_button.configure(text="▾ Executors" if show_executors else "▸ Executors")
             except (NameError,tk.TclError):
@@ -371,13 +376,13 @@ class EnterpriseConsole(FullStudio):
                     widget.pack(side=edge,fill="y",padx=4,before=stage_panel)
                 elif not show and widget.winfo_manager():
                     widget.pack_forget()
-            if narrow:
+            if narrow or not show_executors:
                 self.output_monitor.grid_remove()
             else:
                 self.output_monitor.grid()
         def toggle_executors():
             nonlocal executors_visible
-            executors_visible=not bool(lower.winfo_manager())
+            executors_visible=not bool(playback.winfo_manager())
             adjust_panels()
         def toggle_attributes():
             nonlocal attributes_visible
@@ -388,14 +393,13 @@ class EnterpriseConsole(FullStudio):
             stage_only=enabled
             attributes_visible=None
             self.visualizer_panels.show(enabled)
+            stage_panel.title.configure(text="Stage view" if enabled else "Stage preview")
             if enabled:
                 executor_shell.pack_forget()
                 lower.grid_remove()
-                bottom.grid_remove()
                 heading.grid_remove()          # the Visualizer is its own page, not "Programmer"
             else:
                 executor_shell.pack(fill="x")
-                bottom.grid()
                 lower.grid()
                 heading.grid()
             adjust_panels()
@@ -1583,17 +1587,17 @@ class EnterpriseConsole(FullStudio):
         for value,label in views:
             buttons[value]=ttk.Button(toolbar,text=label,style="Compact.TButton",
                                       command=lambda v=value:self.stage_view.set(v))
-            buttons[value].pack(side="left",padx=(6 if value=="3D" else 0,1))
+            buttons[value].pack(side="left",padx=(0,6))
         fit=ttk.Button(toolbar,text="Fit stage",style="Compact.TButton",command=self.fit_stage)
         fit.pack(side="right")
         grid=ttk.Button(toolbar,text="Grid",style="Compact.TButton",
                         command=lambda:self.stage_grid.set(not self.stage_grid.get()))
-        grid.pack(side="right",padx=(0,1))
-        zoom_out=ttk.Button(camera_bar,text="−",width=3,command=lambda:self.zoom_stage(1/1.25))
+        grid.pack(side="right",padx=(0,6))
+        zoom_out=ttk.Button(camera_bar,text="−",width=3,style="Compact.TButton",command=lambda:self.zoom_stage(1/1.25))
         zoom_out.pack(side="left")
         self.stage_zoom_label=ttk.Label(camera_bar,text="100%",width=6,anchor="center",style="Accent.TLabel")
         self.stage_zoom_label.pack(side="left",padx=2)
-        zoom_in=ttk.Button(camera_bar,text="+",width=3,command=lambda:self.zoom_stage(1.25))
+        zoom_in=ttk.Button(camera_bar,text="+",width=3,style="Compact.TButton",command=lambda:self.zoom_stage(1.25))
         zoom_in.pack(side="left")
         # Figma 88:1186: the Visualizer's stage design (plan, stage size, placement, targets)
         design=ttk.Button(camera_bar,text="Stage design…",style="Compact.TButton",
@@ -1603,13 +1607,9 @@ class EnterpriseConsole(FullStudio):
         caption.pack(side="left",padx=8)
         # The Visualizer page (Figma 86:2165) puts these in one row: visualizer_panels.arrange_toolbar
         self.stage_toolbar_parts={"toolbar":toolbar,"grid":grid,"fit":fit,"zoom_out":zoom_out,
-                                  "zoom_in":zoom_in,"zoom_label":self.stage_zoom_label,"design":design,
-                                  "title":toolbar.winfo_children()[0]}
+                                  "zoom_in":zoom_in,"zoom_label":self.stage_zoom_label,"design":design}
         # a narrow stage pane (Programmer at 1366 px) keeps every control with shorter captions
-        titles=[w for w in toolbar.winfo_children() if isinstance(w,(ttk.Label,tk.Label))
-                and str(w.cget("text")).strip().upper()=="STAGE VISUALIZER"]
-        fluid_text.short_texts(toolbar,{fit:"Fit",grid:"Grid"},{buttons["3D"]:"3D"},
-                               {title:"STAGE" for title in titles})
+        fluid_text.short_texts(toolbar,{fit:"Fit",grid:"Grid"},{buttons["3D"]:"3D"})
         captions={"3D":"Perspective camera · drag to orbit · Shift-drag to pan · scroll to zoom",
                   "Top":"Top plan · drag fixtures to position · Shift-drag to pan",
                   "Front":"Front elevation · height from fixture mounting"}

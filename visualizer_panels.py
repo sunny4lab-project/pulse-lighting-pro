@@ -6,6 +6,7 @@ inspected. They never change levels, cues or output.
 """
 import time
 import tkinter as tk
+import ui_kit
 import fluid_text
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
@@ -82,9 +83,9 @@ class VisualizerPanels:
         shell, column = scroll_column(self.tools, "top", 270)
         shell.pack_configure(fill="both", expand=True, padx=0)
         self.tools_column = column
-        inspector = ttk.LabelFrame(column, text="Fixture inspector", padding=6)
-        inspector.pack(fill="x", pady=(0, 6))
-        self.inspector_title = ttk.Label(inspector, style="Header.TLabel", justify="left")
+        inspector = ui_kit.Panel(column, text="Fixture inspector")
+        inspector.pack(fill="x", pady=(0, 12))
+        self.inspector_title = ttk.Label(inspector, style="CueTitle.TLabel", justify="left")
         self.inspector_title.pack(anchor="w")
         self.inspector_subtitle = ttk.Label(inspector, style="Muted.TLabel", justify="left")
         table = ttk.Frame(inspector)
@@ -93,9 +94,9 @@ class VisualizerPanels:
         table.columnconfigure(1, weight=3, uniform="facts")
         self.inspector_values = {}
         for index, label in enumerate(("Profile", "Patch", "Intensity", "Pan / tilt", "Mounting", "Stage layer")):
-            ttk.Label(table, text=label, style="Muted.TLabel").grid(row=index, column=0, sticky="nw", pady=4)
-            value = self.inspector_values[label] = ttk.Label(table, justify="left")
-            value.grid(row=index, column=1, sticky="nw", pady=4)
+            ttk.Label(table, text=label, style="Fact.TLabel").grid(row=index, column=0, sticky="nw", pady=5)
+            value = self.inspector_values[label] = ttk.Label(table, justify="left", style="FactValue.TLabel")
+            value.grid(row=index, column=1, sticky="nw", pady=5)
         steps = ttk.Frame(inspector)
         steps.pack(anchor="w", pady=(6, 0))
         ttk.Button(steps, text="‹", width=3, style="Compact.TButton",
@@ -104,7 +105,7 @@ class VisualizerPanels:
         self.step_name.pack(side="left", padx=4)
         ttk.Button(steps, text="›", width=3, style="Compact.TButton",
                    command=lambda: self.step_fixture(1)).pack(side="left")
-        self.open_controls = ttk.Button(inspector, text="Open fixture controls", style="Active.TButton",
+        self.open_controls = ttk.Button(inspector, text="Open fixture controls", style="Primary.Compact.TButton",
                                         command=self.open_fixture_controls)
         self.open_controls.pack(fill="x", pady=(8, 0))
 
@@ -117,7 +118,7 @@ class VisualizerPanels:
                     widget.configure(wraplength=width)
         inspector.bind("<Configure>", wrap_inspector, add="+")
 
-        layers = ttk.LabelFrame(column, text="Stage layers", padding=6)
+        layers = ui_kit.Panel(column, text="Stage layers")
         layers.pack(fill="x")
         self.layer_rows = ttk.Frame(layers)
         self.layer_rows.pack(fill="x")
@@ -140,15 +141,14 @@ class VisualizerPanels:
         actions = workspace_header(self.header, "Program / visualizer", "Visualizer", "Preview")
         crumb, _title, self.subtitle = actions.master.winfo_children()[0].winfo_children()[:3]
         crumb.pack_forget()
-        ttk.Button(actions, text="Save view", command=self.save_view).pack(side="right")
-        ttk.Button(actions, text="Edit stage", style="Active.TButton",
+        ttk.Button(actions, text="Save view", style="Compact.TButton", command=self.save_view).pack(side="right")
+        ttk.Button(actions, text="Edit stage", style="Primary.Compact.TButton",
                    command=lambda: app.select_workspace("Stage Design", "Visualizer")).pack(side="right", padx=(0, 8))
-        self.view_title = ttk.Label(app.stage_toolbar_parts["toolbar"], text="Stage view", style="Section.TLabel")
         self.view_zoom = [ttk.Button(app.stage_toolbar_parts["toolbar"], text=text, width=3, style="Compact.TButton",
                                      command=lambda f=factor: app.zoom_stage(f))
                           for text, factor in (("−", 1 / 1.25), ("+", 1.25))]
 
-        self.saved = ttk.LabelFrame(page, text="Saved views", padding=6)
+        self.saved = ui_kit.Panel(page, text="Saved views")
         self.saved_caption = ttk.Label(self.saved, style="Muted.TLabel")
         self.saved_caption.pack(anchor="w")
         self.cards = ttk.Frame(self.saved)
@@ -165,7 +165,7 @@ class VisualizerPanels:
                 self.tools.pack(side="right", fill="y", padx=4, before=self.stage_panel)
             if not self.saved.winfo_manager():
                 self.header.grid(row=0, column=0, sticky="ew")
-                self.saved.grid(row=9, column=0, sticky="ew", pady=(4, 0))
+                self.saved.grid(row=9, column=0, sticky="ew", padx=4, pady=(12, 4))
                 self.arrange_toolbar(True)
             self.thumbnail_due = 0
         else:
@@ -182,20 +182,17 @@ class VisualizerPanels:
         for part in ("grid", "fit"):
             parts[part].pack_forget()
         if visualizer:
-            for part in ("title", "zoom_out", "zoom_in", "design"):
+            for part in ("zoom_out", "zoom_in", "design"):
                 parts[part].pack_forget()
-            self.view_title.pack(side="left", before=parts["toolbar"].pack_slaves()[0])
-            parts["grid"].pack(side="left", padx=(6, 1))
+            parts["grid"].pack(side="left", padx=(0, 6))
             parts["fit"].pack(side="left", padx=(0, 6))
             for button in self.view_zoom:
-                button.pack(side="left", padx=(0, 1))
+                button.pack(side="left", padx=(0, 6))
         else:
-            self.view_title.pack_forget()
             for button in self.view_zoom:
                 button.pack_forget()
-            parts["title"].pack(side="left", before=parts["toolbar"].pack_slaves()[0])
             parts["fit"].pack(side="right")
-            parts["grid"].pack(side="right", padx=(0, 1))
+            parts["grid"].pack(side="right", padx=(0, 6))
             parts["zoom_out"].pack(side="left", before=parts["zoom_label"])
             parts["zoom_in"].pack(side="left", after=parts["zoom_label"])
             parts["design"].pack(side="right", before=parts["zoom_out"])

@@ -2,6 +2,7 @@
 import math
 import re
 import tkinter as tk
+import ui_kit
 from widget_updates import LightSwatch
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -117,7 +118,7 @@ class FixturePool(ttk.Frame):
                 label = value
                 style = "Active.Compact.TButton" if value == group and not app.programmer_selected.get() else "Compact.TButton"
                 button = ttk.Button(self.groups, text=label[:12], style=style, command=lambda g=value:self.group(g))
-                button.grid(row=i//3,column=i%3,sticky="ew",padx=1,pady=1)
+                button.grid(row=i//3,column=i%3,sticky="ew",padx=2,pady=2)
                 self.groups.columnconfigure(i%3,weight=1,uniform="group")
         viewport=self.master.master
         size=32 if viewport.winfo_height()>=350 else 16
@@ -142,7 +143,7 @@ class FixturePool(ttk.Frame):
                 button=ttk.Button(self.tiles,text=f"{tile_name(fixture.name)}\n{fixture.universe:03}.{fixture.address:03}",
                                   width=6,style="Tile.TButton",command=lambda name=fixture.name:self.choose(name))
                 button.bind("<Control-Button-1>",lambda _,name=fixture.name:(self.choose(name,True),"break")[1])
-                button.grid(row=index//columns,column=index%columns,padx=1,pady=1,sticky="ew")
+                button.grid(row=index//columns,column=index%columns,padx=2,pady=2,sticky="ew")
                 self.buttons[fixture.name]=button
         # Figma 88:1426: several selected fixtures with different values show "Mixed"
         levels=[app.patch.levels.get(name,{}) for name in chosen]
@@ -248,7 +249,7 @@ class AttributePanel(ttk.Frame):
         for index,category in enumerate(CATEGORIES):
             button=ttk.Button(selectors,text=category,style="Compact.TButton",
                               command=lambda key=category:self.select_category(key))
-            button.grid(row=index//3,column=index%3,sticky="ew",padx=1,pady=1)
+            button.grid(row=index//3,column=index%3,sticky="ew",padx=3,pady=3)
             selectors.columnconfigure(index%3,weight=1,uniform="attribute")
             self.controls[category]=button
         self.xy.pack(fill="x",pady=2)
@@ -275,7 +276,7 @@ class AttributePanel(ttk.Frame):
     def select_category(self,category):
         self.category=category
         for name,button in self.controls.items():
-            button.configure(style="Active.TButton" if name==category else "Compact.TButton")
+            button.configure(style="Active.Compact.TButton" if name==category else "Compact.TButton")
         for child in self.dials.winfo_children():
             child.destroy()
         self.knobs.clear()
@@ -343,8 +344,8 @@ class AttributePanel(ttk.Frame):
 
 class Fader(tk.Canvas):
     def __init__(self,parent,variable,height):
-        super().__init__(parent,height=height,width=40,background="#202d3d",takefocus=True,
-                         highlightthickness=1,highlightbackground="#202d3d",highlightcolor=ACCENT)
+        super().__init__(parent,height=height,width=40,background="#102131",takefocus=True,
+                         highlightthickness=1,highlightbackground="#102131",highlightcolor=ACCENT)
         self.variable=variable
         self.bind("<Configure>",lambda _:self.paint())
         self.bind("<Button-1>",self.pointer)
@@ -368,10 +369,10 @@ class Fader(tk.Canvas):
         if h<=14:
             return
         y=h-7-(h-14)*self.variable.get()/100
-        self.create_line(x,7,x,h-7,width=7,capstyle="round",fill="#0b131d")
+        self.create_line(x,7,x,h-7,width=2,fill="#35536c")
         if y<h-7:
-            self.create_line(x,y,x,h-7,width=5,capstyle="round",fill=ACCENT)
-        self.create_rectangle(x-14,y-4,x+14,y+4,fill="#b5c7d7",outline="")
+            self.create_line(x,y,x,h-7,width=2,fill=ACCENT)
+        self.create_line(x-8,y,x+8,y,width=9,capstyle="round",fill=ACCENT if self.variable.get() else "#8ba5bc")
 
 
 def build_bank(parent,app):
@@ -379,8 +380,8 @@ def build_bank(parent,app):
     fader, its level, then GO, FLASH and Store. No sideways scrolling at 1280 px."""
     faders=[]
     for index,variable in enumerate(app.live_vars):
-        card=ttk.Frame(parent,style="Executor.TFrame",padding=(4,4))
-        card.grid(row=0,column=index,sticky="nsew",padx=(0 if index==0 else 6,0))
+        card=ttk.Frame(parent,style="Executor.TFrame",padding=(8,8))
+        card.grid(row=0,column=index,sticky="nsew",padx=(0 if index==0 else 10,0))
         parent.columnconfigure(index,weight=1,uniform="executor")
         status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True,anchor="center",
                          justify="center",width=1)
@@ -399,7 +400,7 @@ def build_bank(parent,app):
             flash.bind(press,lambda _,i=index:app.flash_on(i))
             flash.bind(release,lambda _:app.flashes.clear())
         flash.bind("<Leave>",lambda _:app.flashes.clear())
-        ttk.Button(card,text="GO",style="Go.TButton",width=1,command=lambda i=index:app.go(i)).pack(side="bottom",fill="x",pady=(4,0))
+        ttk.Button(card,text="GO",style="Active.Compact.TButton",width=1,command=lambda i=index:app.go(i)).pack(side="bottom",fill="x",pady=(4,0))
         percent=ttk.Label(card,text=f"{variable.get()}%",style="Executor.TLabel",anchor="center")
         percent.pack(side="bottom",fill="x")
         variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
@@ -414,8 +415,8 @@ def build_bank(parent,app):
 def build_deck(parent,app,compact=False):
     faders=[]
     for index,variable in enumerate(app.live_vars):
-        card=ttk.Frame(parent,style="Executor.TFrame",padding=(3,2))
-        card.grid(row=0,column=index,sticky="nsew",padx=2)
+        card=ttk.Frame(parent,style="Executor.TFrame",padding=(6,5))
+        card.grid(row=0,column=index,sticky="nsew",padx=(0,8))
         parent.columnconfigure(index,weight=1,uniform="executor")
         ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel").pack(anchor="w")
         # Compact (Programmer, Figma 85:1348): ten strips share the width; a long cue name wraps.
@@ -427,7 +428,7 @@ def build_deck(parent,app,compact=False):
         status.bind("<Double-Button-1>",lambda _,i=index:app.rename_cue(i))
         status.bind("<Return>",lambda _,i=index:app.rename_cue(i))
         app.executor_labels[index].append(status)
-        ttk.Button(card,text="GO",style="Go.TButton",command=lambda i=index:app.go(i),**narrow).pack(fill="x",pady=2)
+        ttk.Button(card,text="GO",style="Active.Compact.TButton",command=lambda i=index:app.go(i),**narrow).pack(fill="x",pady=2)
         fader=Fader(card,variable,50 if compact else 150)
         fader.pack()
         faders.append(fader)
@@ -472,12 +473,11 @@ def build_deck(parent,app,compact=False):
     return faders
 
 
-class OutputMonitor(ttk.Frame):
+class OutputMonitor(ui_kit.Panel):
     def __init__(self,parent,app):
-        super().__init__(parent,padding=(7,4))
+        super().__init__(parent,text="Cue stack / Output monitor")
         self.app=app
         self.last=None
-        ttk.Label(self,text="CUE STACK / OUTPUT MONITOR",style="Section.TLabel").pack(anchor="w",pady=(0,2))
         cue_list=ttk.Frame(self)
         cue_list.pack(fill="x")
         self.cues=ttk.Treeview(cue_list,columns=("cue","fade"),show="headings",height=3,style="Monitor.Treeview")

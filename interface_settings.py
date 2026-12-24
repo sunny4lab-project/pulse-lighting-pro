@@ -4,6 +4,7 @@ A change re-themes or re-sizes every open window in place (design_system). It do
 the lighting engine or the output worker, so a running show keeps playing and DMX keeps flowing.
 """
 import tkinter as tk
+import ui_kit
 from tkinter import ttk
 
 import design_system as ds
@@ -100,7 +101,7 @@ def build_workstation_settings(parent, app):
     from local_operators import TIMEOUT_CHOICES
     operators = app.operators
     import fluid_text
-    message = tk.Frame(parent, background="#0a1119", highlightthickness=1, highlightbackground="#35536c",
+    message = ui_kit.outlined(parent, background="#0a1119", highlightthickness=1, highlightbackground="#35536c",
                        padx=10, pady=8)
     message.pack(fill="x", pady=(0, 6))
     status = tk.Label(message, background="#0a1119", foreground="#5de1a0", font=("Segoe UI", 9), justify="left",
