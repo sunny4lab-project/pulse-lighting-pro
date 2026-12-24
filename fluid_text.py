@@ -586,9 +586,13 @@ def short_texts(container, pairs, *more):
     return fit
 
 
-def flow(row):
+def flow(row, shown=None):
     """A side-by-side row inside a pane that may be narrower than the row: its controls continue
-    on a second line instead of being squeezed, and come back to one line when there is room."""
+    on a second line instead of being squeezed, and come back to one line when there is room.
+
+    ``shown``: for a row inside a ttk pane, whether its page is on screen. A hidden pane takes the width its
+    content asks for, so the row's one-line and two-line widths moved the divider and the divider re-wrapped
+    the row, for ever. The page calls ``row._fluid_refit()`` when it is shown again."""
     state = {"need": 0, "job": None, "watched": set()}
     row._fluid_flow = True
 
@@ -597,7 +601,7 @@ def flow(row):
         return tuple(child.winfo_reqwidth() for child, _info in getattr(row, "_fluid_pack", ()))
 
     def layout(width):
-        if width < 2:
+        if width < 2 or (shown is not None and not shown()):
             return
         if not hasattr(row, "_fluid_pack"):
             need = row.winfo_reqwidth()
@@ -649,6 +653,7 @@ def flow(row):
             state["watched"].add(child)
             child.bind("<Configure>", later, add="+")
     row.bind("<Configure>", fit, add="+")
+    row._fluid_refit = later
     watch()
     return row
 

@@ -235,7 +235,8 @@ def build_fixture_console(page, app, open_patch):
     search.pack(fill="x", pady=(0, 6))
     kind = tk.StringVar(page, value="All")
     # Type filters: the types in the show, with their counts. They wrap in a narrow library.
-    chips = fluid_text.flow(ttk.Frame(library.body))
+    chips = fluid_text.flow(ttk.Frame(library.body), shown=page.winfo_ismapped)
+    fitting.append(chips._fluid_refit)
     chips.pack(fill="x", pady=(0, 6))
     chip_names = {"Moving head": "Moving", "Colour wash": "Wash"}
     chip_buttons = {}
@@ -399,7 +400,8 @@ def build_fixture_console(page, app, open_patch):
     # the shelf only follows its height.
     shelf = ttk.Frame(fixtures.body, height=30)
     shelf.pack(side="top", fill="x", pady=(0, 6))
-    tools = fluid_text.flow(ttk.Frame(shelf))
+    tools = fluid_text.flow(ttk.Frame(shelf), shown=page.winfo_ismapped)
+    fitting.append(tools._fluid_refit)
     tools.place(x=0, y=0, relwidth=1)
 
     def follow_tools(event):

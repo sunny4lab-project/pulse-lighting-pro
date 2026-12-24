@@ -850,6 +850,10 @@ def install_chrome(app, tabs, programmer, collapse):
     window_buttons.pack(fill="x",pady=(0,8))
     hint(window_card.body, "Use the operating system's display scaling and the interface text size above. "
                            "F11 toggles full screen.")
+    from build_info import build_info
+    built=build_info()
+    app.version_label=hint(window_card.body, f"Pulse Lighting Pro · version {built['revision'][:7]}"
+                                             + ("" if built["source"]=="packaged" else " (from source)"))
     def fit():
         root.attributes("-fullscreen",False)
         root.state("normal")

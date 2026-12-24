@@ -49,6 +49,7 @@ for size, scale in (("1280x720", 200), ("1280x720", 100), ("1920x1080", 100)):
     deck = app.performance_deck
     entry["live"] = {"GO": whole(deck.go_button), "HOLD": whole(deck.hold_button)}
     entry["keys_first"] = deck.keys_first
+    entry["version"] = app.version_label.cget("text")
 print("RESULT" + json.dumps(result)); sys.stdout.flush(); os._exit(0)
 '''
 
@@ -70,6 +71,10 @@ class SmallLayoutTests(unittest.TestCase):
         for where, entry in self.result.items():
             for name, ok in {**entry["program"], **entry["live"]}.items():
                 self.assertTrue(ok, f"{name} is cut or hidden at {where} %")
+
+    def test_settings_shows_the_version(self):
+        from build_info import build_info
+        self.assertIn(build_info()["revision"][:7], self.result["1920x1080 100"]["version"])
 
     def test_effects_layout_follows_the_window(self):
         layouts = [self.result[key]["effects"] for key in ("1920x1080 100", "1280x720 100", "1280x720 200")]
