@@ -472,11 +472,14 @@ def workspace_header(parent, crumb, title, subtitle):
     text = ttk.Frame(header)
     text.pack(side="left", fill="x", expand=True)
     ttk.Label(text, text=crumb.upper(), style="Crumb.TLabel").pack(anchor="w")
-    ttk.Label(text, text=title, style="PageTitle.TLabel").pack(anchor="w")
-    subtitle_label = wrap_in(ttk.Label(text, text=subtitle, style="Muted.TLabel", justify="left"), text)
-    subtitle_label.pack(anchor="w")
+    title_label = ttk.Label(text, text=title, style="PageTitle.TLabel")
+    title_label.pack(anchor="w")
+    # width=1: the subtitle takes the room the title leaves and never asks for more.
+    subtitle_label = wrap_in(ttk.Label(text, text=subtitle, style="Muted.TLabel", justify="left", width=1), text)
+    subtitle_label.pack(anchor="w", fill="x")
     actions = ttk.Frame(header)
     actions.subtitle = subtitle_label
+    from design_system import px as design_px
     actions.pack(side="right", anchor="center")
 
     def fit_actions(_event=None):
@@ -485,9 +488,20 @@ def workspace_header(parent, crumb, title, subtitle):
         try:
             if not header.winfo_viewable():
                 return                   # measured against the window only once the page is shown
-            width = header.winfo_width()
+            # Decided from the window and the title only. The subtitle wraps to the room it is given, so its own
+            # width must not count: the keys moved, the subtitle re-wrapped and the keys moved back, for ever.
+            # More keys than the window is wide (large text on a small screen): they continue on another line.
+            import fluid_text
+            import responsive
+            room = responsive.viewport(header).winfo_width() - 48
+            if hasattr(actions, "_fluid_pack"):
+                if fluid_text._line_need(actions) + 8 <= room:
+                    fluid_text._unwrap_row(actions)
+            elif 100 < room < actions.winfo_reqwidth():
+                fluid_text._wrap_lines(actions, room)
             below = actions.pack_info().get("side") == "bottom"
-            need = text.winfo_reqwidth() + actions.winfo_reqwidth() + 24
+            width = room
+            need = max(title_label.winfo_reqwidth(), design_px(230)) + actions.winfo_reqwidth() + 24
             if not below and need > width:
                 actions.pack_configure(side="bottom", anchor="e", before=text)
             elif below and need + 40 <= width:
@@ -1301,9 +1315,11 @@ def install_chrome(app, tabs, programmer, collapse):
             if tiny:
                 brand.pack_forget()
                 master_label.pack_forget()
+                session_status.pack_forget()         # still shown in Settings and by Switch operator
             else:
                 brand.pack(side="left", before=show_pill)
                 master_label.pack(side="right", after=app.master_spin)
+                session_status.pack(side="right")
             show_limit[0] = 9 if tiny else 16 if tight else 28
             paint_show()
         wide = width >= 1500

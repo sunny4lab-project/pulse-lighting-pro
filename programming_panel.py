@@ -24,7 +24,7 @@ def install_programming(app, tabs):
     def arrange(event=None):
         # Three cards over the stack; on a narrow page one card a row. From the window, not from the cards.
         width = page.master.winfo_width() / ds.SYSTEM.scale
-        columns = 3 if width >= 1010 or width <= 2 else 2 if width >= 640 else 1
+        columns = 3 if width >= 1130 or width <= 2 else 2 if width >= 700 else 1
         if columns == getattr(cards, "_columns", None):
             return
         cards._columns = columns
@@ -50,7 +50,7 @@ def install_programming(app, tabs):
     choices.pack(fill="x")
     choice_buttons={}
     for index,name in enumerate(services):
-        button=choice_buttons[name]=ttk.Button(choices,text=name,style="Compact.TButton",command=lambda n=name:service.set(n))
+        button=choice_buttons[name]=ttk.Button(choices,text=name,style="Compact.TButton",width=0,command=lambda n=name:service.set(n))
         button.grid(row=index//3,column=index%3,sticky="ew",padx=(0 if index%3==0 else 8,0),pady=(0,8))
         choices.columnconfigure(index%3,weight=1,uniform="service looks")
     def paint_choices(*_):
@@ -199,7 +199,7 @@ def install_programming(app, tabs):
 
     def arrange_tools(event=None):
         # The next cue's numbers and the keys on one line; on a narrow page the keys go under them.
-        beside = page.master.winfo_width() / ds.SYSTEM.scale >= 1010 or page.master.winfo_width() <= 2
+        beside = page.master.winfo_width() / ds.SYSTEM.scale >= 1160 or page.master.winfo_width() <= 2
         if beside != getattr(tools, "_beside", None):
             tools._beside = beside
             row.grid(row=0, column=0, sticky="w")

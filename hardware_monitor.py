@@ -70,11 +70,29 @@ class OutputMonitor:
         body = tk.Frame(self.frame, background=M.panel)
         body.pack(fill="both", expand=True, pady=(px(10), 0))
         self.canvas = tk.Canvas(body, background=M.panel, highlightthickness=0, borderwidth=0,
-                                width=px(300), height=px(250))
+                                width=px(240), height=px(250))
         self.canvas.pack(side="left", fill="both", expand=True)
         side = self.side = ui_kit.outlined(body, background=M.panel, highlightthickness=1, highlightbackground=M.border,
                                     padx=px(16), pady=px(14), width=px(272))
         side.pack(side="right", fill="y", padx=(px(14), 0))
+        self.beside = True
+
+        def arrange(width):
+            """The channel's details beside the tiles; under them on a narrow page."""
+            beside = width >= 760
+            if beside != self.beside:
+                self.beside = beside
+                side.pack_forget()
+                self.canvas.pack_forget()
+                if beside:
+                    self.canvas.pack(side="left", fill="both", expand=True)
+                    side.pack(side="right", fill="y", padx=(px(14), 0))
+                else:
+                    self.canvas.pack(side="top", fill="x")
+                    side.pack(side="top", fill="x", pady=(px(12), 0))
+        import responsive
+        responsive.on_room(self.frame, arrange)
+        self.wrap_keys = responsive.wrap_to_room(head, 90)      # a narrow page continues the keys on a second line
         # Fixed width (the labels wrap at 240 px) but the height follows the text: a long profile
         # channel name used to push the slot facts below the panel (owner's 19-channel heads).
         self.side_width = tk.Frame(side, width=px(240), height=1, background=M.panel)

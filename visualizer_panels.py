@@ -77,6 +77,10 @@ class VisualizerPanels:
         ds.SYSTEM.listeners.append(lambda kind: kind == "scale" and self.tools.winfo_exists()
                                    and self.tools.configure(width=round(300 * ds.SYSTEM.scale)))
         self.tools.pack_propagate(False)
+        import responsive
+        # A narrow page keeps the stage usable: the inspector column gives way first.
+        responsive.on_room(self.tools, lambda width: self.tools.configure(
+            width=round((300 if width >= 900 else 236) * ds.SYSTEM.scale)))
         # Layers and the inspector scroll together when the window is short (1280 x 720): the
         # inspector rows were cut off below the window before.
         from enterprise_theme import scroll_column
@@ -169,7 +173,14 @@ class VisualizerPanels:
         self.cards = ttk.Frame(self.saved)
         self.cards.pack(fill="x", pady=(4, 0))
         self.camera_bar = camera_bar
+        self.tiny = False
         self.arrange_toolbar(False)
+
+        def fit_toolbar(width):
+            if (width < 700) != self.tiny:
+                self.tiny = width < 700
+                self.arrange_toolbar(self.visible)
+        responsive.on_room(self.tools, fit_toolbar)
         self.menu = tk.Menu(self.saved, tearoff=False)
         self.tick()
 
@@ -205,6 +216,9 @@ class VisualizerPanels:
             button.pack_forget()
         parts["grid"].pack(side="left", padx=(0, 6))
         parts["fit"].pack(side="left", padx=(0, 6))
+        if self.tiny and not visualizer:
+            parts["design"].pack_forget()        # zoom: scroll on the stage; stage design: on the Visualizer
+            return
         for button in self.view_zoom:
             button.pack(side="left", padx=(0, 6))
 

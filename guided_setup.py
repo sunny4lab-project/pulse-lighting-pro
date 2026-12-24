@@ -78,7 +78,7 @@ def build_setup_header(parent, app, select_step):
     steps = tk.Frame(parent, background=M.bg)
     buttons = {}
     for column, (name, _caption) in enumerate(STEPS):
-        button = ttk.Button(steps, text=name, style="Step.TButton", command=lambda n=name: select_step(n))
+        button = ttk.Button(steps, text=name, style="Step.TButton", width=0, command=lambda n=name: select_step(n))
         button.grid(row=0, column=column, sticky="nsew")
         steps.columnconfigure(column, weight=1, uniform="setup steps")
         buttons[name] = button
@@ -120,7 +120,7 @@ class Connections:
     def __init__(self, page, app):
         self.app, self.page = app, page
         self.signature = None
-        self.scroll = FitScroll(page, min_width=700, min_height=480)
+        self.scroll = FitScroll(page, min_width=600, min_height=480)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         body.columnconfigure(0, weight=962)
@@ -180,6 +180,18 @@ class Connections:
         self.step_note.grid(row=5, column=0, sticky="w")
         self.primary = lambda: None
 
+        def arrange(width):
+            """What to do next beside the interfaces; under them on a narrow page."""
+            beside = width >= 900
+            if beside == getattr(step, "_beside", True):
+                return
+            step._beside = beside
+            found.grid(row=0, column=0, columnspan=1 if beside else 2, sticky="nsew", padx=(0, px(16) if beside else 0))
+            step.grid(row=0 if beside else 1, column=1 if beside else 0, columnspan=1 if beside else 2, sticky="nsew",
+                      pady=(0 if beside else px(16), 0))
+            self.stats.grid(row=1 if beside else 2, column=0, columnspan=2, sticky="ew")
+        self.arrange = arrange
+
         stats = self.stats = tk.Frame(body, background=M.bg)
         stats.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.stat_cards = {}
@@ -193,6 +205,8 @@ class Connections:
             detail = label(box, role="secondary", fg=M.muted)
             detail.pack(anchor="w")
             self.stat_cards[name] = (box, value, detail)
+        import responsive
+        responsive.on_room(step, arrange)
         self.relayout()
         ds.SYSTEM.listeners.append(lambda kind: self.relayout() if kind == "scale" else None)
         page.bind("<Map>", lambda _e: self.refresh(force=True), add="+")
@@ -201,7 +215,7 @@ class Connections:
     def relayout(self):
         pad, gap = px(24), px(16)
         self.body.configure(padx=pad, pady=px(18))
-        self.found.grid_configure(padx=(0, gap))
+        self.found.grid_configure(padx=(0, gap if getattr(self.step, "_beside", True) else 0))
         for box in (self.found, self.step):
             box.configure(padx=px(24), pady=px(18))
         self.found.grid_slaves(row=0)[0].grid_configure(pady=(0, px(18)))

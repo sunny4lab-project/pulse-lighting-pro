@@ -159,8 +159,9 @@ class EffectsWorkspace:
         self.title = shell.title                             # the card title shows the effect
         self.kind_label = shell.tag
         import fluid_text
-        bar = fluid_text.flow(ttk.Frame(centre))
-        bar.pack(fill="x", pady=(0, 10))
+        import responsive
+        shelf, bar = responsive.shelf(centre)
+        shelf.pack(fill="x", pady=(0, 10))
         for label, action in tools:
             ttk.Button(bar, text=label, style="Compact.TButton", width=0,
                        command=lambda run=action: run(self.app)).pack(side="left", padx=(0, 8))

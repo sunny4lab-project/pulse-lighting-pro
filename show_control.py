@@ -108,6 +108,9 @@ class ShowControl:
         master_card.tag.configure(text="GRAND MASTER")
         master_card.grid(row=0, column=2, sticky="nsew", padx=(4, 0))
         self.master_tag = master_card.tag
+        import responsive
+        responsive.columns_by_room(cards, sorted(cards.grid_slaves(), key=lambda c: int(c.grid_info()["column"])),
+                                   [(860, 3), (0, 1)], gap=8)
         master = master_card.body
         line = ttk.Frame(master)
         line.pack(fill="x")
@@ -183,16 +186,18 @@ class ShowControl:
         ttk.Button(edits, text="Apply timing", style="Compact.TButton", command=self.apply_timing).pack(side="left")
         ttk.Button(edits, text="Update cue", style="Compact.TButton",
                    command=self.update_selected).pack(side="left", padx=6)
-        self.inspect_note = ttk.Label(edits, style="Muted.TLabel",
+        self.inspect_note = ttk.Label(edits, style="Muted.TLabel", width=1, justify="left",
                                       text="Blank = console default · double-click a cue to GO to it")
-        self.inspect_note.pack(side="left", padx=(6, 0))
+        self.inspect_note.pack(side="left", padx=(6, 0), fill="x", expand=True)
+        from enterprise_theme import wrap_in
+        wrap_in(self.inspect_note, self.inspect_note, margin=4)
         transport = ttk.Frame(stack)
         transport.pack(fill="x", pady=(8, 0))
         self.playback_tag = stack_card.tag                 # MANUAL GO / FOLLOW shares the stack tag line
-        self.previous = ttk.Button(transport, text="Previous", style="Compact.TButton", command=app.go_previous_cue)
-        self.go = ttk.Button(transport, text="GO  NEXT CUE", style="Big.Go.TButton", command=app.go_next_cue)
-        self.hold = ttk.Button(transport, text="HOLD", style="Compact.TButton", command=app.hold_cue)
-        self.stop = ttk.Button(transport, text="STOP", style="Compact.TButton", command=app.stop_playback)
+        self.previous = ttk.Button(transport, text="Previous", style="Compact.TButton", width=0, command=app.go_previous_cue)
+        self.go = ttk.Button(transport, text="GO  NEXT CUE", style="Big.Go.TButton", width=0, command=app.go_next_cue)
+        self.hold = ttk.Button(transport, text="HOLD", style="Compact.TButton", width=0, command=app.hold_cue)
+        self.stop = ttk.Button(transport, text="STOP", style="Compact.TButton", width=0, command=app.stop_playback)
         for column, (button, share) in enumerate(((self.previous, 12), (self.go, 26), (self.hold, 11), (self.stop, 11))):
             button.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 8, 0))
             transport.columnconfigure(column, weight=share, uniform="show transport")
@@ -202,6 +207,21 @@ class ShowControl:
 
         side = ttk.Frame(lower)
         side.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+
+        def arrange(width):
+            """Preflight beside the cue stack; under it on a narrow page, with the cue's times on their own line."""
+            beside = width >= 860
+            if beside == getattr(side, "_beside", None):
+                return
+            side._beside = beside
+            side.grid(row=0 if beside else 1, column=1 if beside else 0, sticky="nsew",
+                      padx=(8 if beside else 0, 0), pady=(0 if beside else 8, 0))
+            lower.columnconfigure(1, weight=38 if beside else 0, minsize=290 if beside else 0)
+            self.inspect_title.grid(row=0, column=0, columnspan=1 if beside else 5, sticky="w")
+            for box in inspector.grid_slaves():
+                if box is not self.inspect_title:
+                    box.grid(row=0 if beside else 1)
+        responsive.on_room(side, arrange)
         preflight_card = card(side, "Live preflight")
         preflight_card.pack(fill="x")
         preflight = preflight_card.body

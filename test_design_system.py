@@ -35,12 +35,12 @@ class DesignSystemTests(unittest.TestCase):
         self.assertEqual(body.cget("font"), "Pulse.secondary")
         self.assertEqual(tiny.cget("font"), "Pulse.secondary")
         self.assertEqual(heading.cget("font"), "Pulse.metric")
-        self.assertEqual(tkfont.nametofont("Pulse.body", root=self.root).cget("size"), -round(13 * factor))
+        self.assertEqual(tkfont.nametofont("Pulse.body", root=self.root).cget("size"), -round(14 * factor))
         for size in range(6, 30):
             label = tk.Label(self.root, text="x", font=("Segoe UI", size))
             px = -tkfont.nametofont(label.cget("font"), root=self.root).cget("size")
-            self.assertGreaterEqual(px, round(12 * factor), size)       # the approved frame's smallest reading size
-        self.assertEqual(tkfont.nametofont("TkDefaultFont", root=self.root).cget("size"), -round(13 * factor))
+            self.assertGreaterEqual(px, round(13 * factor), size)       # smallest text of the pages; body and keys are 14 px
+        self.assertEqual(tkfont.nametofont("TkDefaultFont", root=self.root).cget("size"), -round(14 * factor))
 
     def test_scaling_resizes_in_place(self):
         label = tk.Label(self.root, text="x", font=("Segoe UI", 9, "bold"))
@@ -49,7 +49,7 @@ class DesignSystemTests(unittest.TestCase):
         before = style.lookup("Probe.TButton", "padding")
         self.system.set_scale(200)
         font = tkfont.nametofont(label.cget("font"), root=self.root)
-        self.assertEqual(font.cget("size"), -round(12 * 2 * self.system.px_factor()))
+        self.assertEqual(font.cget("size"), -round(13 * 2 * self.system.px_factor()))
         after = style.lookup("Probe.TButton", "padding")
         self.assertNotEqual(str(before), str(after))
         self.assertEqual(ds.normalise_scale(90), 100)
@@ -85,7 +85,7 @@ class DesignSystemTests(unittest.TestCase):
         midnight = ds.THEMES["Midnight"]                      # a mapping of the pages' colours like the others
         self.assertEqual(frame.cget("background"), midnight.panel)
         self.assertEqual(canvas.itemcget(chrome, "fill"), midnight.accent_soft)
-        self.assertEqual(style.lookup("Probe.TLabel", "foreground"), "#a1b4c6")
+        self.assertEqual(style.lookup("Probe.TLabel", "foreground"), ds.THEMES["Midnight"].muted)
 
     def test_every_theme_keeps_text_readable(self):
         def luminance(value):

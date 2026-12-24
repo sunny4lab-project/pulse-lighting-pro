@@ -413,15 +413,15 @@ class Fader(tk.Canvas):
         self.create_line(x-half+3,y,x+half-3,y,width=ds.px(3),fill="#0b7f88" if on else "#24394a")
 
 
-def build_bank(parent,app):
+def build_bank(parent,app,on_rows=lambda rows:None):
     """Executors (review frame 87:1186): ten strips that share the page width, name on top, a tall
     fader, its level, then GO, FLASH and Store. No sideways scrolling at 1280 px."""
-    faders=[]
+    faders,cards,numbers,keys=[],[],[],[]
     for index,variable in enumerate(app.live_vars):
         card=ttk.Frame(parent,style="Executor.TFrame",padding=(8,8))
-        card.grid(row=0,column=index,sticky="nsew",padx=(0 if index==0 else 10,0))
-        parent.columnconfigure(index,weight=1,uniform="executor")
-        ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel",anchor="center").pack(fill="x")
+        cards.append(card)
+        number=ttk.Label(card,text=f"{index+1:02d}",style="ExecutorIndex.TLabel",anchor="center")
+        number.pack(fill="x"); numbers.append((number,card))
         status=ttk.Label(card,text="Empty",style="Executor.TLabel",takefocus=True,anchor="center",
                          justify="center",width=1)
         status.pack(fill="x")
@@ -439,7 +439,9 @@ def build_bank(parent,app):
             flash.bind(press,lambda _,i=index:app.flash_on(i))
             flash.bind(release,lambda _:app.flashes.clear())
         flash.bind("<Leave>",lambda _:app.flashes.clear())
-        ttk.Button(card,text="GO",style="Active.Compact.TButton",width=1,command=lambda i=index:app.go(i)).pack(side="bottom",fill="x",pady=(4,0),ipady=5)
+        go=ttk.Button(card,text="GO",style="Active.Compact.TButton",width=1,command=lambda i=index:app.go(i))
+        go.pack(side="bottom",fill="x",pady=(4,0),ipady=5)
+        keys.append((store,flash,go))
         percent=ttk.Label(card,text=f"{variable.get()}%",style="ExecutorValue.TLabel",anchor="center")
         percent.pack(side="bottom",fill="x",pady=(2,2))
         variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
@@ -447,7 +449,41 @@ def build_bank(parent,app):
         fader.configure(width=1)
         fader.pack(fill="both",expand=True,pady=(4,4))
         faders.append(fader)
-    parent.rowconfigure(0,weight=1)
+    import responsive
+    state={"rows":None,"short":None}
+
+    def arrange(width):
+        """Ten strips side by side; two rows of five where a strip would be narrower than its keys."""
+        rows=1 if width>=800 else 2
+        if rows==state["rows"]:
+            return
+        state["rows"]=rows
+        across=len(cards)//rows
+        for index,card in enumerate(cards):
+            card.grid(row=index//across,column=index%across,sticky="nsew",padx=(0 if index%across==0 else 10,0),
+                      pady=(0 if index<across else 10,0))
+        for index in range(len(cards)):
+            parent.columnconfigure(index,weight=1 if index<across else 0,uniform="executor" if index<across else "")
+        parent.rowconfigure(0,weight=1,uniform="executor rows")
+        parent.rowconfigure(1,weight=rows-1,uniform="executor rows" if rows>1 else "")
+        on_rows(rows)
+    responsive.on_room(parent,arrange)
+    if state["rows"] is None:
+        arrange(1000)
+
+    def short(value):
+        """A low window: the strip numbers and the keys' extra height go to the fader."""
+        if value==state["short"]:
+            return
+        state["short"]=value
+        for number,card in numbers:
+            if value: number.pack_forget()
+            else: number.pack(fill="x",before=card.pack_slaves()[0])
+        for store,flash,go in keys:
+            store.pack_configure(pady=(3 if value else 6,0))
+            flash.pack_configure(pady=(3 if value else 6,0),ipady=0 if value else 3)
+            go.pack_configure(ipady=0 if value else 5)
+    parent.short=short
     return faders
 
 

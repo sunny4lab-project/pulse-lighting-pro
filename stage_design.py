@@ -49,7 +49,7 @@ class StageDesign:
         self.hits = []
         self.signature = None
 
-        self.scroll = FitScroll(page, min_width=760, min_height=640)
+        self.scroll = FitScroll(page, min_width=520, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         page = self.content = self.scroll.content
         head = self.head = tk.Frame(page, background=M.bg)
@@ -135,6 +135,16 @@ class StageDesign:
 
         side = self.side = tk.Frame(body, background=M.bg)
         side.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
+
+        def arrange(width):
+            """The settings beside the plan; under it on a narrow page (large text on a small screen)."""
+            beside = width >= 860
+            if beside != getattr(side, "_beside", True):
+                side._beside = beside
+                side.grid(row=0 if beside else 1, column=1 if beside else 0, sticky="nsew",
+                          padx=(px(12) if beside else 0, 0), pady=(0 if beside else px(12), 0))
+        import responsive
+        responsive.on_room(side, arrange)
         setup = self.setup_card = card(side)
         setup.pack(fill="x")
         title = label(setup, "Stage setup", role="section")

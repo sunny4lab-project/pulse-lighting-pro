@@ -42,7 +42,7 @@ class DmxMonitorStep:
         page.configure(style="Page.TFrame")
         # Fills a 1536 x 1024 window as drawn; scrolls on a smaller one instead of cutting the
         # inspector (Run RDM check) off at the bottom.
-        self.scroll = FitScroll(page, min_width=700, min_height=640)
+        self.scroll = FitScroll(page, min_width=600, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         cards = self.cards = tk.Frame(body, background=M.bg)
@@ -155,7 +155,7 @@ class AdvancedStep:
 
     def __init__(self, page, app):
         self.app, self.page = app, page
-        self.scroll = FitScroll(page, min_width=700, min_height=640)
+        self.scroll = FitScroll(page, min_width=600, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         top = self.top = tk.Frame(body, background=M.bg)
@@ -176,6 +176,17 @@ class AdvancedStep:
 
         rdm = self.rdm_card = card(top)
         rdm.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
+
+        def arrange(width, box=rdm):
+            """Beside the first card; under it on a narrow page."""
+            beside = width >= 820
+            if beside != getattr(box, "_beside", True):
+                box._beside = beside
+                box.grid(row=0 if beside else 1, column=1 if beside else 0, sticky="nsew",
+                         padx=(px(12) if beside else 0, 0), pady=(0 if beside else px(12), 0))
+                box.master.columnconfigure(1, weight=1 if beside else 0, uniform=box.master.columnconfigure(0)["uniform"] if beside else "")
+        import responsive
+        responsive.on_room(rdm, arrange)
         title = label(rdm, "RDM discovery", role="section")
         title.pack(anchor="w", fill="x")
         ruled(title)
@@ -302,7 +313,7 @@ class FixturePatchStep:
     def __init__(self, page, app):
         self.app, self.page = app, page
         self.index = 0
-        self.scroll = FitScroll(page, min_width=700, min_height=640)
+        self.scroll = FitScroll(page, min_width=600, min_height=640)
         self.scroll.shell.pack(fill="both", expand=True)
         body = self.body = self.scroll.content
         top = self.top = tk.Frame(body, background=M.bg)
@@ -332,6 +343,17 @@ class FixturePatchStep:
 
         address = self.address = card(top)
         address.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
+
+        def arrange(width, box=address):
+            """Beside the first card; under it on a narrow page."""
+            beside = width >= 820
+            if beside != getattr(box, "_beside", True):
+                box._beside = beside
+                box.grid(row=0 if beside else 1, column=1 if beside else 0, sticky="nsew",
+                         padx=(px(12) if beside else 0, 0), pady=(0 if beside else px(12), 0))
+                box.master.columnconfigure(1, weight=1 if beside else 0, uniform=box.master.columnconfigure(0)["uniform"] if beside else "")
+        import responsive
+        responsive.on_room(address, arrange)
         title = label(address, "Universe & address", role="section")
         title.pack(anchor="w", fill="x")
         ruled(title)
@@ -359,8 +381,10 @@ class FixturePatchStep:
         title.pack(anchor="w", fill="x")
         ruled(title)
         label(guided, "Confirm one fixture at a time", role="section").pack(anchor="w", pady=(px(10), 0))
-        self.step_line = label(guided, role="body", fg=M.muted)
-        self.step_line.pack(anchor="w", pady=(px(6), 0))
+        self.step_line = label(guided, role="body", fg=M.muted, width=1)
+        self.step_line.bind("<Configure>", lambda e: str(e.widget.cget("wraplength")) == str(max(80, e.width - 4)) or
+                            e.widget.configure(wraplength=max(80, e.width - 4)))
+        self.step_line.pack(anchor="w", fill="x", pady=(px(6), 0))
         self.step_note = label(guided, role="body", fg=M.warn, wraplength=px(1100))
         self.step_note.pack(anchor="w", fill="x", pady=(px(10), 0))
         row = tk.Frame(guided, background=M.panel)

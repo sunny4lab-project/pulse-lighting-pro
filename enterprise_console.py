@@ -129,9 +129,14 @@ class EnterpriseConsole(FullStudio):
         for slot,var in enumerate(self.live_vars):
             var.trace_add("write",lambda *_,slot=slot,v=var:self.set_fader(slot,v.get()))
         tabs=next(w for w in root.winfo_children() if isinstance(w,ttk.Notebook))
-        panel=ttk.Frame(tabs,padding=10)
-        tabs.insert(0,panel,text="Enterprise programmer")
-        tabs.select(panel)
+        panel_page=ttk.Frame(tabs)
+        tabs.insert(0,panel_page,text="Enterprise programmer")
+        tabs.select(panel_page)
+        # Fills the window; scrolls only where a very low window (large text) could not show the stage at all.
+        from workspace_layout import FitScroll
+        panel_scroll=self.programmer_scroll=FitScroll(panel_page,min_height=360,sideways=False)
+        panel_scroll.shell.pack(fill="both",expand=True)
+        panel=ttk.Frame(panel_scroll.content,padding=10); panel.pack(fill="both",expand=True)
         # Figma 85:1348: heading with the selection state, Release programmer and Store cue.
         from enterprise_theme import workspace_header
         heading=ttk.Frame(panel); heading.grid(row=0,column=0,sticky="ew")
@@ -278,8 +283,13 @@ class EnterpriseConsole(FullStudio):
         self.output_monitor=OutputMonitor(lower,self)
         self.output_monitor.grid(row=0,column=1,sticky="nsew",padx=(12,0))
         # Executors (review frame 87:1186): heading, one "Executor bank" card, ten strips.
-        live=ttk.Frame(tabs,padding=(12,8))
-        tabs.add(live,text="Live Console")
+        live_page=ttk.Frame(tabs,padding=(12,8))
+        tabs.add(live_page,text="Live Console")
+        # Fills the window; scrolls only where the ten strips and their keys would not be whole (large text, small screen).
+        from workspace_layout import FitScroll
+        bank_scroll=self.bank_scroll=FitScroll(live_page,min_height=330,sideways=False)
+        bank_scroll.shell.pack(fill="both",expand=True)
+        live=ttk.Frame(bank_scroll.content); live.pack(fill="both",expand=True)
         from enterprise_theme import workspace_header
         from fixture_console import card as panel_card
         actions=workspace_header(live,"Playback / executors","Executors",
@@ -307,6 +317,8 @@ class EnterpriseConsole(FullStudio):
         self.executor_blackout=ttk.Button(bar,text="BLACKOUT",style="Blackout.TButton",
                                           command=lambda:self.set_black(True))
         self.executor_blackout.pack(side="left")
+        import fluid_text
+        fluid_text.flow(bar)                  # a narrow page continues the bar on a second line
         from enterprise_theme import wrap_in
         bank_hint=wrap_in(ttk.Label(body,text="Executor assignments follow the selected cue bank. Double-click a name to rename the cue.",
                                     style="Muted.TLabel",justify="left"),body)
@@ -314,7 +326,7 @@ class EnterpriseConsole(FullStudio):
         strip=ttk.Frame(body)
         strip.pack(fill="both",expand=True)
         from enterprise_controls import build_bank
-        self.live_faders=build_bank(strip,self)
+        self.live_faders=build_bank(strip,self,on_rows=lambda rows:bank_scroll.set_minimum(330 if rows==1 else 600))
         def fit_bank_height(event):
             # A short window (1280x720 at 125 %): the hint and the subtitle give their lines to the
             # strips, so a two-line cue name and the fader keep their room. Nothing else changes.
@@ -322,6 +334,7 @@ class EnterpriseConsole(FullStudio):
             if event.widget is not live:
                 return
             short=event.height<540*max(1.0,ds.SYSTEM.scale)
+            strip.short(event.height<470*max(1.0,ds.SYSTEM.scale))
             for widget,options in ((bank_hint,{"side":"bottom","anchor":"w","pady":(8,0)}),
                                    (self.executor_subtitle,{"anchor":"w"})):
                 try:
@@ -402,6 +415,7 @@ class EnterpriseConsole(FullStudio):
             stage_only=enabled
             attributes_visible=None
             self.visualizer_panels.show(enabled)
+            panel_scroll.set_minimum(480 if enabled else 360)
             stage_panel.title.configure(text="Stage view" if enabled else "Stage preview")
             if enabled:
                 executor_shell.pack_forget()
@@ -420,7 +434,7 @@ class EnterpriseConsole(FullStudio):
         import fluid_text
         fluid_text.flow(bottom)               # continues on a second line when the window is narrow
         panel.bind("<Configure>",adjust_panels,add="+")
-        install_chrome(self,tabs,str(panel),focus_stage)
+        install_chrome(self,tabs,str(panel_page),focus_stage)
         # Every table: headings at least as wide as their text at the current text size.
         from enterprise_theme import fit_tree_headings
         def all_trees(widget):
@@ -1683,6 +1697,8 @@ class EnterpriseConsole(FullStudio):
             caption.configure(text=captions.get(view,""))
             if camera_bar.winfo_width()>1 and caption.winfo_reqwidth()>room:
                 caption.configure(text=brief.get(view,""))
+                if caption.winfo_reqwidth()>room:
+                    caption.configure(text="")
         camera_bar.bind("<Configure>",fit_caption,add="+")
         def refresh(*_):
             view=self.stage_view.get()

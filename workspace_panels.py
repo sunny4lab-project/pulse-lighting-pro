@@ -16,8 +16,12 @@ def install_workspaces(app,tabs):
             tabs.add(f,text=title)
         ttk.Label(f,text=title,font=("Arial",20,"bold")).pack(anchor="w")
         return f
-    patch=ttk.Frame(tabs,padding=(4,0))
-    tabs.add(patch,text="Patch Manager")
+    patch_page=ttk.Frame(tabs)
+    tabs.add(patch_page,text="Patch Manager")
+    from workspace_layout import FitScroll
+    patch_scroll=FitScroll(patch_page,min_height=560,sideways=False)
+    patch_scroll.shell.pack(fill="both",expand=True)
+    patch=ttk.Frame(patch_scroll.content,padding=8); patch.pack(fill="both",expand=True)
     patch_formats=[("JSON patch","*.json"),("CSV patch","*.csv"),("TSV patch","*.tsv")]
     def import_patch():
         from patch_exchange import apply_patch, plan_patch, read_patch

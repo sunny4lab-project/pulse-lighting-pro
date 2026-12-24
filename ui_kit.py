@@ -305,14 +305,14 @@ def metric_row(parent, names, padx=8):
     row.pack(fill="x", padx=padx, pady=(0, 12))
     row._own_layout = True
     made = {}
-    for column, name in enumerate(names):
-        box = made[name] = Metric(row, name)
-        box.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 12, 0))
-        row.columnconfigure(column, weight=1, uniform="metrics")
+    for name in names:
+        made[name] = Metric(row, name)
+    import responsive
+    across = responsive.columns_by_room(row, list(made.values()), [(860, len(names)), (0, 2)])
 
     def wrap(event):
         # From the row's width, which the text does not change: wrapping to a card's own width fed back into it.
-        width = max(80, event.width // len(names) - 44)
+        width = max(80, event.width // (across["columns"] or len(names)) - 44)
         for box in made.values():
             for text in (box.value, box.detail):
                 if str(text.cget("wraplength")) != str(width):

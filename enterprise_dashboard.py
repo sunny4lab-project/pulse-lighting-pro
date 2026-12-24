@@ -23,6 +23,18 @@ def build_dashboard(page, app):
     stage.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
     cues = ui_kit.Panel(middle, text="Cue queue")
     cues.grid(row=0, column=1, sticky="nsew")
+    import responsive
+
+    def arrange(width):
+        """The queue beside the stage; under it on a narrow page (large text on a small screen)."""
+        beside = width >= 900
+        if beside == getattr(middle, "_beside", None):
+            return
+        middle._beside = beside
+        stage.grid(row=0, column=0, sticky="nsew", padx=(0, 12 if beside else 0))
+        cues.grid(row=0 if beside else 1, column=1 if beside else 0, sticky="nsew", pady=(0 if beside else 12, 0))
+        middle.columnconfigure(1, weight=3 if beside else 0, uniform="dashboard" if beside else "")
+    responsive.on_room(middle, arrange)
     stage_actions = ttk.Frame(stage)
     stage_actions.pack(side="bottom", fill="x", pady=(10, 0))
     ttk.Button(stage_actions, text="Open Visualizer", style="Compact.TButton",

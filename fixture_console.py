@@ -177,7 +177,7 @@ def keep_inside(widths, total, keep, minimum=120):
     return widths
 
 
-PAGE_MIN = 560                      # Figma px
+PAGE_MIN = 536                      # Figma px
 
 
 def build_fixture_console(page, app, open_patch):
@@ -224,7 +224,7 @@ def build_fixture_console(page, app, open_patch):
     # On a narrow page (1280 x 720 at 150 %) the controls get the full width and the library and the inspector
     # stand side by side under them, instead of three squeezed panes that scrolled sideways. They belong to the
     # page, so either row can hold them.
-    aside = ttk.Panedwindow(page, orient="horizontal")
+    aside = ttk.Panedwindow(page, orient="horizontal", width=300)
     library = card(page, "Fixture library")
     details = card(upper, "Fixture controls")
     properties = card(page, "Patch inspector")
@@ -824,7 +824,7 @@ def build_fixture_console(page, app, open_patch):
             table.selection_set(sorted(visible))
         set_options(footer, text=(f"Showing {first + 1}–{first + len(shown)} of {len(records)} fixtures"
                                if shown else f"Showing 0 of {len(records)} fixtures") + f" · {len(selected)} selected")
-        set_options(page_label, text=f"Page {paging['page'] + 1} of {pages}")
+        set_options(page_label, text=f"{paging['page'] + 1} / {pages}" if panes["narrow"] else f"Page {paging['page'] + 1} of {pages}")
         set_options(page_prev, state="normal" if paging["page"] > 0 else "disabled")
         set_options(page_next, state="normal" if paging["page"] < pages - 1 else "disabled")
         chosen = [name for name in app.programmer_targets() if name in selected and name in all_fixtures] \

@@ -159,6 +159,7 @@ class TimelineWorkspace:
         self.canvas.bind("<ButtonRelease-1>", self.release)
         self.canvas.bind("<Configure>", lambda _e: self.redraw(force=True))
 
+        self.sequence_card = sequence_card
         self.inspector_card = card(self.middle, "Cue inspector")
         self.inspector_card.pack(side="right", fill="y", padx=(12, 0), before=sequence_card)
         inspector = self.inspector_card.body
@@ -221,6 +222,8 @@ class TimelineWorkspace:
         self.note = ttk.Label(inspector, style="Muted.TLabel", justify="left")
         self.note.pack(anchor="w", pady=(6, 0))
         self.fit_height()
+        import responsive
+        responsive.on_room(page, self.fit_room)
         self.load_settings()
         self.tick()
 
@@ -269,9 +272,23 @@ class TimelineWorkspace:
             self.inspector_card.pack_forget()
             set_options(self.inspector_button, text="Show inspector")
         else:
-            self.inspector_card.pack(side="right", fill="y", padx=(12, 0), before=self.middle.pack_slaves()[0])
+            self.place_inspector()
             set_options(self.inspector_button, text="Hide inspector")
         self.redraw(force=True)
+
+    def place_inspector(self):
+        """Beside the sequence; under it on a narrow page (large text on a small screen)."""
+        under = getattr(self, "inspector_under", False)
+        self.inspector_card.pack(side="bottom" if under else "right", fill="x" if under else "y",
+                                 padx=(0 if under else 12, 0), pady=(12 if under else 0, 0),
+                                 before=self.sequence_card)
+
+    def fit_room(self, width):
+        under = width < 860
+        if under != getattr(self, "inspector_under", False):
+            self.inspector_under = under
+            if self.inspector_card.winfo_manager():
+                self.place_inspector()
 
     def fit_height(self):
         """Track height and inspector layout for the window's height. They depend on the window and the

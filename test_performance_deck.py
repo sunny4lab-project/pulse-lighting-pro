@@ -102,7 +102,7 @@ class PerformanceDeckTests(unittest.TestCase):
     def test_cue_stack_shows_every_cue_with_its_fade(self):
         deck = self.deck
         deck.refresh(force=True)
-        self.assertEqual([row["detail"].cget("text") for row in deck.rows][:1], ["Fade 0.0 s  ·  Next"])
+        self.assertEqual([row["detail"].cget("text") for row in deck.rows][:1], ["Next  ·  Fade 0.0 s"])
         self.assertEqual(len(deck.rows), 3)
         self.assertEqual(deck.next_name.cget("text"), "Opening")
         self.assertEqual(deck.current_name.cget("text"), "No cue running")
@@ -117,7 +117,7 @@ class PerformanceDeckTests(unittest.TestCase):
         deck.refresh(force=True)
         self.assertEqual((deck.current_caption.cget("text"), deck.current_name.cget("text")), ("CURRENT · 01", "Opening"))
         self.assertEqual(deck.next_name.cget("text"), "Verse")
-        self.assertIn("Current", deck.rows[0]["detail"].cget("text"))
+        self.assertIn("On stage", deck.rows[0]["detail"].cget("text"))
         deck.go_button.invoke()
         self.settle()
         self.assertEqual(app.active_cue, (1, 1))

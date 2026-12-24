@@ -28,8 +28,9 @@ class FitScroll:
     Figma frames are 1536 × 1024; on a smaller window (or at a large text size) the layout keeps its
     minimum size and scrolls instead of clipping or squeezing controls."""
 
-    def __init__(self, parent, *, min_width=0, min_height=0, background=None):
-        self.min_width, self.min_height = min_width, min_height
+    def __init__(self, parent, *, min_width=0, min_height=0, background=None, sideways=True):
+        """``sideways=False``: the page is always as wide as the window (it arranges itself) and scrolls only down."""
+        self.min_width, self.min_height, self.sideways = min_width, min_height, sideways
         background = background or M.bg
         self.shell = tk.Frame(parent, background=background, highlightthickness=0, borderwidth=0)
         self.canvas = tk.Canvas(self.shell, background=background, highlightthickness=0, borderwidth=0,
@@ -70,6 +71,12 @@ class FitScroll:
         except tk.TclError:
             pass
 
+    def set_minimum(self, height):
+        """A page that changed its arrangement needs another least height (design pixels)."""
+        if height != self.min_height:
+            self.min_height = height
+            self.layout()
+
     def room(self):
         """Width and height a page can lay itself out for, whether or not the scroll bars show now. A
         page that chose its layout from the canvas's own size could flip for ever: a scroll bar made
@@ -84,12 +91,12 @@ class FitScroll:
             if view_w <= 1:
                 return
             state = (view_w, content.winfo_reqwidth())
-            if state != getattr(self, "_fit_state", None) and not getattr(self, "_fit_pending", None) and (
+            if self.sideways and state != getattr(self, "_fit_state", None) and not getattr(self, "_fit_pending", None) and (
                     state[1] > max(view_w, px(self.min_width)) or getattr(content, "_fluid_at", None)) \
                     and self.attempts.allow(view_w):
                 self._fit_state = state
                 self._fit_pending = canvas.after(40, self._fit_text)
-            need_w = max(px(self.min_width), content.winfo_reqwidth())
+            need_w = max(px(self.min_width), content.winfo_reqwidth() if self.sideways else 0)
             need_h = max(px(self.min_height), content.winfo_reqheight())
             width, height = self.page_width.choose(view_w, need_w), max(view_h, need_h)
             set_item_width(canvas, self.item, width)

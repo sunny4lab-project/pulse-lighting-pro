@@ -168,9 +168,8 @@ class ConsoleLayoutTests(unittest.TestCase):
             self.root.update()
             self.assertFalse(panels.header.winfo_manager() or panels.saved.winfo_manager())
             self.assertTrue(app.programmer_heading.winfo_manager())
-            self.assertTrue(all(parts[p].winfo_manager() for p in ("zoom_out", "zoom_in", "design",
-                                                                   "grid", "fit")))
-            self.assertFalse(any(button.winfo_manager() for button in panels.view_zoom))
+            self.assertTrue(all(parts[p].winfo_manager() for p in ("design", "grid", "fit")))
+            self.assertTrue(all(button.winfo_manager() for button in panels.view_zoom))
 
     def test_an_active_key_is_as_large_as_its_neighbours(self):
         sizes = set()

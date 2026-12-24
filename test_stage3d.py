@@ -33,10 +33,19 @@ class CameraTest(unittest.TestCase):
     def setUp(self):
         self.camera = stage3d.Camera(DIMS, 1000, 600)
 
-    def test_stage_centre_projects_near_screen_centre(self):
-        x, y, _ = self.camera.project((6, 4, DIMS[2] * .25))
-        self.assertAlmostEqual(x, 500, delta=1)
-        self.assertAlmostEqual(y, 300, delta=1)
+    def test_stage_fills_the_picture_whatever_its_shape(self):
+        corners = [(x, y, z) for x in (0, 12) for y in (0, 8) for z in (0, 5)]
+        for w, h in ((1000, 600), (500, 260), (620, 700), (1500, 420)):
+            camera = stage3d.Camera(DIMS, w, h)
+            points = [camera.project(corner) for corner in corners]
+            wide = max(p[0] for p in points) - min(p[0] for p in points)
+            high = max(p[1] for p in points) - min(p[1] for p in points)
+            self.assertAlmostEqual(max(wide / (w * .93), high / (h * .84)), 1, places=6)
+            self.assertAlmostEqual((max(p[0] for p in points) + min(p[0] for p in points)) / 2, w / 2, delta=1)
+
+    def test_orbiting_does_not_change_the_size(self):
+        turned = stage3d.Camera(DIMS, 1000, 600, orbit=(70, 30))
+        self.assertEqual(turned.focal, self.camera.focal)
 
     def test_default_view_looks_from_the_audience_towards_upstage(self):
         front = self.camera.project((6, 0, 0))

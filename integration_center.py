@@ -106,7 +106,7 @@ class IntegrationCenter:
     def __init__(self, page, app, open_page):
         self.app, self.page, self.open_page = app, page, open_page
         self.cards, self.signature = {}, None
-        page.configure(padding=(px(20), px(20)))
+        page.configure(padding=(px(18), px(20)))
         head = tk.Frame(page, background=M.panel)
         head.pack(fill="x")
         titles = tk.Frame(head, background=M.panel)
@@ -161,7 +161,7 @@ class IntegrationCenter:
             return
         self.columns, self._dirty = columns, False
         gap = px(14)
-        wrap = max(px(160), (width - 2 * px(20) - (columns - 1) * gap) // columns - 2 * px(18) - 4)
+        wrap = max(px(160), (width - 2 * px(20) - (columns - 1) * gap) // columns - 2 * px(18) - 12)
         for index, entry in enumerate(self.cards.values()):
             entry["box"].grid_configure(row=index // columns, column=index % columns,
                                         padx=(0 if index % columns == 0 else gap, 0))
