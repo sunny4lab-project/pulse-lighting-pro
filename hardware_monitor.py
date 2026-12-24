@@ -45,7 +45,7 @@ class OutputMonitor:
 
     def __init__(self, parent, app, universe_titles=lambda: {}, presence=lambda: {}):
         import design_system as ds
-        from workspace_layout import M, font, label, menu_button, px
+        from workspace_layout import M, font, label, menu_button, px, ruled
         self._px, self._ds = px, ds
         self.app = app
         self.source = MonitorSource(app)
@@ -53,7 +53,7 @@ class OutputMonitor:
         self.frame = ui_kit.outlined(parent, background=M.panel, highlightthickness=1, highlightbackground=M.border)
         head = self.frame.head = tk.Frame(self.frame, background=M.panel)
         head.pack(fill="x")
-        label(head, "DMX monitor", role="subheading").pack(side="left")
+        label(head, "DMX monitor", role="section").pack(side="left")
         self.universe = tk.StringVar(self.frame)
         self.percent, self.paused = tk.BooleanVar(self.frame), tk.BooleanVar(self.frame)
         self.universe_button = menu_button(head, "Universe", self.universe_items)
@@ -64,6 +64,7 @@ class OutputMonitor:
         self.next_button.pack(side="right", padx=(0, px(10)))
         self.page_label = label(head, role="label.bold")
         self.page_label.pack(side="right", padx=px(12))
+        ruled(head)
         self.prev_button = ttk.Button(head, text="‹", width=2, style="Bar.TButton", command=lambda: self.turn(-1))
         self.prev_button.pack(side="right")
         body = tk.Frame(self.frame, background=M.panel)

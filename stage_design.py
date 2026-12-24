@@ -18,7 +18,7 @@ from tkinter import messagebox, ttk
 import design_system as ds
 import position_presets
 from stage_layout import dimensions, mounting
-from workspace_layout import FitScroll, M, card, label, px, set_colours, set_text
+from workspace_layout import FitScroll, M, card, label, px, ruled, set_colours, set_text
 
 MOUNTS = ("Truss", "Ceiling", "Floor", "Wall")
 SNAPS = (0.0, 0.25, 0.5, 1.0)
@@ -55,6 +55,7 @@ class StageDesign:
         head.pack(fill="x")
         titles = tk.Frame(head, background=M.bg)
         titles.pack(side="left", anchor="w")
+        label(titles, "PROGRAM / STAGE DESIGN", role="tag", fg=M.accent, bg=M.bg).pack(anchor="w")
         label(titles, "Stage design", role="page", bg=M.bg).pack(anchor="w")
         label(titles, "Arrange fixtures, set orientation and save position targets.", role="label",
               fg=M.muted, bg=M.bg).pack(anchor="w")
@@ -71,7 +72,9 @@ class StageDesign:
 
         plan = self.plan_card = card(body)
         plan.grid(row=0, column=0, sticky="nsew")
-        label(plan, "Stage plan", role="section").pack(anchor="w")
+        title = label(plan, "Stage plan", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         # the tools do not set the plan's width: on a narrow window they continue on a second line
         holder = tk.Frame(plan, background=M.panel, width=1, height=1)
         holder.pack(fill="x", pady=(px(10), 0))
@@ -133,7 +136,9 @@ class StageDesign:
         side.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
         setup = self.setup_card = card(side)
         setup.pack(fill="x")
-        label(setup, "Stage setup", role="section").pack(anchor="w")
+        title = label(setup, "Stage setup", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         grid = tk.Frame(setup, background=M.panel)
         grid.pack(fill="x", pady=(px(8), 0))
         grid.columnconfigure(0, weight=1, uniform="stage-setup")
@@ -151,7 +156,9 @@ class StageDesign:
 
         placement = self.placement_card = card(side)
         placement.pack(fill="x", pady=(px(12), 0))
-        label(placement, "Fixture placement", role="section").pack(anchor="w")
+        title = label(placement, "Fixture placement", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         self.place_title = label(placement, role="body", wraplength=px(300))
         self.place_title.pack(anchor="w", pady=(px(4), 0))
         fields = tk.Frame(placement, background=M.panel)
@@ -174,7 +181,9 @@ class StageDesign:
 
         targets = self.targets_card = card(side)
         targets.pack(fill="both", expand=True, pady=(px(12), 0))
-        label(targets, "Position targets", role="section").pack(anchor="w")
+        title = label(targets, "Position targets", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         self.target_rows = tk.Frame(targets, background=M.panel)
         self.target_rows.pack(fill="x", pady=(px(6), 0))
         self.add_button = ttk.Button(targets, text="+ Add target", style="Primary.TButton", command=self.add_target)

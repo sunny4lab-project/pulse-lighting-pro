@@ -610,9 +610,13 @@ def flow(row, shown=None):
                 _wrap_lines(row, width)
         elif width >= state["need"] + 8:
             _unwrap_row(row)
-        elif any(h.winfo_reqwidth() > width + 1 and len(h.pack_slaves()) > 1
-                 for h in row.pack_slaves() if getattr(h, "_fluid_holder", False)) \
+        elif (any(h.winfo_reqwidth() > width + 1 and len(h.pack_slaves()) > 1
+                  for h in row.pack_slaves() if getattr(h, "_fluid_holder", False))
+              or [len(line) for line in _line_split(row._fluid_pack, width)]
+              != [len(h.pack_slaves()) for h in row.pack_slaves() if getattr(h, "_fluid_holder", False)]) \
                 and state.get("rewrapped") != (width, content()):
+            # Also when the row became wider: lines chosen while the page was still narrow left one button
+            # on each line (Effects at 150 %).
             # A control grew after the wrap (a count, a longer caption): lay the lines out again, once
             # per width and content. The width needed is added up here: running Tk's layout to measure
             # it (update_idletasks) came back into this function half way, and the row wrapped its own
@@ -683,16 +687,11 @@ def _holder(row):
     return tk.Frame(row, background=_background(row), highlightthickness=0, borderwidth=0)
 
 
-def _wrap_lines(row, width):
-    """Wrap a row to ``width`` pixels (see _wrap_row, which works from a page's overflow)."""
-    infos = [(child, child.pack_info()) for child in row.pack_slaves()]
-    if len(infos) < 2:
-        return False
+def _line_split(infos, width):
+    """The controls of each line when a row is laid out in ``width`` pixels."""
     lines, line, used = [], [], 0
     for child, info in infos:
-        pad = info.get("padx", 0)
-        pad = sum(int(float(v)) for v in (pad if isinstance(pad, (tuple, list)) else str(pad).split()))
-        need = child.winfo_reqwidth() + pad + 4
+        need = child.winfo_reqwidth() + _pad(info, "padx") + 4
         if line and used + need > width - 4:
             lines.append(line)
             line, used = [], 0
@@ -700,6 +699,15 @@ def _wrap_lines(row, width):
         used += need
     if line:
         lines.append(line)
+    return lines
+
+
+def _wrap_lines(row, width):
+    """Wrap a row to ``width`` pixels (see _wrap_row, which works from a page's overflow)."""
+    infos = [(child, child.pack_info()) for child in row.pack_slaves()]
+    if len(infos) < 2:
+        return False
+    lines = _line_split(infos, width)
     if len(lines) < 2:
         return False
     row._fluid_pack = infos

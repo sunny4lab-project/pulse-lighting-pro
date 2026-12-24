@@ -970,10 +970,6 @@ def build_fixture_console(page, app, open_patch):
         if density["compact"] == compact:
             return
         density["compact"] = compact
-        if compact:
-            page_crumb.pack_forget()
-        else:
-            page_crumb.pack(anchor="w", before=page_title)
         for panel in (library, details, properties, fixtures, presets):
             if panel is not presets:
                 panel.configure(pady=6 if compact else 10)
@@ -1018,6 +1014,11 @@ def build_fixture_console(page, app, open_patch):
         if not density["compact"]:
             natural["height"] = max(natural["height"], page.winfo_reqheight())
         height = viewport.winfo_height()
+        low = 1 < height < 700 * ds.SYSTEM.scale       # a short window: the page needs that line
+        if low and page_crumb.winfo_manager():
+            page_crumb.pack_forget()
+        elif not low and not page_crumb.winfo_manager():
+            page_crumb.pack(anchor="w", before=page_title)
         if height > 1 and natural["height"] > 1:
             if density["compact"] != (height < natural["height"]):
                 set_compact(height < natural["height"])

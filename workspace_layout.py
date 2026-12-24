@@ -227,6 +227,31 @@ def card(parent, *, background=None, border=None):
     return round_corners(frame, behind if str(behind).startswith("#") else M.bg, fill, line, 8 if fill == M.panel else 6)
 
 
+def ruled(head, *, space=True):
+    """The line under a card's title, from edge to edge (Figma 53:1120). ``head`` is the title, or the row that
+    holds it, already packed or gridded straight into its card. The line is placed, so it never changes a size.
+    ``space=False``: the page sets the room under the title itself (at least 19 px)."""
+    box = head.master
+    rule = tk.Frame(box, background=M.border, height=1)
+    rule._card_rule = True
+
+    def follow(_event=None):
+        try:
+            pad = int(float(str(box.cget("padx"))))
+            rule.place(x=-pad, y=head.winfo_y() - int(float(str(box.cget("pady")))) - 1 + head.winfo_height() + px(9),
+                       relwidth=1, width=2 * pad, height=1)
+        except tk.TclError:
+            pass
+    if space:
+        def room():
+            (head.pack_configure if head.winfo_manager() == "pack" else head.grid_configure)(pady=(0, px(19)))
+        from ui_kit import follow_scale
+        room()
+        follow_scale(head, room)
+    head.bind("<Configure>", follow, add="+")
+    return head
+
+
 def original(colour):
     """The Midnight value of a colour read back from a widget (widgets report the mapped colour)."""
     try:

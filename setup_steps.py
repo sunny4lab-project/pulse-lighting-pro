@@ -11,7 +11,7 @@ from tkinter import ttk
 
 import design_system as ds
 from hardware_monitor import OutputMonitor
-from workspace_layout import FitScroll, M, card, label, px, set_colours, set_text
+from workspace_layout import FitScroll, M, card, label, px, ruled, set_colours, set_text
 
 
 def output_state(app):
@@ -164,7 +164,9 @@ class AdvancedStep:
         top.columnconfigure(1, weight=1, uniform="advanced-setup")
         timing = self.timing_card = card(top)
         timing.grid(row=0, column=0, sticky="nsew")
-        label(timing, "Driver and output timing", role="section").pack(anchor="w")
+        title = label(timing, "Driver and output timing", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         self.driver = field(timing, "USB driver", "")
         field(timing, "Refresh rate", "25 Hz")
         field(timing, "sACN priority", "100 (fixed source ID)")
@@ -174,7 +176,9 @@ class AdvancedStep:
 
         rdm = self.rdm_card = card(top)
         rdm.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
-        label(rdm, "RDM discovery", role="section").pack(anchor="w")
+        title = label(rdm, "RDM discovery", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         auto = getattr(app, "hardware_auto_rdm", None)
         if auto is not None:
             tk.Checkbutton(rdm, text="Discover automatically on new interfaces", variable=auto,
@@ -190,7 +194,9 @@ class AdvancedStep:
 
         engineering = self.engineering = card(body)
         engineering.pack(fill="x")
-        label(engineering, "Engineering and acceptance", role="section").pack(anchor="w")
+        title = label(engineering, "Engineering and acceptance", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         label(engineering, "Supervised fixture acceptance session", role="section").pack(anchor="w", pady=(px(10), 0))
         label(engineering, "Review physical fixture identity, channel mapping and tested output behavior.",
               role="body", fg=M.muted).pack(anchor="w", pady=(px(6), 0))
@@ -305,7 +311,9 @@ class FixturePatchStep:
         top.columnconfigure(1, weight=1, uniform="fixture-patch")
         methods = self.methods = card(top)
         methods.grid(row=0, column=0, sticky="nsew")
-        label(methods, "Choose an import method", role="section").pack(anchor="w")
+        title = label(methods, "Choose an import method", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         self.method_cards = []
         for title, detail, name in (("Profile library", "Find a fixture by manufacturer or model", "open_profile_library"),
                                     ("Import RDM fixtures", "Discover compatible equipment", "import_rdm_fixtures"),
@@ -324,7 +332,9 @@ class FixturePatchStep:
 
         address = self.address = card(top)
         address.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
-        label(address, "Universe & address", role="section").pack(anchor="w")
+        title = label(address, "Universe & address", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         label(address, "Fixture", role="body", fg=M.muted).pack(anchor="w", pady=(px(10), px(4)))
         self.fixture = tk.StringVar(page)
         self.fixture_box = ttk.Combobox(address, textvariable=self.fixture, state="readonly")
@@ -345,7 +355,9 @@ class FixturePatchStep:
 
         guided = self.guided = card(body)
         guided.pack(fill="x")
-        label(guided, "Guided address check for non-RDM fixtures", role="section").pack(anchor="w")
+        title = label(guided, "Guided address check for non-RDM fixtures", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         label(guided, "Confirm one fixture at a time", role="section").pack(anchor="w", pady=(px(10), 0))
         self.step_line = label(guided, role="body", fg=M.muted)
         self.step_line.pack(anchor="w", pady=(px(6), 0))

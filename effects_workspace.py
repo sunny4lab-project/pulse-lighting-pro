@@ -206,22 +206,22 @@ class EffectsWorkspace:
         self.params_tag = shell.tag
         self.vars, self.widgets = {}, {}
         self.target_var = tk.StringVar(value=SELECTION)
-        self.target_box = ui_kit.field_row(params, "Target", ttk.Combobox, textvariable=self.target_var, state="readonly", width=12)
+        self.target_box = ui_kit.field_row(params, "Target", ttk.Combobox, gap=6, textvariable=self.target_var, state="readonly", width=12)
         self.target_box.bind("<<ComboboxSelected>>", lambda _e: self.changed("target"))
         self.vars["shape"] = tk.StringVar()
-        shape = ui_kit.field_row(params, "Effect", ttk.Combobox, textvariable=self.vars["shape"], state="readonly", width=12,
+        shape = ui_kit.field_row(params, "Effect", ttk.Combobox, gap=6, textvariable=self.vars["shape"], state="readonly", width=12,
                                  values=[s for group in fx.SHAPES.values() for s in group])
         shape.bind("<<ComboboxSelected>>", lambda _e: self.changed("shape"))
         for label, unit, key, low, high, step in NUMBERS:
             var = self.vars[key] = tk.DoubleVar()
-            box = ui_kit.field_row(params, label, ttk.Spinbox, unit=unit, from_=low, to=high, increment=step, textvariable=var,
+            box = ui_kit.field_row(params, label, ttk.Spinbox, gap=6, unit=unit, from_=low, to=high, increment=step, textvariable=var,
                                    width=6, command=lambda k=key: self.changed(k))
             box.bind("<Return>", lambda _e, k=key: self.changed(k))
             box.bind("<FocusOut>", lambda _e, k=key: self.changed(k))
             self.widgets[key] = box
         for label, key, values in CHOICES:
             var = self.vars[key] = tk.StringVar()
-            box = ui_kit.field_row(params, label, ttk.Combobox, textvariable=var, values=values, state="readonly", width=12)
+            box = ui_kit.field_row(params, label, ttk.Combobox, gap=6, textvariable=var, values=values, state="readonly", width=12)
             box.bind("<<ComboboxSelected>>", lambda _e, k=key: self.changed(k))
         colours = self.colour_row = ttk.Frame(params, style="Well.TFrame", padding=(10, 6))
         ttk.Label(colours, text="Colours", style="WellField.TLabel").pack(side="left")

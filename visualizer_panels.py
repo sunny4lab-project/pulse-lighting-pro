@@ -140,7 +140,14 @@ class VisualizerPanels:
         self.header = ttk.Frame(page)
         actions = workspace_header(self.header, "Program / visualizer", "Visualizer", "Preview")
         crumb, _title, self.subtitle = actions.master.winfo_children()[0].winfo_children()[:3]
-        crumb.pack_forget()
+
+        def room_for_crumb(event):               # not on a short window: the stage keeps its height
+            low = event.height < 700 * ds.SYSTEM.scale
+            if low and crumb.winfo_manager():
+                crumb.pack_forget()
+            elif not low and not crumb.winfo_manager():
+                crumb.pack(anchor="w", before=_title)
+        page.master.bind("<Configure>", room_for_crumb, add="+")
         ttk.Button(actions, text="Save view", style="Compact.TButton", command=self.save_view).pack(side="right")
         ttk.Button(actions, text="Edit stage", style="Primary.Compact.TButton",
                    command=lambda: app.select_workspace("Stage Design", "Visualizer")).pack(side="right", padx=(0, 8))

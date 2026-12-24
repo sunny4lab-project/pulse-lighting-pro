@@ -132,6 +132,22 @@ class FlowTests(unittest.TestCase):
         self.assertGreaterEqual(len(wraps), 1)
         self.assertLessEqual(len(wraps), 3)
 
+    def test_lines_are_laid_out_again_when_the_row_gets_wider(self):
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.geometry("120x300")
+        row = tk.Frame(root)
+        row.pack(fill="x")
+        for _ in range(5):
+            tk.Frame(row, width=100, height=20).pack(side="left")
+        fluid_text.flow(row)
+        root.update()
+        self.assertEqual([len(line.pack_slaves()) for line in row.pack_slaves()], [1] * 5)
+        root.geometry("450x300")                   # room for four, not for five
+        root.update()
+        root.update()
+        self.assertEqual([len(line.pack_slaves()) for line in row.pack_slaves()], [4, 1])
+
     def test_a_long_fitting_pass_goes_on_later(self):
         root = tk.Tk()
         self.addCleanup(root.destroy)

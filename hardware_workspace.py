@@ -33,13 +33,14 @@ def build_hardware_manager(page, app, *, manager=None):
 
     # ----- Figma 80:1036 "D · Studio Workbench / Hardware" ------------------------------------
     import design_system as ds
-    from workspace_layout import M, card as wl_card, label as wl_label, menu_button, px, set_colours
+    from workspace_layout import M, card as wl_card, label as wl_label, menu_button, px, ruled, set_colours
     # header: title and subtitle, Discover network, Scan interfaces
     header = tk.Frame(page, background=M.panel)
     header.pack(fill="x")
     titles = tk.Frame(header, background=M.panel)
     titles.pack(side="left", fill="x", expand=True)
-    wl_label(titles, "Hardware & Diagnostics", role="display").pack(anchor="w")
+    wl_label(titles, "SYSTEM / HARDWARE", role="tag", fg=M.accent).pack(anchor="w")
+    wl_label(titles, "Hardware & Diagnostics", role="page").pack(anchor="w")
     intro = wl_label(titles, "Select an interface to view its route and connection details.", role="label",
                      fg=M.muted)
     intro.pack(anchor="w")
@@ -66,9 +67,9 @@ def build_hardware_manager(page, app, *, manager=None):
     # for the page's own state (not shown).
     blackout_button = ttk.Button(actions, text="BLACKOUT", style="Blackout.TButton", command=toggle_blackout)
     output_button = ttk.Button(actions, text="Output: OFF", style="Compact.TButton", command=toggle_output)
-    scan_button = ttk.Button(actions, text="Scan interfaces", style="Primary.TButton", command=manager.request_scan)
+    scan_button = ttk.Button(actions, text="Scan interfaces", style="Primary.Compact.TButton", command=manager.request_scan)
     scan_button.pack(side="right")
-    discover_button = ttk.Button(actions, text="Discover network", style="Bar.TButton",
+    discover_button = ttk.Button(actions, text="Discover network", style="Compact.TButton",
                                  command=lambda: discover_nodes())
     discover_button.pack(side="right", padx=(0, 12))
 
@@ -112,8 +113,10 @@ def build_hardware_manager(page, app, *, manager=None):
     inspector_card.grid(row=0, column=1, sticky="nsew")
     inspector_head = tk.Frame(inspector_card, background=M.panel)
     inspector_head.pack(fill="x")
-    device_title = wl_label(inspector_head, "No interface selected", role="subheading")
+    device_title = wl_label(inspector_head, "No interface selected", role="section")
     device_title.pack(side="left")
+    ruled(list_head, space=False)
+    ruled(inspector_head, space=False)
     tab_row = tk.Frame(inspector_card, background=M.panel)
     tab_row.pack(fill="x")
     tab_body = tk.Frame(inspector_card, background=M.panel)
@@ -991,9 +994,9 @@ def build_hardware_manager(page, app, *, manager=None):
             inspector_card.grid_configure(row=1, column=0, columnspan=2, padx=0, pady=0, sticky="nsew")
             middle.columnconfigure(0, weight=1, minsize=0)
         middle.pack_configure(pady=(0, gap))
-        list_head.pack_configure(pady=(0, px(12)))
+        list_head.pack_configure(pady=(0, px(20)))
         node_menu.pack_configure(pady=(px(12), 0), ipady=px(4))
-        inspector_head.pack_configure(pady=(0, px(10)))
+        inspector_head.pack_configure(pady=(0, px(20)))
         tab_row.pack_configure(pady=(0, px(14)))
         for entry in device_cards.values():
             entry["frame"].configure(padx=px(14), pady=px(12))

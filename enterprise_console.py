@@ -877,7 +877,7 @@ class EnterpriseConsole(FullStudio):
         from enterprise_theme import workspace_header,wrap_in
         from fixture_console import card
         actions=workspace_header(shows,"System / shows","Shows","Manage show files, autosave and recovery")
-        ttk.Button(actions,text="Save show",style="Active.Compact.TButton",command=self.save_show).pack(side="right")
+        ttk.Button(actions,text="Save show",style="Primary.Compact.TButton",command=self.save_show).pack(side="right")
         ttk.Button(actions,text="Open show",style="Compact.TButton",command=self.open_project).pack(side="right",padx=(0,8))
         grid=ttk.Frame(shows); grid.pack(fill="both",expand=True,padx=8,pady=(0,8))
         for column in (0,1): grid.columnconfigure(column,weight=1,uniform="shows")
@@ -885,7 +885,8 @@ class EnterpriseConsole(FullStudio):
         body=current.body
         self.show_title=ttk.Label(body,text="Unsaved show",style="Metric.TLabel"); self.show_title.pack(anchor="w")
         self.show_summary=ttk.Label(body,style="Muted.TLabel"); self.show_summary.pack(anchor="w",pady=(0,6))
-        self.show_status=wrap_in(ttk.Label(body,text='Unsaved local show',justify="left"),body)
+        # width=1: a long folder path wraps in its card instead of pushing the four cards into one column
+        self.show_status=wrap_in(ttk.Label(body,text='Unsaved local show',justify="left",width=1),body)
         self.show_status.pack(anchor="w",fill="x")
         row=ttk.Frame(body); row.pack(anchor="w",pady=(8,0))
         ttk.Button(row,text="Save show",style="Active.Compact.TButton",command=self.save_show).pack(side="left")

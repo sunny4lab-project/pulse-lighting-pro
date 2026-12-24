@@ -23,7 +23,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import design_system as ds
-from workspace_layout import M, card, label, px, set_colours, set_text
+from workspace_layout import M, card, label, px, ruled, set_colours, set_text
 
 NOT_IMPLEMENTED = ("ProPresenter network API (use ProPresenter's MIDI output, or Companion sending the OSC "
                    "cues above)",
@@ -111,7 +111,8 @@ class IntegrationCenter:
         head.pack(fill="x")
         titles = tk.Frame(head, background=M.panel)
         titles.pack(side="left", fill="x", expand=True)
-        label(titles, "Integration Center", role="display").pack(anchor="w")
+        label(titles, "SYSTEM / INTEGRATIONS", role="tag", fg=M.accent).pack(anchor="w")
+        label(titles, "Integration Center", role="page").pack(anchor="w")
         label(titles, "External control and timing. Every card shows its live state; settings open the "
                       "control's own page.", role="label", fg=M.muted).pack(anchor="w")
         actions = tk.Frame(head, background=M.panel)
@@ -120,7 +121,7 @@ class IntegrationCenter:
         def monitor():
             from integration_monitor import open_monitor
             open_monitor(app)
-        ttk.Button(actions, text="Integration Monitor", style="Bar.TButton", command=monitor).pack(side="right")
+        ttk.Button(actions, text="Integration Monitor", style="Primary.Compact.TButton", command=monitor).pack(side="right")
         self.grid = tk.Frame(page, background=M.panel)
         self.grid._own_layout = True             # arrange() picks 4, 2 or 1 columns
         self.grid.pack(fill="x", pady=(px(16), 0))
@@ -129,7 +130,9 @@ class IntegrationCenter:
         missing = card(page)
         missing.pack(fill="x", pady=(px(16), 0))
         missing.configure(padx=px(18), pady=px(14))
-        label(missing, "Not available in this version", role="section").pack(anchor="w")
+        title = label(missing, "Not available in this version", role="section")
+        title.pack(anchor="w", fill="x")
+        ruled(title)
         # Figma 87:1677: the unsupported paths named in the warning colour, then the note.
         names = [item.split(" (")[0] for item in NOT_IMPLEMENTED]
         label(missing, "   ·   ".join(names), role="section", fg=M.warn,
@@ -190,12 +193,13 @@ class IntegrationCenter:
                 value = label(box, role="value")
                 value.grid(row=1, column=0, sticky="w", pady=(px(4), 0))
                 text = label(box, role="body", fg=M.muted, wraplength=px(340))
-                text.grid(row=2, column=0, sticky="w", pady=(px(4), 0))
-                button = ttk.Button(box, text="Settings", style="Bar.TButton",
+                text.grid(row=2, column=0, sticky="nw", pady=(px(4), 0))
+                button = ttk.Button(box, text="Settings", style="Compact.TButton",
                                     command=lambda p=page_name: self.open_page(p))
                 button.page = page_name
                 button.grid(row=3, column=0, sticky="ew", pady=(px(12), 0))
                 box.columnconfigure(0, weight=1)
+                box.rowconfigure(2, weight=1)       # the Settings buttons of a row stand in one line
                 entry = self.cards[name] = {"value": value, "text": text, "box": box, "settings": button}
                 self._dirty = True
             set_text(entry["value"], state)
