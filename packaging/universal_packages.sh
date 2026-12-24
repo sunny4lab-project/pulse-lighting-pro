@@ -4,9 +4,12 @@
 set -euo pipefail
 python=$1; site=$(python -c "import site; print(site.getsitepackages()[0])")
 other=$(mktemp -d)
-python -m pip freeze > "$other/versions.txt"
 arch -x86_64 "$python" -m venv "$other/venv"
-arch -x86_64 "$other/venv/bin/python" -m pip install --quiet -r "$other/versions.txt"
+# Both halves need one version. Intel decides: some packages (cryptography) no longer publish their newest for Intel Macs.
+arch -x86_64 "$other/venv/bin/python" -m pip install --quiet --only-binary=:all: pyinstaller pyserial cryptography \
+  'websockets>=15,<18' mido python-rtmidi
+arch -x86_64 "$other/venv/bin/python" -m pip freeze | tee "$other/versions.txt"
+python -m pip install --quiet --only-binary=:all: -r "$other/versions.txt"
 intel=$(arch -x86_64 "$other/venv/bin/python" -c "import site; print(site.getsitepackages()[0])")
 find "$site" \( -name '*.so' -o -name '*.dylib' \) -print0 | while IFS= read -r -d '' library; do
   archs=$(lipo -archs "$library")
