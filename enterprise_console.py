@@ -886,7 +886,7 @@ class EnterpriseConsole(FullStudio):
         self.show_title=ttk.Label(body,text="Unsaved show",style="Metric.TLabel"); self.show_title.pack(anchor="w")
         self.show_summary=ttk.Label(body,style="Muted.TLabel"); self.show_summary.pack(anchor="w",pady=(0,6))
         # width=1: a long folder path wraps in its card instead of pushing the four cards into one column
-        self.show_status=wrap_in(ttk.Label(body,text='Unsaved local show',justify="left",width=1),body)
+        self.show_status=wrap_in(ttk.Label(body,text='Unsaved local show',justify="left",width=1),body,margin=30)
         self.show_status.pack(anchor="w",fill="x")
         row=ttk.Frame(body); row.pack(anchor="w",pady=(8,0))
         ttk.Button(row,text="Save show",style="Active.Compact.TButton",command=self.save_show).pack(side="left")
