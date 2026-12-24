@@ -61,7 +61,7 @@ class SceneSteps:
         if self.data["scenes"]:
             self.heading("Kept scenes")
             for kept in self.data["scenes"]:
-                row = self.row((0, 2))
+                row = self.plain_row((0, 2))
                 self.button(row, kept["recipe"]["name"][:26], lambda k=kept: self.open_kept(k))
                 self.button(row, "✕", lambda k=kept: (self.remember(), self.data["scenes"].remove(k), self.show_step("Scenes")), side="right")
 
@@ -100,9 +100,9 @@ class SceneSteps:
         row.pack(anchor="w", pady=(4, 0))
         if self.compare:
             for side, pane in zip(("Left", "Right"), self.panes):
-                self.button(row, ("▸ " if pane.scene is scene else "") + side, lambda s=scene, p=pane: self.play(s, p))
+                self.button(row, side, lambda s=scene, p=pane: self.play(s, p), on=pane.scene is scene)
         else:
-            self.button(row, "Playing" if self.panes[0].scene is scene else "Play here", lambda: self.play(scene))
+            self.button(row, "Playing" if self.panes[0].scene is scene else "Play here", lambda: self.play(scene), on=self.panes[0].scene is scene)
         self.button(row, "Close" if self.chosen is scene else "Edit", lambda: self.choose_scene(scene))
         if not self.compare:
             self.button(row, "Add as cue", lambda: self.add(scene))
@@ -365,8 +365,7 @@ class SceneSteps:
             scene, seconds = step
             row = ttk.Frame(card)
             row.pack(fill="x")
-            mark = "▸ " if self.panes[0].scene is scene else ""
-            self.button(row, mark + scene.look["name"].split(": ")[-1], lambda s=scene: self.play(s))
+            self.button(row, scene.look["name"].split(": ")[-1], lambda s=scene: self.play(s), on=self.panes[0].scene is scene)
             ttk.Label(row, text=f"{scene.look['intensity']:g} % · stands", style="Muted.TLabel").pack(side="left")
             self.number(row, seconds, lambda e, s=step: self.set_seconds(s, e))
             ttk.Label(row, text="s", style="Muted.TLabel").pack(side="left")
@@ -433,7 +432,7 @@ class SceneSteps:
         else:
             self.note(f"{scene.look['name']}. Worked out by fixed arithmetic, not AI. Brightness is only compared, not measured.")
             for weight, sentence in self.review(scene):
-                row = self.row((0, 2))
+                row = self.plain_row((0, 2))
                 ttk.Label(row, text=WEIGHT[weight], width=6, style="Muted.TLabel" if weight != "warn" else "TLabel").pack(side="left", anchor="n")
                 ttk.Label(row, text=sentence + ".", wraplength=self.wrap - 70, justify="left").pack(side="left", anchor="w")
         self.check(self.panel, "Show how much light lands where", self.cover, self.set_cover)
@@ -501,12 +500,9 @@ class SceneSteps:
             row = self.row()
             for name, orbit, zoom in VIEWPOINTS[start:start + 3]:
                 self.button(row, name, lambda o=orbit, z=zoom: self.look_from(o, z))
-        row = self.row()
-        self.button(row, "Plan from above", lambda: self.look_from(self.orbit, 1.0, "Top"))
-        self.button(row, "Front, flat", lambda: self.look_from(self.orbit, 1.0, "Front"))
         self.heading("Your viewpoints")
         for view in self.data["viewpoints"]:
-            row = self.row((0, 2))
+            row = self.plain_row((0, 2))
             self.button(row, view["name"], lambda v=view: self.look_from(tuple(v["orbit"]), v["zoom"], v["flat"]))
             self.button(row, "✕", lambda v=view: (self.remember(), self.data["viewpoints"].remove(v), self.show_step("View")), side="right")
         self.button(self.row(), "Save this view…", self.save_view)
@@ -518,7 +514,7 @@ class SceneSteps:
         for names in (studio_layout.QUALITIES[:2], studio_layout.QUALITIES[2:]):
             row = self.row()
             for name in names:
-                self.button(row, ("▸ " if self.data["render"]["quality"] == name else "") + name, lambda n=name: self.set_quality(n))
+                self.button(row, name, lambda n=name: self.set_quality(n), on=self.data["render"]["quality"] == name)
         self.check(self.panel, "Use the graphics chip", self.data["render"]["engine"] == studio_layout.ENGINES[0],
                    lambda on: (self.data["render"].update(engine=studio_layout.ENGINES[0 if on else 1]), self.redraw()))
         self.heading("Air")

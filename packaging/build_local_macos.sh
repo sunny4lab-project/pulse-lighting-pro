@@ -20,7 +20,8 @@ fi
 if [ -n "${STUDIO:-}" ]; then
   name="Pulse Stage Studio"; identifier=com.sunny4lab.pulselightingpro.studio; volume=$name
   extra=(--runtime-hook packaging/preview_settings.py --hidden-import studio_worker --hidden-import stage_render
-         --hidden-import fixture_finder --hidden-import studio_ai --hidden-import Vision)
+         --hidden-import fixture_finder --hidden-import studio_ai --hidden-import Vision
+         --hidden-import stage_gpu --hidden-import photo_lens --hidden-import moderngl --collect-submodules glcontext)
   dmg=installers/PulseStageStudio-macOS-TRIAL.dmg
 fi
 if [ -n "${UNIVERSAL:-}" ]; then extra+=(--target-architecture universal2); fi
@@ -29,7 +30,7 @@ python=${PYTHON:-python3.12}
 "$python" -m venv .build-venv
 . .build-venv/bin/activate
 python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18' mido python-rtmidi
-if [ -n "${STUDIO:-}" ]; then python -m pip install --quiet --only-binary=:all: numpy pillow anthropic pyobjc-framework-Vision; fi
+if [ -n "${STUDIO:-}" ]; then python -m pip install --quiet --only-binary=:all: numpy pillow moderngl anthropic pyobjc-framework-Vision; fi
 if [ -n "${UNIVERSAL:-}" ]; then bash packaging/universal_packages.sh "$python"; fi
 rm -rf build dist staging
 revision=$(git rev-parse HEAD 2>/dev/null || head -1 REVISION)

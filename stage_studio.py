@@ -27,6 +27,8 @@ from studio_players import ScenePlayer
 from studio_scene_steps import NOW, SUGGESTIONS, VIEWPOINTS, SceneSteps  # noqa: F401
 
 STEPS = ("Photos", "Find", "Zones", "Scenes", "Check", "View")
+TITLES = {"Photos": "Photos and sizes", "Find": "Find in the photo", "Zones": "Zones and stage parts", "Scenes": "Scenes and sequences",
+          "Check": "Check", "View": "View"}
 UNDO_STEPS, RESTARTS = 40, 3
 LIVE_PAUSE = .08          # seconds between pictures of one pane while output is on: showing a picture costs the console time
 
@@ -57,7 +59,7 @@ class StageStudio(PhotoSteps, SceneSteps):
         self.places, self.first_sight, self.selected, self.edge = [], None, None, []
         self.steps, self.running, self.follow, self.on_timeline = [], None, True, False      # a lighting sequence
         self.source, self.added, self.turns, self.service = SUGGESTIONS, False, {}, {}
-        self.undone, self.done_before, self.restarts, self.engine, self.keyed = [], [], 0, "", None
+        self.undone, self.done_before, self.restarts, self.engine, self.keyed, self.last_photo = [], [], 0, "", None, None
         self.scenes, self.chosen, self.compare = [], None, False
         self.panes, self.rate, self.busy, self.problem = [Pane(), Pane()], [], None, None
         self.worker, self.dirty, self.drawn = None, True, None
@@ -68,10 +70,14 @@ class StageStudio(PhotoSteps, SceneSteps):
         window.geometry(f"{min(1340, window.winfo_screenwidth() - 40)}x{min(800, window.winfo_screenheight() - 90)}")
         outer = ttk.Frame(window, padding=12)
         outer.pack(fill="both", expand=True)
+        # Laid out as the approved Visualizer frame (Figma 86:2084): title and subtitle, the stage in a card with its keys,
+        # a titled card beside it. There is no Figma frame of the studio itself.
         head = ttk.Frame(outer)
-        head.pack(fill="x", pady=(0, 8))
-        ttk.Label(head, text="Stage Studio", style="Section.TLabel").pack(side="left")
-        ttk.Label(head, style="Muted.TLabel", text="Experimental. Nothing here is sent to the lights.").pack(side="left", padx=12)
+        head.pack(fill="x", pady=(0, 10))
+        words = ttk.Frame(head)
+        words.pack(side="left")
+        ttk.Label(words, text="Stage Studio", style="PageTitle.TLabel").pack(anchor="w")
+        ttk.Label(words, style="Muted.TLabel", text="Experimental. Nothing here is sent to the lights.").pack(anchor="w")
         self.redo_button = ttk.Button(head, text="Redo", style="Compact.TButton", command=self.redo)
         self.redo_button.pack(side="right", padx=(6, 0))
         self.undo_button = ttk.Button(head, text="Undo", style="Compact.TButton", command=self.undo)
@@ -81,6 +87,7 @@ class StageStudio(PhotoSteps, SceneSteps):
         right = ttk.Frame(outer, width=wide)
         right.pack(side="right", fill="y", padx=(12, 0))
         right.pack_propagate(False)
+        import ui_kit
         steps = ttk.Frame(right)
         steps.pack(fill="x", pady=(0, 8))
         self.step_buttons = {}
@@ -90,20 +97,33 @@ class StageStudio(PhotoSteps, SceneSteps):
         for index, button in enumerate(self.step_buttons.values()):
             button.grid(row=index // columns, column=index % columns, sticky="ew", padx=(0, 3), pady=(0, 3))
             steps.columnconfigure(index % columns, weight=1, uniform="step")
-        self.wrap = wide - 40
-        self.status = ttk.Label(outer, style="Muted.TLabel", justify="left")
+        self.wrap = wide - 66
+        self.side = ui_kit.Panel(right, text=TITLES["Photos"], padding=(10, 8))
+        self.side.pack(fill="both", expand=True)
+        stage = ui_kit.Panel(outer, text="Stage view")
+        import fluid_text
+        self.toolbar, self.view_buttons = fluid_text.flow(ttk.Frame(stage)), {}
+        self.toolbar.pack(fill="x", pady=(0, 8))
+        for name, call in (("Photo", self.back_to_photo), ("Perspective", lambda: self.look_from(self.orbit, self.zoom)),
+                           ("Top", lambda: self.look_from(self.orbit, 1.0, "Top")), ("Front", lambda: self.look_from(self.orbit, 1.0, "Front"))):
+            self.view_buttons[name] = self.button(self.toolbar, name, call)
+        self.button(self.toolbar, "Fit stage", lambda: self.set_zoom(1.0))
+        self.button(self.toolbar, "−", lambda: self.set_zoom(self.zoom / 1.25))
+        self.button(self.toolbar, "+", lambda: self.set_zoom(self.zoom * 1.25))
+        self.status = ttk.Label(stage, style="Muted.TLabel", justify="left")
         self.status.pack(side="bottom", anchor="w", pady=(6, 0))
-        self.message = ttk.Label(outer, justify="left", wraplength=min(1300, window.winfo_screenwidth() - 80))
+        self.message = ttk.Label(stage, justify="left", wraplength=min(1300, window.winfo_screenwidth() - 80))
         self.message.pack(side="bottom", anchor="w", pady=(4, 0))
         for label in (self.message, self.status):
-            label.configure(wraplength=max(300, min(1340, window.winfo_screenwidth() - 40) - wide - 60))
-        self.canvas = tk.Canvas(outer, background="#05090f", highlightthickness=0)
-        self.canvas.pack(side="left", fill="both", expand=True)
+            label.configure(wraplength=max(300, min(1340, window.winfo_screenwidth() - 40) - wide - 90))
+        self.canvas = tk.Canvas(stage, background="#05090f", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        stage.pack(side="left", fill="both", expand=True)
         for event, call in (("<Button-1>", self.press), ("<B1-Motion>", self.drag), ("<MouseWheel>", self.wheel)):
             self.canvas.bind(event, call)
         self.canvas.bind("<ButtonRelease-1>", lambda _e: self.release())
-        holder = tk.Canvas(right, highlightthickness=0, background=self.colour("bg"))
-        bar = ttk.Scrollbar(right, orient="vertical", command=holder.yview)
+        holder = tk.Canvas(self.side, highlightthickness=0, background=self.colour("panel"))
+        bar = ttk.Scrollbar(self.side, orient="vertical", command=holder.yview)
         holder.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         holder.pack(side="left", fill="both", expand=True)
@@ -128,6 +148,7 @@ class StageStudio(PhotoSteps, SceneSteps):
             self.problem = "This build has no picture engine (numpy and Pillow), so light cannot be drawn."
         self.step = "Photos"
         self.paint_undo()
+        self.paint_toolbar()
         if self.data["photos"]:
             self.select_photo(self.data["photos"][0])
         self.show_step("Photos")
@@ -235,12 +256,21 @@ class StageStudio(PhotoSteps, SceneSteps):
     def tell(self, text):
         self.message_text.set(text)
 
-    def button(self, parent, text, command, primary=False, side="left"):
-        made = ttk.Button(parent, text=text, width=2 if text == "✕" else 0, command=command, style="Primary.Compact.TButton" if primary else "Compact.TButton")
+    def button(self, parent, text, command, primary=False, side="left", on=False):
+        """``primary``: the main key of a step (filled). ``on``: the chosen one of several (outlined), as in the Figma frames."""
+        style = "Primary.Compact.TButton" if primary else "Active.Compact.TButton" if on else "Compact.TButton"
+        made = ttk.Button(parent, text=text, width=2 if text == "✕" else 0, command=command, style=style)
         made.pack(side=side, padx=(0, 6), pady=2)
         return made
 
     def row(self, pady=(0, 4)):
+        import fluid_text
+        made = fluid_text.flow(ttk.Frame(self.panel))           # keys that do not fit go on another line
+        made.pack(fill="x", pady=pady)
+        return made
+
+    def plain_row(self, pady=(0, 2)):
+        """A row whose last key stands at the right edge."""
         made = ttk.Frame(self.panel)
         made.pack(fill="x", pady=pady)
         return made
@@ -275,7 +305,8 @@ class StageStudio(PhotoSteps, SceneSteps):
         at = self.holder.yview()[0] if stay or step == self.step else 0
         self.step = step
         for name, button in self.step_buttons.items():
-            button.configure(style="Primary.Compact.TButton" if name == step else "Compact.TButton")
+            button.configure(style="Active.Compact.TButton" if name == step else "Compact.TButton")
+        self.side.title.configure(text=TITLES[step])
         for child in self.panel.winfo_children():
             child.destroy()
         getattr(self, "panel_" + step.lower())()
@@ -287,12 +318,32 @@ class StageStudio(PhotoSteps, SceneSteps):
         self.holder.yview_moveto(at)                          # a change in a long list does not jump to its top
         self.say()
 
+    def back_to_photo(self):
+        """The photo that was open before the 3D stage, or the first one."""
+        photos = self.data["photos"]
+        if photos:
+            self.select_photo(next((p for p in photos if p["name"] == self.last_photo), photos[0]))
+        else:
+            self.tell("There is no photo yet. Add one under Photos.")
+
+    def set_zoom(self, zoom):
+        if self.photo is None:
+            self.zoom = max(.4, min(4, zoom))
+            self.redraw()
+
+    def paint_toolbar(self):
+        now = "Photo" if self.photo else self.flat or "Perspective"
+        for name, button in self.view_buttons.items():
+            button.configure(style="Active.Compact.TButton" if name == now else "Compact.TButton")
+
     def select_photo(self, photo):
+        self.last_photo = photo["name"] if photo else self.last_photo
         self.photo, self.places, self.mode, self.selected, self.plane, self.edge = photo, [], None, None, None, []
         self.stage = studio_layout.measured(photo, self.app.stage_dims) if photo else None
         if photo and self.stage is None:
             self.mode = "corners" if len(photo["corners"]) < 4 else "heights"
         self.redraw()
+        self.paint_toolbar()
         if self.step in ("Photos", "Find"):
             self.show_step(self.step)
         self.say()
@@ -468,8 +519,7 @@ class StageStudio(PhotoSteps, SceneSteps):
 
     def wheel(self, event):
         if self.photo is None:
-            self.zoom = max(.4, min(4, self.zoom * (1.08 if event.delta > 0 else .93)))
-            self.redraw()
+            self.set_zoom(self.zoom * (1.08 if event.delta > 0 else .93))
 
     # ----- drawing ------------------------------------------------------------------------------------------------------
     def redraw(self):

@@ -410,7 +410,8 @@ def self_check(seconds=60):
         head = answers.get(name, ({"error": "no answer"},))[0]
         # Without a key the connection must say exactly that; it means the package is there.
         good = "Add a Claude API key" in head.get("error", "") if name.startswith("Claude") else "error" not in head
-        print(f"{name}: {'works' if good else head.get('error')}")
+        by = f" (drawn by the {head['engine']}{': ' + head['chip'] if head.get('chip') else ''})" if head.get("engine") else ""
+        print(f"{name}: {'works' + by if good else head.get('error')}")
     return 0 if {"light", "photo"} <= {n for n, a in answers.items() if "error" not in a[0]} else 1
 
 

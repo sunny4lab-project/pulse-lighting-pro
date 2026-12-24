@@ -38,7 +38,7 @@ class PhotoSteps:
         for photo in self.data["photos"]:
             row = self.row()
             fits = studio_layout.measured(photo, self.app.stage_dims) is not None
-            self.button(row, ("▸ " if photo is self.photo else "") + photo["name"][:18], lambda p=photo: self.select_photo(p))
+            self.button(row, photo["name"][:18], lambda p=photo: self.select_photo(p), on=photo is self.photo)
             ttk.Label(row, text=photo["view"] + (" · marked" if fits else " · not marked"), style="Muted.TLabel").pack(side="left")
         if self.photo:
             row = self.row((8, 4))
@@ -53,7 +53,7 @@ class PhotoSteps:
             self.heading("Look at")
             row = self.row()
             for name, plane in (("Photo", None), ("Floor from above", "floor"), ("Back wall", "wall")):
-                self.button(row, ("▸ " if self.plane == plane else "") + name, lambda p=plane: self.look_flat(p))
+                self.button(row, name, lambda p=plane: self.look_flat(p), on=self.plane == plane)
             self.heading("Bent edges (wide lens)")
             if self.mode == "edge":
                 row = self.row()
@@ -243,7 +243,7 @@ class PhotoSteps:
             width, depth, _h = self.app.stage_dims
             for index, place in enumerate(self.places):
                 row = self.row((0, 2))
-                name = ttk.Combobox(row, values=list(self.app.patch.fixtures), state="readonly", width=20)
+                name = ttk.Combobox(row, values=list(self.app.patch.fixtures), state="readonly", width=15)
                 name.set(place.name)
                 name.pack(side="left")
                 name.bind("<<ComboboxSelected>>", lambda _e, i=index, b=name: self.rename_place(i, b.get()))
@@ -256,10 +256,10 @@ class PhotoSteps:
             self.button(row, "Forget", self.forget_places)
 
     def item_row(self, index, item):
-        row = self.row((0, 2))
+        row = self.plain_row((0, 2))
         open_ = item is self.selected
         words = "checked" if item.get("checked") else f"{item['confidence'] * 100:.0f} %"
-        self.button(row, f"{'▾' if open_ else '▸'} {index + 1}. {item['kind']}", lambda: self.pick_item(None if open_ else item))
+        self.button(row, f"{index + 1}. {item['kind']}", lambda: self.pick_item(None if open_ else item), on=open_)
         ttk.Label(row, text=words + (f" · {short(item['fixture'])}" if item.get("fixture") else ""), style="Muted.TLabel").pack(side="left")
         self.button(row, "✕", lambda: self.drop_item(item), side="right")
         if not open_:
@@ -283,7 +283,9 @@ class PhotoSteps:
             if item.get("fixture"):
                 self.check(card, "I identified this light at the stage", item.get("linked") == "confirmed",
                            lambda on: self.change_item(item, linked="confirmed" if on else "assumed"))
-                self.button(card, "Open in Fixtures", lambda: self.go_to("Fixtures", [item["fixture"]]))
+                row = ttk.Frame(card)
+                row.pack(anchor="w")
+                self.button(row, "Open in Fixtures", lambda: self.go_to("Fixtures", [item["fixture"]]))
         if item.get("why"):
             ttk.Label(card, text=f"{item['source']}: {item['why']}", style="Muted.TLabel", wraplength=self.wrap - 22, justify="left").pack(anchor="w")
 

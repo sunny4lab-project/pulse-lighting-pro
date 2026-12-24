@@ -1,0 +1,47 @@
+[
+ {
+  "finder": "Bright spots (arithmetic)",
+  "kind": "light",
+  "right": 108,
+  "wrong": 11,
+  "missed": 62,
+  "precision": 0.908,
+  "recall": 0.635
+ },
+ {
+  "finder": "  only lamps that are on",
+  "kind": "light",
+  "right": 108,
+  "wrong": 11,
+  "missed": 7,
+  "precision": 0.908,
+  "recall": 0.939
+ },
+ {
+  "finder": "Edges and panels (arithmetic)",
+  "kind": "truss or pipe",
+  "right": 24,
+  "wrong": 22,
+  "missed": 0,
+  "precision": 0.522,
+  "recall": 1.0
+ },
+ {
+  "finder": "Edges and panels (arithmetic)",
+  "kind": "LED wall or screen",
+  "right": 12,
+  "wrong": 3,
+  "missed": 0,
+  "precision": 0.8,
+  "recall": 1.0
+ },
+ {
+  "finder": "Edges and panels (arithmetic)",
+  "kind": "stage edge",
+  "right": 24,
+  "wrong": 15,
+  "missed": 0,
+  "precision": 0.615,
+  "recall": 1.0
+ }
+]
