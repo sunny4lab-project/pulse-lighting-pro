@@ -161,7 +161,8 @@ class StageDesign:
                       pady=(0, px(6)))
             label(cell, title, role="body", fg=M.muted, bg=M.panel).pack(anchor="w")
             ttk.Spinbox(cell, from_=0.1, to=500, increment=0.5, textvariable=self.dims[index], width=8).pack(fill="x")
-        ttk.Button(setup, text="Apply stage size", style="Bar.TButton", command=self.apply_dims).pack(anchor="w")
+        ttk.Button(grid, text="Apply stage size", style="Bar.TButton", width=0, command=self.apply_dims).grid(
+            row=1, column=1, sticky="sew", padx=(px(8), 0), pady=(0, px(6)))
         label(setup, "Units: metres. Grid snap is not saved.", role="secondary", fg=M.muted).pack(anchor="w",
                                                                                                pady=(px(6), 0))
 
@@ -260,13 +261,6 @@ class StageDesign:
         c.create_rectangle(left, top, right, bottom, outline=M.muted)
         c.create_text((left + right) / 2, top - px(12), text="UPSTAGE", fill=M.muted)
         c.create_text((left + right) / 2, bottom + px(12), text="AUDIENCE / DOWNSTAGE", fill=M.muted)
-        for name, (tx, ty, tz) in app.stage_targets.items():
-            px_, py_ = left + tx * width * scale, top + ty * depth * scale
-            reach = px(9)
-            c.create_oval(px_ - reach, py_ - reach, px_ + reach, py_ + reach, outline=M.good, width=2)
-            c.create_line(px_ - reach - 4, py_, px_ + reach + 4, py_, fill=M.good)
-            c.create_line(px_, py_ - reach - 4, px_, py_ + reach + 4, fill=M.good)
-            c.create_text(px_ + reach + 8, py_, text=f"{name} · {tz:g} m high", anchor="w", fill=M.good, font=font("label.bold"))
         self.hits = []
         from stage3d import place_label, short_label
         import stage_glyphs
@@ -326,6 +320,14 @@ class StageDesign:
                 place_label(c, placed, cx - radius * 1.25, cy + radius + px(12), short_label(name))     # clear of the truss
             else:
                 place_label(c, placed, cx + radius * 1.25 + 4, cy, short_label(name))
+        # targets last: aiming points stay visible over trusses and tiles
+        for name, (tx, ty, tz) in app.stage_targets.items():
+            px_, py_ = left + tx * width * scale, top + ty * depth * scale
+            reach = px(9)
+            c.create_oval(px_ - reach, py_ - reach, px_ + reach, py_ + reach, outline=M.good, width=2)
+            c.create_line(px_ - reach - 4, py_, px_ + reach + 4, py_, fill=M.good)
+            c.create_line(px_, py_ - reach - 4, px_, py_ + reach + 4, fill=M.good)
+            c.create_text(px_ + reach + 8, py_, text=f"{name} · {tz:g} m high", anchor="w", fill=M.good, font=font("label.bold"))
         placed = sum(1 for name in app.patch.fixtures if name in app.positions)
         set_text(self.status, f"{placed} / {len(app.patch.fixtures)} placed  •  "
                               f"{self.mode.get()}  •  Top view / "

@@ -173,12 +173,13 @@ class VisualizerPanels:
         self.cards = ttk.Frame(self.saved)
         self.cards.pack(fill="x", pady=(4, 0))
         self.camera_bar = camera_bar
-        self.tiny = False
+        self.tiny = 0
         self.arrange_toolbar(False)
 
         def fit_toolbar(width):
-            if (width < 700) != self.tiny:
-                self.tiny = width < 700
+            tiny = 2 if width < 700 else 1 if width < 1240 else 0
+            if tiny != self.tiny:
+                self.tiny = tiny
                 self.arrange_toolbar(self.visible)
         responsive.on_room(self.tools, fit_toolbar)
         self.menu = tk.Menu(self.saved, tearoff=False)
@@ -216,8 +217,9 @@ class VisualizerPanels:
             button.pack_forget()
         parts["grid"].pack(side="left", padx=(0, 6))
         parts["fit"].pack(side="left", padx=(0, 6))
-        if self.tiny and not visualizer:
-            parts["design"].pack_forget()        # zoom: scroll on the stage; stage design: on the Visualizer
+        if self.tiny and not visualizer:         # a narrow stage pane: zoom by scrolling on the stage
+            if self.tiny > 1:
+                parts["design"].pack_forget()    # and stage design from the Visualizer
             return
         for button in self.view_zoom:
             button.pack(side="left", padx=(0, 6))

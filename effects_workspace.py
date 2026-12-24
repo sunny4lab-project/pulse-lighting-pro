@@ -164,10 +164,10 @@ class EffectsWorkspace:
         shelf.pack(fill="x", pady=(0, 10))
         for label, action in tools:
             ttk.Button(bar, text=label, style="Compact.TButton", width=0,
-                       command=lambda run=action: run(self.app)).pack(side="left", padx=(0, 8))
+                       command=lambda run=action: run(self.app)).pack(side="left", padx=(0, 5))
         self.retarget_button = ttk.Button(bar, text="Use selection", style="Compact.TButton", width=0,
                                           command=self.retarget)
-        self.retarget_button.pack(side="left", padx=(0, 8))
+        self.retarget_button.pack(side="left", padx=(0, 5))
         ttk.Button(bar, text="Stop all", style="Compact.TButton", width=0, command=self.stop_all).pack(side="left")
         well = ttk.Frame(centre, style="Well.TFrame", padding=(3, 3))
         well.pack(fill="both", expand=True)

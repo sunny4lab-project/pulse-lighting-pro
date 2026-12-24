@@ -2153,7 +2153,7 @@ class EnterpriseConsole(FullStudio):
                                  outline=color,width=1 if compact else 1.5,tags="preview-marker")
             labels.append((x-radius,y-radius,x+radius,y+radius))
             if not compact:
-                pending.append((x+radius*1.6+3,y,stage3d.short_label(name)))
+                pending.append((x+radius*1.6+3,y+(radius if stage_glyphs.hangs(placements[index][3],H) else 0),stage3d.short_label(name)))
             self.stage_hits[index]=(name,x,y)
             self.stage_markers[name]=(marker,color,None)
         for x,y,text in pending:            # labels last, clear of every marker and of each other

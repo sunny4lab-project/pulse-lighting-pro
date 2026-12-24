@@ -462,7 +462,7 @@ def build_fixture_console(page, app, open_patch):
     table.column("#0", width=86, minwidth=70)
     for column in columns:
         table.heading(column, text="Type / model" if column == "Type" else column)
-        table.column(column, width={"Type": 170, "Name": 140}.get(column, 70), minwidth=48,
+        table.column(column, width={"Type": 150, "Name": 140, "Group": 110, "Status": 84}.get(column, 70), minwidth=48,
                      anchor="w" if column in ("Name", "Type", "Group", "Status") else "center")
     from enterprise_theme import fit_tree_headings
     fit_tree_headings(table)

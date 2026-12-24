@@ -1455,7 +1455,8 @@ def install_chrome(app, tabs, programmer, collapse):
         if app.stage_rate.get()!=rate:
             app.stage_rate.set(rate)
         set_segment("preview", "Live" if rate else "Off", rate or "Preview idle")
-        mode = "Simulation · no physical output" if app.patch.simulation_only and not session else "Physical output session"
+        mode = ("Physical output session" if session or running else "Simulation · no physical output"
+                if app.patch.simulation_only else "Preview only · output off")
         if hasattr(app, "session_text"):
             # Narrow windows show only the operator session; the output state is already in the bar.
             wide = root.winfo_width() / max(.5, design.scale) >= 1500

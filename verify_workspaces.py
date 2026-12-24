@@ -233,8 +233,8 @@ def verify():
             controls["Attributes / fixtures"].invoke()
             root.update()
         require(dial.winfo_ismapped(),"Attribute pane could not be opened in the current layout")
-        dial.event_generate("<Button-1>",x=dial.winfo_width()-6,y=25)
-        dial.event_generate("<ButtonRelease-1>",x=dial.winfo_width()-6,y=25)
+        dial.event_generate("<Button-1>",x=dial.winfo_width()-6,y=round(dial.face()[1]))
+        dial.event_generate("<ButtonRelease-1>",x=dial.winfo_width()-6,y=round(dial.face()[1]))
         require(app.patch.levels[fixture]["Dimmer"]==64 and app.patch.levels["Head 2"]["Dimmer"]==0,
                 "Dial did not program only the selected fixture")
         pad=app.attribute_panel.xy
