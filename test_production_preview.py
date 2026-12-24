@@ -153,5 +153,12 @@ class BlackoutKeepsTheScheduleTests(unittest.TestCase):
             time.sleep(.2)
         finally:
             session.close()
-        self.assertEqual(session.timing.late,0)
-        self.assertLess(max(gaps),.06)
+        # On a failure, say how this computer wakes a bare timer with none of the console's code running.
+        bare=[]
+        for _ in range(20):
+            before=time.monotonic()
+            Event().wait(.04)
+            bare.append(round((time.monotonic()-before)*1000))
+        report=f"gaps {[round(gap*1000) for gap in gaps]} ms; a bare 40 ms wait here takes {sorted(bare)} ms"
+        self.assertEqual(session.timing.late,0,report)
+        self.assertLess(max(gaps),.06,report)
