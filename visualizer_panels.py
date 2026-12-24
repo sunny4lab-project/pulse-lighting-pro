@@ -219,7 +219,8 @@ class VisualizerPanels:
         parts["fit"].pack(side="left", padx=(0, 6))
         if self.tiny and not visualizer:         # a narrow stage pane: zoom by scrolling on the stage
             if self.tiny > 1:
-                parts["design"].pack_forget()    # and stage design from the Visualizer
+                parts["design"].pack_forget()    # and stage design from the Visualizer, the grid from Settings
+                parts["grid"].pack_forget()
             return
         for button in self.view_zoom:
             button.pack(side="left", padx=(0, 6))

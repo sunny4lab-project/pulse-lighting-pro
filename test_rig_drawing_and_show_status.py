@@ -37,6 +37,37 @@ class RigTests(unittest.TestCase):
         self.assertEqual(len({view["name"] for view in views}), len(views))
 
 
+class LightColourTests(unittest.TestCase):
+    def test_a_beam_keeps_its_colour_in_every_theme(self):
+        import tkinter as tk
+        import design_system as ds
+        from virtual_beams import beam_color
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f"no display: {exc}")
+        root.withdraw()
+        try:
+            system = ds.install(root, "Midnight", 100)
+            canvas = tk.Canvas(root)
+            cyan = beam_color((0, 1, 1), 1)
+            for theme in ds.THEMES:
+                system.set_theme(theme)
+                beam = canvas.create_oval(0, 0, 5, 5, fill=cyan)
+                self.assertEqual(canvas.itemcget(beam, "fill"), "#00ffff", theme)
+            system.set_theme("Midnight")
+        finally:
+            root.destroy()
+
+    def test_the_blackout_key_is_red_in_every_theme(self):
+        import design_system as ds
+        import depth_theme
+        for name, theme in ds.THEMES.items():
+            red, green, blue = depth_theme._rgb(depth_theme.resolve(theme, "blackout_ready"))[:3]
+            self.assertGreater(red, 2 * green, name)
+            self.assertGreater(red, 1.9 * blue, name)
+
+
 class ShowStatusTests(unittest.TestCase):
     def test_facts_of_a_saved_show(self):
         with tempfile.TemporaryDirectory() as folder:

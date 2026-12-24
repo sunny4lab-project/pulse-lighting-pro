@@ -77,6 +77,8 @@ def resolve(theme, token):
         return design_system.SYSTEM.palette(token)          # a colour as the pages write it
     if token == "line":
         return theme.line()
+    if token == "blackout_ready":        # on a light theme a mix is pink: the key stays full red, active adds the outline
+        return theme.blackout if theme.light else mix(theme.panel, theme.blackout, .72)
     return getattr(theme, token)
 
 
@@ -152,7 +154,7 @@ NEUTRAL = ("raised", "border")
 QUIET = ("panel", "panel")
 SOFT = ("accent_soft", "line")
 STRONG = ("accent", "accent")
-STOP = (("panel", "blackout", .55), "blackout")              # ready: a red key
+STOP = ("blackout_ready", "blackout")                        # ready: a red key
 STOPPED = ("blackout", "text")                               # blackout is on: full red with a bright outline
 BUTTONS = {
     "TButton": NEUTRAL, "Bar.TButton": NEUTRAL, "Mode.TButton": NEUTRAL, "Step.TButton": NEUTRAL,

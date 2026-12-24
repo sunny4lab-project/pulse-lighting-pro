@@ -194,6 +194,11 @@ class EnterpriseConsole(FullStudio):
         self.stage_show_beams=tk.BooleanVar(value=True)
         self.stage_canvas_override={}
         self.beam_pools=weakref.WeakKeyDictionary()
+        import design_system
+        def redraw_stage(kind):
+            # A theme change maps every item of a canvas, beams too: draw the stage afresh in the light's own colours.
+            if kind!="scale": self.stage_geometry_key=self.stage_render_key=None
+        design_system.SYSTEM.listeners.append(redraw_stage)
         self.stage_renderer=tk.StringVar(value="Auto")
         self.stage_screen_image=None
         # Check for a graphics card once the console has settled, off the UI thread.

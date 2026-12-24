@@ -620,6 +620,8 @@ class PerformanceDeck:
             self.top.grid_configure(pady=(0, px(10 if short else GAP)))
             self.status.grid_configure(pady=(px(4 if short else 14), 0))
             self.scroll.layout()
+        if keys_first:
+            self.playback_head.grid()            # the cue on stage is said beside the keys: its card is further down
         self.top.columnconfigure(0, weight=1 if keys_first else 0, minsize=0 if keys_first else px(472) if width >= px(1300) or width <= 1 else
                                  px(330) if narrow else px(380))
         pad = int(str(self.body.cget("padx")).split()[0])

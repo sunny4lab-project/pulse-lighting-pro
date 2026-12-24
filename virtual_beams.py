@@ -2,6 +2,7 @@
 import math
 
 from functools import lru_cache
+from light_colour import LightColour
 
 DEFAULT_CALIBRATION = (-180.0, 180.0, -90.0, 90.0)
 
@@ -95,7 +96,7 @@ def beam_state(values, intensity, motion=None, shutter=None, *, view="Top", yaw=
 
 @lru_cache(maxsize=2048)
 def beam_color(rgb, gain):
-    return "#%02x%02x%02x" % tuple(round(base+(255*c-base)*gain) for c,base in zip(rgb,(16,25,37)))
+    return LightColour("#%02x%02x%02x" % tuple(round(base+(255*c-base)*gain) for c,base in zip(rgb,(16,25,37))))
 
 
 def draw_beam(canvas,x,y,scale,state,*,tag="preview-beam"):

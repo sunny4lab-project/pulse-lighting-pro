@@ -120,6 +120,8 @@ THEMES = {
                            bad="#ff4d4d", bad_soft="#3d0000", blackout="#d0001f"),
 }
 
+from light_colour import LightColour
+
 COLOR_OPTIONS = frozenset((
     "background", "bg", "foreground", "fg", "fill", "outline", "activebackground", "activeforeground",
     "highlightbackground", "highlightcolor", "troughcolor", "selectbackground", "selectforeground",
@@ -428,7 +430,7 @@ class DesignSystem:
         palette = self.palette
         for key, value in cnf.items():
             name = key[:-1] if key.endswith("_") else key
-            if name in COLOR_OPTIONS and isinstance(value, str) and value[:1] == "#":
+            if name in COLOR_OPTIONS and isinstance(value, str) and value[:1] == "#" and not isinstance(value, LightColour):
                 new = palette(value)
             elif name == "font" and isinstance(value, tuple):
                 new = self.legacy_font(value, root)
