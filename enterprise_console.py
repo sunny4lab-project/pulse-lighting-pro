@@ -73,6 +73,9 @@ class EnterpriseConsole(FullStudio):
         import design_system
         from operator_preferences import load_preferences
         saved=load_preferences()
+        import leftovers
+        for folder in (preferences_path().parent,preferences_path().parent/"fixture_profiles"):
+            leftovers.clean(folder)              # unfinished files of a run that was killed
         self.design=design_system.install(root,saved.get("theme"),saved.get("ui_scale",100))
         self.operators=LocalOperators(preferences_path().with_name("operators.sqlite3"))
         try:
@@ -2050,7 +2053,7 @@ class EnterpriseConsole(FullStudio):
             if not compact:
                 c.create_text((x0+x1)/2,(y0+y1)/2,text="PERFORMANCE AREA",fill="#8ba5bc",
                               font=("Segoe UI",8,"bold"),tags=layout)
-        if not compact:
+        if w>=320*self.design.scale:
             c.create_text(w/2,20,text=f"{view.upper()} / {width:g} × {vertical:g} m",
                           fill="#a9bed5",tags=layout)
         self.stage_hits=[]
@@ -2119,7 +2122,7 @@ class EnterpriseConsole(FullStudio):
                     line((W*i/8,0,0),(W*i/8,D,0),fill="#1d2d3f")
                     line((0,D*i/8,0),(W,D*i/8,0),fill="#1d2d3f")
         compact=w<320
-        if not compact:
+        if w>=320*self.design.scale:          # large text in a small pane: the size would lie over the lights
             c.create_text(w-10,8,anchor="ne",text=f"{W:g} × {D:g} × {H:g} m",fill="#8ba5bc",
                           font=("Segoe UI",8),tags=layout)
         self.stage_hits=[None]*len(placements)

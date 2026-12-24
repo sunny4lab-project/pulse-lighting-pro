@@ -39,6 +39,8 @@ def save_snapshot(project, writer, retain):
         writer(candidate)
         if not existing or fingerprint(candidate)!=fingerprint(existing[0]):
             candidate.replace(directory/f"snapshot-{time.time_ns():020d}.json")
+    import leftovers
+    leftovers.clean(directory)
     versions=snapshots(directory)
     for old in versions[retain:]:
         old.unlink()

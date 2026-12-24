@@ -159,6 +159,15 @@ class VisualizerPanels:
                                      command=lambda f=factor: app.zoom_stage(f))
                           for text, factor in (("−", 1 / 1.25), ("+", 1.25))]
 
+        # A narrow stage pane (large text on a small screen) has no room for every key: the rest are in one menu.
+        from workspace_layout import menu_button
+        self.more = menu_button(app.stage_toolbar_parts["toolbar"], "More", lambda: [
+            ("Fit stage", app.fit_stage), ("Zoom in", lambda: app.zoom_stage(1.25)),
+            ("Zoom out", lambda: app.zoom_stage(1 / 1.25)), None,
+            ("Hide grid" if app.stage_grid.get() else "Show grid", lambda: app.stage_grid.set(not app.stage_grid.get())),
+            ("Stage design…", lambda: app.select_workspace("Stage Design", "Visualizer"))], style="Compact.TButton")
+        self.more.configure(width=0)
+
         self.saved = ui_kit.Panel(page, text="Camera views")
         self.standard_row = fluid_text.flow(ttk.Frame(self.saved))
         self.standard_row.pack(fill="x")
@@ -215,13 +224,17 @@ class VisualizerPanels:
             parts["design"].pack(side="right")
         for button in self.view_zoom:
             button.pack_forget()
+        self.more.pack_forget()
+        if self.tiny and not visualizer:
+            if self.tiny > 1:
+                parts["design"].pack_forget()
+            else:
+                parts["grid"].pack(side="left", padx=(0, 6))
+            self.more.configure(text="…" if self.tiny > 1 else "More  ▾")
+            self.more.pack(side="left", padx=(0, 6))
+            return
         parts["grid"].pack(side="left", padx=(0, 6))
         parts["fit"].pack(side="left", padx=(0, 6))
-        if self.tiny and not visualizer:         # a narrow stage pane: zoom by scrolling on the stage
-            if self.tiny > 1:
-                parts["design"].pack_forget()    # and stage design from the Visualizer, the grid from Settings
-                parts["grid"].pack_forget()
-            return
         for button in self.view_zoom:
             button.pack(side="left", padx=(0, 6))
 
