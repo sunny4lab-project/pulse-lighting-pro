@@ -7,6 +7,7 @@
 #
 # PREVIEW=1 makes a separate "Pulse Lighting Pro Preview" app instead: its own name, bundle identifier and settings
 # folder, so it installs beside the console and leaves it alone. GUARD=<command> runs the self-tests through it.
+# STUDIO=1 makes the Phase 6 trial app "Pulse Stage Studio" the same way, with the picture engine and the AI connections.
 # UNIVERSAL=1 builds one app for Apple Silicon and Intel. DMG=<file name> names the installer; QUICK=1 skips the timing test.
 set -euo pipefail
 name=PulseLightingPro; identifier=com.sunny4lab.pulselightingpro; volume="Pulse Lighting Pro"; extra=()
@@ -16,12 +17,19 @@ if [ -n "${PREVIEW:-}" ]; then
   extra=(--runtime-hook packaging/preview_settings.py)
   dmg=installers/PulseLightingPro-macOS-PREVIEW.dmg
 fi
+if [ -n "${STUDIO:-}" ]; then
+  name="Pulse Stage Studio"; identifier=com.sunny4lab.pulselightingpro.studio; volume=$name
+  extra=(--runtime-hook packaging/preview_settings.py --hidden-import studio_worker --hidden-import stage_render
+         --hidden-import fixture_finder --hidden-import studio_ai --hidden-import Vision)
+  dmg=installers/PulseStageStudio-macOS-TRIAL.dmg
+fi
 if [ -n "${UNIVERSAL:-}" ]; then extra+=(--target-architecture universal2); fi
 if [ -n "${DMG:-}" ]; then dmg="installers/$DMG"; fi
 python=${PYTHON:-python3.12}
 "$python" -m venv .build-venv
 . .build-venv/bin/activate
 python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18' mido python-rtmidi
+if [ -n "${STUDIO:-}" ]; then python -m pip install --quiet --only-binary=:all: numpy pillow anthropic pyobjc-framework-Vision; fi
 if [ -n "${UNIVERSAL:-}" ]; then bash packaging/universal_packages.sh "$python"; fi
 rm -rf build dist staging
 revision=$(git rev-parse HEAD 2>/dev/null || head -1 REVISION)
@@ -49,6 +57,7 @@ settings=$(mktemp -d)
 mkdir -p "$settings/PulseLightingPro"
 echo '{"auto_rdm_discovery": false}' > "$settings/PulseLightingPro/preferences.json"
 XDG_CONFIG_HOME="$settings" ${GUARD:-} "$app" --smoke-test
+if [ -n "${STUDIO:-}" ]; then XDG_CONFIG_HOME="$settings" ${GUARD:-} "$app" --studio-check; fi
 XDG_CONFIG_HOME="$settings" ${GUARD:-} "$app" --measure-interface installers/interface-timing-macos.json
 shasum -a 256 "$dmg" | tee installers/SHA256SUMS-macos-local.txt
 echo "Built $dmg from ${revision:0:7}; timing in installers/interface-timing-macos.json"

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from multiprocessing.connection import Client, Listener
 
 LARGEST = 40 * 1024 * 1024
@@ -251,6 +252,40 @@ class Worker:
             os.rmdir(self.folder)
         except OSError:
             pass
+
+
+def self_check(seconds=60):
+    """``--studio-check``: does this build (packaged, too) start the process, draw light and reach its models? One line each."""
+    import stage_render
+    from stage3d import Camera
+    if not stage_render.available():
+        print("picture engine: missing")
+        return 1
+    dims, answers, folder = (12.0, 8.0, 5.0), {}, tempfile.mkdtemp(prefix="pulse-studio-check-")
+    from PIL import Image
+    path = os.path.join(folder, "check.png")
+    Image.new("RGB", (320, 200), (90, 90, 90)).save(path)
+    camera = Camera(dims, 320, 200)
+    worker = Worker()
+    keep = lambda name: lambda head, body: answers.update({name: (head, len(body))})
+    worker.ask("frame", keep("light"), matrix=stage_render.camera_matrix(lambda *p: camera.project(p)[:2]).tolist(), width=320, height=200,
+               dims=dims, path=None, quality="Balanced", haze=.3, room=.1,
+               beams=[{"from": [6, 6, 4], "to": [6, 3, 0], "colour": [255, 0, 0], "level": 1, "angle": 20}])
+    worker.ask("open", keep("photo"), path=path)
+    worker.ask("people", keep("people (Apple Vision)"), path=path)
+    worker.ask("scenes", keep("Claude connection"), request="x", zones=[], groups=[1], key="")
+    end = time.monotonic() + seconds
+    while len(answers) < 4 and time.monotonic() < end:
+        worker.poll()
+        time.sleep(.02)
+    worker.close()
+    os.unlink(path), os.rmdir(folder)
+    for name in ("light", "photo", "people (Apple Vision)", "Claude connection"):
+        head = answers.get(name, ({"error": "no answer"},))[0]
+        # Without a key the connection must say exactly that; it means the package is there.
+        good = "Add a Claude API key" in head.get("error", "") if name.startswith("Claude") else "error" not in head
+        print(f"{name}: {'works' if good else head.get('error')}")
+    return 0 if {"light", "photo"} <= {n for n, a in answers.items() if "error" not in a[0]} else 1
 
 
 if __name__ == "__main__":

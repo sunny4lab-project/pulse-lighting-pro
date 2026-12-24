@@ -2341,6 +2341,9 @@ if __name__=="__main__":
         from build_info import build_info
         print(_json.dumps(build_info()))
         raise SystemExit(0)
+    if sys.argv[1:]==["--studio-check"]:
+        import studio_worker
+        raise SystemExit(studio_worker.self_check())
     if len(sys.argv)==3 and sys.argv[1]=="--studio-worker":
         import studio_worker                            # Stage Studio pictures and recognition, in a process of their own
         raise SystemExit(studio_worker.main(sys.argv[2]))
