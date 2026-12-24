@@ -104,6 +104,7 @@ def main():
                         help="minutes between simulated USB unplug / replug faults (0: none)")
     parser.add_argument("--show", help="rehearse a COPY of this show (its fixtures, cues, fades and effects) instead of a made-up rig")
     parser.add_argument("--profiles", help="with --show: the operator's fixture_profiles folder (copied)")
+    parser.add_argument("--studio", action="store_true", help="Phase 6: with the Stage Studio drawing moving scenes throughout")
     parser.add_argument("--window-work", action="store_true",
                         help="also resize the window and switch workspaces during playback, and blackout in the middle of a fade")
     parser.add_argument("--trace", action="store_true",
@@ -372,6 +373,25 @@ def main():
         if time.monotonic() < end:
             root.after(60000, sample)
 
+    studio_pictures = [0]
+
+    def studio(step=0):
+        """--studio: the Stage Studio draws two moving scenes at best quality, from another side every 5 s, all the time."""
+        import scene_suggest
+        import stage_studio
+        window = stage_studio.open_studio(app)
+        if step == 0:
+            window.compare = True
+            original = window.worker.poll
+            window.worker.poll = lambda: (studio_pictures.__setitem__(0, studio_pictures[0] + bool(window.worker.waiting)), original())
+        window.data["render"]["quality"] = "Best"
+        window.show_suggestions(scene_suggest.generate(("Fast praise", "Slow praise")[step % 2], scene_suggest.rig_of(app)))
+        window.look_from(*stage_studio.VIEWPOINTS[step % len(stage_studio.VIEWPOINTS)][1:])
+        if time.monotonic() < end:
+            root.after(5000, lambda: studio(step + 1))
+
+    if args.studio:
+        root.after(3000, studio)
     root.after(10, pulse)
     root.after(500, act)
     root.after(60000, save)
@@ -394,6 +414,7 @@ def main():
         "actions": state["counts"], "errors": state["errors"][:50], "error_count": len(state["errors"]),
         "injected_faults": fault_log, "injected_faults_ok": all(f.get("ok") for f in fault_log),
         "late_in_fault_windows": sum(f.get("late_in_fault_window") or 0 for f in fault_log),
+        "studio": bool(args.studio), "studio_polls_with_work": studio_pictures[0],
         "trace": trace, "loopback_sequence_errors": rig.receivers.sequence_errors, "timing_clean": timing["late"] == 0
         and timing["dropped"] == 0, "samples": samples,
         "isolation": "mock USB widgets in-process and Art-Net/sACN to 127.0.0.1; no physical output",

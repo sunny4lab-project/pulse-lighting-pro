@@ -21,6 +21,7 @@ import scene_suggest
 import stage_render
 import studio_layout
 from effect_layers import EffectEngine
+from light_colour import LightColour
 from photo_stage import PhotoError, triangulate
 from stage3d import Camera, clamp_orbit
 from stage_layout import dimensions
@@ -228,7 +229,7 @@ class StageStudio:
             ttk.Label(row, text=label, style="Muted.TLabel").pack(side="left")
             ttk.Entry(row, textvariable=var, width=5).pack(side="left", padx=(2, 6))
             self.sizes.append(var)
-        self.button(row, "Set", self.set_size)
+        self.button(self.row(), "Set stage size", self.set_size)
         self.heading("Known height")
         row = self.row()
         ttk.Entry(row, textvariable=self.height, width=6).pack(side="left")
@@ -684,7 +685,7 @@ class StageStudio:
             head.pack(fill="x")
             swatch = tk.Canvas(head, width=44, height=22, highlightthickness=0, background=self.colour("panel"))
             for i, colour in enumerate(scene.recipe["colours"] or []):
-                swatch.create_oval(2 + 20 * i, 2, 20 + 20 * i, 20, fill=colour, outline="")
+                swatch.create_oval(2 + 20 * i, 2, 20 + 20 * i, 20, fill=LightColour(colour), outline="")
             swatch.pack(side="left", padx=(0, 6))
             ttk.Label(head, text=look["name"]).pack(side="left")
             level = "brightness kept" if look["intensity"] is None else f"{look['intensity']:g} %"
