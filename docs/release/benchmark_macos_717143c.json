@@ -1,0 +1,253 @@
+{
+ "startup": {
+  "in_process_s": 0.52,
+  "process_wall_s": 0.73
+ },
+ "sizes": [
+  {
+   "fixtures": 8,
+   "universes": 1,
+   "idle_cpu_percent": 3.7,
+   "idle_rss_mb": 352.7,
+   "active_cpu_percent": 20.9,
+   "active_rss_mb": 588.6,
+   "workspace_switch_ms": {
+    "median": 97.6,
+    "max": 318.1
+   },
+   "programmer_edit_ms": {
+    "median": 0.4,
+    "max": 0.5
+   },
+   "show_save_ms": 0.6,
+   "show_load_ms": 68.2,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.01,
+   "dmx_jitter_ms": 1.69,
+   "dmx_max_interval_ms": 55.9,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": [],
+   "concurrent": {
+    "seconds": 15.0,
+    "cpu_percent": 45.0,
+    "dmx_late": 0,
+    "dmx_dropped": 0,
+    "dmx_max_interval_ms": 41.9,
+    "dmx_jitter_ms": 0.65,
+    "dmx_rate_hz": 25.0,
+    "write_errors": 0,
+    "heartbeat_fault": null,
+    "output_running": true,
+    "tk_longest_stall_ms": 471.9,
+    "actions": {
+     "switch": 9.1,
+     "go": 1.3,
+     "effect": 0.1,
+     "save": 3.0,
+     "levels": 0.0,
+     "resize": 0.0,
+     "theme": 113.1
+    }
+   }
+  },
+  {
+   "fixtures": 32,
+   "universes": 1,
+   "idle_cpu_percent": 3.7,
+   "idle_rss_mb": 356.1,
+   "active_cpu_percent": 23.9,
+   "active_rss_mb": 562.7,
+   "workspace_switch_ms": {
+    "median": 108.4,
+    "max": 318.3
+   },
+   "programmer_edit_ms": {
+    "median": 0.5,
+    "max": 0.7
+   },
+   "show_save_ms": 0.8,
+   "show_load_ms": 67.0,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 1.28,
+   "dmx_max_interval_ms": 50.2,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": [],
+   "concurrent": {
+    "seconds": 15.0,
+    "cpu_percent": 47.8,
+    "dmx_late": 0,
+    "dmx_dropped": 0,
+    "dmx_max_interval_ms": 41.9,
+    "dmx_jitter_ms": 0.66,
+    "dmx_rate_hz": 25.0,
+    "write_errors": 0,
+    "heartbeat_fault": null,
+    "output_running": true,
+    "tk_longest_stall_ms": 405.8,
+    "actions": {
+     "switch": 9.9,
+     "go": 1.4,
+     "effect": 0.1,
+     "save": 3.7,
+     "levels": 0.0,
+     "resize": 0.0,
+     "theme": 120.1
+    }
+   }
+  },
+  {
+   "fixtures": 128,
+   "universes": 2,
+   "idle_cpu_percent": 3.6,
+   "idle_rss_mb": 358.6,
+   "active_cpu_percent": 27.6,
+   "active_rss_mb": 598.8,
+   "workspace_switch_ms": {
+    "median": 108.0,
+    "max": 313.7
+   },
+   "programmer_edit_ms": {
+    "median": 0.8,
+    "max": 1.0
+   },
+   "show_save_ms": 1.9,
+   "show_load_ms": 72.5,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 0.77,
+   "dmx_max_interval_ms": 41.9,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": [],
+   "concurrent": {
+    "seconds": 15.0,
+    "cpu_percent": 51.1,
+    "dmx_late": 0,
+    "dmx_dropped": 0,
+    "dmx_max_interval_ms": 42.7,
+    "dmx_jitter_ms": 0.76,
+    "dmx_rate_hz": 25.0,
+    "write_errors": 0,
+    "heartbeat_fault": null,
+    "output_running": true,
+    "tk_longest_stall_ms": 475.1,
+    "actions": {
+     "switch": 13.0,
+     "go": 2.3,
+     "effect": 0.1,
+     "save": 7.2,
+     "levels": 0.0,
+     "resize": 0.0,
+     "theme": 122.0
+    }
+   }
+  },
+  {
+   "fixtures": 512,
+   "universes": 8,
+   "idle_cpu_percent": 3.9,
+   "idle_rss_mb": 361.7,
+   "active_cpu_percent": 36.0,
+   "active_rss_mb": 616.9,
+   "workspace_switch_ms": {
+    "median": 117.8,
+    "max": 314.2
+   },
+   "programmer_edit_ms": {
+    "median": 0.1,
+    "max": 0.1
+   },
+   "show_save_ms": 6.1,
+   "show_load_ms": 77.9,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 3.38,
+   "dmx_max_interval_ms": 59.6,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": [],
+   "concurrent": {
+    "seconds": 15.0,
+    "cpu_percent": 59.0,
+    "dmx_late": 0,
+    "dmx_dropped": 0,
+    "dmx_max_interval_ms": 50.4,
+    "dmx_jitter_ms": 2.77,
+    "dmx_rate_hz": 25.0,
+    "write_errors": 0,
+    "heartbeat_fault": null,
+    "output_running": true,
+    "tk_longest_stall_ms": 485.4,
+    "actions": {
+     "switch": 7.0,
+     "go": 5.5,
+     "effect": 0.1,
+     "save": 16.5,
+     "levels": 0.0,
+     "resize": 0.0,
+     "theme": 101.9
+    }
+   }
+  },
+  {
+   "fixtures": 1024,
+   "universes": 16,
+   "idle_cpu_percent": 3.7,
+   "idle_rss_mb": 367.6,
+   "active_cpu_percent": 38.5,
+   "active_rss_mb": 662.0,
+   "workspace_switch_ms": {
+    "median": 107.5,
+    "max": 340.1
+   },
+   "programmer_edit_ms": {
+    "median": 0.1,
+    "max": 0.1
+   },
+   "show_save_ms": 11.6,
+   "show_load_ms": 86.4,
+   "dmx_rate_hz": 25.0,
+   "dmx_interval_ms": 40.0,
+   "dmx_jitter_ms": 4.79,
+   "dmx_max_interval_ms": 54.3,
+   "dmx_late": 0,
+   "dmx_dropped": 0,
+   "dmx_write_errors": 0,
+   "loopback_sequence_errors": 0,
+   "problems": [],
+   "concurrent": {
+    "seconds": 15.0,
+    "cpu_percent": 64.5,
+    "dmx_late": 0,
+    "dmx_dropped": 0,
+    "dmx_max_interval_ms": 57.1,
+    "dmx_jitter_ms": 4.66,
+    "dmx_rate_hz": 25.0,
+    "write_errors": 0,
+    "heartbeat_fault": null,
+    "output_running": true,
+    "tk_longest_stall_ms": 546.1,
+    "actions": {
+     "switch": 8.4,
+     "go": 6.4,
+     "effect": 0.1,
+     "save": 23.5,
+     "levels": 0.0,
+     "resize": 0.0,
+     "theme": 96.5
+    }
+   }
+  }
+ ]
+}

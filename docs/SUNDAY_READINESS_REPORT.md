@@ -1,5 +1,8 @@
 # Sunday 27 December 2026: readiness report
 
+> **Superseded on 23 December.** The candidate is now `a096e8a` (`FREEZE_FIX_VERIFICATION.md`). Use `SUNDAY_SERVICE_GUIDE.md`
+> and `RIG_CHECKLIST_2026-12-27.md`. This version has no Settings › About page: check it with `--version`.
+
 **Candidate:** `a838f78` on `service/rc1`. **Overall: NOT YET ACCEPTED.**
 
 The automated and loopback evidence passes. The Mac build, the Windows build, the macOS

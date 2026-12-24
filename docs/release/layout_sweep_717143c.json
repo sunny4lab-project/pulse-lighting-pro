@@ -1,0 +1,146 @@
+[
+ {
+  "kind": "resize",
+  "value": "100",
+  "steps": 969,
+  "slowest_ms": 880,
+  "slowest": "Patch: open",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "125",
+  "steps": 969,
+  "slowest_ms": 682,
+  "slowest": "Patch: open",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "150",
+  "steps": 969,
+  "slowest_ms": 617,
+  "slowest": "Dashboard: 1440x1000 at 150 %",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "175",
+  "steps": 969,
+  "slowest_ms": 584,
+  "slowest": "Fixtures: 1600x1000 at 175 %",
+  "errors": []
+ },
+ {
+  "kind": "resize",
+  "value": "200",
+  "steps": 969,
+  "slowest_ms": 568,
+  "slowest": "Fixtures: 1504x1000 at 200 %",
+  "errors": []
+ },
+ {
+  "kind": "resize selected",
+  "value": "100",
+  "steps": 969,
+  "slowest_ms": 914,
+  "slowest": "Patch: open",
+  "errors": []
+ },
+ {
+  "kind": "resize selected",
+  "value": "125",
+  "steps": 969,
+  "slowest_ms": 720,
+  "slowest": "Patch: open",
+  "errors": []
+ },
+ {
+  "kind": "resize selected",
+  "value": "150",
+  "steps": 969,
+  "slowest_ms": 870,
+  "slowest": "Fixtures: 1600x1000 at 150 %",
+  "errors": []
+ },
+ {
+  "kind": "resize selected",
+  "value": "175",
+  "steps": 969,
+  "slowest_ms": 667,
+  "slowest": "Fixtures: 1568x1000 at 175 %",
+  "errors": []
+ },
+ {
+  "kind": "resize selected",
+  "value": "200",
+  "steps": 969,
+  "slowest_ms": 731,
+  "slowest": "Fixtures: open",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1280x720",
+  "steps": 266,
+  "slowest_ms": 712,
+  "slowest": "Show Control: 1280x720 to 200 %",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1366x768",
+  "steps": 266,
+  "slowest_ms": 645,
+  "slowest": "Fixtures: 1366x768 to 150 %",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1536x1024",
+  "steps": 266,
+  "slowest_ms": 547,
+  "slowest": "Fixtures: 1536x1024 to 200 %",
+  "errors": []
+ },
+ {
+  "kind": "change",
+  "value": "1920x1080",
+  "steps": 266,
+  "slowest_ms": 947,
+  "slowest": "Patch: open",
+  "errors": []
+ },
+ {
+  "kind": "change selected",
+  "value": "1280x720",
+  "steps": 266,
+  "slowest_ms": 798,
+  "slowest": "Fixtures: 1280x720 to 150 %",
+  "errors": []
+ },
+ {
+  "kind": "change selected",
+  "value": "1366x768",
+  "steps": 266,
+  "slowest_ms": 850,
+  "slowest": "Fixtures: 1366x768 to 200 %",
+  "errors": []
+ },
+ {
+  "kind": "change selected",
+  "value": "1536x1024",
+  "steps": 266,
+  "slowest_ms": 851,
+  "slowest": "Fixtures: 1536x1024 to 175 %",
+  "errors": []
+ },
+ {
+  "kind": "change selected",
+  "value": "1920x1080",
+  "steps": 266,
+  "slowest_ms": 833,
+  "slowest": "Patch: open",
+  "errors": []
+ }
+]
