@@ -76,6 +76,7 @@ def main(show, profiles=None):
     print(f"Output ON in blackout: {len(frames)} frames, no light ({len(names)} fixtures, addresses "
           f"{', '.join(str(patch.fixtures[n].address) for n in names)})")
     app.set_black(False)
+    now(.3)                                                  # releasing blackout shows the stored look at once: not a fade
 
     # Every cue: fade, arrival, blackout in mid-fade --------------------------------------------------------------
     for key in order:
