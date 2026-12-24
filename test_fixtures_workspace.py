@@ -14,7 +14,7 @@ from unittest import mock
 
 try:
     import tkinter as tk
-import ui_kit
+    import ui_kit
     from tkinter import ttk
 except ImportError:  # pragma: no cover
     tk = None

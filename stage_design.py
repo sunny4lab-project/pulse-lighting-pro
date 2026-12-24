@@ -58,8 +58,8 @@ class StageDesign:
         label(titles, "Stage design", role="page", bg=M.bg).pack(anchor="w")
         label(titles, "Arrange fixtures, set orientation and save position targets.", role="label",
               fg=M.muted, bg=M.bg).pack(anchor="w")
-        ttk.Button(head, text="Save stage", style="Primary.TButton", command=self.save).pack(side="right")
-        ttk.Button(head, text="Preview", style="Bar.TButton",
+        ttk.Button(head, text="Save stage", style="Primary.Compact.TButton", command=self.save).pack(side="right")
+        ttk.Button(head, text="Preview", style="Compact.TButton",
                    command=lambda: app.select_workspace("Enterprise programmer", "Visualizer")).pack(
             side="right", padx=(0, px(10)))
 
@@ -71,7 +71,7 @@ class StageDesign:
 
         plan = self.plan_card = card(body)
         plan.grid(row=0, column=0, sticky="nsew")
-        label(plan, "Stage plan", role="subheading").pack(anchor="w")
+        label(plan, "Stage plan", role="section").pack(anchor="w")
         # the tools do not set the plan's width: on a narrow window they continue on a second line
         holder = tk.Frame(plan, background=M.panel, width=1, height=1)
         holder.pack(fill="x", pady=(px(10), 0))
@@ -106,13 +106,14 @@ class StageDesign:
         def regain(event):
             # the button styles are sized after the page is built, so flow's first measure can be
             # wider than the tools really are: put them back on one line whenever they now fit
+            # The width is added up here: running Tk's layout to measure it (update_idletasks) came back into
+            # this function, for ever, after a theme and text-size change from another page.
             if hasattr(tools, "_fluid_pack") and event.width > 2:
                 try:
-                    fluid_text._unwrap_row(tools)
-                    tools.update_idletasks()
-                    if tools.winfo_reqwidth() > event.width + 1:
-                        fluid_text._wrap_lines(tools, event.width)
-                    follow()
+                    need = sum(child.winfo_reqwidth() + fluid_text._pad(info, "padx") for child, info in tools._fluid_pack)
+                    if need <= event.width:
+                        fluid_text._unwrap_row(tools)
+                    tools.after_idle(follow)
                 except tk.TclError:
                     pass
         holder.bind("<Configure>", regain, add="+")
@@ -132,7 +133,7 @@ class StageDesign:
         side.grid(row=0, column=1, sticky="nsew", padx=(px(12), 0))
         setup = self.setup_card = card(side)
         setup.pack(fill="x")
-        label(setup, "Stage setup", role="subheading").pack(anchor="w")
+        label(setup, "Stage setup", role="section").pack(anchor="w")
         grid = tk.Frame(setup, background=M.panel)
         grid.pack(fill="x", pady=(px(8), 0))
         grid.columnconfigure(0, weight=1, uniform="stage-setup")
@@ -150,7 +151,7 @@ class StageDesign:
 
         placement = self.placement_card = card(side)
         placement.pack(fill="x", pady=(px(12), 0))
-        label(placement, "Fixture placement", role="subheading").pack(anchor="w")
+        label(placement, "Fixture placement", role="section").pack(anchor="w")
         self.place_title = label(placement, role="body", wraplength=px(300))
         self.place_title.pack(anchor="w", pady=(px(4), 0))
         fields = tk.Frame(placement, background=M.panel)
@@ -173,7 +174,7 @@ class StageDesign:
 
         targets = self.targets_card = card(side)
         targets.pack(fill="both", expand=True, pady=(px(12), 0))
-        label(targets, "Position targets", role="subheading").pack(anchor="w")
+        label(targets, "Position targets", role="section").pack(anchor="w")
         self.target_rows = tk.Frame(targets, background=M.panel)
         self.target_rows.pack(fill="x", pady=(px(6), 0))
         self.add_button = ttk.Button(targets, text="+ Add target", style="Primary.TButton", command=self.add_target)

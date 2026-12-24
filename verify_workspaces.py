@@ -121,7 +121,7 @@ def verify():
                 "Dashboard opened an obsolete production surface")
         require(app.render_stage(app.dashboard_stage) is True or bool(app.dashboard_stage.find_all()),
                 "Dashboard did not render the shared patch")
-        edit_stage = [w for w in app.dashboard_stage.master.winfo_children()[-1].winfo_children()
+        edit_stage = [w for w in all_widgets(app.dashboard_stage.master)
                       if isinstance(w, ttk.Button) and w.cget("text").startswith("Edit stage")]
         require(len(edit_stage) == 1, "Dashboard has no operator entry to the stage editor")
         edit_stage[0].invoke()
