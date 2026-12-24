@@ -20,7 +20,7 @@ MOODS = (
     ("prayer", ("prayer", "pray", "altar", "quiet", "reflect"), ("#3a48b8", "#4b2bd0", "#8a5a30"), 35, 6, (),
      "Low and still, with a long fade, so nothing pulls attention"),
     ("slow", ("worship", "slow", "ballad", "gentle", "calm"), ("#5a2bd8", "#2a50ff", "#b05090"), 60, 5,
-     ({"shape": "Pulse", "rate": .07, "depth": 20.0, "spread": 0.0},), "Deep colour that breathes slowly; the heads stand still"),
+     ({"shape": "Pulse", "rate": .07, "depth": 20.0, "spread": 0.0},), "Deep colour that breathes slowly"),
     ("fast", ("praise", "fast", "energetic", "upbeat", "celebration", "joy"), ("#2040ff", "#ff008c", "#ff9a30"), 100, 2,
      ({"shape": "Wave", "rate": .25, "depth": 20.0, "spread": 360.0},
       {"shape": "Color Wave", "rate": .3, "depth": 90.0, "spread": 360.0}), "Full light, moving heads and changing colour"),
@@ -70,6 +70,8 @@ def suggest(brief, positions=()):
     elif MOVING.search(text) and not any(e["shape"] == "Wave" for e in effects):
         effects = (*effects, {"shape": "Wave", "rate": .1, "depth": 15.0, "spread": 360.0})
         reasons.append("Slow movement, as you asked")
+    elif not any(e["shape"] == "Wave" for e in effects):
+        reasons.append("The heads stand still")
     position = next((name for name in positions if re.search(rf"\b{re.escape(name.lower())}\b", text)), None)
     if position:
         reasons.append(f"Aimed with this show's own position {position}")

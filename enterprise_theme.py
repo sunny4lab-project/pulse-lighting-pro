@@ -678,9 +678,11 @@ def install_chrome(app, tabs, programmer, collapse):
         if hasattr(app, "recover_project"):
             items.append(("Recover an autosave…", app.recover_project))
         items += [None, ("Service template…", lambda: open_service_template(app))]
+        items.append(("Stage Studio (experimental)…", lambda: open_studio(app)))
         items += [None, ("Show manager", lambda: app.select_workspace("Show Manager", "Shows"))]
         return items
     from service_editor import open_service_template
+    from stage_studio import open_studio
     show_pill = menu_button(header, "Current show", show_items)
     show_pill.pack(side="left")
     output_badge = ttk.Label(header, style="Badge.Off.TLabel", padding=(12, 6))

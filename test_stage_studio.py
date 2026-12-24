@@ -4,6 +4,7 @@ import os
 import tempfile
 import tkinter as tk
 import unittest
+import unittest.mock
 
 os.environ.setdefault("XDG_CONFIG_HOME", tempfile.mkdtemp(prefix="pulse-studio-"))
 os.environ.setdefault("LOCALAPPDATA", os.environ["XDG_CONFIG_HOME"])
@@ -71,6 +72,9 @@ class SuggestionTests(unittest.TestCase):
         self.assertEqual(suggest("sermon")[0].effects, [])
         self.assertEqual(suggest("fast praise"), suggest("fast praise"))
         self.assertIn("neutral", suggest("xyzzy")[0].reasons[0])
+        moving = suggest("slow worship with movement")[0]
+        self.assertTrue(any(e["shape"] == "Wave" for e in moving.effects))
+        self.assertFalse(any("still" in reason for reason in moving.reasons))
 
     def test_positions_are_used_only_when_the_show_has_them(self):
         self.assertIsNone(suggest("sermon at the pulpit")[0].look["position"])
@@ -159,6 +163,118 @@ class ShowTests(unittest.TestCase):
         with self.assertRaises(ProposalError):
             accept(self.app, scene, (3, 1))
         self.assertEqual(self.app.patch.levels["Head 1"]["Dimmer"], 40)
+
+
+class StudioWindowTests(unittest.TestCase):
+    """The window itself, on a photo whose truth is known (the visualizer's own camera)."""
+
+    @classmethod
+    def setUpClass(cls):
+        ShowTests.setUpClass.__func__(cls)
+        cls.app.stage_dims = DIMS
+        cls.folder = tempfile.mkdtemp(prefix="pulse-studio-photo-")
+        cls.photo = os.path.join(cls.folder, "stage.png")
+        picture = tk.PhotoImage(master=cls.root, width=880, height=550)
+        picture.put("#334455", to=(0, 0, 880, 550))
+        picture.write(cls.photo, format="png")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.root.destroy()
+
+    def setUp(self):
+        import stage_studio
+        self.app.cues.clear()
+        self.app.positions.clear()
+        self.app.mounts.clear()
+        self.app.history.undo_stack.clear()
+        stage_studio.StageStudio.marks_path().unlink(missing_ok=True)
+        self.studio = stage_studio.open_studio(self.app)
+        self.addCleanup(lambda: self.app.stage_studio and self.studio.close())
+        self.assertTrue(self.studio.open_photo(self.photo))
+        camera = Camera(DIMS, self.studio.image.width(), self.studio.image.height(), (10, 20))
+        self.see = lambda p: camera.project(p)[:2]
+        self.studio.height.set("4")
+
+    def click(self, point):
+        x, y = self.see(point)
+        self.studio.press(tk_event(x, y))
+        self.studio.release()
+
+    def measured(self):
+        for corner in CORNERS:
+            self.click(corner)
+        for end in ((0, 8, 4), (12, 8, 4)):
+            self.click(end)
+        self.assertIsNotNone(self.studio.stage, self.studio.status.cget("text"))
+
+    def test_marks_measure_the_photo_and_are_remembered(self):
+        import stage_studio
+        self.measured()
+        self.assertLess(self.studio.stage.error, 1)
+        self.studio.close()
+        self.studio = stage_studio.open_studio(self.app)
+        self.assertIsNotNone(self.studio.stage)
+        self.assertEqual(len(self.studio.corners), 4)
+
+    def test_lights_clicked_in_the_photo_are_placed_all_or_none(self):
+        self.measured()
+        self.studio.mark_lights()
+        for x in (9, 3):
+            self.click((x, 7, 4))
+        self.assertEqual([p.name for p in self.studio.places], ["Head 1", "Head 2"])
+        levels = {n: dict(v) for n, v in self.app.patch.levels.items()}
+        self.studio.places[1].inside = False
+        self.studio.accept_places()
+        self.assertEqual(self.app.positions, {})                 # one was refused: none was placed
+        self.studio.places[1].inside = True
+        self.studio.accept_places()
+        self.assertAlmostEqual(self.app.positions["Head 1"][0], 3 / 12, places=2)
+        self.assertAlmostEqual(self.app.positions["Head 2"][0], 9 / 12, places=2)
+        self.assertEqual({n: dict(v) for n, v in self.app.patch.levels.items()}, levels)
+
+    def test_playing_a_scene_here_never_touches_the_console(self):
+        class On:
+            running = True
+        before = self.app.programmer_state()
+        saved, self.app.live_output = getattr(self.app, "live_output", None), On()     # even while output is on
+        try:
+            self.studio.brief.set("fast praise")
+            self.studio.ask()
+            looks = [self.studio.player.frame(t / 10) for t in range(40)]
+            self.studio.draw(4.0)
+            self.assertGreater(len({frame["Head 1"][0] for frame in looks}), 3)          # colours move
+            self.assertGreater(max(abs(f["Head 1"][2]) + abs(f["Head 1"][3]) for f in looks), .05)
+            self.assertEqual(self.app.programmer_state(), before)
+            self.studio.add(self.studio.scenes[0])
+            self.assertEqual(self.app.cues, {})                  # refused: output is on
+            self.assertIn("output off", self.studio.message.cget("text"))
+        finally:
+            self.app.live_output = saved
+
+    def test_an_edited_scene_becomes_a_cue_and_undo_takes_it_away(self):
+        self.studio.brief.set("sermon")
+        self.studio.ask()
+        scene = self.studio.scenes[0]
+        self.studio.change(scene, -10)
+        self.studio.add(scene)
+        self.assertEqual(list(self.app.cues), [(1, 0)], self.studio.message.cget("text"))
+        self.assertEqual(self.app.cues[(1, 0)]["Head 1"]["Dimmer"], round(85 * 2.55))
+        self.app.restore_programmer(self.app.history.undo(self.app.programmer_state()))
+        self.assertEqual(self.app.cues, {})
+
+    def test_a_file_that_is_not_a_photo_is_refused_in_words(self):
+        path = os.path.join(self.folder, "notes.jpg")
+        with open(path, "w") as out:
+            out.write("not a photo")
+        with unittest.mock.patch("stage_studio.messagebox.showerror") as shown:
+            self.assertFalse(self.studio.open_photo(path))
+        shown.assert_called_once()
+
+
+def tk_event(x, y):
+    import types
+    return types.SimpleNamespace(x=x, y=y)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ Branch `phase6/ai-stage-studio`, started from the frozen service candidate `0b2c
 5. Speed limits for every suggested effect: movement 0.5, colour and intensity 1 cycle a second.
 6. All of this is checked in one place (`stage_proposals.py`), for rules and for any AI model alike.
 
-## Built so far (tested in software only; no screen yet)
+## Built so far (tested in software only)
 | Part | File | What works |
 |---|---|---|
 | Measuring a stage in a photo | `photo_stage.py` | Four floor corners and two known heights fix the camera. Places on a truss are then measured from the photo. Exact marks: within 1 cm. Marks 3 pixels off: within 0.5 m. Impossible marks are refused |
@@ -19,13 +19,18 @@ Branch `phase6/ai-stage-studio`, started from the frozen service candidate `0b2c
 | Scene suggestions | `scene_suggest.py` | Three editable scenes from a sentence, for praise, worship, sermon, prayer, reading, choir and room. Fixed rules, offline. **Not an AI model** |
 | Safe preview and accept | `stage_proposals.py` | The rules above |
 
-Twelve tests: `python -m unittest test_stage_studio`.
+| Stage Studio window | `stage_studio.py` | Show menu, "Stage Studio (experimental)". Photo (JPG, PNG, and HEIC on a Mac), marks that can be dragged and are remembered, lights drawn over the photo, places clicked in it, three scene cards to play, dim, brighten and add as a cue. Playing works on copies: it never touches the console, even while output is on |
+
+17 tests: `python -m unittest test_stage_studio`.
+
+Still open in 6.1 and 6.2: lens correction, a truss that is not at the back edge, editing colour and effects on the card, and a
+try with real photos and real volunteers.
 
 ## Steps
 | Step | Result | Done when |
 |---|---|---|
-| 6.1 Studio page | Import a photo, mark corners and trusses with the mouse, see fixtures and beams drawn over it | A volunteer marks a stage photo in under 5 minutes; the photo stays on this computer |
-| 6.2 Scene suggestions on screen | Sentence in, three cards out, edit, preview, accept | Every rule above holds on screen; undo removes an accepted scene |
+| 6.1 Studio page (first version built) | Import a photo, mark corners and trusses with the mouse, see fixtures and beams drawn over it | A volunteer marks a stage photo in under 5 minutes; the photo stays on this computer |
+| 6.2 Scene suggestions on screen (first version built) | Sentence in, three cards out, edit, preview, accept | Every rule above holds on screen; undo removes an accepted scene |
 | 6.3 Finding fixtures in the photo | Bright-spot and shape detection on this computer suggests where heads hang | On 20 photos of real stages: 8 of 10 heads found, wrong ones easy to delete |
 | 6.4 Matching fixtures | The existing RDM identify flash, one head at a time, joins each head in the photo to its address | No address is matched by guesswork. Needs a supervised session |
 | 6.5 3D stage | Floor, platforms, screen and trusses built from the marks; the photo as backdrop | Agrees with a tape measure within 25 cm at 5 points |
