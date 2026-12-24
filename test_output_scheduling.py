@@ -61,6 +61,47 @@ class OutputSchedulingTests(unittest.TestCase):
                 mock.patch.object(output_scheduling.ctypes, "CDLL",
                                   return_value=mock.Mock(pthread_set_qos_class_self_np=lambda *_: 0)):
             self.assertEqual(output_scheduling.boost_output_thread(), "macOS QoS user-interactive")
+        output_scheduling._realtime.discard(threading.current_thread())      # only this test sends from the main thread
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS scheduling")
+    def test_other_threads_get_a_steady_priority_only_while_output_runs(self):
+        """A thread pushed off the processor while it holds Python's lock kept the output thread waiting (63 ms on an Intel Mac)."""
+        import ctypes
+        libc = output_scheduling._pthread()
+
+        def level(thread):
+            policy, value = ctypes.c_int(), output_scheduling._Priority()
+            self.assertEqual(libc.pthread_getschedparam(thread.ident, ctypes.byref(policy), ctypes.byref(value)), 0)
+            return policy.value, value.priority
+        done, SCHED_RR = threading.Event(), 2
+        self.addCleanup(done.set)
+
+        def start(target=done.wait):
+            thread = threading.Thread(target=target, daemon=True)
+            thread.start()
+            return thread
+
+        def output():
+            output_scheduling.boost_output_thread()
+            ready.set()
+            done.wait()
+        main, helper = threading.main_thread(), start()
+        before = level(main), level(helper)
+        report = output_scheduling.begin_output()
+        self.assertGreaterEqual(report["macos_steady_threads"], 2)
+        self.assertEqual((level(main), level(helper)), ((SCHED_RR, 47), (SCHED_RR, 31)))
+        ready = threading.Event()
+        sender = start(output)
+        ready.wait(5)
+        realtime, later = level(sender), start()
+        output_scheduling.steady_new_threads()
+        self.assertEqual(level(later), (SCHED_RR, 31))
+        self.assertEqual(level(sender), realtime)                # the output thread keeps its own class
+        output_scheduling.end_output()
+        self.assertEqual((level(main), level(helper)), before)
+        self.assertEqual(level(later)[0], before[1][0])
+        output_scheduling.steady_new_threads()                   # output is off: nothing happens
+        self.assertEqual(level(helper), before[1])
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS scheduling")
     def test_the_output_thread_wakes_on_time(self):

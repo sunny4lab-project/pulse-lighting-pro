@@ -13,6 +13,12 @@ While output runs, this module:
 * raises the output thread's priority: on macOS the real-time class that audio programs use, on Windows "highest".
   macOS "user interactive" was not enough: on a busy Mac, or with the program behind other windows, a 40 ms wait took
   up to 117 ms (diagnose_timing.py on GitHub's Macs), and 40 ms in the real-time class on the same machine;
+* on macOS, keeps the program's other threads at a steady priority. The output thread needs Python's lock, and a busy Mac
+  takes the processor away from an ordinary thread for up to 20 ms at a time, lock and all: that was the last late frame on
+  GitHub's Intel Mac (63 ms), and it repeats on any Mac with more busy programs than processors. A steady thread is not
+  pushed back for having worked, so it gives the lock back in time: 58-68 ms at worst before, 40-43 ms after, with 24 busy
+  programs on 10 processors. It is the level of an ordinary front window, far below audio and the system, and it can use
+  one processor at most, because only one thread holds the lock;
 * asks Windows for 1 ms timer resolution (``timeBeginPeriod(1)``); and
 * tells macOS the app is doing latency-critical, user-initiated work, so App Nap and timer
   coalescing leave it alone (``NSProcessInfo beginActivityWithOptions:reason:``).
@@ -24,6 +30,7 @@ import ctypes
 import ctypes.util
 import sys
 import threading
+import weakref
 
 _lock = threading.Lock()
 _active = 0
@@ -31,6 +38,10 @@ _saved_switch = None
 _mac_activity = None
 _windows_period = False
 _report = {}
+_realtime = weakref.WeakSet()                   # threads that asked for real time themselves: never touched below
+_steadied = weakref.WeakKeyDictionary()         # thread -> (policy, priority) as it was
+
+WINDOW_PRIORITY, WORKER_PRIORITY = 47, 31       # what macOS gives a front window's thread and an ordinary one, without the decay
 
 SWITCH_INTERVAL = 0.001
 
@@ -72,6 +83,50 @@ def _mac_end(activity):
     message(token, b"release")
 
 
+class _Priority(ctypes.Structure):
+    _fields_ = [("priority", ctypes.c_int), ("opaque", ctypes.c_char * 4)]
+
+
+def _pthread():
+    libc = ctypes.CDLL(None)
+    libc.pthread_setschedparam.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+    libc.pthread_getschedparam.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    return libc
+
+
+def _steady_threads():
+    """Give every thread of this program that can hold Python's lock a priority that does not decay. Returns how many."""
+    libc, SCHED_RR, done = _pthread(), 2, 0
+    for thread in threading.enumerate():
+        if not thread.is_alive() or thread in _realtime or thread in _steadied:
+            continue
+        policy, was = ctypes.c_int(), _Priority()
+        wanted = _Priority(WINDOW_PRIORITY if thread is threading.main_thread() else WORKER_PRIORITY)
+        if libc.pthread_getschedparam(thread.ident, ctypes.byref(policy), ctypes.byref(was)) == 0 \
+                and libc.pthread_setschedparam(thread.ident, SCHED_RR, ctypes.byref(wanted)) == 0:
+            _steadied[thread] = policy.value, was.priority
+            done += 1
+    return done
+
+
+def steady_new_threads():
+    """Called now and then while output runs: helper threads come and go (the USB worker every few seconds)."""
+    with _lock:
+        if _active and type(_report.get("macos_steady_threads")) is int:
+            try:
+                _report["macos_steady_threads"] += _steady_threads()
+            except (AttributeError, OSError, TypeError, ctypes.ArgumentError) as exc:
+                _report["macos_steady_threads"] = f"unavailable: {exc}"
+
+
+def _release_threads():
+    libc = _pthread()
+    for thread, (policy, priority) in list(_steadied.items()):
+        if thread.is_alive() and thread not in _realtime:
+            libc.pthread_setschedparam(thread.ident, policy, ctypes.byref(_Priority(priority)))
+    _steadied.clear()
+
+
 def begin_output():
     """Output started. Calling it again while active changes nothing (like settle_memory)."""
     global _active, _saved_switch, _mac_activity, _windows_period
@@ -96,6 +151,10 @@ def begin_output():
             except (AttributeError, OSError, TypeError) as exc:
                 _mac_activity = None
                 _report["macos_app_nap"] = f"could not be turned off: {exc}"
+            try:
+                _report["macos_steady_threads"] = _steady_threads()
+            except (AttributeError, OSError, TypeError, ctypes.ArgumentError) as exc:
+                _report["macos_steady_threads"] = f"unavailable: {exc}"
         return dict(_report)
 
 
@@ -120,6 +179,11 @@ def end_output():
             except (AttributeError, OSError, TypeError):
                 pass
             _mac_activity = None
+        if _steadied:
+            try:
+                _release_threads()
+            except (AttributeError, OSError, TypeError, ctypes.ArgumentError):
+                pass
         _report.clear()
 
 
@@ -151,6 +215,7 @@ def boost_output_thread():
     """Called on the output thread itself when it starts. Returns what took effect."""
     try:
         if sys.platform == "darwin":
+            _realtime.add(threading.current_thread())
             refused = _mac_realtime()
             if refused == 0:
                 return "macOS real-time"
