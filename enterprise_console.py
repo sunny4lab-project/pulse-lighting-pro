@@ -142,6 +142,7 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(actions,text="Release programmer",style="Compact.TButton",
                    command=lambda:self.programmer_message(self.release_overrides())).pack(side="right",padx=(0,8))
         self.programmer_heading=heading
+        actions_crumb=actions.master.winfo_children()[0].winfo_children()[0]
         panel.rowconfigure(1,weight=1)
         panel.columnconfigure(0,weight=1)
         import ui_kit
@@ -359,7 +360,13 @@ class EnterpriseConsole(FullStudio):
             scale=max(1.0,ds.SYSTEM.scale)
             # Thresholds in design pixels: at 125-200 % text a 1280x720 window is a small screen.
             narrow=panel.winfo_width()<1000*scale
-            short=panel.winfo_height()<500*scale
+            short=panel.winfo_height()<620*scale          # Figma 85:1684: folded on a 1280 x 720 screen
+            tight=short                                   # no breadcrumb there either, so the stage keeps its room
+            if tight!=getattr(self,"_programmer_tight",None):
+                self._programmer_tight=tight
+                crumb=actions_crumb
+                if tight: crumb.pack_forget()
+                else: crumb.pack(anchor="w",before=crumb.master.winfo_children()[1])
             show_executors=not stage_only and (not short if executors_visible is None else executors_visible)
             if show_executors and not playback.winfo_manager():
                 playback.pack(fill="x")

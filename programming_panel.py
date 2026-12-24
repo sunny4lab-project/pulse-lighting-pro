@@ -193,8 +193,20 @@ def install_programming(app, tabs):
     ttk.Button(panel, text="HOLD / Resume fade", style="Compact.TButton", width=0, command=app.hold_cue).pack(anchor="w", pady=(2, 0))
 
     panel = stack_card.body
-    row = ttk.Frame(panel)
-    row.pack(fill="x", pady=(0, 10))
+    tools = ttk.Frame(panel)
+    tools.pack(fill="x", pady=(0, 10))
+    row, keys = ttk.Frame(tools), ttk.Frame(tools)
+
+    def arrange_tools(event=None):
+        # The next cue's numbers and the keys on one line; on a narrow page the keys go under them.
+        beside = page.master.winfo_width() / ds.SYSTEM.scale >= 1010 or page.master.winfo_width() <= 2
+        if beside != getattr(tools, "_beside", None):
+            tools._beside = beside
+            row.grid(row=0, column=0, sticky="w")
+            keys.grid(row=0 if beside else 1, column=1 if beside else 0, sticky="w", pady=(0 if beside else 8, 0))
+    tools._own_layout = True
+    arrange_tools()
+    page.master.bind("<Configure>", arrange_tools, add="+")
     listing = CueTable(panel)
     listing.pack(fill="both", expand=True)
     bank = tk.IntVar(value=1)
@@ -389,7 +401,7 @@ def install_programming(app, tabs):
     for label, command in (("Add cue", add_cue), ("Remove", remove_cue),
                            ("Up", lambda: move_cue(-1)), ("Down", lambda: move_cue(1)),
                            ("Stack GO", manual_go), ("Play timeline", play), ("Reset", stop)):
-        ttk.Button(row, text=label, command=command, width=0,
+        ttk.Button(keys, text=label, command=command, width=0,
                    style="Primary.Compact.TButton" if label == "Add cue" else "Compact.TButton").pack(side="left", padx=(0, 6))
     clock_row = ttk.Frame(panel)
     clock_row.pack(fill="x", pady=(10, 0), before=listing)
