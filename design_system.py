@@ -476,6 +476,15 @@ class DesignSystem:
             return original_map(style, name, **system._map_values(kw, style.master))
         ttk.Style.configure = configure
         ttk.Style.map = map_
+        # Table row colours do not pass through _options: without this a stripe set up under Studio Light kept
+        # the dark colour the page is written in.
+        original_tag = ttk.Treeview.tag_configure
+
+        def tag_configure(tree, tagname, option=None, **kw):
+            if kw and system._serves(tree):
+                kw = system._translate(kw, tree)
+            return original_tag(tree, tagname, option, **kw)
+        ttk.Treeview.tag_configure = tag_configure
         self._style_configure, self._style_map = original_configure, original_map
 
     def _serves(self, widget):

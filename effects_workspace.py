@@ -498,7 +498,7 @@ class EffectsWorkspace:
 
     def refresh(self, force=False):
         settings, layer = self.current()
-        size = (self.graph.winfo_width(), self.graph.winfo_height())
+        size = (self.graph.winfo_width(), self.graph.winfo_height(), self.target.winfo_width())
         signature = (tuple(sorted((k, str(v)) for k, v in settings.items())), size,
                      tuple(self.engine.targets_of(layer, self.app.patch)) if layer else self.target_names())
         if force or signature != self.signature:
@@ -522,6 +522,15 @@ class EffectsWorkspace:
         fixtures = self.app.patch.fixtures
         return fixture_ids(fixtures, {n: fixture_type(f.channels) for n, f in fixtures.items()})
 
+    def fitting(self, label, *choices, room=None):
+        """The longest of ``choices`` that fits the label (or ``room``) at the present text size."""
+        import tkinter.font as tkfont
+        room = label.winfo_width() - 4 if room is None else room
+        if room <= 4:
+            return choices[0]
+        font = tkfont.Font(root=label, font=ttk.Style(label).lookup(str(label.cget("style")), "font"))
+        return next((text for text in choices if font.measure(text) <= room), choices[-1])
+
     def draw_static(self, settings, layer):
         shape = settings["shape"]
         kind = fx.KIND_OF[shape]
@@ -539,7 +548,9 @@ class EffectsWorkspace:
         shown = [ids.get(n, n[:10]) for n in names]
         where = self.target_var.get()
         where = where[7:] if where.startswith("Group: ") else ", ".join(shown[:4]) + ("…" if len(shown) > 4 else "")
-        set_options(self.target, text=f"Preview target: {where or 'none'}  /  {len(names)} fixture{'s' if len(names) != 1 else ''}")
+        count = f"{len(names)} fixture{'s' if len(names) != 1 else ''}"
+        set_options(self.target, text=self.fitting(self.target, f"Preview target: {where or 'none'}  /  {count}",
+                                                   f"Preview target: {count}", count))
         set_options(self.loop_label, text=f"Loop duration: {1 / rate:.1f} s" if rate > 0 else "Rate 0: holds still")
         c = self.graph
         c.delete("all")
@@ -586,7 +597,9 @@ class EffectsWorkspace:
                 set_options(mark, text=f"  {name}")
                 if not mark.winfo_manager():
                     mark.pack(side="left", padx=(0, 14))
-            set_options(self.legend, text="Offset from the programmed position, first fixture")
+            room = self.graph.winfo_width() - 150 * ds.SYSTEM.scale
+            set_options(self.legend, text=self.fitting(self.legend, "Offset from the programmed position, first fixture",
+                                                       "Offset, first fixture", "", room=room))
             return
         lanes = min(4, count)
         lane_h = (bottom - top) / lanes

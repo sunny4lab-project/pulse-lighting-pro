@@ -161,10 +161,10 @@ class EnterpriseConsole(FullStudio):
         stage_panel=self.stage_card=ui_kit.Panel(body,text="Stage preview")
         toolbar=ttk.Frame(stage_panel)
         toolbar.pack(fill="x",pady=(0,8))
-        self.stage=tk.Canvas(stage_panel,bg="#0d151f",highlightthickness=0)
-        self.stage.pack(fill="both",expand=True)
         camera_bar=ttk.Frame(stage_panel)
-        camera_bar.pack(fill="x",pady=(8,0))
+        camera_bar.pack(side="bottom",fill="x",pady=(8,0))     # before the stage, which gives way on a short window
+        self.stage=tk.Canvas(stage_panel,bg="#0d151f",highlightthickness=0,height=170)
+        self.stage.pack(fill="both",expand=True)
         stage_panel.pack(side="left",fill="both",expand=True,padx=4)
         self.positions={}
         self.stage_dims=DEFAULT_DIMENSIONS

@@ -189,6 +189,7 @@ class PerformanceDeck:
         for column, button in enumerate((self.previous_button, self.go_button, self.hold_button)):
             button.grid(row=0, column=column, sticky="nsew")
         self.controls = controls
+        controls._own_layout = True             # Previous, GO and HOLD always stay side by side
         actions = tk.Frame(playback, background=M.panel)
         actions.grid(row=2, column=0, sticky="ew")
         self.actions = actions
@@ -559,7 +560,7 @@ class PerformanceDeck:
             self.build_looks()
         # Very little height (1280 x 720 at 175 % and more): the playback keys come first, so GO and HOLD are
         # on screen without scrolling. The Live page has no other GO button.
-        keys_first = 1 < height < px(330)
+        keys_first = 1 < height < px(400)
         if keys_first != self.keys_first:
             self.keys_first = keys_first
             self.transport.grid_configure(row=0 if keys_first else 1, pady=(0, px(GAP) if keys_first else 0))

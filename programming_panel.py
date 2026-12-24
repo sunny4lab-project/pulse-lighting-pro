@@ -24,7 +24,7 @@ def install_programming(app, tabs):
     def arrange(event=None):
         # Three cards over the stack; on a narrow page one card a row. From the window, not from the cards.
         width = page.master.winfo_width() / ds.SYSTEM.scale
-        columns = 3 if width >= 800 or width <= 2 else 1
+        columns = 3 if width >= 1010 or width <= 2 else 2 if width >= 640 else 1
         if columns == getattr(cards, "_columns", None):
             return
         cards._columns = columns
@@ -194,8 +194,6 @@ def install_programming(app, tabs):
 
     panel = stack_card.body
     row = ttk.Frame(panel)
-    import fluid_text
-    fluid_text.flow(row)
     row.pack(fill="x", pady=(0, 10))
     listing = CueTable(panel)
     listing.pack(fill="both", expand=True)
@@ -418,8 +416,8 @@ def install_programming(app, tabs):
 
 class CueTable(ttk.Treeview):
     """The Timeline's cues as a table, chosen by row number."""
-    COLUMNS = (("#0", "Cue", 60, False), ("look", "Look", 200, True), ("where", "Bank / Executor", 130, False),
-               ("at", "At", 90, False), ("wait", "Delay", 90, False), ("in", "Fade in", 90, False), ("out", "Fade out", 90, False))
+    COLUMNS = (("#0", "Cue", 60, False), ("look", "Look", 120, True), ("where", "Bank / Executor", 110, False),
+               ("at", "At", 70, False), ("wait", "Delay", 70, False), ("in", "Fade in", 70, False), ("out", "Fade out", 70, False))
 
     def __init__(self, parent):
         super().__init__(parent, columns=[key for key, *_ in self.COLUMNS[1:]], show="tree headings", height=7, selectmode="browse")

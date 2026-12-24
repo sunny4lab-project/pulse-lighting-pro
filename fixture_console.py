@@ -56,7 +56,7 @@ def card(parent, title, tag=""):
     frame = tk.Frame(parent, background=PANEL, highlightthickness=1, highlightbackground=BORDER, highlightcolor=BORDER)
     head = tk.Frame(frame, background=PANEL, padx=14)
     head.pack(fill="x")
-    tk.Label(head, text=title, background=PANEL, foreground=TEXT, font=str(ds.font("card"))).pack(side="left", pady=13)
+    tk.Label(head, text=title, background=PANEL, foreground=TEXT, font=str(ds.font("card"))).pack(side="left", pady=9)
     frame.rule = tk.Frame(frame, background=BORDER, height=1)
     frame.rule.pack(fill="x")
     frame.tag = tk.Label(head, text=tag, background=PANEL, foreground=ACCENT, font=str(ds.font("tag")))
@@ -188,7 +188,7 @@ def build_fixture_console(page, app, open_patch):
     heading.grid(row=0, column=0, sticky="ew")
     actions = workspace_header(heading, "Control / Fixture management", "Fixtures",
                                "Configure, aim and monitor the fixtures in your show.")
-    add_button = ttk.Button(actions, text="+ Add fixture", style="Active.TButton", command=open_patch)
+    add_button = ttk.Button(actions, text="+  Add fixture", style="Primary.Compact.TButton", command=open_patch)
     add_button.pack(side="right")
     header_text = heading.winfo_children()[0].winfo_children()[0]
     page_crumb, page_title, page_subtitle = header_text.winfo_children()[:3]

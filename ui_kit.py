@@ -95,11 +95,10 @@ def configure(style):
         style.configure(f"{name}Value.TLabel", background=back, foreground=M.text, font=font("label.bold"))
     style.layout("Chosen.TFrame", [("SurfaceChosen.border", {"sticky": "nsew"})])
     # Controls inside a field row: the row is the outline, the control is only its value.
-    style.layout("Row.TCombobox", [("Combobox.downarrow", {"side": "right", "sticky": "ns", "children": [("Field.chevron", {"sticky": ""})]}),
+    style.layout("Row.TCombobox", [("Field.downarrow", {"side": "right", "sticky": "ns"}),
                                    ("Combobox.padding", {"sticky": "nsew", "children": [("Combobox.textarea", {"sticky": "nsew"})]})])
     style.layout("Row.TSpinbox", [("null", {"side": "right", "sticky": "ns", "children": [
-        ("Spinbox.uparrow", {"side": "top", "sticky": "e", "children": [("Field.up", {"sticky": ""})]}),
-        ("Spinbox.downarrow", {"side": "bottom", "sticky": "e", "children": [("Field.down", {"sticky": ""})]})]}),
+        ("Field.uparrow", {"side": "top", "sticky": "e"}), ("Field.downarrow", {"side": "bottom", "sticky": "e"})]}),
         ("Spinbox.padding", {"sticky": "nsew", "children": [("Spinbox.textarea", {"sticky": "nsew"})]})])
     style.layout("Row.TEntry", [("Entry.padding", {"sticky": "nsew", "children": [("Entry.textarea", {"sticky": "nsew"})]})])
     for kind in ("TCombobox", "TSpinbox", "TEntry"):

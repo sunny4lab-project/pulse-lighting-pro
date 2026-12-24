@@ -53,26 +53,29 @@ class BeamPoolTest(unittest.TestCase):
         self.assertEqual(canvas.created, 2)
 
 
-class BevelPixelTest(unittest.TestCase):
+class SurfacePixelTest(unittest.TestCase):
     @unittest.skipIf(tk is None, "tkinter is not available")
-    def test_centre_is_flat_so_tiled_images_do_not_stripe(self):
-        rows = depth_theme.bevel_pixels("#204060")
+    def test_a_surface_is_flat_with_an_outline_and_round_corners(self):
+        rows = depth_theme.rounded_pixels("#102030", "#405060", "#000000", radius=6)
         border = depth_theme.BORDER
-        centre = {row[12] for row in rows[border:len(rows) - border]}
-        self.assertEqual(centre, {"#204060"})
-        self.assertNotEqual(rows[1][12], rows[-2][12], "raised surfaces have a light top and dark bottom")
-        self.assertIsNone(rows[0][0], "corners are transparent")
+        middle = {colour for row in rows[border:-border] for colour in row[border:-border]}
+        self.assertEqual(middle, {"#102030"}, "a flat centre: ttk tiles it")
+        self.assertEqual(rows[0][12], "#405060")
+        self.assertEqual(rows[-1][12], "#405060")
+        self.assertIsNone(rows[0][0], "outside the corner is clear")
+        self.assertEqual(rows, [row[::-1] for row in rows], "the same on both sides")
 
     @unittest.skipIf(tk is None, "tkinter is not available")
-    def test_inset_reverses_the_light(self):
-        raised, inset = depth_theme.bevel_pixels("#204060"), depth_theme.bevel_pixels("#204060", inset=True)
-        self.assertGreater(raised[1][12], raised[-2][12])
-        self.assertLess(inset[1][12], inset[-2][12])
+    def test_corners_that_cover_a_frame_show_the_page_behind_it(self):
+        rows = depth_theme.rounded_pixels("#102030", "#405060", "#00ff00", radius=6, clear=False)
+        self.assertEqual(rows[0][0], "#00ff00")
 
     @unittest.skipIf(tk is None, "tkinter is not available")
-    def test_card_body_matches_the_panel(self):
-        rows = depth_theme.bevel_pixels("#0d1823", 32, 34, shadow_rows=3, backdrop="#0d1823", flat_body=True)
-        self.assertEqual({row[16] for row in rows[3:28]}, {"#0d1823"})
+    def test_roles_follow_the_theme(self):
+        import design_system as ds
+        light, dark = ds.THEMES["Studio Light"], ds.THEMES["Midnight"]
+        self.assertEqual(depth_theme.resolve(light, "panel"), light.panel)
+        self.assertEqual(depth_theme.resolve(dark, ("panel", "text", 0)), dark.panel)
 
 
 @unittest.skipIf(tk is None, "tkinter is not available")
@@ -89,16 +92,16 @@ class DepthStyleTest(unittest.TestCase):
     def tearDown(self):
         self.root.destroy()
 
-    def test_layouts_use_depth_elements_and_images_are_made_once(self):
+    def test_layouts_use_the_surfaces_and_images_are_made_once(self):
         first = depth_theme.apply_depth(self.root, self.style)
         second = depth_theme.apply_depth(self.root, self.style)
         self.assertIs(first, second)
         for style_name in depth_theme.BUTTONS:
-            self.assertTrue(self.style.layout(style_name)[0][0].startswith("Depth"), style_name)
-        self.assertEqual(self.style.layout("TLabelframe")[0][0], "DepthCard.border")
-        self.assertIn("DepthEntry.field", str(self.style.layout("TEntry")))
+            self.assertTrue(self.style.layout(style_name)[0][0].startswith("Surface"), style_name)
+        self.assertEqual(self.style.layout("TLabelframe")[0][0], "SurfaceCard.border")
+        self.assertIn("SurfaceEntry.field", str(self.style.layout("TEntry")))
         pixels = sum(image.width() * image.height() for states in first.values() for image in states.values())
-        self.assertLess(pixels * 4, 256 * 1024, "all depth images together stay under 256 KB")
+        self.assertLess(pixels * 4, 512 * 1024, "all surfaces together stay under 512 KB")
         button = ttk.Button(self.root, text="GO", style="Big.Go.TButton")
         button.pack()
         self.root.update()

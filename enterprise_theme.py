@@ -38,15 +38,17 @@ def configure_console_styles(root):
     style.configure("Section.TLabel",foreground=TEXT,font=("Segoe UI",9,"bold"))
     style.configure("Muted.TLabel",foreground=SUBTLE,font=("Segoe UI",8))
     style.configure("Monitor.Treeview",rowheight=19)
-    style.configure("Monitor.Horizontal.TProgressbar",background=ACCENT,troughcolor="#263648",bordercolor=PANEL)
+    style.configure("Monitor.Horizontal.TProgressbar",background=PANEL,troughcolor=PANEL)
     style.configure("Blackout.TButton", background="#a22940", foreground="#ffffff")
     style.map("Blackout.TButton", background=[("active", "#b73752")])
     style.map("TCheckbutton", background=[("disabled", PANEL)], foreground=[("disabled", SUBTLE)])
     style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 16, "bold"))
     style.configure("Accent.TLabel", foreground=ACCENT)
     style.configure("Metric.TLabel", foreground=ACCENT, font=("Segoe UI", 18, "bold"))
-    style.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor="#1a2a3a",
-                    lightcolor=ACCENT, darkcolor=ACCENT, bordercolor="#1a2a3a", thickness=8)
+    style.configure("Horizontal.TProgressbar", background=PANEL, troughcolor=PANEL, borderwidth=0, thickness=6)
+    for name in ("Horizontal.TScale", "Vertical.TScale"):
+        style.map(name, background=[("disabled", PANEL), ("active", PANEL)])
+    style.configure("Sash", background=BACKGROUND, bordercolor=BACKGROUND, lightcolor=BACKGROUND, gripcount=0, sashthickness=8)
     for tone, (fg, bg) in {"Live": ("#5de1a0", "#123a2a"), "Armed": ("#e9ba73", "#3a2c14"),
                            "Fault": ("#ff8a9a", "#45161f"), "Off": ("#a1b4c6", "#1a2836")}.items():
         style.configure(f"Badge.{tone}.TLabel", foreground=fg, background=bg, font=("Segoe UI", 9, "bold"))

@@ -197,17 +197,17 @@ def apply_depth(root, style, **_legacy):
     for direction, points in (("down", ((2.5, 3.5), (6, 7), (9.5, 3.5))), ("up", ((2.5, 6.5), (6, 3), (9.5, 6.5)))):
         arrows[direction] = {"normal": line_picture(root, 12, [points], "muted", 1.3, "control"),
                              "disabled": line_picture(root, 12, [points], "border", 1.3, "control")}
-    element("Field.chevron", arrows["down"], 0, sticky="")
-    element("Field.up", arrows["up"], 0, sticky="")
-    element("Field.down", arrows["down"], 0, sticky="")
+    # ttk finds the parts it can click by the end of their names (".downarrow", ".uparrow", ".slider").
+    element("Field.uparrow", arrows["up"], 0, sticky="")
+    element("Field.downarrow", arrows["down"], 0, sticky="")
     style.layout("TEntry", [("SurfaceEntry.field", {"sticky": "nsew", "children": [
         ("Entry.padding", {"sticky": "nsew", "children": [("Entry.textarea", {"sticky": "nsew"})]})]})])
     style.layout("TCombobox", [("SurfaceCombobox.field", {"sticky": "nsew", "children": [
-        ("Combobox.downarrow", {"side": "right", "sticky": "ns", "children": [("Field.chevron", {"sticky": ""})]}),
+        ("Field.downarrow", {"side": "right", "sticky": "ns"}),
         ("Combobox.padding", {"sticky": "nsew", "children": [("Combobox.textarea", {"sticky": "nsew"})]})]})])
     style.layout("TSpinbox", [("SurfaceSpinbox.field", {"side": "top", "sticky": "nsew", "children": [
         ("null", {"side": "right", "sticky": "ns", "children": [
-            ("Spinbox.uparrow", {"side": "top", "sticky": "e"}), ("Spinbox.downarrow", {"side": "bottom", "sticky": "e"})]}),
+            ("Field.uparrow", {"side": "top", "sticky": "e"}), ("Field.downarrow", {"side": "bottom", "sticky": "e"})]}),
         ("Spinbox.padding", {"sticky": "nsew", "children": [("Spinbox.textarea", {"sticky": "nsew"})]})]})])
 
     # Tables: a quiet heading strip.
@@ -244,11 +244,10 @@ def apply_depth(root, style, **_legacy):
         across = orientation == "Horizontal"
         element(f"Surface{orientation}.track", {"normal": trough(across)}, (2, 0, 2, 0) if across else (0, 2, 0, 2),
                 sticky="ew" if across else "ns")
-        element(f"Surface{orientation}.knob", {"normal": knob("accent", "panel"), "active": knob(("accent", "text", .3), "panel"),
+        element(f"Surface{orientation}.slider", {"normal": knob("accent", "panel"), "active": knob(("accent", "text", .3), "panel"),
                                                "disabled": knob("border", "panel")}, 0, sticky="")
         style.layout(f"{orientation}.TScale", [(f"Surface{orientation}.track", {"sticky": "ew" if across else "ns"}),
-                                               (f"{orientation}.Scale.slider", {"side": "left" if across else "top",
-                                                "sticky": "", "children": [(f"Surface{orientation}.knob", {"sticky": ""})]})])
+                                               (f"Surface{orientation}.slider", {"side": "left" if across else "top", "sticky": ""})])
 
         def thumb(fill, across=across):
             w, h = (16, 8) if across else (8, 16)

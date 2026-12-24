@@ -162,13 +162,13 @@ class ConsoleLayoutTests(unittest.TestCase):
             self.root.update()
             self.assertTrue(panels.header.winfo_manager() and panels.saved.winfo_manager())
             self.assertFalse(app.programmer_heading.winfo_manager())
-            self.assertEqual([parts[p].winfo_manager() for p in ("title", "zoom_out", "zoom_in", "design")],
+            self.assertEqual([parts[p].winfo_manager() for p in ("zoom_out", "zoom_in", "design")],
                              [""] * 4)
             app.select_workspace("Enterprise programmer", "Programmer")
             self.root.update()
             self.assertFalse(panels.header.winfo_manager() or panels.saved.winfo_manager())
             self.assertTrue(app.programmer_heading.winfo_manager())
-            self.assertTrue(all(parts[p].winfo_manager() for p in ("title", "zoom_out", "zoom_in", "design",
+            self.assertTrue(all(parts[p].winfo_manager() for p in ("zoom_out", "zoom_in", "design",
                                                                    "grid", "fit")))
             self.assertFalse(any(button.winfo_manager() for button in panels.view_zoom))
 

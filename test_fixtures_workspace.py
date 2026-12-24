@@ -14,6 +14,7 @@ from unittest import mock
 
 try:
     import tkinter as tk
+import ui_kit
     from tkinter import ttk
 except ImportError:  # pragma: no cover
     tk = None
@@ -1185,8 +1186,8 @@ class ConsoleTests(unittest.TestCase):
                         and w.cget("text") == "Advanced" and w.cget("style").endswith("Step.TButton"))
         overview = next(w for w in self.walk(hardware_page) if isinstance(w, ttk.Button)
                         and w.cget("text") == "Overview" and w.cget("style").endswith("Step.TButton"))
-        inspector = next(w for w in self.walk(self.root) if isinstance(w, ttk.LabelFrame)
-                         and w.cget("text") == "Interface inspector")
+        inspector = next(w for w in self.walk(self.root) if isinstance(w, ui_kit.Panel)
+                         and w.title.cget("text") == "Interface inspector")
         self.assertFalse(inspector.winfo_ismapped())
         advanced.invoke()
         self.root.update()
@@ -1400,13 +1401,14 @@ class ConsoleTests(unittest.TestCase):
         app.sidebar_requested.set(True)
         self.root.update()
         self.assertTrue(app.sidebar_collapsed())
-        self.assertEqual(app.nav_buttons["Programmer"].cget("text"), "⌘")
+        self.assertEqual(app.nav_buttons["Programmer"].cget("text"), "")        # icon only
+        self.assertTrue(app.nav_buttons["Programmer"].cget("image"))
         self.assertTrue(app.output_button.winfo_manager() and app.blackout_button.winfo_manager())
         self.assertTrue(app.operator_preferences.get("sidebar_collapsed"))
         app.sidebar_requested.set(False)
         self.root.update()
         self.assertFalse(app.operator_preferences.get("sidebar_collapsed"))
-        wanted = "⌘" if app.sidebar_collapsed() else "Programmer"     # narrow windows stay collapsed
+        wanted = "" if app.sidebar_collapsed() else "Programmer"     # narrow windows stay collapsed
         self.assertEqual(app.nav_buttons["Programmer"].cget("text"), wanted)
 
     def test_locked_console_keeps_the_show_running(self):
