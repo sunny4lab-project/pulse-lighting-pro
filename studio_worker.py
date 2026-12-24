@@ -31,12 +31,17 @@ def _receive(connection):
 
 class Work:
     def __init__(self):
-        self.photos, self.views = {}, {}
+        self.photos, self.views, self.gpu, self.gpu_said = {}, {}, None, ""
+        self.step, self.took = None, None                  # for "Automatic": pixels skipped, and how long pictures take
 
-    def photo(self, path):
+    def photo(self, path, bend=0.0):
+        """The photo, straightened by ``bend`` (photo_lens.py), at most 2400 pixels wide."""
         from PIL import Image, ImageOps
-        if path in self.photos:
-            return self.photos[path]
+        if (path, bend) in self.photos:
+            return self.photos[path, bend]
+        if bend:
+            import photo_lens
+            return self._keep((path, bend), photo_lens.straighten(self.photo(path), bend))
         if os.path.getsize(path) > LARGEST:
             raise ValueError("That file is larger than 40 MB")
         try:
@@ -53,61 +58,172 @@ class Work:
                 with Image.open(out) as source:
                     picture = source.convert("RGB")
         picture.thumbnail((2400, 2400))
-        while len(self.photos) >= 4:
+        if min(picture.size) < 64:
+            raise ValueError("That photo is too small to mark a stage in")
+        return self._keep((path, 0.0), picture)
+
+    def _keep(self, key, picture):
+        while len(self.photos) >= 8:
             self.photos.pop(next(iter(self.photos)))
-        self.photos[path] = picture
+        self.photos[key] = picture
         return picture
+
+    def renderer(self, wanted):
+        """The graphics chip, or None for the processor. Tried once; a failure is remembered and told."""
+        if not wanted:
+            return None
+        if self.gpu is None:
+            try:
+                import stage_gpu
+                self.gpu = stage_gpu.Renderer()
+                self.gpu_said = self.gpu.name
+            except Exception as error:
+                self.gpu, self.gpu_said = False, str(error)[:120] or type(error).__name__
+        return self.gpu or None
+
+    def pace(self, quality, fast_chip, moving):
+        """Pixels skipped for a quality. Automatic keeps a picture near 40 ms, whatever the computer."""
+        import stage_render
+        if quality != "Automatic":
+            step = stage_render.QUALITY[quality]
+            return 1 if fast_chip and quality == "Balanced" else step
+        if self.step is None:
+            self.step = 1 if fast_chip else 2
+        if self.took is not None:
+            if self.took > .09 and self.step < 4:
+                self.step, self.took = self.step * 2, None
+            elif self.took < .018 and self.step > (1 if fast_chip else 2):
+                self.step, self.took = self.step // 2, None
+        return max(2, self.step) if moving else self.step
 
     def do_open(self, m, _body):
         picture = self.photo(m["path"])
         return {"size": picture.size}, b""
 
     def do_show(self, m, _body):
-        picture = self.photo(m["path"]).resize((m["width"], m["height"]))
+        picture = self.photo(m["path"], m.get("bend", 0.0)).resize((m["width"], m["height"]))
         return {"width": m["width"], "height": m["height"]}, picture.tobytes()
 
     def do_frame(self, m, _body):
-        """One picture of light: ``matrix`` metres to pixels of the wanted size; ``path`` a photo, or None for the 3D stage."""
+        """One picture of light: ``matrix`` metres to pixels of the wanted size; ``path`` a photo, or None for the 3D stage.
+
+        ``textures`` [{"path", "bend", "matrix"}]: photos to dress the 3D stage with. ``boxes``: risers, LED walls and so on."""
         import numpy as np
         import stage_render
         from PIL import Image
-        step = stage_render.QUALITY[m["quality"]]
-        key = json.dumps([m["matrix"], m["width"], m["height"], m["dims"], step, m["path"]])
+        began = time.perf_counter()
+        gpu = self.renderer(m.get("engine", "Automatic") == "Automatic")
+        step = self.pace(m["quality"], gpu is not None, m.get("moving", False))
+        bend, textures = m.get("bend", 0.0), m.get("textures") or []
+        key = json.dumps([m["matrix"], m["width"], m["height"], m["dims"], step, m["path"], bend, textures, m.get("boxes") or []])
         if key not in self.views:
             while len(self.views) >= 4:
-                self.views.pop(next(iter(self.views)))
-            view = stage_render.View(m["matrix"], m["width"], m["height"], m["dims"], step)
+                old, _albedo = self.views.pop(next(iter(self.views)))
+                if self.gpu:
+                    self.gpu.forget(old)
+            boxes = [] if m["path"] else m.get("boxes") or []
+            view = stage_render.View(m["matrix"], m["width"], m["height"], m["dims"], step, closed=not m.get("open"), boxes=boxes)
             if m["path"]:
-                albedo = stage_render.linear(np.asarray(self.photo(m["path"]).resize((view.w, view.h))))
-                # A dim photo is brightened so that its lightest tenth is a light surface; the lighting then darkens it again.
-                albedo = np.clip(albedo * min(6.0, .65 / max(.02, float(np.percentile(albedo.max(-1), 92)))), .02, 1)
+                albedo = self.surface(self.photo(m["path"], bend).resize((view.w, view.h)))
+            elif textures:
+                albedo = view.photo_albedo([(self.surface(self.photo(t["path"], t["bend"])), t["matrix"]) for t in textures[:4]])
             else:
                 albedo = view.stage_albedo()
             self.views[key] = view, albedo
         view, albedo = self.views[key]
+        drawing = time.perf_counter()                           # building a view happens once; the pace follows the drawing
         beams = [stage_render.beam(b["from"], b["to"], b["colour"], b["level"], b["angle"], m["dims"]) for b in m["beams"][:256]]
-        image = stage_render.render(view, albedo, beams, haze=m["haze"], room=m["room"])
+        settings = {"haze": m["haze"], "room": m["room"], "air": m.get("air", stage_render.AIRS[0]), "clock": m.get("clock", 0.0),
+                    "cover": m.get("cover", False)}
+        engine = "graphics chip"
+        try:
+            image = gpu.render(view, albedo, beams, **settings) if gpu else None
+        except Exception as error:                              # a driver that gives up: go on without it
+            self.gpu, self.gpu_said, image = False, str(error)[:120], None
+        if image is None:
+            engine, image = "processor", stage_render.render(view, albedo, beams, **settings)
         if step > 1:
             image = np.asarray(Image.fromarray(image).resize((m["width"], m["height"]), Image.BILINEAR))
-        return {"width": m["width"], "height": m["height"]}, image.tobytes()
+        spent, now = time.perf_counter() - drawing, time.perf_counter()
+        self.took = spent if self.took is None else .8 * self.took + .2 * spent
+        return {"width": m["width"], "height": m["height"], "engine": engine, "chip": self.gpu_said, "step": step,
+                "ms": round(spent * 1000, 1), "build_ms": round((now - began - spent) * 1000, 1)}, image.tobytes()
+
+    @staticmethod
+    def surface(picture):
+        """A photo as surface colours: a dim one is brightened so that its lightest tenth is a light surface."""
+        import numpy as np
+        import stage_render
+        albedo = stage_render.linear(np.asarray(picture))
+        return np.clip(albedo * min(6.0, .65 / max(.02, float(np.percentile(albedo.max(-1), 92)))), .02, 1)
+
+    def do_flatten(self, m, _body):
+        """The stage floor seen from straight above, or the back wall from straight in front: the photo with its perspective
+        taken out. ``matrix`` metres to photo pixels; the answer is ``width`` x ``height`` for the whole floor or wall."""
+        import numpy as np
+        from photo_lens import sample
+        picture = np.asarray(self.photo(m["path"], m.get("bend", 0.0)))
+        W, D, H = m["dims"]
+        a, b = np.meshgrid((np.arange(m["width"]) + .5) / m["width"], (np.arange(m["height"]) + .5) / m["height"])
+        plane = np.stack([a * W, (1 - b) * D, 0 * a, 1 + 0 * a], -1) if m["plane"] == "floor" \
+            else np.stack([a * W, 0 * a + D, (1 - b) * H, 1 + 0 * a], -1)
+        p = plane @ np.asarray(m["matrix"], float).T
+        middle = p[m["height"] // 2, m["width"] // 2, 2]
+        if (p[..., 2] * middle <= 0).any():
+            raise ValueError("Part of that surface lies behind the camera")
+        flat = sample(picture, p[..., 0] / p[..., 2], p[..., 1] / p[..., 2])
+        return {"width": m["width"], "height": m["height"]}, flat.tobytes()
+
+    def small(self, m, most=1000):
+        """(a smaller copy, how many photo pixels one of its pixels is)."""
+        full = self.photo(m["path"], m.get("bend", 0.0))
+        picture = full.copy()
+        picture.thumbnail((most, most))
+        return picture, full.width / picture.width
+
+    def do_shapes(self, m, _body):
+        import numpy as np
+        from fixture_finder import shapes
+        picture, scale = self.small(m)
+        found = shapes(np.asarray(picture), None if m.get("floor") is None else m["floor"] / scale)
+        for f in found:
+            f.update({k: f[k] * scale for k in ("left", "top", "right", "bottom")})
+            if f.get("line"):
+                f["line"] = [v * scale for v in f["line"]]
+        return {"items": found}, b""
+
+    def do_judge(self, m, _body):
+        """Is this photo usable? Light, sharpness and, on a Mac, what Apple's model takes it for."""
+        import numpy as np
+        import studio_ai
+        picture, _scale = self.small(m, 800)
+        grey = np.asarray(picture.convert("L"), "f4")
+        edges = np.abs(4 * grey[1:-1, 1:-1] - grey[:-2, 1:-1] - grey[2:, 1:-1] - grey[1:-1, :-2] - grey[1:-1, 2:])
+        head = {"light": round(float(grey.mean()) / 255, 3), "sharp": round(float(np.percentile(edges, 99)), 1), "labels": None}
+        try:
+            head["labels"] = studio_ai.labels(picture)
+        except studio_ai.AIError:
+            pass
+        return head, b""
+
+    def do_status(self, m, _body):
+        import studio_ai
+        return {"claude": studio_ai.reachable(m["key"], m.get("base_url")), "vision": studio_ai.vision_available()}, b""
 
     def do_spots(self, m, _body):
         import numpy as np
         from fixture_finder import bright_spots
-        picture = self.photo(m["path"]).copy()
-        full = picture.width
-        picture.thumbnail((1000, 1000))
-        scale = full / picture.width
+        picture, scale = self.small(m)
         spots = bright_spots(np.asarray(picture), None if m.get("floor") is None else m["floor"] / scale)
         return {"spots": [{**s, "x": s["x"] * scale, "y": s["y"] * scale, "size": s["size"] * scale} for s in spots]}, b""
 
     def do_people(self, m, _body):
         import studio_ai
-        return {"people": studio_ai.people(self.photo(m["path"]))}, b""
+        return {"people": studio_ai.people(self.photo(m["path"], m.get("bend", 0.0)))}, b""
 
     def do_see(self, m, _body):
         import studio_ai
-        picture, hidden = self.photo(m["path"]), None
+        picture, hidden = self.photo(m["path"], m.get("bend", 0.0)), None
         try:
             boxes = studio_ai.people(picture)
             picture, hidden = studio_ai.hide(picture, boxes), len(boxes)
@@ -119,7 +235,8 @@ class Work:
 
     def do_scenes(self, m, _body):
         import studio_ai
-        recipes, model = studio_ai.scenes(m["request"], m["zones"], m["groups"], m["key"], m.get("base_url"))
+        recipes, model = studio_ai.scenes(m["request"], m["zones"], m["groups"], m["key"], m.get("base_url"), facts=m.get("facts", ""),
+                                          current=m.get("current"), only=m.get("only"))
         return {"recipes": recipes, "model": model}, b""
 
 

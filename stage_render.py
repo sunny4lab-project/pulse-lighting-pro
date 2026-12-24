@@ -3,7 +3,8 @@
 One method for the photo and for the 3D stage. Every pixel is followed from the camera to the floor, back wall or side walls;
 each light adds what it throws there: colour x beam profile x angle of the surface / distance squared. Light is added in
 linear values, so two beams that cross mix as real light does. The photo's own pixels act as the colour of the surfaces.
-Haze is the light a view ray meets inside each beam. Everything here is arithmetic; there is no AI in it.
+Haze is the light a view ray meets inside each beam. Everything here is arithmetic; there is no AI in it. stage_gpu.py does
+the same sums on the graphics chip; this file is the reference it is tested against, and what runs when there is none.
 
 It shows what the numbers given to it mean. It does not know the real brightness of a lamp, dark clothing or shiny floors.
 """
@@ -17,11 +18,31 @@ except ImportError:                          # the console works without it; the
 QUALITY = {"Fast": 4, "Balanced": 2, "Best": 1}          # one calculated pixel for every N x N screen pixels
 SHARPEST, WIDEST = 1.0, 60.0                             # full beam angle, degrees
 NOMINAL = 18.0                                           # used, and said, when a fixture's angle is not known
+AIRS = ("Even haze", "Drifting haze", "Low fog")
 REFERENCE = 5.0                                          # metres at which a full white beam of NOMINAL degrees looks full
 
 
 def available():
     return np is not None
+
+
+def flat_matrix(kind, dims, width, height, zoom=1.0):
+    """A plan ("Top") or elevation ("Front") as a 3 x 4 camera matrix: a camera so far away that nothing gets smaller with
+    distance to the eye. The audience is at the bottom of the plan."""
+    W, D, H = dims
+    away = 400.0
+    if kind == "Top":
+        scale = min(width / W, height / D) * .88 * zoom
+        right, down, forward, eye = (1, 0, 0), (0, -1, 0), (0, 0, -1), (W / 2, D / 2, away)
+    else:
+        scale = min(width / W, height / H) * .88 * zoom
+        right, down, forward, eye = (1, 0, 0), (0, 0, -1), (0, 1, 0), (W / 2, -away, H / 2)
+    focal = scale * (away if kind == "Top" else away + D)            # true size on the floor, or on the back wall
+    rows = []
+    for axis, middle in ((right, width / 2), (down, height / 2)):
+        rows.append([focal * a + middle * f for a, f in zip(axis, forward)])
+    rows.append(list(forward))
+    return np.array([[*r, -sum(a * e for a, e in zip(r, eye))] for r in rows], float)
 
 
 def camera_matrix(project):
@@ -45,7 +66,7 @@ def camera_matrix(project):
 class View:
     """What each pixel of one camera looks at. Built once per camera and size, then reused for every frame."""
 
-    def __init__(self, matrix, width, height, dims, step=1, closed=True):
+    def __init__(self, matrix, width, height, dims, step=1, closed=True, boxes=()):
         matrix = np.asarray(matrix, float).reshape(3, 4)
         self.dims, self.step = tuple(dims), step
         self.w, self.h = max(2, width // step), max(2, height // step)
@@ -57,8 +78,12 @@ class View:
         if np.sum(rays[self.h // 2, self.w // 2] * centre) < 0:
             rays = -rays
         rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+        # A far camera (plan, elevation) is moved up to the stage, so that single precision is enough for every distance.
+        near = max(0.0, float(np.linalg.norm(self.eye - np.array([dims[0] / 2, dims[1] / 2, dims[2] / 2]))) - 60)
+        self.start = near
         self.rays = rays.astype("f4")
         self.eye = self.eye.astype("f4")
+        self.boxes = [b for b in boxes][:40]
         self._surfaces(closed)
 
     def _surfaces(self, closed):
@@ -85,7 +110,18 @@ class View:
                 n = np.zeros(3, "f4")
                 n[axis] = facing
                 normal[good] = n
-        self.kind, self.far, self.normal = kind, far.astype("f4"), normal
+            for index, box in enumerate(self.boxes):
+                low, high = np.array(box["from"], "f4"), np.array(box["to"], "f4")
+                one, two = (low - eye) / rays, (high - eye) / rays
+                first, last = np.minimum(one, two), np.maximum(one, two)
+                enter, leave = first.max(-1), last.min(-1)
+                good = (enter > .05) & (enter <= leave) & (enter < far + .02)
+                far, kind = np.where(good, enter, far), np.where(good, 10 + index, kind)
+                axis = first.argmax(-1)
+                n = np.zeros_like(rays)
+                np.put_along_axis(n, axis[..., None], -np.sign(np.take_along_axis(rays, axis[..., None], -1)), -1)
+                normal = np.where(good[..., None], n, normal)
+        self.kind, self.far, self.normal = kind.astype("u1"), far.astype("f4"), normal
         self.points = (eye + rays * np.where(kind > 0, far, 0)[..., None]).astype("f4")
 
     def stage_albedo(self):
@@ -100,7 +136,37 @@ class View:
         colour[line] = .42
         colour[self.kind == 2] = .34
         colour[self.kind == 3] = .22
+        for index, box in enumerate(self.boxes):
+            colour[self.kind == 10 + index] = BOX_COLOUR.get(box["kind"], (.3, .3, .3))
         return colour
+
+    def photo_albedo(self, photos):
+        """The stage in 3D wearing its photos: [(linear picture, 3 x 4 matrix)]. Each place takes the photo that sees it largest.
+
+        What stands in front of a wall in a photo is painted ON the wall: a photo has no depth. Unseen places stay plain."""
+        from photo_lens import sample
+        colour, best = self.stage_albedo(), np.zeros((self.h, self.w), "f4")
+        shown = self.kind > 0
+        for picture, matrix in photos:
+            matrix = np.asarray(matrix, float)
+            eye = -np.linalg.inv(matrix[:, :3]) @ matrix[:, 3]
+            p = self.points @ matrix[:, :3].T.astype("f4") + matrix[:, 3].astype("f4")
+            centre = matrix[2, :3] @ np.array([self.dims[0] / 2, self.dims[1] / 2, 0]) + matrix[2, 3]
+            depth = p[..., 2] * (1 if centre > 0 else -1)
+            safe = np.where(np.abs(p[..., 2]) < 1e-6, 1e-6, p[..., 2])
+            u, v = p[..., 0] / safe, p[..., 1] / safe
+            d = eye.astype("f4") - self.points
+            far = np.linalg.norm(d, axis=-1)
+            worth = np.einsum("ijk,ijk->ij", d, self.normal) / np.maximum(far, .1) ** 3 * 100
+            height, width = picture.shape[:2]
+            good = shown & (depth > 0) & (u >= 1) & (v >= 1) & (u < width - 1) & (v < height - 1) & (worth > best)
+            colour[good] = sample(picture, u, v)[good]
+            best = np.where(good, worth, best)
+        return colour
+
+
+BOX_COLOUR = {"LED wall": (.10, .12, .16), "Riser": (.26, .24, .22), "Column": (.36, .35, .33), "Door or window": (.45, .47, .5),
+              "Curtain": (.20, .06, .07), "Wall edge": (.4, .4, .4)}
 
 
 def linear(picture):
@@ -137,18 +203,42 @@ def beam(origin, target, colour, level, angle=NOMINAL, dims=None):
             "light": linear(colour) * float(max(0, min(1, level))) ** 1.0}
 
 
-def render(view, albedo, beams, *, haze=.35, room=.10, exposure=1.0):
+def thickness(air, x, y, z, clock):
+    """How much haze is at a place, 1 on average."""
+    if air == "Low fog":
+        return .25 + 2.6 * np.exp(-np.maximum(z, 0) / .6)
+    if air == "Drifting haze":
+        return 1 + .55 * np.sin(1.3 * x + .31 * clock) * np.sin(1.1 * y - .23 * clock + 1.7 * z)
+    return 1.0
+
+
+def gain_of(angle):
+    """Same lamp, narrower lens: brighter centre. Limited, because a screen cannot show the real range."""
+    return min(6.0, (math.tan(math.radians(NOMINAL / 2)) / math.tan(math.radians(angle / 2))) ** 2) ** .5
+
+
+COVER = ((0.0, (8, 10, 24)), (.05, (28, 40, 110)), (.15, (20, 110, 160)), (.35, (40, 160, 90)), (.7, (220, 200, 60)), (1.4, (230, 90, 40)),
+         (2.8, (255, 255, 255)))
+
+
+def coverage(light):
+    """False colours for how much light lands: ``light`` relative, 1 = one full white beam at 5 m."""
+    from numpy import interp
+    levels = [c[0] for c in COVER]
+    return np.stack([interp(light, levels, [c[1][i] for c in COVER]) for i in range(3)], -1).astype("u1")
+
+
+def render(view, albedo, beams, *, haze=.35, room=.10, exposure=1.0, air=AIRS[0], clock=0.0, cover=False):
     """One picture, h x w x 3 bytes. ``albedo`` linear surface colours of the view's size; ``room`` light without the rig."""
-    total = np.full((view.h, view.w, 3), room, "f4")
-    air = np.zeros((view.h, view.w, 3), "f4")
+    total = np.full((view.h, view.w, 3), 0.0 if cover else room, "f4")
+    glow_total = np.zeros((view.h, view.w, 3), "f4")
     surface = view.kind > 0
+    eye = view.eye.astype("f8")
     for b in beams:
         if b["light"].max() <= .0005:
             continue
-        half = math.radians(b["angle"] / 2)
-        spread = math.tan(half)
-        # Same lamp, narrower lens: brighter centre. Limited, because a screen cannot show the real range.
-        gain = min(6.0, (math.tan(math.radians(NOMINAL / 2)) / spread) ** 2) ** .5
+        spread = math.tan(math.radians(b["angle"] / 2))
+        gain = gain_of(b["angle"])
         origin, direction = b["origin"], b["direction"]
         # ----- what lands on the surfaces
         d = view.points - origin
@@ -162,21 +252,28 @@ def render(view, albedo, beams, *, haze=.35, room=.10, exposure=1.0):
         flux = np.where(lit, np.exp(-2.0 * ratio * ratio) * facing * REFERENCE ** 2 / distance2, 0) * gain * 1.6
         total += np.minimum(flux, 8)[..., None] * b["light"]
         # ----- what the haze shows: nearest approach of the view ray to the beam's axis
-        if haze > 0:
-            w0 = view.eye - origin
+        if haze > 0 and not cover:
+            w0 = eye - origin
             rd = view.rays @ direction
-            de, re = float(w0 @ direction), view.rays @ w0
+            de, re = float(w0 @ direction) + view.start * rd, view.rays @ w0.astype("f4") + view.start
             below = np.maximum(1 - rd * rd, 1e-3)
-            t_ray = np.maximum((rd * de - re) / below, 0)
+            t_ray = np.maximum((rd * de - re) / below, -view.start)
             s = np.clip(de + t_ray * rd, 0, b["length"])
-            t_ray = np.clip(s * rd - re, 0, np.where(surface, view.far, 1e9))      # nothing behind a surface shows
-            gap = w0 + view.rays * t_ray[..., None] - direction * s[..., None]
+            limit = np.where(surface, view.far, 1e9) - view.start
+            t_ray = np.clip(s * rd - re, -view.start, limit)              # nothing behind a surface shows
+            gap = (w0 + view.start * view.rays).astype("f4") + view.rays * t_ray[..., None] - direction * s[..., None]
             near2 = np.einsum("ijk,ijk->ij", gap, gap)
             radius = .06 + s * spread
             glow = np.exp(-2.0 * near2 / (radius * radius)) / (radius * np.sqrt(below))
             glow *= .11 * haze * gain * (1 - .55 * s / b["length"])
-            air += np.minimum(glow, 2.5)[..., None] * b["light"]
-    return screen((albedo * total + air) * exposure)
+            if air != AIRS[0]:
+                glow *= thickness(air, *(origin[i] + direction[i] * s for i in range(3)), clock)
+            glow_total += np.minimum(glow, 2.5)[..., None] * b["light"]
+    if cover:
+        picture = coverage(total @ np.array([.2126, .7152, .0722], "f4"))
+        picture[~surface] = 0
+        return picture
+    return screen((albedo * total + glow_total) * exposure)
 
 
 def simple_footprint(origin, target, angle):

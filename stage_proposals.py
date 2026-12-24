@@ -58,6 +58,7 @@ class Scene:
     still: list = field(default_factory=list)       # lights no effect may touch
     order: list = field(default_factory=list)       # lights from stage left to right, for effects that travel
     recipe: dict = None                             # what it was made from (scene_suggest.py), to edit it again
+    fixed: list = field(default_factory=list)       # heads that may not move: no room inside their limits
 
     def checked(self):
         """A validated copy; raises ProposalError. Every suggestion passes here, whoever made it."""
@@ -94,7 +95,7 @@ class Scene:
                 raise ProposalError(str(error)) from error
             parts.append({"names": [str(n) for n in part["names"]], "colour": piece["colour"], "intensity": piece["intensity"]})
         return Scene(look, effects, [str(r)[:160] for r in self.reasons][:8], self.source, parts, list(self.still),
-                     list(self.order), self.recipe)
+                     list(self.order), self.recipe, list(self.fixed))
 
     def values(self, name, levels):
         """The channel values this scene sets on one light (never a service channel)."""
@@ -110,7 +111,8 @@ class Scene:
     def effect_targets(self, shape, fixtures):
         """Lights an effect of this shape runs on, from left to right where that is known."""
         order = [n for n in self.order if n in fixtures] + [n for n in fixtures if n not in self.order]
-        return [n for n in order if n not in self.still and all(a in fixtures[n].channels for a in NEEDS[KIND_OF[shape]])]
+        held = set(self.still) | (set(self.fixed) if KIND_OF[shape] == "movement" else set())
+        return [n for n in order if n not in held and all(a in fixtures[n].channels for a in NEEDS[KIND_OF[shape]])]
 
 
 def require_output_off(app):
@@ -130,12 +132,34 @@ def _apply(app, scene):
     for name, levels in app.patch.levels.items():
         levels.update(scene.values(name, levels))
     if look["position"]:
-        service_template.recall_position(app, look["position"])
+        _recall(app, look["position"])
+    _add_effects(app, scene)
+
+
+def _recall(app, position):
+    """The operator's own stored aim: a palette of this show, or a preset worked out from calibration."""
+    stored = (app.palettes.get("Position") or {}).get(position)
+    if not stored:
+        service_template.recall_position(app, position)
+        return
+    from fixture_attributes import set_position
+    for name, values in stored.items():
+        for axis in ("Pan", "Tilt") if name in app.patch.levels else ():
+            if axis in values:
+                fine = values.get(axis + "Fine")
+                exact = values[axis] * 257 if fine is None else values[axis] * 256 + fine
+                set_position(app.patch, [name], axis, exact, app.movement_limits)
+
+
+def _add_effects(app, scene, prefix=""):
+    count = 0
     for item in scene.effects:
         names = scene.effect_targets(item["shape"], app.patch.fixtures)
         if names:
-            app.effects.add(item["shape"], names, name=f"{look['name']} · {item['shape']}",
+            app.effects.add(item["shape"], names, name=f"{prefix}{scene.look['name']} · {item['shape']}",
                             **{k: v for k, v in item.items() if k != "shape"})
+            count += 1
+    return count
 
 
 @contextmanager
@@ -155,6 +179,97 @@ def preview(app, scene):
         for stack, saved in ((app.history.undo_stack, undo), (app.history.redo_stack, redo)):
             stack.clear()
             stack.extend(saved)
+
+
+def _put_back(stack, saved):
+    stack.clear()
+    stack.extend(saved)
+
+
+def _one_step(app, change):
+    """Run ``change`` as ONE undo step, whatever steps it records itself."""
+    before, undo = app.programmer_state(), list(app.history.undo_stack)
+    result = change()
+    _put_back(app.history.undo_stack, undo)
+    app.history.record(before, app.programmer_state())
+    return result
+
+
+def free_bank(app):
+    """The first bank without a single cue."""
+    used = {bank for bank, _slot in app.cues}
+    return next(bank for bank in range(1, 10000) if bank not in used)
+
+
+def accept_sequence(app, steps, *, follow=True, timeline=False):
+    """Record a lighting sequence as ordinary cues in an EMPTY bank: [(scene, seconds it stands)]. One undo step; nothing is sent.
+
+    ``follow``: each cue starts the next one by itself; otherwise every step waits for GO. ``timeline``: also put the cues at
+    the end of the Timeline, which is never rearranged. Returns the cue keys."""
+    require_output_off(app)
+    if not 1 <= len(steps) <= 10:
+        raise ProposalError("A sequence has one to ten steps")
+    import cue_playback
+    import timeline_model
+    bank = free_bank(app)
+    keys = [(bank, slot) for slot in range(len(steps))]
+
+    def change():
+        for index, (key, (scene, seconds)) in enumerate(zip(keys, steps)):
+            accept(app, scene, key)
+            fade = scene.look["fade"]
+            app.cue_timing[key] = cue_playback.validate_timing({"fade_in": fade, "fade_out": fade,
+                                                                "follow": float(seconds) if follow and index < len(steps) - 1 else None})
+        if timeline:
+            stack = list(app.cue_stack)
+            at = timeline_model.length(stack, lambda key: cue_playback.timing_for(app, key)) + (1.0 if stack else 0.0)
+            entries = [(b, s, t) for (b, s, _w), t in zip(stack, timeline_model.starts(stack))]
+            for key, (scene, seconds) in zip(keys, steps):
+                entries.append((*key, at))
+                at += scene.look["fade"] + seconds
+            app.cue_stack = timeline_model.from_starts(entries)
+        app.refresh_executor_labels()
+        if hasattr(app, "timeline_refresh"):
+            app.timeline_refresh()
+        return keys
+    saved = app.programmer_state()
+    undo = list(app.history.undo_stack)
+    try:
+        return _one_step(app, change)
+    except Exception:
+        app.restore_programmer(saved)                              # all or nothing
+        _put_back(app.history.undo_stack, undo)
+        raise
+
+
+def to_programmer(app, scene):
+    """Put a scene into the Programmer, as if the operator had set it: values and effect layers, one undo step.
+
+    Refused while output is on, because the Programmer is what the lights would show."""
+    scene = scene.checked()
+    require_output_off(app)
+    if not app.command_allowed("play"):
+        raise ProposalError("This needs an operator who can run playback")
+
+    def change():
+        by_values = {}
+        for name, levels in app.patch.levels.items():
+            values = scene.values(name, levels)
+            if values:
+                by_values.setdefault(tuple(sorted(values.items())), []).append(name)
+        for values, names in by_values.items():
+            app.program_attributes(dict(values), names=names)
+        if scene.look["position"]:
+            _recall(app, scene.look["position"])
+        for layer in [layer.id for layer in app.effects.layers if layer.name.startswith(LAYER)]:
+            app.effects.remove(layer)
+        return _add_effects(app, scene, LAYER)
+    count = _one_step(app, change)
+    app.refresh_table()
+    return count
+
+
+LAYER = "Studio · "
 
 
 def accept(app, scene, key):

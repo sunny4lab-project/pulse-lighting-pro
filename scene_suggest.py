@@ -1,8 +1,9 @@
 """Scene suggestions made by fixed rules (Phase 6, step 6C). Not AI: it runs offline and answers the same way every time.
 
 A scene starts as a *recipe*: a few settings in the operator's words. ``cook`` turns a recipe into lights and effects. The
-rules below fill in recipes for the ten parts of a service; the assistant (scene_assistant.py) and an AI model fill in the
-same recipe, so all of them can be edited the same way and pass the same checks (stage_proposals.py).
+rules below fill in recipes for the parts of a service; the assistant (scene_assistant.py) and an AI model fill in the
+same recipe, so all of them can be edited the same way and pass the same checks (stage_proposals.py). Several scenes in a row
+(a lighting sequence), other versions of one scene and small changes in words are in scene_sequences.py.
 
     {"part", "name", "colours": [first, second] or None (keep), "intensity": % or None (keep), "movement": 0-3,
      "colour_motion": 0-2, "breathing": bool, "fade": seconds, "symmetry": bool, "grouping", "position",
@@ -30,6 +31,12 @@ def _part(words, takes, intensity, fade, why, movement=0, colour_motion=0, breat
 
 # The order matters: the first part whose words appear in a sentence wins.
 PARTS = {
+    "Conference": _part(("conference", "seminar", "panel discussion", "presentation", "lecture"),
+                        (("#f2f0ff", "#dce8ff"), ("#fff2e0", "#30a0ff"), ("#ffe9cf", "#2a50ff")), 85, 3,
+                        "Even, near-white light for speakers and cameras, with a calm colour on the other lights", grouping="Every other light"),
+    "Special celebration": _part(("special", "celebration", "christmas", "easter", "wedding", "anniversary", "thanksgiving", "new year"),
+                                 (("#ffb84a", "#ff1a10"), ("#ffb84a", "#6a2bd8"), ("#ffd9b0", "#20d060")), 95, 2.5,
+                                 "Festive gold with a second colour that changes gently", movement=2, colour_motion=1, grouping="Every other light"),
     "Altar call": _part(("altar",), (("#4b2bd0", "#8a5a30"), ("#ffb070", "#5a2bd8"), ("#3a48b8", "#4b2bd0")), 45, 6,
                         "Low, warm and slow, so people can come forward unwatched", breathing=True),
     "Prayer": _part(("prayer", "pray", "quiet", "reflect"), (("#3a48b8", "#4b2bd0"), ("#4b2bd0", "#3a48b8"), ("#8a5a30", "#3a48b8")),
@@ -46,9 +53,12 @@ PARTS = {
                      80, 3, "Bright and warm to finish"),
     "Slow praise": _part(("slow praise", "gentle praise"), (("#2a50ff", "#b05090"), ("#6a2bd8", "#ff9a30"), ("#30a0ff", "#6a2bd8")),
                          75, 4, "Glad but unhurried: colour with a slow sway", movement=1, colour_motion=1, grouping="Every other light"),
+    "Deep worship": _part(("deep worship", "intimate", "adoration", "soaking"),
+                          (("#2a1fb0", "#4b2bd0"), ("#1c3cc8", "#5a2bd8"), ("#5a2bd8", "#8a2f70")), 40, 7,
+                          "Dark, deep colour that breathes very slowly, so the room feels close", breathing=True),
     "Worship": _part(("worship", "slow", "ballad", "gentle", "calm"), (("#5a2bd8", "#2a50ff"), ("#2a50ff", "#5a2bd8"), ("#b05090", "#5a2bd8")),
                      60, 5, "Deep colour that breathes slowly", breathing=True),
-    "Fast praise": _part(("praise", "fast", "energetic", "upbeat", "celebration", "joy", "lively"),
+    "Fast praise": _part(("praise", "fast", "energetic", "upbeat", "joy", "lively"),
                          (("#2040ff", "#ff008c"), ("#ff008c", "#ff9a30"), ("#ff9a30", "#2040ff")), 100, 1.5,
                          "Full light, moving heads and changing colour", movement=3, colour_motion=2, grouping="Every other light"),
 }
@@ -76,11 +86,26 @@ def rig_of(app):
     for zone in (getattr(app, "studio_layout", None) or {}).get("zones", []):
         entry = zones.setdefault(zone["kind"], [])
         entry += [n for n in zone["fixtures"] if n in app.patch.fixtures and n not in entry]
+    import position_presets
+    heads = [n for n in order if {"Pan", "Tilt"} <= set(app.patch.fixtures[n].channels)]
+    stored = getattr(app, "movement_limits", {}) or {}
     return {"order": order, "groups": groups, "zones": zones, "placed": len(placed),
-            "positions": list(app.palettes.get("Position") or {})}
+            "positions": list(app.palettes.get("Position") or {}),
+            "room": {n: room_to_move(app.patch.levels[n], position_presets.limits_for(app, n)) for n in heads},
+            "unproven": [n for n in heads if n not in app.stage_calibrations and n not in stored]}
 
 
-EMPTY_RIG = {"order": [], "groups": {}, "zones": {}, "placed": 0, "positions": []}
+EMPTY_RIG = {"order": [], "groups": {}, "zones": {}, "placed": 0, "positions": [], "room": {}, "unproven": []}
+
+
+def room_to_move(levels, limits):
+    """How far (percent of an effect's full reach) a head can swing both ways from where it points now, inside its limits."""
+    shares = []
+    for axis in ("Pan", "Tilt"):
+        low, high = limits[axis]
+        at = levels.get(axis, 128) * 257
+        shares.append(min(at - low, high - at) / 257 / 127 * 100)
+    return max(0.0, min(100.0, *shares))
 
 
 def _sides(names, symmetry):
@@ -89,15 +114,14 @@ def _sides(names, symmetry):
     return {name: (min(i, n - 1 - i) if symmetry else i) % 2 for i, name in enumerate(names)}
 
 
-def cook(recipe, rig=None, reasons=(), source="rules"):
-    """A checked Scene from a recipe; raises ProposalError in the operator's words."""
-    rig = rig or EMPTY_RIG
+def check_recipe(recipe, positions=None):
+    """A complete, checked copy of a recipe; raises ProposalError. Every maker of recipes passes here: rules, models, files."""
     known = {"part", "name", "colours", "intensity", "movement", "colour_motion", "breathing", "fade", "symmetry", "grouping",
              "position", "keep"}
-    if set(recipe) - known:
-        raise ProposalError(f"Unknown setting {sorted(set(recipe) - known)[0]}")
-    r = {"part": "", "colours": None, "intensity": None, "movement": 0, "colour_motion": 0, "breathing": False, "fade": 3.0,
-         "symmetry": True, "grouping": GROUPINGS[0], "position": None, "keep": None, **copy.deepcopy(recipe)}
+    if not isinstance(recipe, dict) or set(recipe) - known:
+        raise ProposalError("A scene's settings are damaged")
+    r = {"part": "", "name": "Scene", "colours": None, "intensity": None, "movement": 0, "colour_motion": 0, "breathing": False,
+         "fade": 3.0, "symmetry": True, "grouping": GROUPINGS[0], "position": None, "keep": None, **copy.deepcopy(recipe)}
     if type(r["movement"]) is not int or not 0 <= r["movement"] < len(MOVEMENT) \
             or type(r["colour_motion"]) is not int or not 0 <= r["colour_motion"] < len(COLOUR_MOTION):
         raise ProposalError("Movement is still, slow, medium or lively")
@@ -107,9 +131,21 @@ def cook(recipe, rig=None, reasons=(), source="rules"):
     if colours is not None and (not isinstance(colours, (list, tuple)) or not 1 <= len(colours) <= 2
                                 or not all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in colours)):
         raise ProposalError("A scene has one or two colours")
-    if r["position"] is not None and r["position"] not in rig["positions"]:
+    if r["keep"] is not None and (not isinstance(r["keep"], dict) or set(r["keep"]) - {"zone", "colour", "intensity"}):
+        raise ProposalError("A scene's settings are damaged")
+    if positions is not None and r["position"] is not None and r["position"] not in positions:
         raise ProposalError(f"This show has no position called {r['position']}. Aim and store it first.")
-    parts, still, effects, reasons = [], [], [], list(reasons)
+    r["name"] = str(r["name"] or r["part"] or "Scene")[:40]
+    return r
+
+
+def cook(recipe, rig=None, reasons=(), source="rules"):
+    """A checked Scene from a recipe; raises ProposalError in the operator's words."""
+    rig = {**EMPTY_RIG, **(rig or {})}
+    r = check_recipe(recipe, rig["positions"])
+    colours = r["colours"]
+    parts, still, effects, reasons = [], [], [], [w for w in reasons if not w.startswith(LIMIT_WORDS)]
+    fixed, limits_said = [], []
     first, second = (colours[0], colours[-1]) if colours else (None, None)
     if colours and second != first and r["grouping"] != GROUPINGS[0]:
         if r["grouping"] == GROUPINGS[1]:
@@ -129,7 +165,11 @@ def cook(recipe, rig=None, reasons=(), source="rules"):
     grouping = "Mirror" if r["symmetry"] else "Sequential"
     if r["movement"]:
         rate, depth = MOVEMENT[r["movement"]]
-        effects.append({"shape": "Wave", "rate": rate, "depth": depth, "spread": 360.0, "grouping": grouping})
+        depth, fixed, words = fit_movement(depth, rig, still)
+        if words:
+            limits_said.append(words)
+        if depth:
+            effects.append({"shape": "Wave", "rate": rate, "depth": depth, "spread": 360.0, "grouping": grouping})
     if r["colour_motion"] and colours:
         rate, depth = COLOUR_MOTION[r["colour_motion"]]
         effects.append({"shape": "Color Wave", "rate": rate, "depth": depth, "spread": 360.0, "grouping": grouping,
@@ -140,7 +180,36 @@ def cook(recipe, rig=None, reasons=(), source="rules"):
     look = {"name": str(r.get("name") or r["part"] or "Scene")[:40], "colour": first,
             "intensity": float(intensity) if type(intensity) in (int, float) else intensity, "position": r["position"],
             "effect": None, "rate": 0.0, "depth": 0.0, "fade": r["fade"], "note": ""}
-    return Scene(look, effects, reasons, source, parts, still, list(rig["order"]), r).checked()
+    return Scene(look, effects, [*reasons[:7], *limits_said], source, parts, still, list(rig["order"]), r, fixed).checked()
+
+
+LIMIT_WORDS = "Movement limit: "
+
+
+def fit_movement(depth, rig, still=()):
+    """(depth, heads that must not move, words): movement kept inside what each head may do.
+
+    The reach is the same for all heads, so that they stay together: the smallest room among those that can move at all."""
+    room = {n: share for n, share in rig["room"].items() if n not in still}
+    if not room:
+        return depth, [], ""
+    able = {n: share for n, share in room.items() if share >= LEAST_ROOM}
+    fixed = [n for n in room if n not in able]
+    if not able:
+        return 0.0, fixed, LIMIT_WORDS + "no head has room to move from where it points, so the heads stand still"
+    fitted, words = min(depth, *able.values()), []
+    unproven = [n for n in rig["unproven"] if n in able]
+    if unproven and fitted > UNPROVEN:
+        fitted = UNPROVEN
+        words.append(f"{len(unproven)} heads have no calibration or limits stored, so the swing is kept small")
+    elif fitted < depth:
+        words.append("the swing is smaller, to stay inside the limits stored for the heads")
+    if fixed:
+        words.append(f"{len(fixed)} heads stand still, because they point at the edge of their range")
+    return round(fitted, 1), fixed, LIMIT_WORDS + "; ".join(words) if words else ""
+
+
+LEAST_ROOM, UNPROVEN = 3.0, 12.0          # percent of an effect's full reach
 
 
 def edit(scene, rig, **changes):
@@ -159,7 +228,7 @@ def recipes_for(part, name=None):
 
 
 def generate(part, rig=None):
-    """Three editable scenes for one of the ten parts of a service."""
+    """Three editable scenes for one part of a service."""
     if part not in PARTS:
         raise ValueError("Choose a part of the service")
     return [cook(recipe, rig, [PARTS[part]["why"]]) for recipe in recipes_for(part)]

@@ -203,7 +203,8 @@ class AssistantTests(unittest.TestCase):
     def test_every_part_of_the_service_gives_three_different_safe_scenes(self):
         import scene_suggest
         self.assertEqual(set(scene_suggest.PARTS), {"Fast praise", "Slow praise", "Worship", "Prayer", "Choir", "Sermon",
-                                                    "Scripture reading", "Offering", "Altar call", "Closing"})
+                                                    "Scripture reading", "Offering", "Altar call", "Closing", "Deep worship",
+                                                    "Conference", "Special celebration"})
         for part in scene_suggest.PARTS:
             scenes = scene_suggest.generate(part, self.RIG)
             self.assertEqual(len({tuple(s.recipe["colours"]) for s in scenes}), 3, part)
@@ -227,6 +228,125 @@ class AssistantTests(unittest.TestCase):
         for bad in ({"movement": 9}, {"grouping": "x"}, {"colours": ["red"]}, {"fade": 500}, {"position": "Moon"}, {"channel": 3}):
             with self.assertRaises(ProposalError, msg=bad):
                 scene_suggest.edit(scene, self.RIG, **bad)
+
+
+class SequenceTests(unittest.TestCase):
+    RIG = {"order": [f"H{i}" for i in range(8)], "groups": {"A": ["H0", "H1", "H2", "H3"], "B": ["H4", "H5", "H6", "H7"]}, "zones": {},
+           "placed": 8, "positions": [], "room": {f"H{i}": 60.0 for i in range(8)}, "unproven": []}
+
+    def test_every_part_makes_a_sequence_that_passes_the_checks(self):
+        import scene_sequences
+        import scene_suggest
+        for part in scene_suggest.PARTS:
+            scene = scene_suggest.generate(part, self.RIG)[0]
+            steps = scene_sequences.sequence(scene, self.RIG)
+            self.assertGreaterEqual(len(steps), 3)
+            self.assertEqual(len({s.look["name"] for s, _t in steps}), len(steps))
+            self.assertGreater(len({s.look["intensity"] for s, _t in steps}), 1, part)
+            for step, seconds in steps:
+                step.checked()
+                self.assertGreater(seconds, 0)
+                self.assertLessEqual(step.recipe["movement"], scene.recipe["movement"])
+
+    def test_only_the_side_asked_for_is_made_again(self):
+        import scene_sequences
+        import scene_suggest
+        may = {"Colours": {"colours", "grouping"}, "Movement": {"movement", "colour_motion", "breathing"}, "Brightness": {"intensity"}}
+        for part in scene_suggest.PARTS:
+            for scene in scene_suggest.generate(part, self.RIG):
+                for aspect, keys in may.items():
+                    for turn in range(6):
+                        new = scene_sequences.vary(scene, self.RIG, aspect, turn)
+                        changed = {k for k in new.recipe if new.recipe[k] != scene.recipe[k]}
+                        self.assertTrue(changed and changed <= keys, (part, aspect, changed))
+
+    def test_a_change_in_words_says_what_it_did_or_what_it_knows(self):
+        import scene_sequences
+        import scene_suggest
+        scene = scene_suggest.generate("Worship", self.RIG)[0]
+        new = scene_sequences.adjust(scene, "a bit warmer and much dimmer", self.RIG)
+        self.assertLess(new.look["intensity"], scene.look["intensity"])
+        self.assertGreater(int(new.look["colour"][1:3], 16), int(scene.look["colour"][1:3], 16))
+        self.assertIn("dimmer, warmer", new.reasons[-1])
+        with self.assertRaisesRegex(ProposalError, "The word rules know"):
+            scene_sequences.adjust(scene, "like a sunset over Lagos", self.RIG)
+
+    def test_movement_stays_inside_what_each_head_may_do(self):
+        import scene_suggest
+        wave = lambda s: next((e for e in s.effects if e["shape"] == "Wave"), None)
+        free = scene_suggest.generate("Fast praise", self.RIG)[0]
+        self.assertEqual(wave(free)["depth"], 22.0)
+        tight = scene_suggest.generate("Fast praise", {**self.RIG, "room": {**self.RIG["room"], "H2": 9.0, "H5": 0.0}})[0]
+        self.assertEqual(wave(tight)["depth"], 9.0)
+        self.assertEqual(tight.fixed, ["H5"])
+        unproven = scene_suggest.generate("Fast praise", {**self.RIG, "unproven": ["H1"]})[0]
+        self.assertEqual(wave(unproven)["depth"], scene_suggest.UNPROVEN)
+        self.assertIn("no calibration", " ".join(unproven.reasons))
+        stuck = scene_suggest.generate("Fast praise", {**self.RIG, "room": {n: 0.0 for n in self.RIG["room"]}})[0]
+        self.assertIsNone(wave(stuck))
+        limits = {"Pan": (0, 65535), "Tilt": (30000, 40000)}
+        self.assertLess(scene_suggest.room_to_move({"Pan": 128, "Tilt": 128}, limits), 25)
+
+    def test_the_review_warns_about_faces_cameras_and_the_front_rows(self):
+        import scene_review
+        import scene_suggest
+        lamp = {"known": True, "angle": 18.0, "placed": True, "colour": True, "dimmer": True, "white": True, "moves": True, "calibrated": True}
+        known = {f"H{i}": {**lamp, "origin": (i + .5, 6, 4), "target": (6, 3, 1.6) if i < 4 else (i + .5, 3, 1.6)} for i in range(8)}
+        zones = [{"name": "Pulpit", "kind": "Pulpit", "x": 6, "y": 3, "width": 1, "depth": 1, "height": 1.6, "fixtures": ["H0", "H1", "H2", "H3"]}]
+        said = lambda scene, colour: " | ".join(f"{w}: {t}" for w, t in
+                                                scene_review.review(scene, known, zones, {n: (colour, 1.0) for n in known}))
+        blue = said(scene_suggest.generate("Sermon", self.RIG)[0], (20, 30, 255))
+        self.assertIn("warn: Pulpit: strongly blue light on faces", blue)
+        white = said(scene_suggest.generate("Sermon", self.RIG)[0], (255, 242, 224))
+        self.assertIn("good: Pulpit: near-white light on faces", white)
+        fast = said(scene_suggest.generate("Fast praise", self.RIG)[0], (255, 255, 255))
+        self.assertIn("front rows", fast)
+        self.assertIn("The two colours are", fast)
+
+
+class LensAndPartsTests(unittest.TestCase):
+    def test_a_bent_edge_gives_the_bend_and_marks_move_both_ways(self):
+        import photo_lens
+        for bend in (.18, -.07):
+            edge = [photo_lens.original((x, 140 + .05 * x), SIZE, bend) for x in (80, 500, 900, 1500)]
+            found, before, after = photo_lens.measure_bend(edge, SIZE)
+            self.assertAlmostEqual(found, bend, places=2)
+            self.assertLess(after, .5)
+            for point in ((0, 0), (800, 500), (1599, 20)):
+                self.assertLess(math.dist(photo_lens.straight(photo_lens.original(point, SIZE, bend), SIZE, bend), point), .01)
+        with self.assertRaises(ValueError):
+            photo_lens.measure_bend([(1, 1), (2, 2)], SIZE)
+        with self.assertRaises(ValueError):
+            photo_lens.measure_bend([(1, 1), (2, 2), (9, 9)], SIZE)
+
+    def test_a_wall_is_measured_and_parts_say_that_they_are_estimates(self):
+        import studio_structures as parts
+        see, photo = photograph()
+        self.assertLess(math.dist(photo.on_wall(*see((4, 8, 3)), 1, 8), (4, 8, 3)), .02)
+        a, b = see((3, 8, 4)), see((9, 8, 1))
+        wall = parts.from_box(photo, "LED wall", (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])))
+        self.assertEqual(wall["basis"], parts.ESTIMATED)
+        self.assertLess(abs(wall["from"][0] - 3) + abs(wall["to"][0] - 9), 1.2)
+        one, two = see((1, 6, 4)), see((11, 6, 4))
+        truss = parts.from_box(photo, "Truss", (one[0], min(one[1], two[1]), two[0], max(one[1], two[1])), 4, [*one, *two])
+        self.assertLess(math.dist(truss["from"], (1, 6, 4)) + math.dist(truss["to"], (11, 6, 4)), .1)
+        kept = parts.checked({**truss, "name": "Back truss"}, DIMS)
+        self.assertIn("estimated ±", parts.size_words(kept))
+        self.assertIn("measured by you", parts.size_words({**kept, "basis": parts.MEASURED}))
+        with self.assertRaisesRegex(ValueError, "needs its height"):
+            parts.from_box(photo, "Truss", (1, 1, 50, 50))
+        for bad in ({"basis": "certain"}, {"from": [0, 0, 99]}, {"to": [1, 2]}, {"kind": "Ship"}):
+            with self.assertRaises(ValueError):
+                parts.checked({**kept, **bad}, DIMS)
+
+    def test_a_finder_is_scored_against_what_the_operator_says(self):
+        from fixture_finder import score
+        truth = [{"kind": "light", "x": x, "y": 10} for x in (100, 200, 300, 400)]
+        found = [{"kind": "moving head", "x": 103, "y": 12}, {"kind": "light", "x": 201, "y": 9}, {"kind": "light", "x": 202, "y": 9},
+                 {"kind": "column", "x": 300, "y": 10}]
+        result = score(found, truth, 15)
+        self.assertEqual((result["right"], result["wrong"], result["missed"]), (2, 2, 2))
+        self.assertEqual((result["precision"], result["recall"]), (.5, .5))
 
 
 class LayoutTests(unittest.TestCase):
@@ -342,6 +462,65 @@ class RenderTests(unittest.TestCase):
         values = [int(stage_render.render(view, plain, light, haze=h, room=0)[v, u].max()) for h in (0, .3, 1)]
         self.assertTrue(values[0] < values[1] < values[2], values)
 
+    def test_the_graphics_chip_draws_the_same_picture(self):
+        try:
+            import stage_gpu
+            chip = stage_gpu.Renderer()
+        except Exception as error:
+            raise unittest.SkipTest(f"no graphics chip here: {error}")
+        boxes = [{"kind": "LED wall", "from": [4, 7.9, 1], "to": [8, 8, 4]}, {"kind": "Riser", "from": [2, 5, 0], "to": [4, 6, .4]}]
+        colours = ((90, 40, 255), (255, 80, 20), (255, 255, 240))
+        beams = [stage_render.beam((.3 + .38 * i, 6.5, 4.2), (1 + .3 * i, 2.5, 1), colours[i % 3], .9, 8 + i % 5 * 9, DIMS) for i in range(30)]
+        camera = Camera(DIMS, 480, 300, (20, 18))
+        for matrix in (stage_render.camera_matrix(lambda *p: camera.project(p)[:2]), stage_render.flat_matrix("Top", DIMS, 480, 300)):
+            view = stage_render.View(matrix, 480, 300, DIMS, 1, boxes=boxes)
+            for air in stage_render.AIRS:
+                for cover in (False, True):
+                    settings = {"haze": .4, "air": air, "clock": 3.0, "cover": cover}
+                    one = stage_render.render(view, view.stage_albedo(), beams, **settings).astype(int)
+                    two = chip.render(view, view.stage_albedo(), beams, **settings).astype(int)
+                    self.assertLessEqual(abs(one - two).max(), 3, (air, cover))
+
+    def test_flat_views_are_true_to_scale(self):
+        for kind, points in (("Top", ((0, 0, 0), (12, 0, 0), (12, 8, 0))), ("Front", ((0, 8, 0), (12, 8, 0), (12, 8, 5)))):
+            m = stage_render.flat_matrix(kind, DIMS, 900, 600)
+            a, b, c = (tuple((m @ [*p, 1])[:2] / (m @ [*p, 1])[2]) for p in points)
+            across, up = math.dist(a, b) / 12, math.dist(b, c) / (8 if kind == "Top" else 5)
+            self.assertAlmostEqual(across, up, places=3)
+            self.assertLess(abs(a[1] - b[1]), .01)
+            view = stage_render.View(m, 900, 600, DIMS, 2)
+            place = np.array([3, 2, 0] if kind == "Top" else [3, 8, 2])
+            q = m @ [*place, 1]
+            u, v = (int(x / 2) for x in q[:2] / q[2])
+            self.assertLess(np.linalg.norm(view.points[v, u] - place), .06)
+
+    def test_low_fog_lies_low_and_a_riser_stands_in_front_of_the_floor(self):
+        see, view = self.view((0, 14))
+        light = [stage_render.beam((6, 6, 4.5), (6, 2, 0), (255, 255, 255), 1, 12, DIMS)]
+        at = lambda picture, *p: int(picture[int(see(*p)[1] / 2), int(see(*p)[0] / 2)].max())
+        dark = np.zeros((view.h, view.w, 3), "f4")
+        even, fog = (stage_render.render(view, dark, light, haze=.3, room=0, air=a) for a in ("Even haze", "Low fog"))
+        self.assertGreater(at(fog, 6, 2.4, .3), at(even, 6, 2.4, .3))
+        self.assertLess(at(fog, 6, 5.4, 3.9), at(even, 6, 5.4, 3.9))
+        camera = Camera(DIMS, 800, 500, (0, 14))
+        boxed = stage_render.View(stage_render.camera_matrix(lambda *p: camera.project(p)[:2]), 800, 500, DIMS, 2,
+                                  boxes=[{"kind": "Riser", "from": [5, 3, 0], "to": [7, 4, 1]}])
+        u, v = (int(c / 2) for c in see(6, 3, .5))
+        self.assertEqual(int(boxed.kind[v, u]), 10)
+        self.assertLess(np.linalg.norm(boxed.points[v, u] - np.array([6, 3, .5])), .06)
+
+    def test_edges_and_panels_finds_a_truss_and_a_bright_wall(self):
+        from fixture_finder import shapes
+        picture = np.full((500, 900, 3), 40, "u1")
+        picture[80:84, 80:820] = picture[100:104, 80:820] = 130                  # two pipes of one truss
+        picture[180:330, 300:620] = 210                                          # an LED wall
+        found = shapes(picture)
+        truss = next(f for f in found if f["kind"] == "truss or pipe" and abs(f["top"] - 80) < 12)
+        self.assertLess(abs(truss["left"] - 80) + abs(truss["right"] - 820), 40)
+        wall = next(f for f in found if f["kind"] == "LED wall or screen")
+        self.assertLess(sum(abs(a - b) for a, b in zip((wall["left"], wall["top"], wall["right"], wall["bottom"]), (300, 180, 620, 330))), 40)
+        self.assertEqual(shapes(np.full((300, 400, 3), 90, "u1")), [])
+
     def test_bright_spots_finds_lamps_and_not_a_window(self):
         from fixture_finder import bright_spots
         picture = np.full((500, 900, 3), 40, "u1")
@@ -448,6 +627,19 @@ class ModelConnectionTests(unittest.TestCase):
             scene_suggest.cook(recipes[1][0], AssistantTests.RIG)
         self.assertEqual(scene_suggest.cook(recipes[2][0], AssistantTests.RIG).still, ["H3", "H4"])
 
+    def test_a_change_keeps_the_scene_in_the_question_and_the_service_can_be_asked_whether_it_works(self):
+        import studio_ai
+        url, seen = self.serve({"scenes": []})
+        studio_ai.scenes("warmer", [], [8], "test-key", url, facts="8 lights", current={
+            "name": "Calm", "colours": ["#102030"], "intensity": 40, "movement": 0, "colour_motion": 0, "breathing": False, "fade": 3,
+            "symmetry": True, "grouping": "All together"}, only="Colours")
+        text = str(seen[0]["messages"])
+        self.assertIn("#102030", text)
+        self.assertIn("Change only its colours", text)
+        self.assertIn("8 lights", text)
+        self.assertEqual(studio_ai.reachable("", url), "no key")
+        self.assertEqual(studio_ai.reachable("test-key", "http://127.0.0.1:9"), "no connection")
+
     def test_hidden_people_cannot_be_recognised(self):
         import studio_ai
         from PIL import Image
@@ -476,6 +668,8 @@ class StudioWindowTests(unittest.TestCase):
         for store in (self.app.cues, self.app.positions, self.app.mounts):
             store.clear()
         self.app.history.undo_stack.clear()
+        self.app.cue_stack, self.app.patch.blackout = [], False
+        self.app.effects.load([])
         self.app.studio_layout = studio_layout.empty()
         self.studio = stage_studio.open_studio(self.app)
         self.addCleanup(lambda: self.app.stage_studio and self.studio.close())
@@ -492,6 +686,13 @@ class StudioWindowTests(unittest.TestCase):
             self.assertLess(time.monotonic(), end, "nothing happened: " + self.studio.status.cget("text"))
             self.root.update()
             time.sleep(.01)
+
+    def fresh(self):
+        """Wait for a picture asked for after this moment, not one still on its way."""
+        self.wait(lambda: not self.studio.panes[0].waiting)
+        self.studio.redraw()
+        self.studio.panes[0].image = None
+        self.wait(lambda: self.studio.panes[0].image is not None)
 
     def open(self, path):
         count = len(self.app.studio_layout["photos"])
@@ -543,12 +744,12 @@ class StudioWindowTests(unittest.TestCase):
         self.assertAlmostEqual(self.app.positions["Head 2"][0], 3 / 12, places=2)
         self.assertAlmostEqual(self.app.positions["Head 1"][0], 9 / 12, places=2)
         self.assertEqual({n: dict(v) for n, v in self.app.patch.levels.items()}, levels)
-        self.studio.undo_places()
+        self.studio.undo()
         self.assertEqual((self.app.positions, self.app.mounts), ({}, {}))
 
     def test_playing_a_scene_here_never_touches_the_console(self):
         class On:
-            running = True
+            running, message = True, ""
         self.measured()
         before = self.app.programmer_state()
         saved, self.app.live_output = getattr(self.app, "live_output", None), On()     # even while output is on
@@ -615,8 +816,268 @@ class StudioWindowTests(unittest.TestCase):
             self.studio.draw()
         self.assertEqual(self.studio.worker.next_id, asked)       # a still stage costs nothing
 
-    def test_a_stopped_picture_process_is_told_and_harms_nothing(self):
-        self.studio.worker.process.kill()                          # the worker this test started
+    def test_undo_and_redo_cover_marks_zones_and_cues(self):
+        self.measured()
+        corners = [tuple(c) for c in self.studio.photo["corners"]]
+        self.studio.restart()
+        self.assertIsNone(self.studio.stage)
+        self.studio.undo()
+        self.assertEqual([tuple(c) for c in self.studio.photo["corners"]], corners)
+        self.assertIsNotNone(self.studio.stage)
+        self.studio.set_mode("zone")
+        self.click((6, 2, 0))
+        self.studio.undo()
+        self.assertEqual(self.app.studio_layout["zones"], [])
+        self.studio.redo()
+        self.assertEqual(len(self.app.studio_layout["zones"]), 1)
+        self.studio.generate()
+        self.studio.add(self.studio.scenes[0])
+        self.assertEqual(len(self.app.cues), 1)
+        self.studio.undo()
+        self.assertEqual((self.app.cues, len(self.app.studio_layout["zones"])), ({}, 1))
+        self.studio.redo()
+        self.assertEqual(len(self.app.cues), 1)
+        self.studio.undo()
+        self.studio.redo()
+        self.app.edit_show(lambda: self.app.cue_names.update({(1, 0): "Mine"}))        # the operator goes on in the console
+        self.studio.undo()
+        self.assertEqual(self.app.cue_names[(1, 0)], "Mine")                           # their work is not undone from here
+        self.assertIn("Use its own Undo", self.studio.message_text.get())
+
+    def test_everything_found_can_be_corrected_and_comes_back_with_the_show(self):
+        import studio_layout
+        self.measured()
+        self.studio.show_step("Find")
+        self.studio.take_in("Bright spots", [{"kind": "light", "x": x, "y": 300.0, "confidence": .5, "why": "bright"} for x in (300.0, 600.0, 900.0)])
+        one, two, three = self.studio.found
+        self.studio.change_item(one, kind="column")
+        self.studio.drop_item(two)
+        self.studio.link_item(three, "Head 3")
+        self.studio.change_item(three, linked="confirmed", library="Martin MAC Aura")
+        self.studio.item_kind.set("LED wall or screen")
+        self.studio.set_mode("lights")
+        self.click((6, 8, 3))
+        self.assertEqual([i["kind"] for i in self.studio.found], ["column", "light", "LED wall or screen"])
+        pane, k = self.studio.panes[0], self.studio.panes[0].w / 1600
+        box = list(self.studio.found[2]["box"])
+        self.studio.set_mode(None)
+        self.studio.press(tk_event(pane.x + box[2] * k, pane.y + box[3] * k))            # its corner makes it larger
+        self.studio.drag(tk_event(pane.x + (box[2] + 90) * k, pane.y + (box[3] + 40) * k))
+        self.studio.release()
+        self.assertAlmostEqual(self.studio.found[2]["box"][2], box[2] + 90, delta=3)
+        self.assertIn("3 found, 2 wrong, 1 added by you", studio_layout.confidence_words(self.studio.photo)["Bright spots"])
+        self.studio.take_in("Bright spots", [{"kind": "light", "x": 902.0, "y": 301.0, "confidence": .5, "why": "bright"}])
+        self.assertEqual(len(self.studio.found), 3)                                      # checked items stay, doubles are left out
+        self.studio.use_areas()
+        self.assertEqual(self.app.studio_layout["structures"][0]["basis"], "estimated")
+        self.studio.keep(self.studio.scenes[0]) if self.studio.scenes else self.studio.generate()
+        self.studio.keep(self.studio.scenes[0])
+        self.studio.look_from((20, 30), 1.4)
+        with unittest.mock.patch("studio_scene_steps.simpledialog.askstring", return_value="Camera 2"):
+            self.studio.save_view()
+        path = os.path.join(tempfile.mkdtemp(prefix="pulse-studio-saved-"), "show.json")
+        self.app.write_project(path)
+        back = studio_layout.load(path, DIMS, self.app.patch.fixtures)
+        self.assertEqual(back, studio_layout.validate(self.app.studio_layout, DIMS, self.app.patch.fixtures))
+        item = back["photos"][0]["items"][1]
+        self.assertEqual((item["fixture"], item["linked"], item["library"]), ("Head 3", "confirmed", "Martin MAC Aura"))
+        self.assertEqual((back["viewpoints"][0]["name"], len(back["scenes"])), ("Camera 2", 1))
+
+    def test_straightening_a_photo_keeps_every_mark_on_the_same_thing(self):
+        import photo_lens
+        self.measured()
+        before = [photo_lens.original(c, (1600, 1000), 0.0) for c in self.studio.photo["corners"]]
+        self.studio.set_mode("edge")
+        for x in (100, 500, 900, 1500):
+            u, v = photo_lens.original((x, 120), (1600, 1000), .12)
+            pane = self.studio.panes[0]
+            self.studio.press(tk_event(pane.x + u * pane.w / 1600, pane.y + v * pane.w / 1600))
+            self.studio.release()
+        self.studio.straighten()
+        self.assertAlmostEqual(self.studio.photo["bend"], .12, delta=.02)
+        after = [photo_lens.original(c, (1600, 1000), self.studio.photo["bend"]) for c in self.studio.photo["corners"]]
+        self.assertLess(max(math.dist(a, b) for a, b in zip(before, after)), .1)
+        self.studio.panes[0].image = None
+        self.wait(lambda: self.studio.panes[0].image is not None)
+        self.studio.undo()
+        self.assertEqual(self.studio.photo["bend"], 0.0)
+
+    def test_the_floor_from_above_and_the_photos_on_the_3d_stage(self):
+        from PIL import Image, ImageDraw
+        path = os.path.join(self.folder, "marked.png")
+        picture = Image.new("RGB", (1600, 1000), (40, 40, 45))
+        ImageDraw.Draw(picture).polygon([self.see(p) for p in ((8, 1, 0), (11, 1, 0), (11, 3, 0), (8, 3, 0))], fill=(230, 30, 30))
+        picture.save(path)
+        self.open(path)
+        self.measured()
+        pane = self.studio.panes[0]
+        red = lambda x, y: (lambda p: p[0] > 1.6 * p[1])(pane.image.get(int(x), int(y)))
+        self.studio.look_flat("floor")
+        self.fresh()
+        self.assertTrue(red(9.5 / 12 * pane.w, (1 - 2 / 8) * pane.h))
+        self.assertFalse(red(3 / 12 * pane.w, (1 - 2 / 8) * pane.h))
+        self.studio.generate()
+        self.studio.look_from((-20, 40), 1.0)
+        self.studio.set_wear(True)
+        self.app.studio_layout["render"].update(room=1.0, haze=0.0)
+        pane.show(type("Dark", (), {"frame": lambda *_a: {}, "levels": lambda *_a: {}})())
+        self.fresh()
+        self.assertTrue(red(*self.studio.projection(pane)(9.5, 2, 0)))
+        self.assertFalse(red(*self.studio.projection(pane)(3, 2, 0)))
+
+    def test_a_sequence_becomes_cues_that_follow_each_other_in_one_undo_step(self):
+        self.app.cues[(1, 4)] = {n: dict(v) for n, v in self.app.patch.levels.items()}
+        self.app.cue_stack = [(1, 4, 0.0)]
+        self.studio.part.set("Fast praise")
+        self.studio.generate()
+        self.studio.make_sequence(self.studio.scenes[0])
+        self.studio.on_timeline = True
+        steps = len(self.studio.steps)
+        self.studio.play_sequence()
+        shown = self.studio.panes[0].scene
+        self.studio.advance_sequence(self.studio.running[1] + 1000)
+        self.assertIsNot(self.studio.panes[0].scene, shown)
+        before = self.app.programmer_state()
+        self.studio.add_sequence()
+        keys = [(2, i) for i in range(steps)]                         # bank 1 is in use, so bank 2
+        self.assertEqual(sorted(self.app.cues), [(1, 4), *keys], self.studio.message_text.get())
+        self.assertEqual([self.app.cue_timing[k]["follow"] is not None for k in keys], [True] * (steps - 1) + [False])
+        self.assertEqual([e[:2] for e in self.app.cue_stack], [(1, 4), *keys])
+        self.assertTrue(self.app.cue_effects[keys[2]])                 # native effect layers
+        import timeline_model
+        starts = timeline_model.starts(self.app.cue_stack)
+        self.assertEqual(starts, sorted(starts))
+        self.studio.undo()
+        self.assertEqual(self.app.programmer_state(), before)
+
+        class On:
+            running, message = True, ""
+        saved, self.app.live_output = getattr(self.app, "live_output", None), On()
+        try:
+            self.studio.add_sequence()
+            self.studio.hand_over(self.studio.scenes[0])
+        finally:
+            self.app.live_output = saved
+        self.assertEqual(self.app.programmer_state(), before)          # refused as a whole while output is on
+
+    def test_a_scene_goes_to_the_programmer_as_ordinary_values_and_effects(self):
+        before = self.app.programmer_state()
+        self.studio.part.set("Fast praise")
+        self.studio.generate()
+        self.studio.hand_over(self.studio.scenes[0])
+        self.assertEqual(self.app.patch.levels["Head 1"]["Dimmer"], 255)
+        self.assertEqual((self.app.patch.levels["Head 1"]["Pan"], self.app.patch.levels["Head 1"]["Reset"]), (99, 0))
+        self.assertEqual({layer.kind for layer in self.app.effects.layers}, {"movement", "colour"})
+        self.studio.undo()
+        self.assertEqual(self.app.programmer_state()[:3], before[:3])
+
+    def test_the_console_and_its_cues_can_be_looked_at_without_changing_them(self):
+        import studio_scene_steps
+        self.studio.part.set("Worship")
+        self.studio.generate()
+        self.studio.add(self.studio.scenes[0])
+        self.studio.select_photo(None)
+        state = self.app.programmer_state()
+        pane = self.studio.panes[0]
+        for words, key in ((self.studio.cue_words((1, 0)), (1, 0)), (studio_scene_steps.NOW, None)):
+            self.studio.look_at(words, key)
+            pane.image = None
+            self.wait(lambda: pane.image is not None)
+            levels = {n: f[1] for n, f in pane.player.frame(1.0).items()}
+            self.assertAlmostEqual(levels["Head 1"], self.app.cues[(1, 0)]["Head 1"]["Dimmer"] / 255 if key else 40 / 255, delta=.13)
+        self.assertEqual(self.app.programmer_state(), state)
+
+    def test_without_an_answer_from_claude_the_word_rules_step_in_and_say_so(self):
+        answers = []
+        self.studio.keyed = True
+        with unittest.mock.patch.object(self.studio, "key", return_value="k"), \
+                unittest.mock.patch.object(self.studio, "ask", side_effect=lambda op, done, **s: answers.append((op, done, s))):
+            self.studio.brief.set("fast praise")
+            self.studio.suggest_with_claude()
+            op, done, sent = answers.pop()
+            self.assertEqual(op, "scenes")
+            self.assertNotIn("Head", str(sent))                       # no fixture names
+            done({"error": "No connection to Claude."}, b"")
+            self.assertEqual({s.source for s in self.studio.scenes}, {"rules"})
+            self.assertIn("not from AI", self.studio.message_text.get())
+            self.assertIn("Not available", self.studio.service_words())
+            scene = self.studio.scenes[0]
+            self.studio.suggest_with_claude(scene, "Colours")
+            other = {**scene.recipe, "colours": ["#112233", "#445566"], "intensity": 7.0, "movement": 0, "name": "X"}
+            answers.pop()[1]({"recipes": [[other, "calm"]], "model": "claude-opus-5-6"}, b"")
+        new = self.studio.scenes[0]
+        self.assertEqual(new.recipe["colours"], ["#112233", "#445566"])
+        self.assertEqual((new.recipe["intensity"], new.recipe["movement"]), (scene.recipe["intensity"], scene.recipe["movement"]))
+        self.assertEqual(new.source, "claude-opus-5-6")
+
+    def test_poor_photos_are_told_and_lost_ones_harm_nothing(self):
+        from PIL import Image, ImageFilter
+        self.measured()
+        photos = {"dark.png": Image.new("RGB", (900, 600), (3, 3, 3)), "white.png": Image.new("RGB", (900, 600), (252, 252, 252))}
+        noise = Image.fromarray(np.random.default_rng(2).integers(0, 255, (600, 900, 3), "u1"))
+        photos["blur.png"] = noise.filter(ImageFilter.GaussianBlur(25))
+        for (name, picture), words in zip(photos.items(), ("very dark", "very bright", "blurred")):
+            path = os.path.join(self.folder, name)
+            picture.save(path)
+            self.studio.tell("")
+            self.open(path)
+            self.wait(lambda: words in self.studio.message_text.get())
+            self.studio.show_step("Find")
+            for look in (self.studio.find_spots, self.studio.find_shapes):
+                self.studio.tell("")
+                look()
+                self.wait(lambda: "Looking" not in self.studio.message_text.get())
+        tiny, half = os.path.join(self.folder, "tiny.png"), os.path.join(self.folder, "half.jpg")
+        Image.new("RGB", (20, 20)).save(tiny)
+        noise.save(half)
+        with open(half, "rb") as source:
+            data = source.read()
+        with open(half, "wb") as out:
+            out.write(data[:len(data) // 3])                            # a copy that broke off
+        for path in (tiny, half, os.path.join(self.folder, "nowhere.jpg")):
+            count = len(self.app.studio_layout["photos"])
+            with unittest.mock.patch("stage_studio.messagebox.showerror") as shown:
+                self.studio.add_photo(path)
+                self.wait(lambda: shown.called or len(self.app.studio_layout["photos"]) > count)
+                if path != half:                                        # macOS can still read part of a broken photo
+                    self.assertTrue(shown.called)
+        first = self.app.studio_layout["photos"][0]
+        first["path"] = os.path.join(self.folder, "moved-away.png")      # the file is gone since the show was saved
+        self.studio.select_photo(first)
+        self.studio.panes[0].image = None
+        self.wait(lambda: "No such file" in self.studio.status.cget("text") or "read" in self.studio.status.cget("text"))
+        self.studio.select_photo(None)
+        self.studio.panes[0].image = None
+        self.wait(lambda: self.studio.panes[0].image is not None)        # the 3D stage goes on
+
+    def test_every_step_opens_in_every_state(self):
+        self.studio.brief.set("fast praise")
+        self.studio.suggest()
+        self.studio.choose_scene(self.studio.scenes[0])
+        self.studio.make_sequence(self.studio.scenes[0])
+        self.studio.show_step("Photos")
+        self.measured()
+        self.studio.show_step("Scenes")
+        for photo in (self.studio.photo, None):
+            self.studio.select_photo(photo)
+            for step in self.studio.step_buttons:
+                self.studio.show_step(step)
+                self.root.update()
+        self.studio.set_cover(True)
+        self.studio.new_part()
+        self.studio.show_step("Zones")
+        self.root.update()
+
+    def test_a_stopped_picture_process_is_replaced_and_a_broken_one_is_told(self):
+        import stage_studio
+        for _ in range(stage_studio.RESTARTS):
+            old = self.studio.worker
+            old.process.kill()                                     # the worker this test started
+            old.process.wait(5)
+            self.studio.panes[0].image = None
+            self.studio.redraw()
+            self.wait(lambda: self.studio.worker is not old and self.studio.panes[0].image is not None)
+        self.studio.worker.process.kill()
         self.studio.worker.process.wait(5)
         self.studio.redraw()
         self.wait(lambda: "stopped" in self.studio.status.cget("text"))

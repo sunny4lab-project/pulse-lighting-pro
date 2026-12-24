@@ -18,7 +18,8 @@ MODEL = "claude-opus-5-6"
 FALLBACK = "server-side-fallback-2026-07-01"
 MAX_EDGE, MAX_TOKENS = 2576, 4784                  # picture limits of the current models (vision coordinates guide)
 KINDS = ("moving head", "PAR or wash light", "LED bar", "spotlight", "strobe", "other light", "truss or pipe", "stage edge",
-         "pulpit", "choir area", "musicians area", "altar", "screen", "speaker")
+         "LED wall or screen", "riser or platform", "column", "door or window", "curtain", "pulpit", "choir area", "musicians area",
+         "altar", "speaker")
 LIGHTS = KINDS[:6]
 
 
@@ -94,6 +95,29 @@ def people(picture):
     return found
 
 
+def vision_available():
+    import importlib.util
+    return importlib.util.find_spec("Vision") is not None
+
+
+def labels(picture, most=8):
+    """[(word, confidence)] Apple's Vision model gives the whole photo. Used only to warn when it does not look like a stage."""
+    try:
+        import Vision
+        from Foundation import NSData
+    except ImportError as error:
+        raise AIError("Needs a Mac with Apple's Vision model.") from error
+    out = io.BytesIO()
+    picture.convert("RGB").save(out, "PNG")
+    handler = Vision.VNImageRequestHandler.alloc().initWithData_options_(NSData.dataWithBytes_length_(out.getvalue(), len(out.getvalue())), None)
+    request = Vision.VNClassifyImageRequest.alloc().init()
+    done, error = handler.performRequests_error_([request], None)
+    if not done:
+        raise AIError(f"Apple's Vision model could not read the photo ({error}).")
+    seen = sorted(((str(r.identifier()), round(float(r.confidence()), 3)) for r in request.results() or []), key=lambda r: -r[1])
+    return seen[:most]
+
+
 def hide(picture, boxes):
     """The picture with every box blurred beyond recognition."""
     from PIL import ImageFilter
@@ -110,14 +134,37 @@ def hide(picture, boxes):
 
 # ----- Claude -----------------------------------------------------------------------------------------------------------
 
-def _ask(content, schema, key, system, base_url=None):
+def _client(key, base_url, timeout):
     try:
         import anthropic
     except ImportError as error:
         raise AIError("This build does not include the Claude connection.") from error
     if not key:
         raise AIError("Add a Claude API key first.")
-    client = anthropic.Anthropic(api_key=key, timeout=120.0, max_retries=1, **({"base_url": base_url} if base_url else {}))
+    return anthropic, anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=1, **({"base_url": base_url} if base_url else {}))
+
+
+def reachable(key, base_url=None):
+    """"works", or why not, in words. Asks only whether the model may be used: free, and nothing of the show is sent."""
+    try:
+        anthropic, client = _client(key, base_url, 15.0)
+    except AIError as error:
+        return "no key" if "key" in str(error) else str(error)
+    try:
+        client.models.retrieve(MODEL)
+        return "works"
+    except anthropic.AuthenticationError:
+        return "the key was not accepted"
+    except (anthropic.PermissionDeniedError, anthropic.NotFoundError):
+        return "this key may not use the model"
+    except anthropic.APIConnectionError:
+        return "no connection"
+    except anthropic.APIStatusError as error:
+        return f"not available now (error {error.status_code})"
+
+
+def _ask(content, schema, key, system, base_url=None):
+    anthropic, client = _client(key, base_url, 120.0)
     try:
         answer = client.beta.messages.create(model=MODEL, max_tokens=16000, betas=[FALLBACK], fallbacks="default", system=system,
                                              output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
@@ -151,7 +198,8 @@ def see(picture, key, base_url=None):
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                      "data": base64.standard_b64encode(out.getvalue()).decode("ascii")}},
         {"type": "text", "text": f"This is a photo of a church stage, {size[0]} x {size[1]} pixels. List the lighting fixtures, "
-         "trusses, stage edges and areas you can actually see, each with a box in absolute pixel coordinates of this picture "
+         "trusses, stage edges, LED walls, risers, architectural features and areas you can actually see, each with a box in absolute "
+         "pixel coordinates of this picture "
          "(origin at the top left). Give one entry per fixture. State a maker or model only if you can read or clearly recognise "
          "it. Use low confidence for anything uncertain, and leave out what you cannot see."}], SEE, key,
         "You help a lighting operator mark up a stage photo. An operator checks every item, so a missing item is better than an "
@@ -169,14 +217,25 @@ def see(picture, key, base_url=None):
     return found, model
 
 
-def scenes(request, zones, groups, key, base_url=None):
-    """Three recipes from Claude for a sentence. It learns the request, zone kinds and how many lights there are; no names."""
+def scenes(request, zones, groups, key, base_url=None, facts="", current=None, only=None):
+    """Three recipes from Claude for a sentence. It learns the request, zone kinds and what kind of lights there are; no names.
+
+    ``current``: a recipe to change rather than start anew; ``only``: the one side of it ("Colours", "Movement",
+    "Brightness") that may change. The caller puts every other setting back, whatever the model answers."""
+    more = f"\nThe rig: {str(facts)[:600]}\n" if facts else ""
+    if current:
+        shown = {k: current[k] for k in ("name", "colours", "intensity", "movement", "colour_motion", "breathing", "fade", "symmetry",
+                                         "grouping")}
+        more += f"\nChange this scene instead of starting anew: {json.dumps(shown)}\n"
+        if only:
+            more += f"Change only its {only.lower()}; keep every other setting exactly.\n"
     data, model = _ask(
         f"Request from the operator: {str(request)[:400]}\n\nThe stage has {sum(groups)} lights in {len(groups)} groups. Zones with "
-        f"lights chosen: {', '.join(zones) or 'none'}. Suggest three different scenes.\n\ncolours: one or two, as #rrggbb. "
+        f"lights chosen: {', '.join(zones) or 'none'}. Suggest three different scenes.\n{more}\ncolours: one or two, as #rrggbb. "
         "intensity: percent. movement: 0 still, 1 slow, 2 medium, 3 lively. colour_motion: 0 none, 1 slow, 2 lively. fade: seconds. "
         "keep_zone: only one of the zones listed, to keep it lit while the rest follows the scene, otherwise empty. "
-        "why: one short sentence a volunteer understands.", RECIPES, key,
+        "why: the purpose of the scene in one short sentence a volunteer understands: what people should feel or see, and how the "
+        "light does that. Choose colours that go together, and keep faces fit for cameras.", RECIPES, key,
         "You suggest lighting scenes for a church service to a volunteer operator, who reviews them before use. Keep people who "
         "speak in near-white light. Never suggest strobing or fast flashing.", base_url)
     recipes = []

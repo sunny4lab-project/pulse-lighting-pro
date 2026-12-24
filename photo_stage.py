@@ -89,6 +89,15 @@ class PhotoStage:
                              [self._x[1] - v * self._x[2], self._y[1] - v * self._y[2]]],
                             [u * c[2] - c[0], v * c[2] - c[1]]))
 
+    def on_wall(self, u, v, axis, value):
+        """(x, y, z) in metres of something seen at (u, v) on an upright plane: axis 1 the back wall (y), axis 0 a side (x)."""
+        u, v = u / self.scale, v / self.scale
+        c = [(self._x, self._y)[axis][i] * value + self._one[i] for i in range(3)]
+        other = (self._y, self._x)[axis]
+        along, z = _solve([[other[0] - u * other[2], self._z[0] - u * self._z[2]],
+                           [other[1] - v * other[2], self._z[1] - v * self._z[2]]], [u * c[2] - c[0], v * c[2] - c[1]])
+        return (along, value, z) if axis == 1 else (value, along, z)
+
     def matrix(self):
         """The camera as a 3 x 4 matrix, metres to photo pixels (for stage_render.View)."""
         s = self.scale
