@@ -98,6 +98,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         os.replace(tmp,path)
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
+    import leftovers
+    leftovers.clean(directory)              # what a killed earlier run left unfinished
 
 def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
               include_cue_names=False, include_integration_routes=False, include_stage_views=False,

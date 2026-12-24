@@ -137,7 +137,7 @@ class BlackoutKeepsTheScheduleTests(unittest.TestCase):
         last=[None]
         original=session.timing.record
         def record(now=None,routes=()):
-            stamp=time.monotonic()
+            stamp=time.perf_counter()
             if last[0] is not None:
                 gaps.append(stamp-last[0])
             last[0]=stamp
@@ -153,5 +153,12 @@ class BlackoutKeepsTheScheduleTests(unittest.TestCase):
             time.sleep(.2)
         finally:
             session.close()
-        self.assertEqual(session.timing.late,0)
-        self.assertLess(max(gaps),.06)
+        # On a failure, say how this computer wakes a bare timer with none of the console's code running.
+        bare=[]
+        for _ in range(20):
+            before=time.perf_counter()
+            Event().wait(.04)
+            bare.append(round((time.perf_counter()-before)*1000))
+        report=f"gaps {[round(gap*1000) for gap in gaps]} ms; a bare 40 ms wait here takes {sorted(bare)} ms"
+        self.assertEqual(session.timing.late,0,report)
+        self.assertLess(max(gaps),.06,report)

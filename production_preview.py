@@ -97,13 +97,16 @@ class OutputPlan:
 
 class SimulatedOutput:
     """Scheduled packet exercise with a single-use arm, safe states and watchdog."""
-    def __init__(self,plan,refresh_hz=25,watchdog=.5,*,clock=time.monotonic):
+    def __init__(self,plan,refresh_hz=25,watchdog=.5,*,clock=None):
         if not 5<=refresh_hz<=40 or not .1<=watchdog<=5:
             raise ValueError("Unsupported simulation timing")
         self.plan=plan
         self.interval=1/refresh_hz
         self.watchdog=watchdog
-        self._clock=clock
+        # The heartbeat is stamped with time.monotonic. Frames are paced and measured with perf_counter: on Windows
+        # monotonic moves in steps of 16 ms, so frames came alternately 31 and 47 ms apart.
+        self._clock=clock or time.monotonic
+        self._pace=clock or time.perf_counter
         self.receivers=SimulatedReceivers()
         self.usb_packets={}
         self._lock=Lock()
@@ -116,7 +119,7 @@ class SimulatedOutput:
         self.fault=None
         self.frames_sent=0
         from output_stats import FrameTiming
-        self.timing=FrameTiming(self.interval,clock=clock)
+        self.timing=FrameTiming(self.interval,clock=self._pace)
 
     def arm(self,*,confirm_simulated=False):
         with self._lock:
@@ -167,7 +170,7 @@ class SimulatedOutput:
         # spent writing or waiting for the interpreter does not slow the refresh rate down.
         import output_scheduling
         self.thread_priority=output_scheduling.boost_output_thread()
-        next_at=self._clock()
+        next_at=self._pace()
         early=False
         try:
             while not self._stop.is_set():
@@ -186,9 +189,9 @@ class SimulatedOutput:
                 # it is not ~75 ms late (found by the service rehearsal: one late frame per blackout).
                 if not early:
                     next_at+=self.interval
-                delay=next_at-self._clock()
+                delay=next_at-self._pace()
                 if delay< -self.interval:
-                    next_at=self._clock()      # fell more than a frame behind: resynchronise, do not burst
+                    next_at=self._pace()      # fell more than a frame behind: resynchronise, do not burst
                     delay=0
                 early=self._wake.wait(max(0,delay))
         except (OSError,ValueError,TimeoutError) as exc:

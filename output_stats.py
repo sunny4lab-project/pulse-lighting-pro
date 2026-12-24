@@ -22,7 +22,7 @@ WINDOW = 200
 
 
 class FrameTiming:
-    def __init__(self, interval, clock=time.monotonic, window=WINDOW):
+    def __init__(self, interval, clock=time.perf_counter, window=WINDOW):
         self.target = float(interval)
         self.clock = clock
         self._lock = Lock()

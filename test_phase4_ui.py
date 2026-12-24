@@ -9,6 +9,7 @@ import tempfile
 import tkinter as tk
 from tkinter import ttk
 import unittest
+import unittest.mock
 from unittest import mock
 
 from enterprise_controls import tile_name
@@ -172,6 +173,33 @@ class ConsoleLayoutTests(unittest.TestCase):
             self.assertTrue(app.programmer_heading.winfo_manager())
             self.assertTrue(all(parts[p].winfo_manager() for p in ("design", "grid", "fit")))
             self.assertTrue(all(button.winfo_manager() for button in panels.view_zoom))
+
+    def test_a_narrow_stage_pane_keeps_every_key_in_a_menu(self):
+        """200 % text on 1280 x 720: zoom, grid and stage design used to be missing from the Programmer."""
+        app = self.app
+        panels, parts = app.visualizer_panels, app.stage_toolbar_parts
+        app.select_workspace("Enterprise programmer", "Programmer")
+        opened = []
+        with unittest.mock.patch("tkinter.Menu.tk_popup", lambda menu, *_: opened.append(menu)):
+            for tiny in (2, 1):
+                panels.tiny = tiny
+                panels.arrange_toolbar(False)
+                self.assertTrue(panels.more.winfo_manager())
+                panels.more.open_menu()
+                menu = opened[-1]
+                labels = {menu.entrycget(i, "label"): i for i in range(menu.index("end") + 1) if menu.type(i) == "command"}
+                self.assertLessEqual({"Fit stage", "Zoom in", "Zoom out", "Stage design…"}, set(labels))
+                grid, zoom = app.stage_grid.get(), app.stage_zoom
+                menu.invoke(labels["Hide grid" if grid else "Show grid"])
+                menu.invoke(labels["Zoom in"])
+                self.assertEqual(app.stage_grid.get(), not grid)
+                self.assertGreater(app.stage_zoom, zoom)
+                menu.invoke(labels["Fit stage"])
+                app.stage_grid.set(grid)
+        panels.tiny = 0
+        panels.arrange_toolbar(False)
+        self.assertFalse(panels.more.winfo_manager())
+        self.assertTrue(all(parts[p].winfo_manager() for p in ("design", "grid", "fit")))
 
     def test_an_active_key_is_as_large_as_its_neighbours(self):
         sizes = set()

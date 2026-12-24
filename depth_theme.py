@@ -6,6 +6,7 @@ draws the same images again. Corners are anti-aliased against the surface they s
 
 The module keeps its name: it replaced an earlier bevelled look.
 """
+import functools
 import math
 import tkinter as tk
 from tkinter import ttk
@@ -25,6 +26,7 @@ def _hex(rgb):
     return "#%02x%02x%02x" % tuple(max(0, min(255, round(c))) for c in rgb)
 
 
+@functools.lru_cache(maxsize=8192)
 def mix(a, b, t):
     return _hex(tuple(x + (y - x) * t for x, y in zip(_rgb(a), _rgb(b))))
 
@@ -47,21 +49,34 @@ def _coverage(x, y, width, height, radius):
     return hits / 16
 
 
+# A theme change draws about 300 pictures again. Their shapes never change, only the colours, so each shape is worked out
+# once (working them all out again was nine tenths of the pause a theme change made).
+@functools.lru_cache(maxsize=256)
+def _rounded_shape(width, height, radius, line):
+    """Rows of (coverage of the whole shape, coverage of its inside)."""
+    return tuple(tuple(
+        (_coverage(x, y, width, height, radius),
+         _coverage(x - line, y - line, width - 2 * line, height - 2 * line, max(0, radius - line))
+         if line <= x < width - line and line <= y < height - line else 0.0)
+        for x in range(width)) for y in range(height))
+
+
 def rounded_pixels(fill, border, backdrop, *, width=SIZE, height=SIZE, radius=6, line=1, clear=True):
     """Rows of colours for a rounded surface with an outline; None = transparent (outside the corner)."""
+    known = {}
+
+    def colour_of(outer, inner):
+        if outer == 0:
+            return None if clear else backdrop
+        colour = mix(border, fill, inner)
+        return colour if outer == 1 else mix(backdrop, colour, outer)
     rows = []
-    for y in range(height):
+    for shape in _rounded_shape(width, height, radius, line):
         row = []
-        for x in range(width):
-            outer = _coverage(x, y, width, height, radius)
-            if outer == 0:
-                row.append(None if clear else backdrop)
-                continue
-            inside = line <= x < width - line and line <= y < height - line
-            inner = _coverage(x - line, y - line, width - 2 * line, height - 2 * line, max(0, radius - line)) \
-                if inside else 0.0
-            colour = mix(border, fill, inner)
-            row.append(colour if outer == 1 else mix(backdrop, colour, outer))
+        for part in shape:
+            if part not in known:
+                known[part] = colour_of(*part)
+            row.append(known[part])
         rows.append(row)
     return rows
 
@@ -332,16 +347,28 @@ def _segment_distance(px_, py, a, b):
     return math.hypot(px_ - ax - t * dx, py - ay - t * dy)
 
 
-def _stroke(rows, lines, colour, width):
-    """Draw anti-aliased round-ended lines onto rows of colours (None = clear)."""
-    half = width / 2
-    for y, row in enumerate(rows):
-        for x, under in enumerate(row):
+@functools.lru_cache(maxsize=512)
+def _stroke_shape(width, height, lines, thickness):
+    """(x, y, coverage) of every pixel the lines touch."""
+    half, touched = thickness / 2, []
+    for y in range(height):
+        for x in range(width):
             near = min(_segment_distance(x + .5, y + .5, a, b) for line in lines for a, b in zip(line, line[1:]))
             cover = max(0, min(1, half + .5 - near))
             if cover > 0:
-                row[x] = colour if under is None and cover > .85 else mix(under or colour, colour, cover) if under else \
-                    (colour if cover > .5 else None)
+                touched.append((x, y, cover))
+    return tuple(touched)
+
+
+def _stroke(rows, lines, colour, width):
+    """Draw anti-aliased round-ended lines onto rows of colours (None = clear)."""
+    lines = tuple(tuple(tuple(point) for point in line) for line in lines)
+    for x, y, cover in _stroke_shape(len(rows[0]), len(rows), lines, width):
+        under = rows[y][x]
+        if under:
+            rows[y][x] = mix(under, colour, cover)
+        else:
+            rows[y][x] = colour if cover > .5 else None
 
 
 def line_picture(master, size, lines, colour="muted", width=1.3, backdrop=None, scale=1.0):
