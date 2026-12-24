@@ -15,7 +15,8 @@ from dynamic_cues import validate_effect
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
-              effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, service=None, backup=False):
+              effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, service=None, backup=False,
+              studio=None):
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -47,6 +48,12 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         from position_presets import validate_targets
         data["stage"]["targets"] = {name: list(point) for name, point in
                                     validate_targets(stage_targets, stage_dimensions).items()}
+    if studio:
+        import studio_layout
+        if not studio_layout.is_empty(studio):          # Stage Studio marks and zones; older versions read past them
+            kept = studio_layout.for_saving(studio, stage_dimensions, patch.fixtures)
+            if kept:
+                data["stage"]["studio"] = kept
     if effects:
         data["effects"] = validate_effect_layers(effects, patch)
     if timeline_settings:

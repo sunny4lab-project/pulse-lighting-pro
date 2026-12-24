@@ -16,6 +16,7 @@ from effect_layers import EffectLayer, KIND_OF
 # The fastest a suggested effect may run (cycles per second): photosensitive viewers, and heads over people.
 FASTEST = {"movement": .5, "colour": 1.0, "intensity": 1.0}
 ATTRIBUTES = {"Dimmer", "Red", "Green", "Blue", "White"}
+NEEDS = {"movement": ("Pan", "Tilt"), "colour": ("Red", "Green", "Blue"), "intensity": ("Dimmer",)}
 
 
 class ProposalError(ValueError):
@@ -52,7 +53,11 @@ class Scene:
     look: dict                      # a service_template look
     effects: list = field(default_factory=list)     # [{"shape", "rate", "depth", "spread", "colors"}]
     reasons: list = field(default_factory=list)     # why, in the operator's words
-    source: str = "rules"
+    source: str = "rules"           # "rules", or the name of the AI model that wrote the recipe
+    parts: list = field(default_factory=list)       # [{"names", "colour", "intensity"}] lights that differ from the look
+    still: list = field(default_factory=list)       # lights no effect may touch
+    order: list = field(default_factory=list)       # lights from stage left to right, for effects that travel
+    recipe: dict = None                             # what it was made from (scene_suggest.py), to edit it again
 
     def checked(self):
         """A validated copy; raises ProposalError. Every suggestion passes here, whoever made it."""
@@ -76,7 +81,36 @@ class Scene:
             except (TypeError, ValueError) as error:
                 raise ProposalError(f"{item['shape']}: {error}") from error
             effects.append(dict(item))
-        return Scene(look, effects, [str(r)[:160] for r in self.reasons][:8], self.source)
+        parts = []
+        if len(self.parts) > 512:
+            raise ProposalError("Too many separate lights in one suggestion")
+        for part in self.parts:
+            if set(part) - {"names", "colour", "intensity"} or not part.get("names"):
+                raise ProposalError("A part of the scene is damaged")
+            try:
+                piece = service_template.validate_look({"name": look["name"], "colour": part.get("colour"),
+                                                        "intensity": part.get("intensity")})
+            except ValueError as error:
+                raise ProposalError(str(error)) from error
+            parts.append({"names": [str(n) for n in part["names"]], "colour": piece["colour"], "intensity": piece["intensity"]})
+        return Scene(look, effects, [str(r)[:160] for r in self.reasons][:8], self.source, parts, list(self.still),
+                     list(self.order), self.recipe)
+
+    def values(self, name, levels):
+        """The channel values this scene sets on one light (never a service channel)."""
+        look = dict(self.look)
+        for part in self.parts:
+            if name in part["names"]:
+                look.update({k: part[k] for k in ("colour", "intensity") if part[k] is not None})
+        values = service_template.look_values(look, levels)
+        if not set(values) <= ATTRIBUTES:
+            raise ProposalError(f"A suggestion may not set {sorted(set(values) - ATTRIBUTES)}")
+        return values
+
+    def effect_targets(self, shape, fixtures):
+        """Lights an effect of this shape runs on, from left to right where that is known."""
+        order = [n for n in self.order if n in fixtures] + [n for n in fixtures if n not in self.order]
+        return [n for n in order if n not in self.still and all(a in fixtures[n].channels for a in NEEDS[KIND_OF[shape]])]
 
 
 def require_output_off(app):
@@ -94,15 +128,11 @@ def _apply(app, scene):
     app.effects.load([])
     app.transition = app.hold_started = None
     for name, levels in app.patch.levels.items():
-        values = service_template.look_values(look, levels)
-        if not set(values) <= ATTRIBUTES:
-            raise ProposalError(f"A suggestion may not set {sorted(set(values) - ATTRIBUTES)}")
-        levels.update(values)
+        levels.update(scene.values(name, levels))
     if look["position"]:
         service_template.recall_position(app, look["position"])
-    needs = {"movement": ("Pan", "Tilt"), "colour": ("Red", "Green", "Blue"), "intensity": ("Dimmer",)}
     for item in scene.effects:
-        names = [n for n, f in app.patch.fixtures.items() if all(a in f.channels for a in needs[KIND_OF[item["shape"]]])]
+        names = scene.effect_targets(item["shape"], app.patch.fixtures)
         if names:
             app.effects.add(item["shape"], names, name=f"{look['name']} · {item['shape']}",
                             **{k: v for k, v in item.items() if k != "shape"})

@@ -1190,7 +1190,8 @@ class EnterpriseConsole(FullStudio):
                   stage_layers=self.stage_layers,effects=self.effects.to_data(),
                   cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),
                   timeline_settings=dict(self.timeline_settings()),
-                  service=getattr(self,"service_template",None),backup=backup)
+                  service=getattr(self,"service_template",None),backup=backup,
+                  studio=getattr(self,"studio_layout",None))
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -1290,12 +1291,17 @@ class EnterpriseConsole(FullStudio):
                 cue_effects,cue_timing=load_cue_extras(path,cues)
                 from show_project import load_timeline_settings
                 timeline_settings=load_timeline_settings(path)
+                import studio_layout
+                studio_data=studio_layout.load(path,dims,patch.fixtures)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
                 self.stage_screen_image=screen_image
                 self.stage_targets=targets
                 self.stage_layers=layers
+                self.studio_layout=studio_data
+                if getattr(self,"stage_studio",None) is not None:
+                    self.stage_studio.close()              # its photos and zones belong to the show before
                 self.stage_hidden_groups=set()
                 self.inspected_fixture=None
                 self.palettes=palettes
@@ -2332,6 +2338,9 @@ if __name__=="__main__":
         from build_info import build_info
         print(_json.dumps(build_info()))
         raise SystemExit(0)
+    if len(sys.argv)==3 and sys.argv[1]=="--studio-worker":
+        import studio_worker                            # Stage Studio pictures and recognition, in a process of their own
+        raise SystemExit(studio_worker.main(sys.argv[2]))
     if len(sys.argv)==3 and sys.argv[1]=="--gpu-probe":
         gpu_stage.run_probe(sys.argv[2])
         raise SystemExit(0)

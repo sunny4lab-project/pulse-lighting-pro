@@ -149,6 +149,9 @@ def rename_fixture(app, old, new, *, installation_path=None):
         app.palettes = palettes
     for attribute, value in stage.items():
         setattr(app, attribute, value)
+    if getattr(app, "studio_layout", None):
+        import studio_layout
+        studio_layout.rename(app.studio_layout, old, new)
     if hasattr(app, "group_selection"):
         app.group_selection = selection
     if hasattr(app, "cue_effects"):

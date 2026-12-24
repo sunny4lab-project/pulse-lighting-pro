@@ -89,11 +89,37 @@ class PhotoStage:
                              [self._x[1] - v * self._x[2], self._y[1] - v * self._y[2]]],
                             [u * c[2] - c[0], v * c[2] - c[1]]))
 
+    def matrix(self):
+        """The camera as a 3 x 4 matrix, metres to photo pixels (for stage_render.View)."""
+        s = self.scale
+        return [[k * axis[i] for axis in (self._x, self._y, self._z, self._one)] for i, k in enumerate((s, s, 1.0))]
+
     def uncertainty(self, u, v, height, pixels=4):
         """How far (metres) the place moves when the mark is ``pixels`` off: shown beside every suggestion."""
         x, y = self.locate(u, v, height)
         return max(math.dist((x, y), self.locate(u + du, v + dv, height)) for du, dv in
                    ((pixels, 0), (-pixels, 0), (0, pixels), (0, -pixels)))
+
+
+def triangulate(sightings):
+    """((x, y, z), error in metres) of one light seen in two or more measured photos: [(PhotoStage, u, v), ...].
+
+    Two photos from different places do what one cannot: they give the height. The error is how far the photos disagree."""
+    if len(sightings) < 2:
+        raise PhotoError("Mark the same light in two photos taken from different places.")
+    rows, right = [], []
+    for photo, u, v in sightings:
+        p, u, v = photo.matrix(), u, v
+        for row, value in ((p[0], u), (p[1], v)):
+            line = [row[i] - value * p[2][i] for i in range(4)]
+            size = math.sqrt(sum(c * c for c in line[:3])) or 1.0
+            rows.append([c / size for c in line[:3]])
+            right.append(-line[3] / size)
+    point = tuple(_solve(rows, right))
+    error = max(abs(sum(a * b for a, b in zip(row, point)) - r) for row, r in zip(rows, right))
+    if error > .5:
+        raise PhotoError(f"The photos disagree by {error:.1f} m. Check that both marks are on the same light.")
+    return point, error
 
 
 def suggest_placements(photo, sightings, names):
