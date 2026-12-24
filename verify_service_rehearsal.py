@@ -51,6 +51,50 @@ def widget_count(root):
     return count
 
 
+def load_real_show(rig, path):
+    """Open a copy of a saved show in the isolated rig and answer the hold question as the owner did (0)."""
+    import shutil
+    from quick_output import save_hold
+    app = rig.app
+    copy = os.path.join(tempfile.mkdtemp(prefix="pulse-rehearsal-show-"), os.path.basename(path))
+    shutil.copyfile(path, copy)
+    app.set_black(True)
+    app.patch.fixtures.clear()
+    app.restore_project(copy, recovery=False, confirm=False)
+    if not app.patch.fixtures:
+        raise SystemExit(f"The show did not open: {path}")
+    universes = sorted({f.universe for f in app.patch.fixtures.values()})
+    from verify_hardware_output import FakeHardware
+    rig.hardware, rig.universes, rig.heads = FakeHardware(universes), universes, list(app.patch.fixtures)
+    app.hardware = rig.hardware
+    rig.patcher.stop()
+    from unittest import mock
+    rig.patcher = mock.patch("hardware_drivers._open_serial", rig.hardware.open)
+    rig.patcher.start()
+
+    def start():
+        app.set_black(True)
+        app.select_workspace(rig.page, "Hardware")
+        live = app.live_output
+        if not live.start() and live.pending_holds:
+            for item in list(live.pending_holds):
+                save_hold(item["key"], 0, "rehearsal: the owner's recorded value")
+            live.start()
+        if not live.running:
+            raise SystemExit(f"Output did not start: {live.message}")
+        app.set_black(False)
+        rig.run(2.0)
+    rig.start = start
+
+
+def dimmers(rig, app):
+    """What the mock ENTTEC was last told for every dimmer of its universe."""
+    frame = rig.hardware.widgets["mock-enttec"].last or bytes(512)
+    first = min(f.universe for f in app.patch.fixtures.values())
+    return {n: frame[f.address + f.channels["Dimmer"] - 2] for n, f in app.patch.fixtures.items()
+            if f.universe == first and "Dimmer" in f.channels}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--minutes", type=float, default=150)
@@ -58,6 +102,10 @@ def main():
     parser.add_argument("--json")
     parser.add_argument("--fault-every", type=float, default=0,
                         help="minutes between simulated USB unplug / replug faults (0: none)")
+    parser.add_argument("--show", help="rehearse a COPY of this show (its fixtures, cues, fades and effects) instead of a made-up rig")
+    parser.add_argument("--profiles", help="with --show: the operator's fixture_profiles folder (copied)")
+    parser.add_argument("--window-work", action="store_true",
+                        help="also resize the window and switch workspaces during playback, and blackout in the middle of a fade")
     parser.add_argument("--trace", action="store_true",
                         help="log each late frame and each operator action with its time, to find what lines up")
     args = parser.parse_args()
@@ -66,13 +114,21 @@ def main():
     import service_template as st
     from show_recovery import save_snapshot
 
+    if args.profiles:
+        import shutil
+        shutil.copytree(args.profiles, os.path.join(vho.CONFIG, "PulseLightingPro", "fixture_profiles"), dirs_exist_ok=True)
     rig = vho.Rig(args.fixtures)
     app, root = rig.app, rig.root
+    if args.show:
+        load_real_show(rig, args.show)
+        args.fixtures = len(app.patch.fixtures)
     folder = tempfile.mkdtemp(prefix="pulse-rehearsal-")
     show = os.path.join(folder, "Rehearsal.json")
     names = list(app.patch.fixtures)
     template = st.defaults()
     keys = st.cue_slots(len(template["segments"]))
+    if args.show:
+        keys = []                                # the show brings its own cues, fades and effects
     # The service order as cues (recorded in this temporary rig only).
     for key, look in zip(keys, template["segments"]):
         for name in names:
@@ -82,7 +138,9 @@ def main():
         app.cue_timing[key] = {"fade_in": min(look["fade"], 2.0), "fade_out": min(look["fade"], 2.0)}
     app.write_project(show)
     app.autosave_project = show
-    app.groups.configure(values=["All", "Front", "Rear"])
+    if not args.show:
+        app.groups.configure(values=["All", "Front", "Rear"])
+    masters = sorted({f.group for f in app.patch.fixtures.values()}) if args.show else ["Front"]
     port = app.osc_input.start(0)
     sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
@@ -118,6 +176,10 @@ def main():
 
     actions = ("go", "look", "go", "effect", "group", "go", "remote", "blackout", "go", "hold",
                "look", "previous", "remote_cue", "stop_effects", "go", "master")
+    if args.window_work:
+        actions += ("resize", "workspace", "go", "fade_blackout", "workspace", "resize", "go", "layers")
+    pages = list(app.nav_buttons)
+    sizes = ("1280x720", "1536x960", "1366x768", "1776x1000")
 
     def act():
         step = state["step"]
@@ -151,7 +213,7 @@ def main():
             elif kind == "stop_effects":
                 st.apply_look(app, next(l for l in looks if l["name"] == "Static look"))
             elif kind == "group":
-                app.group_masters["Front"] = (0, 50, 100)[step % 3]
+                app.group_masters[masters[step % len(masters)]] = (0, 50, 100)[step % 3]
             elif kind == "master":
                 app.master.set((100, 80, 100, 60)[step % 4])
             elif kind == "blackout":
@@ -173,6 +235,33 @@ def main():
                         app.set_black(False)
                         state["blackout_pending"] = False
                 root.after(1500, check_and_restore)
+            elif kind == "resize":
+                root.geometry(sizes[step % len(sizes)] + "+0+0")
+            elif kind == "workspace":
+                app.select_mode("Live") if step % 5 == 0 else app.nav_buttons[pages[step % len(pages)]].invoke()
+            elif kind == "layers":                    # movement, colour and intensity at the same time
+                for shape, rate, depth in (("Wave", .15, 15), ("Color Wave", .1, 60), ("Pulse", .1, 25)):
+                    app.effects.add(shape, names, rate=rate, depth=depth)
+                while len(app.effects.layers) > 5:
+                    app.effects.remove(app.effects.layers[0].id)
+            elif kind == "fade_blackout":             # blackout while a cue fades: dark at once, and it stays dark
+                app.go_next_cue()
+                state["blackout_pending"] = True
+
+                def mid_fade():
+                    app.set_black(True)
+                    state["blackout_checks"] += 1
+                    state["counts"]["blackout_mid_fade"] = state["counts"].get("blackout_mid_fade", 0) + 1
+                    root.after(250, after_blackout)
+
+                def after_blackout():
+                    lit = [n for n, value in dimmers(rig, app).items() if value]
+                    if not live.running or not app.patch.blackout or lit:
+                        state["blackout_failures"] += 1
+                        state["errors"].append(f"blackout in a fade left light on {lit[:3]}")
+                    app.set_black(False)
+                    state["blackout_pending"] = False
+                root.after(500, mid_fade)
             elif kind == "remote":
                 sender.sendto(osc("/pulse/master/90"), ("127.0.0.1", port))
             elif kind == "remote_cue":

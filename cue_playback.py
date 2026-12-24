@@ -50,16 +50,57 @@ def timing_for(app, key):
     return fade_in, fade_out, timing.get("delay") or 0.0, timing.get("follow")
 
 
+def edit_begins(app):
+    """A hand edit is about to change values. A cue fade that is running, or held, goes on (hold_in_fade keeps the
+    edited values out of it); a hold with nothing left to hold ends."""
+    if app.transition is None:
+        app.hold_started = None
+
+
+def with_fine(levels, keys):
+    chosen = {key for key in keys if key in levels}
+    for coarse, fine in (("Pan", "PanFine"), ("Tilt", "TiltFine"), ("Dimmer", "DimmerFine")):
+        if coarse in chosen and fine in levels:
+            chosen.add(fine)
+    return chosen
+
+
+def hold_in_fade(app, names, keys):
+    """Hand-set values stay exactly as set for the rest of a running fade; every other value finishes it."""
+    if app.transition is None:
+        return
+    start, fade_in, fade_out, initial, target = app.transition
+    initial, target = dict(initial), dict(target)
+    for name in names:
+        levels = app.patch.levels.get(name)
+        if levels is None:
+            continue
+        held = {key: levels[key] for key in with_fine(levels, keys)}
+        for side in (initial, target):
+            if name in side:
+                side[name] = {**side[name], **held}
+    app.transition = (start, fade_in, fade_out, initial, target)
+
+
+def settled_levels(app):
+    """The fixture values once a running fade has finished (what undo and Release work from, never a half-faded look)."""
+    levels = {name: dict(values) for name, values in app.patch.levels.items()}
+    if app.transition is not None:
+        for name, values in app.transition[4].items():
+            if name in levels:
+                levels[name].update({key: value for key, value in values.items() if key in levels[name]})
+    return levels
+
+
 def mark_overrides(app, names, keys):
-    """Record hand-set attributes (only those the fixtures have)."""
+    """Record hand-set attributes (only those the fixtures have), and keep them out of a running fade."""
     marks = app.manual_overrides
+    names, keys = tuple(names), tuple(keys)
+    hold_in_fade(app, names, keys)
     for name in names:
         levels = app.patch.levels.get(name)
         if levels is not None:
-            chosen = {key for key in keys if key in levels}
-            for coarse, fine in (("Pan", "PanFine"), ("Tilt", "TiltFine"), ("Dimmer", "DimmerFine")):
-                if coarse in chosen and fine in levels:
-                    chosen.add(fine)
+            chosen = with_fine(levels, keys)
             if chosen:
                 marks.setdefault(name, set()).update(chosen)
 

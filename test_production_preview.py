@@ -127,7 +127,11 @@ class ProductionPreviewTests(unittest.TestCase):
 class BlackoutKeepsTheScheduleTests(unittest.TestCase):
     def test_a_blackout_frame_does_not_make_the_next_frame_late(self):
         """Blackout sends the safe frame at once; the regular frame after it stays on schedule
-        (before the fix each blackout left a ~75 ms gap, counted as one late frame)."""
+        (before the fix each blackout left a ~75 ms gap, counted as one late frame). With the timers and priority the
+        console switches on for output (settle_memory): without them a busy or virtual computer rounds every wait up."""
+        import output_scheduling
+        output_scheduling.begin_output()
+        self.addCleanup(output_scheduling.end_output)
         session=SimulatedOutput(OutputPlan([ENTRY]),refresh_hz=25,watchdog=2)
         gaps=[]
         last=[None]

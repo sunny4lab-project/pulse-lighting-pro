@@ -774,14 +774,13 @@ class EnterpriseConsole(FullStudio):
         if not any(key in self.patch.levels[name] for name in names for key in values):
             return
         before=self.programmer_state()
+        import cue_playback
         self.dynamic_playback=None
-        self.transition=None
-        self.hold_started=None
+        cue_playback.edit_begins(self)
         for axis in ("Pan","Tilt"):
             if axis in values:
                 set_position(self.patch,names,axis,values[axis],self.movement_limits)
         set_attributes(self.patch,names,{key:value for key,value in values.items() if key not in ("Pan","Tilt")})
-        import cue_playback
         cue_playback.mark_overrides(self,names,values)
         self.history.record(before,self.programmer_state())
         self.refresh_table()
@@ -791,14 +790,13 @@ class EnterpriseConsole(FullStudio):
         if not self.command_allowed("play"):
             return
         before=self.programmer_state()
+        import cue_playback
         self.dynamic_playback=None
-        self.transition=None
-        self.hold_started=None
+        cue_playback.edit_begins(self)
         for name,(pan,tilt) in values.items():
             if name in self.patch.fixtures:
                 set_position(self.patch,[name],"Pan",pan,self.movement_limits)
                 set_position(self.patch,[name],"Tilt",tilt,self.movement_limits)
-        import cue_playback
         cue_playback.mark_overrides(self,list(values),("Pan","Tilt"))
         self.history.record(before,self.programmer_state())
         self.refresh_table()
@@ -811,8 +809,9 @@ class EnterpriseConsole(FullStudio):
         if not rows or not self.command_allowed("play"):
             return []
         before=self.programmer_state()
-        self.dynamic_playback=self.transition=self.hold_started=None
         import cue_playback
+        self.dynamic_playback=None
+        cue_playback.edit_begins(self)
         for fixture,values in rows.items():
             for axis in ("Pan","Tilt"):
                 if axis in values:
@@ -836,7 +835,8 @@ class EnterpriseConsole(FullStudio):
         return self.patch.group(self.target.get())
     def programmer_state(self):
         from programmer import ShowSnapshot
-        return ({name:dict(values) for name,values in self.patch.levels.items()},dict(self.group_masters),
+        import cue_playback
+        return (cue_playback.settled_levels(self),dict(self.group_masters),
                 self.effects.to_data(),
                 ShowSnapshot(self.cues,self.cue_effects,self.cue_timing,self.cue_names,self.cue_stack,
                              self.timeline_settings()))
@@ -1589,7 +1589,7 @@ class EnterpriseConsole(FullStudio):
             self.fade_seconds.get(),self.fade_out_seconds.get(),0,None)
         before=self.programmer_state()
         current={n:dict(v) for n,v in self.patch.levels.items()}
-        target={n:dict(v) for n,v in current.items()}
+        target=cue_playback.settled_levels(self)      # a fade still running finishes with it
         for name,keys in held.items():
             for attribute in keys:
                 if attribute in self.cue_baseline.get(name,{}):
@@ -1861,8 +1861,10 @@ class EnterpriseConsole(FullStudio):
                 values=self.palettes.get(args['category'],{}).get(args['name'])
                 if values is not None:
                     before=self.programmer_state()
-                    self.transition=self.hold_started=None
+                    import cue_playback
+                    cue_playback.edit_begins(self)
                     apply_attributes(self.patch,values,self.programmer_targets())
+                    cue_playback.hold_in_fade(self,self.programmer_targets(),{key for row in values.values() for key in row})
                     self.history.record(before,self.programmer_state())
                     self.refresh_table()
             elif action=='effect' and args['name'] in MOVEMENT_PATTERNS:
@@ -1875,12 +1877,16 @@ class EnterpriseConsole(FullStudio):
             elif action=='effect_depth':
                 self.effect_depth.set(round(args['value']*127/100))
             elif action=='attribute' and args['attribute'] in self.patch.levels.get(args['fixture'],{}):
-                self.transition=self.hold_started=None
+                import cue_playback
+                cue_playback.edit_begins(self)
                 self.patch.set_level([args['fixture']],args['attribute'],args['value'])
+                cue_playback.hold_in_fade(self,[args['fixture']],[args['attribute']])
                 self.refresh_table()
             elif action=='intensity' and args['fixture'] in self.patch.fixtures:
-                self.transition=self.hold_started=None
+                import cue_playback
+                cue_playback.edit_begins(self)
                 self.patch.set_level([args['fixture']],"Dimmer",args['value'])
+                cue_playback.hold_in_fade(self,[args['fixture']],["Dimmer"])
                 self.refresh_table()
     def clear_integration_events(self):
         list(self.commands.drain(limit=256))

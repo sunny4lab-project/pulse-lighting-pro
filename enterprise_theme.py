@@ -1279,7 +1279,7 @@ def install_chrome(app, tabs, programmer, collapse):
         # The cue on stage and the next one stay in sight as long as there is room beside the keys.
         shown = 2 if width >= 1130 else 1 if width >= 1000 else 0
         if (compact, shown) != bar_state.get("compact"):
-            bar_state["compact"] = (compact, shown)
+            bar_state["compact"], bar_state["cue_keys"] = (compact, shown), shown
             next_status.pack_forget()
             cue_status.pack_forget()
             if shown == 2:
@@ -1446,8 +1446,15 @@ def install_chrome(app, tabs, programmer, collapse):
         set_segment("routes", "Live" if protocols else "Off",
                     f"{protocols} · Active" if protocols else
                     f"{assigned} route{'s' if assigned != 1 else ''} assigned" if assigned else "No output routes")
-        set_segment("universes", "Live" if live else "Off", f"Universes {live} / {len(counts)}")
-        set_segment("fixtures", "Live" if counts else "Off", f"Fixtures {len(app.patch.fixtures)}")
+        if bar_state.get("cue_keys") == 0:
+            # No room for the NOW and NEXT keys (large text on a small screen): the status bar says them instead of
+            # the patch size, which Hardware shows.
+            now_text, next_text = cue_captions(app, 10)
+            set_segment("universes", "Live", now_text)
+            set_segment("fixtures", "Off", next_text)
+        else:
+            set_segment("universes", "Live" if live else "Off", f"Universes {live} / {len(counts)}")
+            set_segment("fixtures", "Live" if counts else "Off", f"Fixtures {len(app.patch.fixtures)}")
         now=time.perf_counter()
         frames=sum(now-stamp<=1 for stamp in app.stage_frames)
         drawn = any(c is not None and c.winfo_ismapped() for c in (app.stage, dashboard, getattr(app, "deck_stage", None)))

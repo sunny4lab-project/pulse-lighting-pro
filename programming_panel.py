@@ -139,10 +139,10 @@ def install_programming(app, tabs):
         values = app.palettes.get(kind.get(), {}).get(title.get().strip())
         if values is not None:
             before = app.programmer_state()
-            app.transition = app.hold_started = None
+            import cue_playback
+            cue_playback.edit_begins(app)
             apply_attributes(app.patch, values, app.programmer_targets())
             if hasattr(app, "manual_overrides"):
-                import cue_playback
                 cue_playback.mark_overrides(app, app.programmer_targets(),
                                             {key for row in values.values() for key in row})
             app.history.record(before, app.programmer_state())
@@ -153,9 +153,11 @@ def install_programming(app, tabs):
             color, _ = colorchooser.askcolor(parent=app.r)
         if color is not None:
             before = app.programmer_state()
-            app.transition = app.hold_started = None
+            import cue_playback
+            cue_playback.edit_begins(app)
             attrs = dict(zip(("Red", "Green", "Blue"), (round(part) for part in color)))
             apply_attributes(app.patch, {name: attrs for name in app.programmer_targets()})
+            cue_playback.hold_in_fade(app, app.programmer_targets(), attrs)
             app.history.record(before, app.programmer_state())
             app.refresh_table()
 

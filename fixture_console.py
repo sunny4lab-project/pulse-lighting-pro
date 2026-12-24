@@ -550,9 +550,9 @@ def build_fixture_console(page, app, open_patch):
             status_line.configure(text="Select the source fixture first, then the fixtures to copy to.")
             return
         before = app.programmer_state()
-        app.transition = app.hold_started = None
-        selection.copy_values(app.patch, chosen[0], chosen[1:])
         import cue_playback
+        cue_playback.edit_begins(app)
+        selection.copy_values(app.patch, chosen[0], chosen[1:])
         cue_playback.mark_overrides(app, chosen[1:], app.patch.levels[chosen[0]])
         app.history.record(before, app.programmer_state())
         app.refresh_table()
