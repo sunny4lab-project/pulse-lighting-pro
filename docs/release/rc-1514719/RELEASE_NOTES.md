@@ -43,5 +43,5 @@ Show files, fixture profiles, settings and accounts keep their formats. No outpu
 | No-freeze sweep | simulated | 18 of 18, 11,818 steps; longest pause 0.75 s resizing, 1.9 s on a theme or text change |
 | DMX timing, 8 to 1,024 fixtures, quiet and loaded | mock USB, loopback | 0 late, 0 dropped, 0 write errors, longest gap 55.9 ms |
 | Installers: image, signature, revision, 3 starts each; Intel start through Rosetta | packaged | passed |
-| 110-minute service rehearsal | mock USB, loopback | see `REHEARSAL.md` |
+| 110-minute service rehearsal | mock USB, loopback | passed: 164,681 frames, 0 late, 0 dropped, longest gap 43.3 ms, 163 blackout checks and 7 USB unplugs without failure |
 | Physical fixtures, Windows, a real Intel Mac | physical | **not tested** |
