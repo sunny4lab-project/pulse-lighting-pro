@@ -20,8 +20,19 @@ sliders and graphs for every page. Each page's arrangement comes from its own fr
 - Fixtures scrolls sideways at 1280 x 720 with 150 % text.
 - Windows has not been run. Nothing on this branch has been tested on physical fixtures.
 
-## Checks on adf6580 (macOS, from source)
-- Unit tests: 600 run, 588 passed, 12 skipped, 0 failed.
+## Checks (macOS, Apple M4, 23 December 2026)
+- Unit tests: 601 run, 589 passed, 12 skipped, 0 failed (one file rerun on 3b5be75 after a missing test import).
 - 13 check scripts passed (simulated and loopback only): show compatibility, live show, restart, settings, integrations 16/16.
-- No-freeze sweep: 18 of 18, 11,818 steps; longest pause while resizing 0.55 s, on a text-size or theme change 1.8 s.
-- Physically verified: nothing on this branch. No installer has been built from it.
+- No-freeze sweep on adf6580: 18 of 18, 11,818 steps; longest pause while resizing 0.55 s, on a text-size or theme
+  change 1.8 s. Only packaging and the USB listing changed afterwards.
+- DMX timing from the preview build (mock USB, loopback), 8 to 1,024 fixtures: 0 late, 0 write errors, longest gap 55.5 ms.
+- Listing USB devices paused every thread for 20-37 ms each 16 s (fork). Fixed; the earlier versions have the shorter form.
+- The 110-minute rehearsal was not repeated on this branch.
+- Physically verified: nothing on this branch.
+
+## Preview installer
+`PulseLightingPro-macOS-PREVIEW-3b5be75.dmg`, built with `PREVIEW=1 packaging/build_local_macos.sh`, SHA-256
+`4c2ff171a9488ef25286afbc6dc15c6ad9915df4101f09ce5cdc8e2e1d99afdf`.
+A separate app, "Pulse Lighting Pro Preview", with its own identifier and settings folder. Ad-hoc signed, Apple Silicon.
+
+**No merge, release or acceptance before the owner's visual approval and Codex's independent test.**
