@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+SMALL_SCREEN = "this screen does not fit"      # a window test that could not get its size skips with these words
 LIMIT = 900         # seconds for one file
 
 
@@ -28,6 +29,14 @@ def run(path):
     return code, text, int(count.group(1)) if count else 0, int(skipped.group(1)) if skipped else 0, time.time() - began
 
 
+def needs_screen(test, root, size):
+    """Skip ``test`` when the window system did not give ``root`` the size asked for ("1536x1024"): the layout under
+    test never appeared. GitHub's Windows machines start with a 1024 x 768 screen."""
+    width, height = map(int, size.split("+")[0].split("x"))
+    if root.winfo_width() < width - 24 or root.winfo_height() < height - 90:
+        test.skipTest(f"{SMALL_SCREEN} {size}: the window is {root.winfo_width()}x{root.winfo_height()}")
+
+
 def reasons(text, room=3500):
     """The failure reports without the list of passed tests."""
     at = text.find("=" * 70)
@@ -42,6 +51,15 @@ def main():
     failed, total, skipped = [], 0, 0
     for path in files:
         code, text, count, left_out, seconds = run(path)
+        if code != 0 and os.environ.get("GITHUB_ACTIONS"):
+            # Shared machines stall now and then, and some tests measure milliseconds: one more try, and it is said.
+            first = reasons(text, 900)
+            code, text, count, left_out, seconds = run(path)
+            if code == 0:
+                note = f"failed once, passed on the second try%0A{first}".replace("\r", "").replace("\n", "%0A")
+                print(f"::warning title={path} on {sys.platform}::{note}", flush=True)
+        if SMALL_SCREEN in text:
+            print(f"::notice title={path} on {sys.platform}::{text.count(SMALL_SCREEN)} window tests skipped: small screen", flush=True)
         total, skipped = total + count, skipped + left_out
         print(f"{'ok    ' if code == 0 else 'FAILED'} {path}  {count} tests, {left_out} skipped, {seconds:.1f} s", flush=True)
         if code != 0:

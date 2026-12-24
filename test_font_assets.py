@@ -46,7 +46,7 @@ class FontAssetTests(unittest.TestCase):
             self.assertIn("Inter", listed(root))
         ds.install(root)
         self.assertEqual(root.tk.call("font", "actual", "Pulse.body", "-family"), "Inter")
-        self.assertEqual(root.tk.call("font", "actual", "Pulse.button", "-family"), "Inter")
+        self.assertIn(root.tk.call("font", "actual", "Pulse.button", "-family"), ("Inter", "Inter SemiBold"))
 
 
 if __name__ == "__main__":

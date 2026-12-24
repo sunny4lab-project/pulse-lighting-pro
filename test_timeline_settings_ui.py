@@ -77,6 +77,8 @@ class PageTests(unittest.TestCase):
         self.app.select_workspace(page)
         for _ in range(40):
             self.root.update()
+        from run_tests import needs_screen
+        needs_screen(self, self.root, size)
 
     def sequence(self):
         app, page = self.app, self.app.timeline_workspace

@@ -40,6 +40,9 @@ result = {}
 for size, scale in (("1280x720", 200), ("1280x720", 100), ("1920x1080", 100)):
     root.geometry(size + "+0+0"); ds.SYSTEM.set_scale(scale)
     entry = result[f"{size} {scale}"] = {}
+    pump(.5)
+    asked = [int(part) for part in size.split("x")]
+    entry["fits"] = root.winfo_width() >= asked[0] - 24 and root.winfo_height() >= asked[1] - 90
     app.nav_buttons["Effects"].invoke(); pump(1.5)
     keys = dict(zip(("GO", "HOLD", "STOP"), app.program_keys), output=app.output_button, blackout=app.blackout_button)
     entry["program"] = {name: whole(button) for name, button in keys.items()}
@@ -66,6 +69,12 @@ class SmallLayoutTests(unittest.TestCase):
                 raise unittest.SkipTest("no display")
             raise AssertionError(done.stderr[-3000:])
         cls.result = json.loads(line[6:])
+
+    def setUp(self):
+        from run_tests import SMALL_SCREEN
+        small = [where for where, entry in self.result.items() if not entry["fits"]]
+        if small:
+            self.skipTest(f"{SMALL_SCREEN} {', '.join(small)}")
 
     def test_playback_and_safety_keys_are_whole_at_every_size(self):
         for where, entry in self.result.items():

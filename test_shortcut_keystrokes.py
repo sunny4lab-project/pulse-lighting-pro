@@ -7,6 +7,7 @@ or while a dialog has the keyboard. Escape is the documented emergency blackout 
 turns blackout ON.
 """
 import os
+import sys
 import tempfile
 import tkinter as tk
 import unittest
@@ -19,7 +20,7 @@ from patch_engine import Fixture
 PAR = {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4, "White": 5}
 KEYS = ("<space>", "<Return>", "<Right>", "<Left>", "<Prior>", "<Next>", "<BackSpace>", "<h>", "<H>", "<S>",
         "<r>", "<R>", "<t>", "<T>", "<O>", "<l>", "<g>", "<p>", "<Key-1>", "<Key-5>", "<Key-0>")
-MOD = "Command" if tk.TkVersion and os.uname().sysname == "Darwin" else "Control"
+MOD = "Command" if tk.TkVersion and sys.platform == "darwin" else "Control"
 
 
 class InOwnProcess(unittest.TestCase):
@@ -29,13 +30,14 @@ class InOwnProcess(unittest.TestCase):
 
     def test_keystrokes(self):
         import subprocess
-        import sys
         if os.environ.get("PULSE_KEYSTROKES_CHILD"):
             self.skipTest("already the child")
         result = subprocess.run([sys.executable, "-m", "unittest", "-q", "test_shortcut_keystrokes.KeystrokeTests"],
                                 cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True,
                                 timeout=300, env={**os.environ, "PULSE_KEYSTROKES_CHILD": "1"})
         self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+            self.skipTest("no display")
         self.assertIn("Ran 5 tests", result.stderr)
         self.assertNotIn("skipped", result.stderr)
 

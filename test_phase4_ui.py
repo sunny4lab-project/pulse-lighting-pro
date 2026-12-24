@@ -66,6 +66,8 @@ class ConsoleLayoutTests(unittest.TestCase):
         self.root.geometry(size + "+0+0")
         for _ in range(40):
             self.root.update()
+        from run_tests import needs_screen
+        needs_screen(self, self.root, size)
 
     def test_twelve_saved_views_wrap_inside_the_stage_pane(self):
         import stage_views
