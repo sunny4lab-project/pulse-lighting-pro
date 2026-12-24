@@ -17,7 +17,7 @@
 |---|---|
 | Unit tests, one process per file | 82 files, 599 tests, 12 skipped, 0 failed |
 | No-freeze sweep, 100–200 %, five themes, four window sizes, with and without fixtures selected | 18 of 18 jobs, 11,818 steps, longest stall 947 ms with 6 jobs in parallel |
-| GO, HOLD, STOP, Output, Blackout, Master whole and on screen at 1280×720, 1366×768 and 1920×1080, 100–200 % | Passed on every page that has them (run on `7d5f5b9` plus §2; repeated in `test_small_layouts`) |
+| GO, HOLD, STOP, Output, Blackout, Master whole and on screen at 1280×720, 1366×768, 1920×1080 and 2560×1440, 100–200 %, with the Sunday show | Passed on every page that has them |
 | Show from the previous version, both owner shows and both Sunday shows: open, save, compare | Unchanged (copies) |
 | Settings folder (a copy) opened, closed and changed | Kept |
 | Recovery after a restart, RDM rig, fixture detection, cues, effects, timeline, groups, workspaces | All check scripts passed |
@@ -31,7 +31,7 @@
 | Integrations | 16 of 16 |
 | USB unplugged and replugged, several interfaces | Passed; reopens in blackout |
 | DMX timing at 8, 32, 128, 512 and 1,024 fixtures, quiet and loaded | 0 late, 0 dropped, 0 write errors |
-| 110-minute service rehearsal | **Running when this was written.** The result is added in a later commit |
+| 110-minute service rehearsal | **Passed**: 164,679 frames, 0 late, 0 dropped, longest interval 54.7 ms; 7 of 7 unplugs held blackout; 163 blackout checks, 0 failures; widgets 2,286 at start and end; memory about 259–266 MB. The 14 write errors are the 7 unplugs. Ran from source with 32 fixtures |
 
 | Fixtures | Longest interval, quiet / loaded (limit 60 ms) | CPU, output on / loaded |
 |---|---|---|
@@ -70,11 +70,14 @@ At 512 fixtures the margin was only 0.4 ms in one run.
 ## 3. Known defects and limits
 
 1. At 1280×720 and 1366×768 with 150 % text or more, Fixtures, Timeline, Stage design and Setup scroll sideways,
-   and the Executors bank is squeezed. At 100–125 %, and at 1920×1080 for every text size, nothing overflows.
-2. At 1776×1095 and 150 %, the hint "Drag to orbit · scroll to zoom" on Programmer is slightly cut.
-3. Not code-signed: the first launch needs right-click › Open.
-4. Native MIDI was not repeated on this version (passed on `a096e8a` with a virtual port).
-5. Deliberate differences from the frames are listed in `FIGMA_COMPLETION_STATUS.md`.
+   and the Executors bank is squeezed. With the Sunday show nothing
+   overflows at 100–125 %, nor at 1920×1080 and 2560×1440 at any text size.
+2. Live is 2 % too wide at 1366×768 and 125 % with the 32-fixture demo show (its status line is longer). The Sunday
+   show fits. Not fixed, so that this revision stays the one that was rehearsed.
+3. At 1776×1095 and 150 %, the hint "Drag to orbit · scroll to zoom" on Programmer is slightly cut.
+4. Not code-signed: the first launch needs right-click › Open.
+5. Native MIDI was not repeated on this version (passed on `a096e8a` with a virtual port).
+6. Deliberate differences from the frames are listed in `FIGMA_COMPLETION_STATUS.md`.
 
 ## 4. Outstanding
 
