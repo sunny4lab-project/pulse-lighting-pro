@@ -10,6 +10,7 @@ import math
 import tkinter as tk
 from tkinter import ttk
 
+WIDE, HIGH = 256, 96   # the pictures ttk repeats, see surface()
 SIZE = 24          # image edge in pixels; the stretched centre is SIZE - 2 * BORDER
 BORDER = 9
 _IMAGES = []
@@ -92,6 +93,19 @@ def _paint(image):
         for x, colour in enumerate(row):
             if colour is None:
                 image.tk.call(image, "transparency", "set", x, y, 1)
+    for grown in getattr(image, "_grown", ()):
+        _spread(image, grown)
+
+
+def _spread(small, large, edge=BORDER):
+    """Fill ``large`` from ``small``: the corners as they are, the edges and the middle repeated."""
+    w, h, W, H = small.width(), small.height(), large.width(), large.height()
+    columns = ((0, edge, 0, edge), (edge, w - edge, edge, W - edge), (w - edge, w, W - edge, W))
+    rows = ((0, edge, 0, edge), (edge, h - edge, edge, H - edge), (h - edge, h, H - edge, H))
+    for x0, x1, X0, X1 in columns:
+        for y0, y1, Y0, Y1 in rows:
+            large.tk.call(large, "copy", small, "-from", x0, y0, x1, y1, "-to", X0, Y0, X1, Y1,
+                          "-compositingrule", "set")
 
 
 def picture(master, width, height, draw):
@@ -119,9 +133,17 @@ def repaint_all(_palette=None, root=None):
     _IMAGES[:] = alive
 
 
-def surface(master, fill, border, backdrop="panel", *, radius=6, size=SIZE, height=None):
-    return picture(master, size, height or size, lambda c: rounded_pixels(
-        c(fill), c(border), c(backdrop), width=size, height=height or size, radius=radius))
+def surface(master, fill, border, backdrop="panel", *, radius=6):
+    """A card, button or field background. ttk repeats a picture's middle to fill the widget; with a small picture
+    that was over a thousand pieces for one card, and macOS took more than a second to draw the Effects page after
+    each change of the window's size. So the picture is large, and ``element`` gives the small one as its least size."""
+    small = picture(master, SIZE, SIZE, lambda c: rounded_pixels(
+        c(fill), c(border), c(backdrop), width=SIZE, height=SIZE, radius=radius))
+    large = tk.PhotoImage(master=master, width=WIDE, height=HIGH)
+    large._small = small
+    small._grown = (large,)
+    _spread(small, large)
+    return large
 
 
 # ----- buttons: (fill, outline) by kind ---------------------------------------------------------------------
@@ -152,13 +174,15 @@ def apply_depth(root, style, **_legacy):
         return cache
     images = {}
 
-    def element(name, made, border, padding=None, sticky="nsew"):
+    def element(name, made, border, padding=None, sticky="nsew", least=SIZE):
         images[name] = made
         spec = [made["normal"]]
         for state in ("disabled", "pressed", "active", "focus", "selected", "alternate"):
             if state in made:
                 spec.append((state if state != "pressed" else "pressed !disabled", made[state]))
         options = {"border": border, "sticky": sticky}
+        if made["normal"].width() == WIDE:
+            options.update(width=least, height=least)
         if padding is not None:
             options["padding"] = padding
         style.element_create(name, "image", spec[0], *spec[1:], **options)
@@ -211,7 +235,7 @@ def apply_depth(root, style, **_legacy):
         ("Spinbox.padding", {"sticky": "nsew", "children": [("Spinbox.textarea", {"sticky": "nsew"})]})]})])
 
     # Tables: a quiet heading strip.
-    element("SurfaceHeading.cell", {"normal": picture(root, 8, 8, lambda c: [[c("control")] * 8] * 8)}, 2)
+    element("SurfaceHeading.cell", {"normal": surface(root, "control", "control", "control", radius=0)}, 2, least=8)
     style.layout("Treeview.Heading", [("SurfaceHeading.cell", {"sticky": "nsew"}), ("Treeheading.padding", {
         "sticky": "nsew", "children": [("Treeheading.image", {"side": "right", "sticky": ""}),
                                        ("Treeheading.text", {"sticky": "ew"})]})])
