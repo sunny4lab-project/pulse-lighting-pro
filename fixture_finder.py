@@ -71,7 +71,10 @@ def bright_spots(picture, floor_line=None, most=24):
                       "why": f"bright and {'round' if round_ > .6 else 'long'}, {'high' if above > .5 else 'low'} in the picture"})
     found.sort(key=lambda s: -s["confidence"])
     kept = []
+    walls, edge = _panels(light), .015 * width
     for spot in found:                                       # rings and flares round one lamp count once
+        if spot["confidence"] < .7 and any(l - edge < spot["x"] < r + edge and t - edge < spot["y"] < b + edge for l, t, r, b, _f in walls):
+            continue                                         # a corner or a bright part of an LED wall
         if all(math.dist((spot["x"], spot["y"]), (k["x"], k["y"])) > 1.5 * wide for k in kept):
             kept.append(spot)
     return kept[:most]
@@ -123,29 +126,37 @@ def _level_lines(light, most=8):
 
 
 def _panels(light, most=4):
-    """[(left, top, right, bottom, how full)] of large bright rectangles."""
+    """[(left, top, right, bottom, how full)] of large bright four-sided areas, seen straight or at a slant."""
     height, width = light.shape
-    cell = max(4, width // 120)
+    cell = max(4, width // 160)
     small = light[:height // cell * cell, :width // cell * cell].reshape(height // cell, cell, width // cell, cell).mean((1, 3))
-    mask = small > max(110.0, float(small.mean() + 1.0 * small.std()))
-    seen, found = np.zeros_like(mask), []
-    for y0, x0 in zip(*np.nonzero(mask)):
-        if seen[y0, x0]:
-            continue
-        stack, cells = [(int(y0), int(x0))], []
-        seen[y0, x0] = True
-        while stack:
-            y, x = stack.pop()
-            cells.append((y, x))
-            for b, a in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                if 0 <= b < mask.shape[0] and 0 <= a < mask.shape[1] and mask[b, a] and not seen[b, a]:
-                    seen[b, a] = True
-                    stack.append((b, a))
-        top, bottom = min(c[0] for c in cells), max(c[0] for c in cells) + 1
-        left, right = min(c[1] for c in cells), max(c[1] for c in cells) + 1
-        full, share = len(cells) / ((bottom - top) * (right - left)), len(cells) / mask.size
-        if .015 < share < .5 and full > .8 and right - left > 5 and bottom - top > 3:
-            found.append((left * cell, top * cell, right * cell, bottom * cell, full))
+    found = []
+    for limit in sorted({max(105.0, float(small.mean() + small.std())), 135.0, 165.0, 195.0}):
+        mask = small > limit                                # several limits: a beam that touches the wall joins it at one of them
+        seen = np.zeros_like(mask)
+        for y0, x0 in zip(*np.nonzero(mask)):
+            if seen[y0, x0]:
+                continue
+            stack, cells = [(int(y0), int(x0))], []
+            seen[y0, x0] = True
+            while stack:
+                y, x = stack.pop()
+                cells.append((y, x))
+                for b, a in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                    if 0 <= b < mask.shape[0] and 0 <= a < mask.shape[1] and mask[b, a] and not seen[b, a]:
+                        seen[b, a] = True
+                        stack.append((b, a))
+            if len(cells) < .01 * mask.size or len(cells) > .5 * mask.size:
+                continue
+            ys, xs = np.array(cells).T
+            corners = [int(f.argmax()) for f in (xs + ys, xs - ys, -xs - ys, ys - xs)]        # the four extreme corners
+            around = [(xs[i], ys[i]) for i in corners]
+            area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(around, around[1:] + around[:1]))) / 2
+            full = area and len(cells) / (area + (xs.max() - xs.min() + ys.max() - ys.min()) + 1)        # cells reach half a cell further
+            box = (int(xs.min()) * cell, int(ys.min()) * cell, int(xs.max() + 1) * cell, int(ys.max() + 1) * cell)
+            if .85 < full < 1.12 and box[2] - box[0] > 5 * cell and box[3] - box[1] > 3 * cell \
+                    and all(overlap(box, f[:4]) < .3 for f in found):
+                found.append((*box, 1 - abs(1 - full)))
     return sorted(found, key=lambda p: -(p[2] - p[0]) * (p[3] - p[1]))[:most]
 
 

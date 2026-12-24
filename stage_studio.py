@@ -28,6 +28,7 @@ from studio_scene_steps import NOW, SUGGESTIONS, VIEWPOINTS, SceneSteps  # noqa:
 
 STEPS = ("Photos", "Find", "Zones", "Scenes", "Check", "View")
 UNDO_STEPS, RESTARTS = 40, 3
+LIVE_PAUSE = .08          # seconds between pictures of one pane while output is on: showing a picture costs the console time
 
 
 class Pane:
@@ -35,7 +36,7 @@ class Pane:
 
     def __init__(self):
         self.player, self.scene, self.started = None, None, time.monotonic()
-        self.image, self.asked, self.waiting = None, None, False
+        self.image, self.asked, self.waiting, self.last = None, None, False, 0.0
         self.x, self.y, self.w, self.h = 0, 0, 2, 2             # where the picture lies on the canvas
 
     def play(self, patch, scene):
@@ -593,6 +594,9 @@ class StageStudio(PhotoSteps, SceneSteps):
     def request(self, pane):
         if pane.waiting or self.worker is None or pane.w < 32 or pane.h < 32:
             return
+        live = getattr(self.app, "live_output", None)
+        if live is not None and live.running and time.monotonic() - pane.last < LIVE_PAUSE:
+            return
         size = {"width": pane.w, "height": pane.h}
         photo = {"path": self.photo["path"], "bend": self.photo["bend"]} if self.photo else {}
         if self.plane:
@@ -614,6 +618,7 @@ class StageStudio(PhotoSteps, SceneSteps):
         if order == pane.asked:
             return                                          # nothing moved: no work at all
         pane.asked, pane.waiting, sent = order, True, time.monotonic()
+        pane.last = sent
 
         def done(head, body):
             pane.waiting = False

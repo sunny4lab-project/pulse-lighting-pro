@@ -146,7 +146,7 @@ class Work:
             image = np.asarray(Image.fromarray(image).resize((m["width"], m["height"]), Image.BILINEAR))
         spent, now = time.perf_counter() - drawing, time.perf_counter()
         self.took = spent if self.took is None else .8 * self.took + .2 * spent
-        return {"width": m["width"], "height": m["height"], "engine": engine, "chip": self.gpu_said, "step": step,
+        return {"width": m["width"], "height": m["height"], "engine": engine, "chip": self.gpu_said if gpu or self.gpu is False else "", "step": step,
                 "ms": round(spent * 1000, 1), "build_ms": round((now - began - spent) * 1000, 1)}, image.tobytes()
 
     @staticmethod
@@ -216,6 +216,15 @@ class Work:
         picture, scale = self.small(m)
         spots = bright_spots(np.asarray(picture), None if m.get("floor") is None else m["floor"] / scale)
         return {"spots": [{**s, "x": s["x"] * scale, "y": s["y"] * scale, "size": s["size"] * scale} for s in spots]}, b""
+
+    def do_usage(self, _m, _body):
+        """What this process has used so far, for the speed check."""
+        try:
+            import resource
+            most = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)
+        except ImportError:
+            most = None
+        return {"cpu_seconds": time.process_time(), "most_memory_mb": most}, b""
 
     def do_people(self, m, _body):
         import studio_ai
