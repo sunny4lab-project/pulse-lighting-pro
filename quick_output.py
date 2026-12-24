@@ -24,6 +24,7 @@ patch.
 watchdog, safe frame on any fault). Blackout keeps the output running and sends the home frame;
 releasing blackout restores levels at once. Stop output closes the interface.
 """
+import output_scheduling
 import re
 import time
 import tkinter as tk
@@ -460,6 +461,9 @@ class LiveOutput:
             elif not app.patch.blackout and self.session._blackout_latched:
                 self._release()
             self.session.submit(self.installation.snapshot(app, clamp=True))
+            self._beats = getattr(self, "_beats", 0) + 1
+            if self._beats % 25 == 0:                  # about once a second: helper threads that started meanwhile
+                output_scheduling.steady_new_threads()
         except (OSError, ValueError, KeyError, RuntimeError, tk.TclError) as exc:
             self.fail(str(exc))
             return
