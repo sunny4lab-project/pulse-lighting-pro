@@ -527,16 +527,11 @@ def self_check(seconds=60):
         worker.poll()
         time.sleep(.02)
     worker.close()
-    import dmx_chart
     for name in ("chart in a PDF", "chart in a photo (Apple Vision)"):
         head = answers.get(name, ({"error": "no answer"},))[0]
-        if "error" not in head:
-            try:
-                read = [r["function"] for r in dmx_chart.read(head["text"])["rows"]]
-            except dmx_chart.ChartError as error:
-                read = str(error)
-            if read != [line.split()[1] for line in SAMPLE]:
-                head["error"] = f"read as {read}"
+        read = " ".join(head.get("text", "").replace("|", " ").split())
+        if "error" not in head and read != " ".join(SAMPLE):
+            head["error"] = f"read as {read[:80]}"
     for left in (path, pdf, chart):
         os.unlink(left)
     os.rmdir(folder)
