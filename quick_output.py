@@ -24,6 +24,7 @@ patch.
 watchdog, safe frame on any fault). Blackout keeps the output running and sends the home frame;
 releasing blackout restores levels at once. Stop output closes the interface.
 """
+import gc
 import output_scheduling
 import re
 import threading
@@ -480,7 +481,16 @@ class LiveOutput:
                 self.session.blackout()
             elif not app.patch.blackout and self.session._blackout_latched:
                 self._release()
-            self.session.submit_frames(self.installation.frames(app))
+            # Thousands of small tables live for the length of this call and go away by themselves. Python's clean-up would look
+            # through them in the middle (14 ms with 8,192 lights, holding the lock the output needs): it waits until after.
+            cleaning = gc.isenabled()
+            gc.disable()
+            try:
+                frames = self.installation.frames(app)
+            finally:
+                if cleaning:
+                    gc.enable()
+            self.session.submit_frames(frames)
             if self._beats % 25 == 0:                  # about once a second: helper threads that started meanwhile
                 output_scheduling.steady_new_threads()
                 self._look_after_lines()

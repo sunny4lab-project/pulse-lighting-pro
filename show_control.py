@@ -64,6 +64,9 @@ def cue_rows(app):
     return rows
 
 
+UNIVERSES_SHOWN = 12
+
+
 class ShowControl:
     def __init__(self, page, app):
         self.app = app
@@ -525,11 +528,24 @@ class ShowControl:
         used = {}
         for fixture in app.patch.fixtures.values():
             used[fixture.universe] = max(used.get(fixture.universe, 0), fixture.address + fixture.footprint - 1)
+        # Twelve at a time: hundreds of bars would only be scrolled past, and drawing them takes time from everything else.
+        every, first = sorted(counts), getattr(self, "universe_first", 0)
+        if first >= len(every):
+            first = self.universe_first = 0
+        visible = every[first:first + UNIVERSES_SHOWN]
+        if len(every) > UNIVERSES_SHOWN:
+            if getattr(self, "universe_more", None) is None:
+                self.universe_more = ttk.Button(self.universe_rows, style="Compact.TButton", command=self.more_universes)
+                self.universe_more.grid(row=2 * UNIVERSES_SHOWN, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            set_options(self.universe_more, text=f"{first + 1}–{first + len(visible)} of {len(every)} universes · more ›")
+        elif getattr(self, "universe_more", None) is not None:
+            self.universe_more.destroy()
+            self.universe_more = None
         for universe in list(self.universe_widgets):
-            if universe not in counts:
+            if universe not in visible:
                 for widget in self.universe_widgets.pop(universe):
                     widget.destroy()
-        for row, universe in enumerate(sorted(counts)):
+        for row, universe in enumerate(visible):
             if universe not in self.universe_widgets:
                 name = ttk.Label(self.universe_rows)
                 state = ttk.Label(self.universe_rows, style="Muted.TLabel")
@@ -547,6 +563,10 @@ class ShowControl:
             set_options(state, text=text)
             set_options(bar, value=used.get(universe, 0))
         self.universe_rows.columnconfigure(0, weight=1)
+
+    def more_universes(self):
+        self.universe_first = getattr(self, "universe_first", 0) + UNIVERSES_SHOWN
+        self.refresh()
 
     def go_selected(self, _event=None):
         selection = self.table.selection()

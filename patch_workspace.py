@@ -27,10 +27,9 @@ def remembered_routes(app=None):
     """Reviewed Installation Output routes plus USB routes assigned in Hardware Manager."""
     try:
         import installation_store
-        config = installation_store.load_remembered()
+        routes = installation_store.stored_routes()
     except Exception:
-        config = None
-    routes = dict(config.get("routes", {})) if config else {}
+        routes = {}
     hardware = getattr(app, "hardware", None)
     if hardware is not None:
         try:

@@ -1583,7 +1583,13 @@ class EnterpriseConsole(FullStudio):
         elapsed=now-start
         if elapsed<0:
             return                                            # cue delay: the old look holds
-        apply_attributes(self.patch,crossfade(initial,target,elapsed,fade_in,fade_out))
+        import gc
+        cleaning=gc.isenabled()
+        gc.disable()                                          # as in quick_output._tick: thousands of short-lived tables
+        try:
+            apply_attributes(self.patch,crossfade(initial,target,elapsed,fade_in,fade_out))
+        finally:
+            if cleaning: gc.enable()
         if elapsed>=max(fade_in,fade_out):
             self.transition=None
             import cue_playback

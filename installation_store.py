@@ -50,7 +50,28 @@ def write_config(config, path):
 
 
 def remember(config, path=None):
-    write_config(config, path or remembered_path())
+    path = Path(path or remembered_path())
+    write_config(config, path)
+    facts = path.stat()
+    _routes.update(facts=(str(path), facts.st_mtime_ns, facts.st_size), routes=dict(config.get("routes", {})))
+
+
+_routes = {"facts": None, "routes": {}}
+
+
+def stored_routes(path=None):
+    """Only the routes of the stored set-up, for windows that show them again and again. The file (40 MB with 8,192 lights) is read
+    anew only when it has changed: reading it took the DMX output's lock for up to 80 ms."""
+    path = Path(path or remembered_path())
+    try:
+        facts = path.stat()
+        facts = (str(path), facts.st_mtime_ns, facts.st_size)
+    except OSError:
+        return {}
+    if _routes["facts"] != facts:
+        config = load_remembered(path)
+        _routes.update(facts=facts, routes=dict(config.get("routes", {})) if config else {})
+    return dict(_routes["routes"])
 
 
 def load_remembered(path=None):
