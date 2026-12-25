@@ -25,11 +25,9 @@ reserves the computer; when other programs were busy, or the source is not a cle
 """
 import argparse
 import json
-import math
 import os
 import socket
 import struct
-import subprocess
 import sys
 import tempfile
 import time
@@ -170,9 +168,6 @@ def rehearse(args, qualification):
     witness = measure.FrameWitness(rig.hardware.widgets["mock-enttec"], here, base + ".frames.bin")
     session.timing = type(session.timing)(session.interval)
     interval = session.interval
-    # A second opinion from outside this program: ps, top and iostat (observe_rehearsal.py check RUN.json).
-    observer = subprocess.Popen([sys.executable, os.path.join(HERE, "observe_rehearsal.py"), "watch", "--pid", str(os.getpid()),
-                                 "--out", base + ".host.jsonl", "--every", str(min(60, args.minutes * 10))]) if os.name == "posix" else None
     watch = qualification.HostWatch()
     looks = template["looks"]
     trace = []
@@ -187,7 +182,7 @@ def rehearse(args, qualification):
                 trace.append((round(time.monotonic() - began, 3), "LATE", round((timing._last - before) * 1000, 1)))
         timing.record = record
     state = {"step": 0, "last": time.perf_counter(), "stall": 0.0, "stall_minute": 0.0, "errors": [],
-             "counts": {}, "blackout_checks": 0, "blackout_failures": 0, "faults": [], "seen_lit": set()}
+             "counts": {}, "blackout_checks": 0, "blackout_failures": 0, "faults": [], "seen_lit": set(), "long_pauses": []}
     samples = []
     began, started_at = time.monotonic(), time.time()
     end = began + args.minutes * 60
@@ -195,6 +190,9 @@ def rehearse(args, qualification):
     def pulse():
         now = time.perf_counter()
         gap = now - state["last"]
+        if gap > .4 and len(state["long_pauses"]) < 200:     # to find the cause: when, and what was done before
+            state["long_pauses"].append({"at_s": round(time.monotonic() - began, 1), "ms": round(gap * 1000), "after": state.get("doing"),
+                                         "ms_in_action": state.get("doing_ms")})
         state["stall"] = max(state["stall"], gap)
         state["stall_minute"] = max(state["stall_minute"], gap)
         state["last"] = now
@@ -299,6 +297,7 @@ def rehearse(args, qualification):
         except Exception as exc:
             state["errors"].append(f"{kind}: {exc}")
         state["counts"][kind] = state["counts"].get(kind, 0) + 1
+        state["doing"], state["doing_ms"] = f"{kind} (step {step})", round((time.perf_counter() - started) * 1000)
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), kind, round((time.perf_counter() - started) * 1000, 1)))
         if time.monotonic() < end:
@@ -354,8 +353,7 @@ def rehearse(args, qualification):
                 trace.append((round(time.monotonic() - began, 3), "fault", record["ok"]))
         root.after(1500, operator_during_fault)
         root.after(3000, check_unplugged)
-        if time.monotonic() + args.fault_every * 60 < end:
-            root.after(int(args.fault_every * 60000), fault)
+        plan_fault()
 
     def save():
         started = time.perf_counter()
@@ -363,14 +361,20 @@ def rehearse(args, qualification):
             app.save_show()
             save_snapshot(show, app.write_project, 5)
             state["counts"]["save"] = state["counts"].get("save", 0) + 1
+            state["doing"], state["doing_ms"] = "save", round((time.perf_counter() - started) * 1000)
         except Exception as exc:
             state["errors"].append(f"save: {exc}")
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), "save", round((time.perf_counter() - started) * 1000, 1)))
         if time.monotonic() < end:
             root.after(60000, save)
-    if args.fault_every > 0:
-        root.after(int(args.fault_every * 60000), fault)
+    planned = qualification.unplug_times(args.minutes, args.fault_every)
+    faults_requested = len(planned)
+
+    def plan_fault():
+        if planned:                                          # counted from the start, so that no delay adds up
+            root.after(max(1, round((began + planned.pop(0) * 60 - time.monotonic()) * 1000)), fault)
+    plan_fault()
 
     # Each reopen after a fault starts a new output session with its own counters: keep them all.
     sessions = [session]
@@ -413,9 +417,6 @@ def rehearse(args, qualification):
     cpu = rig.run(args.minutes * 60 + 2)
     elapsed, ended_at = (time.monotonic() - began) / 60, time.time()
     witness.flush()
-    if observer:
-        observer.terminate()
-        observer.wait(10)
     timing = combined()
     nothing = {"memory_mb": None, "memory_kind": None, "widgets": None, "minute": None}
     first, last = (samples[0], samples[-1]) if samples else (nothing, nothing)
@@ -427,12 +428,12 @@ def rehearse(args, qualification):
         "output_sessions": timing["sessions"],
         "write_errors": timing["write_errors"], "write_errors_expected": write_errors.expected,
         "write_errors_unexpected": write_errors.unexpected[:50], "frame_interval_s": interval, "started_at": started_at, "ended_at": ended_at,
-        "processors": os.cpu_count(), "readings": len(samples), "readings_missed": sample.missed,
+        "process": os.getpid(), "long_pauses": state["long_pauses"], "processors": os.cpu_count(), "readings": len(samples), "readings_missed": sample.missed,
         "lights_judged_in_blackout": len(light(rig, app)), "lights_never_seen_lit": sorted(set(light(rig, app)) - state["seen_lit"]),
         "output_faults": state["faults"],
         "output_running_at_end": live.running, "tk_longest_stall_ms": round(state["stall"] * 1000, 1),
         "elapsed_minutes": round(elapsed, 2), "frames_due": int((elapsed * 60 - sum(f["window_s"] for f in fault_log)) / interval),
-        "faults_requested": math.ceil(args.minutes / args.fault_every) - 1 if args.fault_every > 0 else 0,
+        "faults_requested": faults_requested,
         "memory_mb_start": first["memory_mb"], "memory_mb_end": last["memory_mb"], "last_reading_minute": last["minute"], "memory_kind": first["memory_kind"],
         "source": source, "source_at_end": qualification.source(HERE),
         "widgets_start": first["widgets"], "widgets_end": last["widgets"],

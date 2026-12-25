@@ -57,6 +57,11 @@ class VerdictTests(unittest.TestCase):
         short = {"minutes": 1, "elapsed_minutes": 1.03, "samples": GOOD["samples"][:2]}
         self.assertLessEqual(q.longest_without_reading(short), q.READING_GAP_MINUTES)
 
+    def test_no_unplug_test_begins_without_time_to_finish(self):
+        self.assertEqual(q.unplug_times(180, 15), [15 * n for n in range(1, 12)])
+        self.assertEqual(q.unplug_times(20, 2), [2 * n for n in range(1, 10)])
+        self.assertEqual((len(q.unplug_times(6, .4)), len(q.unplug_times(5, 1.2)), q.unplug_times(1, 0), q.unplug_times(2, .95)), (14, 4, [], [.95]))
+
     def test_a_busy_computer_or_an_unknown_source_does_not_qualify(self):
         busy = copy.deepcopy(GOOD["samples"])
         busy[90]["others_percent"] = 31.0

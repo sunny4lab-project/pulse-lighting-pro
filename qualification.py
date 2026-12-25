@@ -206,6 +206,17 @@ def keep_reading(after, take, errors, last, every=60, clock=time.monotonic):
     return tick
 
 
+def unplug_times(minutes, every, room=10):
+    """Minutes at which the interface is unplugged. The last test needs ``room`` seconds to finish before the run ends.
+
+    On 25 December a run of 20 minutes unplugged a tenth time in its last moment, and failed for it."""
+    times, number = [], 1
+    while every > 0 and (minutes - number * every) * 60 >= room - 1e-6:
+        times.append(round(number * every, 6))
+        number += 1
+    return times
+
+
 def longest_without_reading(r):
     """Minutes, counted from the start of the run and to its end."""
     times = [0, *(s["minute"] for s in r["samples"]), r["elapsed_minutes"]]

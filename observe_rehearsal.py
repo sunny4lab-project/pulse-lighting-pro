@@ -1,10 +1,15 @@
 """A second opinion on a service rehearsal, from outside the rehearsed program.
 
-    python observe_rehearsal.py watch --pid 123 --out run.host.jsonl     started by verify_service_rehearsal.py --json run.json
+    python observe_rehearsal.py run run.json -- COMMAND ...              runs a rehearsal, watches it, and compares at the end
     python observe_rehearsal.py check run.json                           compares; exit 0 when all figures agree, else 1
     python observe_rehearsal.py busy [seconds]                           which programs use this computer now
 
-``watch`` asks macOS' own tools (ps, top, iostat), not the rehearsal. ``check`` recalculates frame times and recoveries from
+COMMAND is the whole rehearsal with ``--json run.json``, through the guard:
+    guarded.sh python verify_service_rehearsal.py --minutes 180 ... --json run.json
+The observer has to stand outside the guard: macOS does not let a guarded program use ps and top.
+Exit of ``run``: that of the rehearsal; 1 also when it passed and the figures do not agree.
+
+It asks macOS' own tools (ps, top, iostat), not the rehearsal. ``check`` recalculates frame times and recoveries from
 the record of every frame (run.frames.bin). It only looks: no program is ended, no service is changed. Only the names of
 programs are written down, never their command lines.
 """
@@ -95,18 +100,35 @@ class HostBusy:
     def close(self):
         if self.process:
             self.process.terminate()
+            self.process.wait(10)
+            self.process.stdout.close()
 
 
-def watch(pid, path, every):
+def run_and_watch(path, command, every):
+    process = subprocess.Popen(command)                       # the guard replaces itself by the rehearsal: the same process number
+    watcher = threading.Thread(target=watch, args=(process.pid, beside(path, ".host.jsonl"), every, process.poll), daemon=True)
+    watcher.start()
+    code = process.wait()
+    watcher.join(every + 30)
+    try:
+        agreed = check(path)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"The figures could not be compared: {type(error).__name__}: {error}")
+        agreed = 1
+    return code or agreed
+
+
+def watch(pid, path, every, ended=lambda: None):
     host, before, looked = HostBusy(every), processes(), time.time()
     ours = {os.getpid(), host.process.pid if host.process else 0}
     try:
         with open(path, "w", encoding="utf-8") as out:
             due = looked
-            while pid in before:
-                print(json.dumps({"time": round(looked, 2), "cpu_s": before[pid][0], "memory_mb": footprint_mb(pid)}), file=out, flush=True)
+            while pid in before and ended() is None:
+                print(json.dumps({"time": round(looked, 2), "pid": pid, "cpu_s": before[pid][0], "memory_mb": footprint_mb(pid)}), file=out, flush=True)
                 due += every
-                time.sleep(max(0.1, due - time.time()))
+                while time.time() < due and ended() is None:
+                    time.sleep(min(.5, max(.01, due - time.time())))
                 now, at = processes(), time.time()
                 print(json.dumps({"from": round(looked, 2), "to": round(at, 2), "host_busy": host.values[-1] if host.values else None,
                                   "busiest": busiest(before, now, at - looked, {pid, *ours})}), file=out, flush=True)
@@ -152,6 +174,9 @@ def compare(run, numbers, host):
     def add(what, own, other, allowed):
         rows.append((what, own, other, allowed, own is not None and other is not None and abs(own - other) <= allowed))
     sessions = run["output_sessions"]
+    ours = run.get("process")
+    seen_pids = {r["pid"] for r in host if "pid" in r}
+    rows.append(("the process that was watched", ours, sorted(seen_pids), "", seen_pids == {ours}))
     add("frames sent", run["frames"], seen["frames"], 3 * sessions)       # each opening and closing sends a dark frame that is not timed
     add("late frames", run["dmx_late"], seen["late"], 0)
     add("dropped frames", run["dmx_dropped"], seen["dropped"], 0)
@@ -217,15 +242,17 @@ def check(path):
 def main(words):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_subparsers(dest="mode", required=True)
-    one = modes.add_parser("watch")
-    one.add_argument("--pid", type=int, required=True)
-    one.add_argument("--out", required=True)
-    one.add_argument("--every", type=float, default=60)
+    one = modes.add_parser("run")
+    one.add_argument("run")
+    one.add_argument("--every", type=float, default=60, help="seconds between two looks")
     modes.add_parser("check").add_argument("run")
     modes.add_parser("busy").add_argument("seconds", type=float, nargs="?", default=10)
-    args = parser.parse_args(words)
-    if args.mode == "watch":
-        return watch(args.pid, args.out, args.every) or 0
+    command = words[words.index("--") + 1:] if "--" in words else []
+    args = parser.parse_args(words[:words.index("--")] if command else words)
+    if args.mode == "run":
+        if args.run not in command:
+            parser.error("the command after -- needs --json with the same file")
+        return run_and_watch(args.run, command, args.every)
     if args.mode == "check":
         return check(args.run)
     before, at = processes(), time.time()

@@ -144,17 +144,29 @@ class ObserverTests(unittest.TestCase):
         seen = ob.frame_figures(numbers, .04)
         run = {"frame_interval_s": .04, "output_sessions": 2, "frames": seen["frames"], "dmx_late": 0, "dmx_dropped": 0, "dmx_max_interval_ms": 40.0,
                "injected_faults": [{"ok": True, "window_s": 6.0}], "write_errors_expected": 2, "started_at": 0, "ended_at": 200, "cpu_percent_mean": 15.0,
-               "processors": 10, "samples": [{"others_percent": 5.0, "memory_mb": 250.0}] * 4}
+               "processors": 10, "process": 7, "samples": [{"others_percent": 5.0, "memory_mb": 250.0}] * 4}
         host = []
         for n in range(4):
-            host += [{"time": n * 60 + 1, "cpu_s": n * 9.0, "memory_mb": 251.0}, {"from": n * 60 + 1, "to": n * 60 + 59, "host_busy": 6, "busiest": [["mds", 3.0, ""]]}]
+            host += [{"time": n * 60 + 1, "pid": 7, "cpu_s": n * 9.0, "memory_mb": 251.0}, {"from": n * 60 + 1, "to": n * 60 + 59, "host_busy": 6, "busiest": [["mds", 3.0, ""]]}]
         self.assertTrue(all(row[4] for row in ob.compare(run, numbers, host)), ob.compare(run, numbers, host))
-        for wrong in ({"frames": seen["frames"] - 50}, {"dmx_late": 1}, {"cpu_percent_mean": 25.0}, {"write_errors_expected": 3}, {"dmx_max_interval_ms": 60.0},
+        for wrong in ({"frames": seen["frames"] - 50}, {"dmx_late": 1}, {"cpu_percent_mean": 25.0}, {"write_errors_expected": 3}, {"process": 8}, {"dmx_max_interval_ms": 60.0},
                       {"samples": [{"others_percent": 9.0, "memory_mb": 250.0}] * 4}, {"samples": [{"others_percent": 5.0, "memory_mb": 300.0}] * 4}, {"injected_faults": []}):
             with self.subTest(wrong=str(wrong)[:40]):
                 self.assertFalse(all(row[4] for row in ob.compare({**run, **wrong}, numbers, host)))
         self.assertFalse(all(row[4] for row in ob.compare(run, numbers, [])))
         self.assertEqual(ob.busiest_of_run(host, 0, 200), [("mds", 3.0, "Spotlight file index")])
+
+
+class RunTests(unittest.TestCase):
+    def test_a_missing_record_never_counts_as_agreement(self):
+        import contextlib
+        import io
+        import sys
+        path = os.path.join(tempfile.mkdtemp(), "run.json")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(ob.main(["run", path, "--every", "1", "--", sys.executable, "-c", "pass", path]), 1)
+            self.assertEqual(ob.main(["run", path, "--every", "1", "--", sys.executable, "-c", "raise SystemExit(2)", path]), 2)
+        self.assertIn("could not be compared", said.getvalue())
 
 
 if __name__ == "__main__":
