@@ -1,0 +1,5 @@
+2026-12-25 13:14:29.709 Python[56929:8442408] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/nm/6pslc1gx39qfrpv34jyvpdch0000gn/T/org.python.python.savedState
+rcn 8 lights 12 cues 2600 frames 0e938474afa86e2053ecd67ec6c3dcd1
+sunday 8 lights 12 cues 2600 frames a3164fb449521109883e435f00a57938
+positions 8 lights 12 cues 2600 frames a3164fb449521109883e435f00a57938
+frames with light 7800

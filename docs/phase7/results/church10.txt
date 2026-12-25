@@ -1,0 +1,180 @@
+{"source": {"revision": "39c6222124bce7b86116dc588fdf92e267859e27", "clean": true}}
+2026-12-25 13:34:55.319 Python[57725:8461971] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/nm/6pslc1gx39qfrpv34jyvpdch0000gn/T/org.python.python.savedState
+{"minute": 0.0, "memory_mb": 182.8, "memory_kind": "physical footprint", "others_percent": null, "widgets": 3105, "late": 0, "dropped": 0, "max_interval_ms": 0.0, "jitter_ms": null, "write_errors": 0, "rate_hz": null, "tk_stall_ms": 0.0, "output_running": true, "effects": 0}
+UNSUPPORTED (log once): POSSIBLE ISSUE: unit 0 GLD_TEXTURE_INDEX_2D is unloadable and bound to sampler type (Float) - using zero texture because texture unloadable
+{"minute": 1.0, "memory_mb": 269.5, "memory_kind": "physical footprint", "others_percent": 9.1, "widgets": 3201, "late": 0, "dropped": 0, "max_interval_ms": 41.5, "jitter_ms": 0.18, "write_errors": 0, "rate_hz": 25.0, "tk_stall_ms": 92.4, "output_running": true, "effects": 3}
+{"minute": 2.0, "memory_mb": 232.9, "memory_kind": "physical footprint", "others_percent": 9.4, "widgets": 3201, "late": 0, "dropped": 0, "max_interval_ms": 41.9, "jitter_ms": 0.05, "write_errors": 0, "rate_hz": 25.0, "tk_stall_ms": 158.3, "output_running": true, "effects": 3}
+{"minute": 3.0, "memory_mb": 243.6, "memory_kind": "physical footprint", "others_percent": 9.9, "widgets": 3231, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.05, "write_errors": 2, "rate_hz": 25.0, "tk_stall_ms": 200.2, "output_running": true, "effects": 3}
+{"minute": 4.0, "memory_mb": 287.8, "memory_kind": "physical footprint", "others_percent": 9.8, "widgets": 3198, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.07, "write_errors": 2, "rate_hz": 25.0, "tk_stall_ms": 299.5, "output_running": true, "effects": 5}
+{"minute": 5.0, "memory_mb": 289.5, "memory_kind": "physical footprint", "others_percent": 9.5, "widgets": 3198, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.08, "write_errors": 2, "rate_hz": 25.0, "tk_stall_ms": 219.8, "output_running": true, "effects": 3}
+{"minute": 6.0, "memory_mb": 341.5, "memory_kind": "physical footprint", "others_percent": 9.8, "widgets": 3196, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.18, "write_errors": 4, "rate_hz": 25.0, "tk_stall_ms": 135.5, "output_running": true, "effects": 5}
+{"minute": 7.0, "memory_mb": 284.3, "memory_kind": "physical footprint", "others_percent": 9.4, "widgets": 3196, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.08, "write_errors": 4, "rate_hz": 25.0, "tk_stall_ms": 160.8, "output_running": true, "effects": 3}
+{"minute": 8.0, "memory_mb": 291.9, "memory_kind": "physical footprint", "others_percent": 9.9, "widgets": 3253, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.08, "write_errors": 6, "rate_hz": 25.0, "tk_stall_ms": 195.5, "output_running": true, "effects": 5}
+{"minute": 9.0, "memory_mb": 293.8, "memory_kind": "physical footprint", "others_percent": 9.8, "widgets": 3200, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.08, "write_errors": 6, "rate_hz": 25.0, "tk_stall_ms": 295.1, "output_running": true, "effects": 3}
+{"minute": 10.0, "memory_mb": 297.7, "memory_kind": "physical footprint", "others_percent": 9.7, "widgets": 3200, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.08, "write_errors": 6, "rate_hz": 25.0, "tk_stall_ms": 206.8, "output_running": true, "effects": 3}
+{
+ "minutes": 10.0,
+ "fixtures": 8,
+ "universes": 1,
+ "cpu_percent_mean": 16.0,
+ "frames": 14843,
+ "dmx_late": 0,
+ "dmx_dropped": 0,
+ "dmx_max_interval_ms": 42.7,
+ "dmx_jitter_ms": 0.09,
+ "dmx_rate_hz": 25.0,
+ "output_sessions": 4,
+ "write_errors": 6,
+ "write_errors_expected": 6,
+ "write_errors_unexpected": [],
+ "frame_interval_s": 0.04,
+ "started_at": 1798227297.896493,
+ "ended_at": 1798227899.897016,
+ "process": 57725,
+ "long_pauses": [],
+ "processors": 10,
+ "readings": 11,
+ "readings_missed": 0,
+ "lights_judged_in_blackout": 8,
+ "lights_never_seen_lit": [],
+ "output_faults": [],
+ "output_running_at_end": true,
+ "tk_longest_stall_ms": 299.5,
+ "elapsed_minutes": 10.03,
+ "frames_due": 14600,
+ "faults_requested": 3,
+ "memory_mb_start": 182.8,
+ "memory_mb_end": 297.7,
+ "last_reading_minute": 10.0,
+ "memory_kind": "physical footprint",
+ "source": {
+  "revision": "39c6222124bce7b86116dc588fdf92e267859e27",
+  "clean": true
+ },
+ "source_at_end": {
+  "revision": "39c6222124bce7b86116dc588fdf92e267859e27",
+  "clean": true
+ },
+ "widgets_start": 3105,
+ "widgets_end": 3200,
+ "blackout_checks": 20,
+ "blackout_failures": 0,
+ "actions": {
+  "go": 68,
+  "look": 19,
+  "effect": 10,
+  "group": 10,
+  "remote": 10,
+  "blackout": 10,
+  "hold": 10,
+  "previous": 10,
+  "remote_cue": 8,
+  "stop_effects": 8,
+  "master": 10,
+  "resize": 20,
+  "workspace": 20,
+  "fade_blackout": 10,
+  "blackout_mid_fade": 10,
+  "layers": 10,
+  "save": 10
+ },
+ "errors": [],
+ "error_count": 0,
+ "injected_faults": [
+  {
+   "at_min": 2.5,
+   "late_before": 0,
+   "independent": false,
+   "blackout_after_manual_commands": true,
+   "stopped_or_waiting": true,
+   "blackout_held": true,
+   "message": "Output interrupted: USB device removed \u00b7 safe state delivery failed: USB device removed \u00b7 reconnecting \u00b7 Blackout stays ",
+   "reopened": true,
+   "still_blackout_after_reopen": true,
+   "ok": true,
+   "late_in_fault_window": null,
+   "write_errors_in_window": 2,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 5.0,
+   "late_before": 0,
+   "independent": false,
+   "blackout_after_manual_commands": true,
+   "stopped_or_waiting": true,
+   "blackout_held": true,
+   "message": "Output interrupted: USB device removed \u00b7 safe state delivery failed: USB device removed \u00b7 reconnecting \u00b7 Blackout stays ",
+   "reopened": true,
+   "still_blackout_after_reopen": true,
+   "ok": true,
+   "late_in_fault_window": null,
+   "write_errors_in_window": 2,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 7.5,
+   "late_before": 0,
+   "independent": false,
+   "blackout_after_manual_commands": true,
+   "stopped_or_waiting": true,
+   "blackout_held": true,
+   "message": "Output interrupted: USB device removed \u00b7 safe state delivery failed: USB device removed \u00b7 reconnecting \u00b7 Blackout stays ",
+   "reopened": true,
+   "still_blackout_after_reopen": true,
+   "ok": true,
+   "late_in_fault_window": null,
+   "write_errors_in_window": 2,
+   "window_s": 6.0
+  }
+ ],
+ "injected_faults_ok": true,
+ "late_in_fault_windows": 0,
+ "studio": false,
+ "studio_polls_with_work": 0,
+ "trace": [],
+ "loopback_sequence_errors": 0,
+ "timing_clean": true,
+ "isolation": "mock USB widgets in-process and Art-Net/sACN to 127.0.0.1; no physical output",
+ "verdict": "PASSED"
+}
+The program:
+  met    length: 10.03 (limit: at least 10 minutes)
+  met    frames: 14843 (limit: at least 99% of the 14600 due)
+  met    late frames: 0 (limit: 0)
+  met    dropped frames: 0 (limit: 0)
+  met    write errors not caused by the unplug test: 0 (limit: 0)
+  met    unexpected output stops: 0 (limit: 0)
+  met    output running at the end: True (limit: yes)
+  met    unplug tests: 3 of 3 (limit: all done and all recovered)
+  met    blackout checks: 20 (limit: at least 1)
+  met    failed blackout checks: 0 (limit: 0)
+  met    errors in actions: 0 (limit: 0)
+  met    network frames out of order: 0 (limit: 0)
+  met    longest window pause, ms: 299.5 (limit: at most 500)
+  met    longest time without a reading, minutes: 1.0 (limit: at most 1.5)
+The computer and the source:
+  met    other programs, mean %: 9.6 (limit: at most 15 of the computer)
+  met    other programs, busiest minute %: 9.9 (limit: at most 30)
+  met    exact commit: 39c6222124bce7b86116dc588fdf92e267859e27 (limit: a clean commit, unchanged to the end)
+Service rehearsal PASSED (simulated; mock USB and loopback only)
+  agrees  the process that was watched: rehearsal 57725, independent [57725] (allowed difference )
+  agrees  frames sent: rehearsal 14843, independent 14843 (allowed difference 12)
+  agrees  late frames: rehearsal 0, independent 0 (allowed difference 0)
+  agrees  dropped frames: rehearsal 0, independent 0 (allowed difference 0)
+  agrees  longest gap, ms: rehearsal 42.7, independent 42.7 (allowed difference 5)
+  agrees  failed writes at the unplugged interface: rehearsal 6, independent 6 (allowed difference 0)
+  agrees  unplugged and put back: rehearsal 3, independent 3 (allowed difference 0)
+  agrees  recoveries that stayed dark until the operator's release: rehearsal 3, independent 3 (allowed difference 0)
+  agrees  processor, % of one core: rehearsal 16.0, independent 15.8 (allowed difference 2)
+  agrees  other programs, % of the computer: rehearsal 9.6, independent 9.6 (allowed difference 2)
+  agrees  memory, middle value, MB: rehearsal 287.8, independent 288.5 (allowed difference 15)
+Busiest other programs over the run (mean % of the whole computer):
+   5.23  remoting_me2me_host
+   1.51  WindowServer (drawing the screen)
+   0.57  Claude Helper
+   0.49  Claude Helper (Renderer)
+   0.16  Google Chrome Helper (Aperitif Renderer)
+   0.12  sysmond
+   0.03  mdworker_shared (Spotlight file index)
+   0.01  Activity Monitor
+The figures agree. Verdict of the rehearsal itself: PASSED

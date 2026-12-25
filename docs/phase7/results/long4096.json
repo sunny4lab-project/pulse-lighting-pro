@@ -1,0 +1,59 @@
+{
+ "code": "/private/tmp/claude-501/s/918746301431/scratchpad/p7/src2",
+ "source": {
+  "revision": "39c6222124bce7b86116dc588fdf92e267859e27",
+  "clean": true
+ },
+ "results": [
+  {
+   "lights": 4096,
+   "patch_ms": 18.6,
+   "tables_ms": 13.7,
+   "universes": 74,
+   "channels": 37376,
+   "pages_ms": {
+    "Dashboard": 87.1,
+    "Programmer": 430.3,
+    "Patch": 148.6,
+    "Fixtures": 142.6,
+    "Effects": 205.2,
+    "Timeline": 116.9,
+    "Show Control": 53.1,
+    "Hardware": 83.6,
+    "Live": 84.3
+   },
+   "select_all_ms": 53.2,
+   "edit_all_ms": 39.6,
+   "pixel_dots": 7168,
+   "pixel_map_ms": 2.4,
+   "overview_ms": 10.6,
+   "save_ms": 18.2,
+   "file_kb": 1597,
+   "open_ms": 121.0,
+   "output_on_ms": 347.1999999999998,
+   "values_ms": 15.1,
+   "cpu_percent": 49.2,
+   "new_values_a_second": 24.6,
+   "rate_hz": 25.0,
+   "frames": 15000,
+   "late": 0,
+   "dropped": 0,
+   "longest_gap_ms": 41.9,
+   "write_errors": 0,
+   "window_pause_ms": 45.1,
+   "network_universes": 72,
+   "network_packets": 1080000,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "message": "Output on \u00b7 4096 fixtures \u00b7 74 universes",
+   "running": true,
+   "go_ms": 6.5,
+   "fade_values_a_second": 24.0,
+   "fade_late": 0,
+   "fade_longest_gap_ms": 41.0,
+   "fade_window_pause_ms": 36.5,
+   "memory_mb": 555.5,
+   "ends_running": true
+  }
+ ]
+}

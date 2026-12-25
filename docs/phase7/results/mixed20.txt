@@ -1,0 +1,271 @@
+{"source": {"revision": "39c6222124bce7b86116dc588fdf92e267859e27", "clean": true}}
+2026-12-25 13:45:00.909 Python[58052:8468580] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/nm/6pslc1gx39qfrpv34jyvpdch0000gn/T/org.python.python.savedState
+{"minute": 0.0, "memory_mb": 185.7, "memory_kind": "physical footprint", "others_percent": 0.0, "widgets": 3128, "late": 0, "dropped": 0, "max_interval_ms": 0.0, "jitter_ms": null, "write_errors": 0, "rate_hz": null, "tk_stall_ms": 0.0, "output_running": true, "effects": 0}
+UNSUPPORTED (log once): POSSIBLE ISSUE: unit 0 GLD_TEXTURE_INDEX_2D is unloadable and bound to sampler type (Float) - using zero texture because texture unloadable
+{"minute": 1.0, "memory_mb": 285.2, "memory_kind": "physical footprint", "others_percent": 9.0, "widgets": 3192, "late": 0, "dropped": 0, "max_interval_ms": 41.1, "jitter_ms": 0.08, "write_errors": 0, "rate_hz": 25.0, "tk_stall_ms": 90.6, "output_running": true, "effects": 5}
+{"minute": 2.0, "memory_mb": 220.6, "memory_kind": "physical footprint", "others_percent": 9.1, "widgets": 3192, "late": 0, "dropped": 0, "max_interval_ms": 42.2, "jitter_ms": 0.16, "write_errors": 0, "rate_hz": 25.0, "tk_stall_ms": 156.7, "output_running": true, "effects": 4}
+{"minute": 3.0, "memory_mb": 231.3, "memory_kind": "physical footprint", "others_percent": 9.8, "widgets": 3244, "late": 0, "dropped": 0, "max_interval_ms": 42.2, "jitter_ms": 0.15, "write_errors": 1, "rate_hz": 25.0, "tk_stall_ms": 204.7, "output_running": true, "effects": 5}
+{"minute": 4.0, "memory_mb": 273.2, "memory_kind": "physical footprint", "others_percent": 9.4, "widgets": 3202, "late": 0, "dropped": 0, "max_interval_ms": 42.2, "jitter_ms": 0.13, "write_errors": 1, "rate_hz": 25.0, "tk_stall_ms": 297.2, "output_running": true, "effects": 5}
+{"minute": 5.0, "memory_mb": 277.2, "memory_kind": "physical footprint", "others_percent": 9.6, "widgets": 3202, "late": 0, "dropped": 0, "max_interval_ms": 42.2, "jitter_ms": 0.08, "write_errors": 1, "rate_hz": 25.0, "tk_stall_ms": 217.5, "output_running": true, "effects": 5}
+{"minute": 6.0, "memory_mb": 321.7, "memory_kind": "physical footprint", "others_percent": 9.1, "widgets": 3200, "late": 0, "dropped": 0, "max_interval_ms": 42.2, "jitter_ms": 0.23, "write_errors": 2, "rate_hz": 25.0, "tk_stall_ms": 141.4, "output_running": true, "effects": 4}
+{"minute": 7.0, "memory_mb": 275.0, "memory_kind": "physical footprint", "others_percent": 9.1, "widgets": 3200, "late": 0, "dropped": 0, "max_interval_ms": 42.2, "jitter_ms": 0.13, "write_errors": 2, "rate_hz": 25.0, "tk_stall_ms": 154.7, "output_running": true, "effects": 4}
+{"minute": 8.0, "memory_mb": 287.2, "memory_kind": "physical footprint", "others_percent": 10.0, "widgets": 3233, "late": 0, "dropped": 0, "max_interval_ms": 42.3, "jitter_ms": 0.1, "write_errors": 3, "rate_hz": 25.0, "tk_stall_ms": 203.9, "output_running": true, "effects": 4}
+{"minute": 9.0, "memory_mb": 278.3, "memory_kind": "physical footprint", "others_percent": 9.5, "widgets": 3205, "late": 0, "dropped": 0, "max_interval_ms": 42.3, "jitter_ms": 0.08, "write_errors": 3, "rate_hz": 25.0, "tk_stall_ms": 296.0, "output_running": true, "effects": 3}
+{"minute": 10.0, "memory_mb": 282.7, "memory_kind": "physical footprint", "others_percent": 9.6, "widgets": 3216, "late": 0, "dropped": 0, "max_interval_ms": 42.3, "jitter_ms": 0.08, "write_errors": 3, "rate_hz": 25.0, "tk_stall_ms": 218.7, "output_running": true, "effects": 3}
+{"minute": 11.0, "memory_mb": 339.8, "memory_kind": "physical footprint", "others_percent": 9.4, "widgets": 3214, "late": 0, "dropped": 0, "max_interval_ms": 42.3, "jitter_ms": 0.26, "write_errors": 4, "rate_hz": 25.0, "tk_stall_ms": 139.1, "output_running": true, "effects": 5}
+{"minute": 12.0, "memory_mb": 287.6, "memory_kind": "physical footprint", "others_percent": 9.3, "widgets": 3214, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.17, "write_errors": 4, "rate_hz": 25.0, "tk_stall_ms": 156.1, "output_running": true, "effects": 4}
+{"minute": 13.0, "memory_mb": 270.6, "memory_kind": "physical footprint", "others_percent": 10.0, "widgets": 3233, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.15, "write_errors": 5, "rate_hz": 25.0, "tk_stall_ms": 195.2, "output_running": true, "effects": 4}
+{"minute": 14.0, "memory_mb": 271.7, "memory_kind": "physical footprint", "others_percent": 9.5, "widgets": 3204, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.16, "write_errors": 5, "rate_hz": 25.0, "tk_stall_ms": 295.6, "output_running": true, "effects": 5}
+{"minute": 15.0, "memory_mb": 277.6, "memory_kind": "physical footprint", "others_percent": 9.6, "widgets": 3205, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.15, "write_errors": 5, "rate_hz": 25.0, "tk_stall_ms": 223.7, "output_running": true, "effects": 5}
+{"minute": 16.0, "memory_mb": 331.7, "memory_kind": "physical footprint", "others_percent": 9.5, "widgets": 3203, "late": 0, "dropped": 0, "max_interval_ms": 42.7, "jitter_ms": 0.08, "write_errors": 6, "rate_hz": 25.0, "tk_stall_ms": 128.8, "output_running": true, "effects": 5}
+{"minute": 17.0, "memory_mb": 288.2, "memory_kind": "physical footprint", "others_percent": 9.2, "widgets": 3203, "late": 0, "dropped": 0, "max_interval_ms": 45.1, "jitter_ms": 0.12, "write_errors": 6, "rate_hz": 25.0, "tk_stall_ms": 159.3, "output_running": true, "effects": 5}
+{"minute": 18.0, "memory_mb": 296.1, "memory_kind": "physical footprint", "others_percent": 10.0, "widgets": 3233, "late": 0, "dropped": 0, "max_interval_ms": 45.1, "jitter_ms": 0.11, "write_errors": 7, "rate_hz": 25.0, "tk_stall_ms": 202.9, "output_running": true, "effects": 4}
+{"minute": 19.0, "memory_mb": 290.4, "memory_kind": "physical footprint", "others_percent": 10.0, "widgets": 3204, "late": 0, "dropped": 0, "max_interval_ms": 45.1, "jitter_ms": 0.13, "write_errors": 7, "rate_hz": 25.0, "tk_stall_ms": 295.2, "output_running": true, "effects": 5}
+{"minute": 20.0, "memory_mb": 294.3, "memory_kind": "physical footprint", "others_percent": 9.6, "widgets": 3205, "late": 0, "dropped": 0, "max_interval_ms": 45.1, "jitter_ms": 0.18, "write_errors": 7, "rate_hz": 25.0, "tk_stall_ms": 223.8, "output_running": true, "effects": 5}
+{
+ "minutes": 20.0,
+ "fixtures": 24,
+ "universes": 2,
+ "cpu_percent_mean": 18.4,
+ "frames": 30089,
+ "dmx_late": 0,
+ "dmx_dropped": 0,
+ "dmx_max_interval_ms": 45.1,
+ "dmx_jitter_ms": 0.16,
+ "dmx_rate_hz": 25.0,
+ "output_sessions": 1,
+ "write_errors": 7,
+ "write_errors_expected": 7,
+ "write_errors_unexpected": [],
+ "frame_interval_s": 0.04,
+ "started_at": 1798227903.464426,
+ "ended_at": 1798229105.46576,
+ "process": 58052,
+ "long_pauses": [],
+ "processors": 10,
+ "readings": 21,
+ "readings_missed": 0,
+ "lights_judged_in_blackout": 24,
+ "lights_never_seen_lit": [],
+ "output_faults": [],
+ "output_running_at_end": true,
+ "tk_longest_stall_ms": 297.2,
+ "elapsed_minutes": 20.03,
+ "frames_due": 28999,
+ "faults_requested": 7,
+ "memory_mb_start": 185.7,
+ "memory_mb_end": 294.3,
+ "last_reading_minute": 20.0,
+ "memory_kind": "physical footprint",
+ "source": {
+  "revision": "39c6222124bce7b86116dc588fdf92e267859e27",
+  "clean": true
+ },
+ "source_at_end": {
+  "revision": "39c6222124bce7b86116dc588fdf92e267859e27",
+  "clean": true
+ },
+ "widgets_start": 3128,
+ "widgets_end": 3205,
+ "blackout_checks": 40,
+ "blackout_failures": 0,
+ "actions": {
+  "go": 135,
+  "look": 37,
+  "effect": 20,
+  "group": 20,
+  "remote": 20,
+  "blackout": 20,
+  "hold": 20,
+  "previous": 20,
+  "remote_cue": 16,
+  "stop_effects": 16,
+  "master": 20,
+  "resize": 40,
+  "workspace": 40,
+  "fade_blackout": 20,
+  "blackout_mid_fade": 20,
+  "layers": 20,
+  "save": 20
+ },
+ "errors": [],
+ "error_count": 0,
+ "injected_faults": [
+  {
+   "at_min": 2.5,
+   "late_before": 0,
+   "independent": true,
+   "blackout_after_manual_commands": false,
+   "stopped_or_waiting": false,
+   "blackout_held": false,
+   "only_this_line_lost": true,
+   "others_went_on": true,
+   "message": "NOT SENDING: ENTTEC (universe 1) \u00b7 others go on",
+   "reopened": true,
+   "still_blackout_after_reopen": false,
+   "ok": true,
+   "back_and_dark": true,
+   "late_in_fault_window": 0,
+   "write_errors_in_window": 1,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 5.0,
+   "late_before": 0,
+   "independent": true,
+   "blackout_after_manual_commands": false,
+   "stopped_or_waiting": false,
+   "blackout_held": false,
+   "only_this_line_lost": true,
+   "others_went_on": true,
+   "message": "NOT SENDING: ENTTEC (universe 1) \u00b7 others go on",
+   "reopened": true,
+   "still_blackout_after_reopen": false,
+   "ok": true,
+   "back_and_dark": true,
+   "late_in_fault_window": 0,
+   "write_errors_in_window": 1,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 7.5,
+   "late_before": 0,
+   "independent": true,
+   "blackout_after_manual_commands": false,
+   "stopped_or_waiting": false,
+   "blackout_held": false,
+   "only_this_line_lost": true,
+   "others_went_on": true,
+   "message": "NOT SENDING: ENTTEC (universe 1) \u00b7 others go on",
+   "reopened": true,
+   "still_blackout_after_reopen": false,
+   "ok": true,
+   "back_and_dark": true,
+   "late_in_fault_window": 0,
+   "write_errors_in_window": 1,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 10.0,
+   "late_before": 0,
+   "independent": true,
+   "blackout_after_manual_commands": false,
+   "stopped_or_waiting": false,
+   "blackout_held": false,
+   "only_this_line_lost": true,
+   "others_went_on": true,
+   "message": "NOT SENDING: ENTTEC (universe 1) \u00b7 others go on",
+   "reopened": true,
+   "still_blackout_after_reopen": false,
+   "ok": true,
+   "back_and_dark": true,
+   "late_in_fault_window": 0,
+   "write_errors_in_window": 1,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 12.5,
+   "late_before": 0,
+   "independent": true,
+   "blackout_after_manual_commands": false,
+   "stopped_or_waiting": false,
+   "blackout_held": false,
+   "only_this_line_lost": true,
+   "others_went_on": true,
+   "message": "NOT SENDING: ENTTEC (universe 1) \u00b7 others go on",
+   "reopened": true,
+   "still_blackout_after_reopen": false,
+   "ok": true,
+   "back_and_dark": true,
+   "late_in_fault_window": 0,
+   "write_errors_in_window": 1,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 15.0,
+   "late_before": 0,
+   "independent": true,
+   "blackout_after_manual_commands": false,
+   "stopped_or_waiting": false,
+   "blackout_held": false,
+   "only_this_line_lost": true,
+   "others_went_on": true,
+   "message": "NOT SENDING: ENTTEC (universe 1) \u00b7 others go on",
+   "reopened": true,
+   "still_blackout_after_reopen": false,
+   "ok": true,
+   "back_and_dark": true,
+   "late_in_fault_window": 0,
+   "write_errors_in_window": 1,
+   "window_s": 6.0
+  },
+  {
+   "at_min": 17.5,
+   "late_before": 0,
+   "independent": true,
+   "blackout_after_manual_commands": false,
+   "stopped_or_waiting": false,
+   "blackout_held": false,
+   "only_this_line_lost": true,
+   "others_went_on": true,
+   "message": "NOT SENDING: ENTTEC (universe 1) \u00b7 others go on",
+   "reopened": true,
+   "still_blackout_after_reopen": false,
+   "ok": true,
+   "back_and_dark": true,
+   "late_in_fault_window": 0,
+   "write_errors_in_window": 1,
+   "window_s": 6.0
+  }
+ ],
+ "injected_faults_ok": true,
+ "late_in_fault_windows": 0,
+ "studio": false,
+ "studio_polls_with_work": 0,
+ "trace": [],
+ "loopback_sequence_errors": 0,
+ "timing_clean": true,
+ "isolation": "mock USB widgets in-process and Art-Net/sACN to 127.0.0.1; no physical output",
+ "verdict": "PASSED"
+}
+The program:
+  met    length: 20.03 (limit: at least 20 minutes)
+  met    frames: 30089 (limit: at least 99% of the 28999 due)
+  met    late frames: 0 (limit: 0)
+  met    dropped frames: 0 (limit: 0)
+  met    write errors not caused by the unplug test: 0 (limit: 0)
+  met    unexpected output stops: 0 (limit: 0)
+  met    output running at the end: True (limit: yes)
+  met    unplug tests: 7 of 7 (limit: all done and all recovered)
+  met    blackout checks: 40 (limit: at least 1)
+  met    failed blackout checks: 0 (limit: 0)
+  met    errors in actions: 0 (limit: 0)
+  met    network frames out of order: 0 (limit: 0)
+  met    longest window pause, ms: 297.2 (limit: at most 500)
+  met    longest time without a reading, minutes: 1.0 (limit: at most 1.5)
+The computer and the source:
+  met    other programs, mean %: 9.5 (limit: at most 15 of the computer)
+  met    other programs, busiest minute %: 10.0 (limit: at most 30)
+  met    exact commit: 39c6222124bce7b86116dc588fdf92e267859e27 (limit: a clean commit, unchanged to the end)
+Service rehearsal PASSED (simulated; mock USB and loopback only)
+  agrees  the process that was watched: rehearsal 58052, independent [58052] (allowed difference )
+  agrees  frames sent: rehearsal 29472, independent 29472 (allowed difference 17)
+  agrees  late frames: rehearsal 0, independent 0 (allowed difference 0)
+  agrees  dropped frames: rehearsal 0, independent 0 (allowed difference 0)
+  agrees  longest gap, ms: rehearsal 45.1, independent 45.1 (allowed difference 5)
+  agrees  failed writes at the unplugged interface: rehearsal 7, independent 7 (allowed difference 0)
+  agrees  unplugged and put back: rehearsal 7, independent 7 (allowed difference 0)
+  agrees  recoveries that stayed dark until the operator's release: rehearsal 7, independent 7 (allowed difference 0)
+  agrees  processor, % of one core: rehearsal 18.4, independent 18.3 (allowed difference 2)
+  agrees  other programs, % of the computer: rehearsal 9.5, independent 9.6 (allowed difference 2)
+  agrees  memory, middle value, MB: rehearsal 282.7, independent 281.0 (allowed difference 15)
+Busiest other programs over the run (mean % of the whole computer):
+   5.18  remoting_me2me_host
+   1.50  WindowServer (drawing the screen)
+   0.55  Claude Helper
+   0.47  Claude Helper (Renderer)
+   0.13  sysmond
+   0.12  Google Chrome Helper (Aperitif Renderer)
+   0.04  Activity Monitor
+   0.01  mdworker_shared (Spotlight file index)
+The figures agree. Verdict of the rehearsal itself: PASSED
