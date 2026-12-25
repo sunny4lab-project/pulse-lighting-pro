@@ -136,6 +136,10 @@ def correct_in_show(app, old, new):
                 if name in stored:
                     stored[name] = {k: v for k, v in stored[name].items() if k in new}
         app.manual_overrides.pop(name, None)
+    if names:                                               # an undo would bring back values for channels that are no longer called so
+        app.history.undo_stack.clear()
+        app.history.redo_stack.clear()
+        app.cue_baseline = {n: {k: v for k, v in levels.items() if n not in names or k in new} for n, levels in (app.cue_baseline or {}).items()} or app.cue_baseline
     return names
 
 

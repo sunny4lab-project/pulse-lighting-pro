@@ -257,6 +257,33 @@ class OverlapTests(unittest.TestCase):
                 Patch().add(Fixture("X", 1, 1, 4, channels, "G"))
 
 
+class ReadingTests(unittest.TestCase):
+    """The same chart from a PDF and from a picture, read on this computer."""
+
+    def test_pdf_and_picture(self):
+        try:
+            import PIL  # noqa: F401
+            import pypdf  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow or pypdf is not installed")
+        import studio_ai
+        import studio_worker
+        folder = tempfile.mkdtemp(prefix="pulse-chart-")
+        pdf, picture = studio_worker.sample_chart(folder)
+        wanted = {n + 1: line.split()[1] for n, line in enumerate(studio_worker.SAMPLE)}
+        self.assertEqual(functions(chart.read(studio_worker._pdf_text(pdf, 5))), wanted)
+        from PIL import Image
+        with Image.open(picture) as sheet:
+            sheet.convert("RGB").save(os.path.join(folder, "scan.pdf"))
+            with self.assertRaisesRegex(ValueError, "only pictures"):
+                studio_worker._pdf_text(os.path.join(folder, "scan.pdf"), 5)
+            try:
+                words = studio_ai.read_text(sheet.convert("RGB").rotate(2, fillcolor="white"))
+            except studio_ai.AIError:
+                return                                          # only a Mac reads pictures
+        self.assertEqual(functions(chart.read(words)), wanted)
+
+
 class Known:
     def __init__(self, maker, model, size, origin="library", rdm=None):
         from fixture_catalog import entry_from_item
@@ -381,6 +408,38 @@ class WindowTests(unittest.TestCase):
         self.b.answer("yes")
         self.assertEqual(fcheck.progress(self.b.profile)["verified"], 0)
         self.assertIn("Not counted", self.b.message_text.get())
+
+    def test_what_the_light_really_did_corrects_the_profile_the_show_and_its_cues(self):
+        self.through(HEAD)
+        self.b.save()
+        self.b.show_step(5)
+        self.b.fields["address"].set("200")
+        self.b.add()
+        name = self.b.added[0]
+        self.addCleanup(lambda: self.app.patch.remove([name]))
+        self.app.patch.levels[name]["Green"] = 90
+        self.app._record_cue(3, 3)
+        self.addCleanup(lambda: self.app.cues.pop((3, 3), None))
+        stopped = mock.Mock()
+        with mock.patch("fixture_check.is_real", return_value=True), mock.patch.object(type(self.app.live_output), "running", new_callable=mock.PropertyMock, return_value=True), \
+                mock.patch.object(self.app.live_output, "stop", stopped):
+            self.b.who.set("Ann")
+            for title, answer in (("Brightness", "yes"), ("Red", "yes"), ("Green", "no")):
+                self.assertEqual(self.b.tries[self.b.index]["title"], title)
+                self.b.shown_real = True
+                self.b.answer(answer)
+        stopped.assert_called_once()                            # a wrong channel: output goes off
+        channels = self.app.patch.fixtures[name].channels
+        self.assertNotIn("Green", channels)
+        self.assertEqual(sorted(channels.values()), list(range(1, 13)))
+        self.assertNotIn("Green", self.app.cues[3, 3][name])
+        self.assertEqual(fcheck.progress(self.b.profile)["verified"], 2)
+        self.assertTrue(self.app.patch.blackout)
+        self.app.undo_programming()
+        self.assertEqual(set(self.app.patch.levels[name]), set(channels))
+        kept = [json.loads(p.read_text()) for p in self.folder.glob("*.json")]
+        self.assertEqual(max(k.get("revision", 1) for k in kept), 2)          # the first version is still there
+        self.assertIn("Green", next(k for k in kept if k.get("revision", 1) == 1)["channels"])
 
     def test_an_address_in_use_is_named(self):
         self.through(HEAD)

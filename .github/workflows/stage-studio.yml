@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install numpy pillow moderngl anthropic pyserial cryptography "websockets>=15,<18" mido
+      - run: python -m pip install numpy pillow moderngl anthropic pypdf pyserial cryptography "websockets>=15,<18" mido
       - name: Apple Vision
         if: runner.os == 'macOS'
         run: python -m pip install pyobjc-framework-Vision
@@ -31,7 +31,7 @@ jobs:
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Studio tests
         shell: bash
-        run: eval "$RUN python run_tests.py test_stage_studio.py"
+        run: eval "$RUN python run_tests.py test_stage_studio.py test_fixture_mapping.py test_add_lights.py test_calculated_dimmer.py"
       - name: Picture process and recognition on drawn stages
         if: always()
         shell: bash

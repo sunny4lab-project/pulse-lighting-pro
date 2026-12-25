@@ -471,6 +471,34 @@ class Worker:
             pass
 
 
+SAMPLE = ("1 Pan", "2 Tilt", "3 Dimmer", "4 Red", "5 Green", "6 Blue")
+
+
+def sample_chart(folder):
+    """The same small DMX chart as a PDF with text and as a picture: for the self-check and the tests. Returns both paths."""
+    from PIL import Image, ImageDraw, ImageFont
+    pdf, picture = os.path.join(folder, "chart.pdf"), os.path.join(folder, "chart.png")
+    words = "BT /F1 14 Tf 72 720 Td 20 TL " + " ".join(f"({line}) Tj T*" for line in SAMPLE) + " ET"
+    parts = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+             f"<< /Length {len(words)} >>\nstream\n{words}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    data, places = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        places.append(len(data))
+        data += f"{number} 0 obj\n{part}\nendobj\n".encode()
+    start = len(data)
+    data += f"xref\n0 {len(parts) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{p:010} 00000 n \n".encode() for p in places)
+    data += f"trailer << /Size {len(parts) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n".encode()
+    with open(pdf, "wb") as out:
+        out.write(data)
+    sheet = Image.new("RGB", (700, 520), "white")
+    draw, font = ImageDraw.Draw(sheet), ImageFont.load_default(34)
+    for line, text in enumerate(SAMPLE):
+        draw.text((60, 40 + 72 * line), text, font=font, fill="black")
+    sheet.save(picture)
+    return pdf, picture
+
+
 def self_check(seconds=60):
     """``--studio-check``: does this build (packaged, too) start the process, draw light and reach its models? One line each."""
     import stage_render
@@ -491,19 +519,34 @@ def self_check(seconds=60):
     worker.ask("open", keep("photo"), path=path)
     worker.ask("people", keep("people (Apple Vision)"), path=path)
     worker.ask("scenes", keep("Claude connection"), question="x", zones=[], key="")
+    pdf, chart = sample_chart(folder)
+    worker.ask("text", keep("chart in a PDF"), path=pdf)
+    worker.ask("text", keep("chart in a photo (Apple Vision)"), path=chart)
     end = time.monotonic() + seconds
-    while len(answers) < 4 and time.monotonic() < end:
+    while len(answers) < 6 and time.monotonic() < end:
         worker.poll()
         time.sleep(.02)
     worker.close()
-    os.unlink(path), os.rmdir(folder)
-    for name in ("light", "photo", "people (Apple Vision)", "Claude connection"):
+    import dmx_chart
+    for name in ("chart in a PDF", "chart in a photo (Apple Vision)"):
+        head = answers.get(name, ({"error": "no answer"},))[0]
+        if "error" not in head:
+            try:
+                read = [r["function"] for r in dmx_chart.read(head["text"])["rows"]]
+            except dmx_chart.ChartError as error:
+                read = str(error)
+            if read != [line.split()[1] for line in SAMPLE]:
+                head["error"] = f"read as {read}"
+    for left in (path, pdf, chart):
+        os.unlink(left)
+    os.rmdir(folder)
+    for name in ("light", "photo", "people (Apple Vision)", "chart in a PDF", "chart in a photo (Apple Vision)", "Claude connection"):
         head = answers.get(name, ({"error": "no answer"},))[0]
         # Without a key the connection must say exactly that; it means the package is there.
         good = "Add a Claude API key" in head.get("error", "") if name.startswith("Claude") else "error" not in head
         by = f" (drawn by the {head['engine']}{': ' + head['chip'] if head.get('chip') else ''})" if head.get("engine") else ""
         print(f"{name}: {'works' + by if good else head.get('error')}")
-    return 0 if {"light", "photo"} <= {n for n, a in answers.items() if "error" not in a[0]} else 1
+    return 0 if {"light", "photo", "chart in a PDF"} <= {n for n, a in answers.items() if "error" not in a[0]} else 1
 
 
 if __name__ == "__main__":
