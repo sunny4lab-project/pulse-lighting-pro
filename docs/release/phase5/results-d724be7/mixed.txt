@@ -1,0 +1,6 @@
+2026-12-25 00:29:09.074 Python[25930:5526874] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/nm/6pslc1gx39qfrpv34jyvpdch0000gn/T/org.python.python.savedState
+library profiles: 5164 not readable: 0
+21 lights in universes [1, 2] {'generic RGB bar without dimmer': 3, 'generic RGB bar with dimmer': 3, 'moving head': 3, 'RGBA PAR': 3, 'RGBW light': 3, 'white or COB light': 3, 'beam with gobo': 3}
+each light alone, only its own channels, dark in blackout: passed
+overlapping addresses refused: 5 of 5
+saved and opened again: same

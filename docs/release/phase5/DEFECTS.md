@@ -1,4 +1,4 @@
-# Defect register: candidate 554a385
+# Defect register: candidate d724be7
 
 ## Open
 | # | Weight | What | What to do |
@@ -10,10 +10,25 @@
 | 5 | Gate for Intel Macs only | No real Intel Mac was tried. On GitHub's shared Intel Mac a frame is still late now and then (`TIMING.md`): in the measured run every one came while an unrelated real-time program stood still too, so that computer stops its processors | Run `diagnose_lock.py --witness 20` and the rehearsal on a real Intel Mac |
 | 6 | Must do | Heads are not aimed. Every scene points straight ahead | Service guide, section 5 |
 | 7 | Not tested | ProPresenter itself: the copy on this Mac is incomplete and cannot start (its Info.plist and resources are missing). A stand-in was used | Reinstall ProPresenter, then run it beside Pulse in the supervised session |
+| 7b | Limit | LED bars are controlled as one light, not segment by segment; colour wheels, gobos and prisms are held still | `docs/MIXED_FIXTURES.md` |
+| 7c | **Gate** | The three-hour run has not been done on this exact commit (it passed on 554a385, whose bytes for the church's show are identical) | Codex's run, 25 December 02:55, or Claude's after it |
 | 8 | Low | Hardware, Effects and Show Control need a little downward scrolling at 1536x1024 | Scroll |
 | 9 | Low | Opening a page or resizing a window can pause the window for up to 0.7 s. Output keeps its timing | None needed |
 | 10 | Low | Several test windows in one Python process can hang on macOS | `python run_tests.py` |
 | 11 | Info | Not notarized (Mac) or code-signed (Windows) | Right-click, Open; More info, Run anyway |
+
+## Fixed since 554a385
+| What | Cause | Proof |
+|---|---|---|
+| **RGB bars and PARs without a dimmer channel could not be added** (found by Codex) | A dimmer channel was required | Pulse dims their colours; `test_calculated_dimmer.py` |
+| **Lights could not be added by hand to a show that drives lights.** Only RDM worked; the file import makes a show simulation-only, for good | No such window | **Setup › Patch › + Add lights**; `test_add_lights.py` |
+| Amber and UV were never sent | Missing from the list of colours that may be sent | same |
+| **The rehearsal said "passed" with late or dropped frames** (found by Codex); write errors were excused by any unplug test, memory growth was not judged | A lenient verdict | Every limit must be met; `test_qualification.py` turns the verdict with every single miss |
+| A qualification run could share the computer with builds and tests (found by Codex) | No reservation, no record | The run reserves the computer, measures other programs each minute, and does not count when they were busy |
+| `verify_workspaces.py` failed falsely with the graphics card (found by Codex) | It watched only one of two drawing paths | Both are checked |
+
+The church's show is untouched: 7,800 frames of three show files (every scene, brightness, group level and blackout) are byte for byte those
+of 554a385.
 
 ## Fixed since 0b2c9ab
 | What | Cause | Proof |

@@ -1,13 +1,15 @@
 # Production readiness report: Phase 5
 
-24 December 2026 · candidate **`554a385`** (`554a38595c1503bfeec36012b8cfaa89fe1d25c3`) · branch `release/phase5`
+25 December 2026 · candidate **`d724be7`** (`d724be738b62d7c064177afd1e7fce5540f459fe`) · branch `release/phase5`
 
 ## Verdict: ready for acceptance testing. Not ready for a service yet.
 
-Everything that can be tested without the lights has passed. Four things are missing, and none of them is Claude's to give:
+It replaces `554a385`. Codex found faults in that version's checks and in its fixture support; they are corrected here. **One long test is still to be
+repeated on this exact version**, and four things are not Claude's to give:
 
 | Needed | Who | How |
 |---|---|---|
+| **The three-hour rehearsal on this version** | Codex, 25 December, 02:55 to 06:15; Claude repeats it afterwards | `QA_FOR_CODEX.md`, row 7 |
 | The supervised test at the lights, with this exact installer | Owner | `RIG_CHECKLIST.md`, about 45 minutes |
 | Aiming the heads; no aim is stored | Owner | Service guide, section 5 |
 | The independent test | Codex | `QA_FOR_CODEX.md` |
@@ -19,15 +21,17 @@ Everything that can be tested without the lights has passed. Four things are mis
 ## Results on this Mac (Mac mini, Apple M4, macOS 15.7.9)
 | Check | Kind | Result |
 |---|---|---|
-| Unit tests | simulated | 623 run, 611 passed, 12 skipped, 0 failed |
-| 13 check scripts | simulated, loopback | all passed; integrations 16 of 16 |
+| Unit tests | simulated | 651 run, 0 failed; the same on GitHub's Windows, Mac and Ubuntu computers |
+| Church's show compared with `554a385`: 3 show files, every scene, level, group and blackout | simulated | 7,800 DMX frames, byte for byte the same |
+| Mixed installation: 21 lights of 7 kinds, 2 universes | simulated | each light answers alone, on its own channels only; dark in blackout; overlaps refused; saved and reopened the same |
+| 17 check scripts | simulated, loopback | all passed; integrations 16 of 16 |
 | Service show, every DMX value of 12 scenes | simulated | passed: exact on 8 heads; dark at once in every fade; the 72 channels nothing should drive, reset included, stayed at 0 |
 | Program killed in a live show; 12 more times while saving | simulated | passed: show whole, unsaved edit recovered, starts dark |
 | Phone and tablet remote | loopback, Chrome | passed |
 | 34 combinations of screen, text size and theme | simulated | no cut or sideways content |
 | Freeze sweep | simulated | passed; longest pause 0.7 s (was 1.9 s) |
 | DMX timing, 8, 32, 128, 512 and 1,024 fixtures, quiet and busy | simulated, loopback | 0 late, 0 dropped; longest gap 54.3 ms (limit 60) |
-| **Three-hour service rehearsal, this version** | simulated | **Passed:** 269,571 frames, 0 late, 0 dropped, longest gap 42.2 ms; 11 of 11 unplug recoveries; 359 blackout checks, 0 failed. `REHEARSAL.md` |
+| **Three-hour service rehearsal** | simulated | **Open for this version.** Passed on `554a385`: 269,571 frames, 0 late, 0 dropped, 11 of 11 unplug recoveries, 359 blackout checks. `REHEARSAL.md` |
 | Beside presentation software (a stand-in, not ProPresenter) and at overload | simulated | 0 late; video kept 60 pictures a second. `REHEARSAL.md` |
 | Mac installers: start, Intel start through Rosetta | packaged | passed |
 | Upgrade, reinstall, go back, forward again | packaged, copied settings | shows, profiles, holds, accounts and preferences unchanged |
@@ -45,20 +49,22 @@ pan, tilt, zoom, blackout on one head, groups, single heads and effects. Which f
 - 12 scenes with their own fades, 12 colours, 4 brightness steps. *Fast praise* moves the heads; no other scene does.
 - Every head keeps its straight-ahead aim, because no real position was ever stored.
 
-## What was fixed in this phase
-Two faults that could make DMX frames late on a busy Mac, one on Windows; theme changes are five times faster; no keys are
-hidden on small screens. Earlier in the phase: touching a control during a fade no longer stops the fade. All in `DEFECTS.md`.
+## What changed since 554a385
+- RGB, RGBW and RGBA lights **without a dimmer channel** work: Pulse dims their colours. Amber and UV are sent.
+- **Setup › Patch › + Add lights**: lights that cannot be found over the cable can now be added by hand. Before, there was no way.
+- The rehearsal's verdict is strict, the run reserves the computer, and a run on a busy computer does not count.
+All in `DEFECTS.md`. What other lights can and cannot do: `MIXED_FIXTURES.md`.
 
 ## Files
 | File | SHA-256 |
 |---|---|
-| `PulseLightingPro-554a385-RC-macOS-arm64.dmg` | `461bc831bb368ca7f92709df1b31bb8b3881f7bdae3b1d67f6d345d3ee2574b7` |
-| `PulseLightingPro-554a385-RC-macOS-universal.dmg` | `e8b70cd7fbd5521a4ec28c27e20fad8121f318f52f1a33ffa67bd780e51b81a2` |
-| `PulseLightingPro-554a385-PREVIEW-macOS.dmg` | `798aec2543145b09794c222131bd534a2b57a180b2bc651ee313953358b27f64` |
-| Windows installer (GitHub zip) | `65492f2b41b9f1c2a8bb293231eeca3c20db8220409fe5df07cf0c3604d65ad1` |
-| Windows portable (GitHub zip) | `f2b329b2f2cda109633511c55c71c0e199280f2f1a3db96bddcad3ccb4678349` |
-| Ubuntu package (GitHub zip) | `fbe137a14605e6a0265a325b451793d985336262dcff432e4d668e40b71cb9e1` |
+| `PulseLightingPro-d724be7-RC-macOS-arm64.dmg` | `f4bc395fba08e9315b714b3e2cb38d1852153e2447e9d61f97172a5787d5a9e9` |
+| `PulseLightingPro-d724be7-RC-macOS-universal.dmg` | `7170031b503babc45ec03dc9c63d8c46e3ab7acb3dc995b4c89839686ddb6ba9` |
+| Windows installer (GitHub zip) | `f6b97ec4cc28196632d93cb55ef17134a4d0148c91e173ff33ba4dfe16b5f926` |
+| Windows portable (GitHub zip) | `0a96b58b7a4d35e029160e7a315446542e0027b1db36d29213cc612ef5729ede` |
+| Ubuntu package (GitHub zip) | `77ab8c9cf0703b75ff4215ad1d0ac0f05c991c01bfc416ec3c53014dbf9078a8` |
+| Rollback `PulseLightingPro-554a385-RC-macOS-arm64.dmg` | `461bc831bb368ca7f92709df1b31bb8b3881f7bdae3b1d67f6d345d3ee2574b7` |
 | Rollback `PulseLightingPro-a096e8a.dmg` | `adab6cf8044b228ed14ace52e60a87416e04094054d3a0ed70c9d895a1b0fd7f` |
-| `RCN Houston Service 2026-12-27.json` | `787a2f4ce9e434e483ab24cb2853431c0fe9d57259d232cf86d31a266b92f2be` |
+| `RCN Houston Service 2026-12-27.json` (unchanged) | `787a2f4ce9e434e483ab24cb2853431c0fe9d57259d232cf86d31a266b92f2be` |
 
-The Windows and Ubuntu files are on GitHub, run 51665329180, and need a GitHub sign-in to download. They were not opened on this Mac.
+The Windows and Ubuntu files are on GitHub, run 51737979928, and need a GitHub sign-in to download. They were not opened on this Mac.

@@ -1,6 +1,6 @@
 # Sunday lights: simple guide
 
-RCN Houston, Sunday 27 December 2026. For Pulse version **554a385** and the show **RCN Houston Service 2026-12-27**.
+RCN Houston, Sunday 27 December 2026. For Pulse version **d724be7** and the show **RCN Houston Service 2026-12-27**.
 Use it only if the checklist at the lights has passed. Otherwise use Lightkey.
 
 **If anything looks wrong, press `Esc`.** The lights go dark. Nothing breaks, and you can take your time.
@@ -74,6 +74,8 @@ Press **BLACKOUT**. Click **Output: ON** so it says **OFF**. Quit Pulse. Turn of
 6. Double-click *Sermon* and wait for its fade. In **LIVE › Presets** choose **Pulpit**, then **Update cue** for *Sermon* too.
 7. Do the same for *Choir ministration* with a position called **Choir**.
 8. Press `Cmd` + `S` to save.
+
+Adding a bar, PAR or front light: `MIXED_FIXTURES.md`.
 
 ## 6. Changing a scene
 
