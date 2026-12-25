@@ -1,4 +1,5 @@
 """In-process Art-Net and sACN receiver loopback for preview fixtures."""
+from fixture_pixels import layout, merge, physical, real_channels
 from output_transport import RoutedOutput
 
 
@@ -26,6 +27,16 @@ class SimulatedReceivers:
         return len(packet)
 
 
+def _final(levels, intensity, channels):
+    """Segments and a calculated dimmer worked out, as the real output does."""
+    found = layout(channels)
+    if found is None:
+        return levels
+    values = dict(levels)
+    merge(values, found)
+    return physical(values, intensity, channels)
+
+
 def simulate_network(patch, intensity, universes=None):
     """Send both protocols to memory and return decoded slot data."""
     receivers = SimulatedReceivers()
@@ -34,8 +45,9 @@ def simulate_network(patch, intensity, universes=None):
         if universes is not None and fixture.universe not in universes:
             continue
         frame = frames.setdefault(fixture.universe, bytearray(512))
-        for attribute, offset in fixture.channels.items():
-            value = intensity[name] if attribute == "Dimmer" else patch.levels[name][attribute]
+        values = _final(patch.levels[name], intensity[name], fixture.channels)
+        for attribute, offset in real_channels(fixture.channels).items():
+            value = intensity[name] if attribute == "Dimmer" else values[attribute]
             frame[fixture.address + offset - 2] = value
     for protocol in ("Art-Net", "sACN"):
         routes = {universe: (protocol, "192.0.2.1") for universe in frames}

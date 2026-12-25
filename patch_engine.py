@@ -1,6 +1,8 @@
 """Validated individual fixture patch and frame rendering, independent of GUI."""
 from dataclasses import dataclass
 
+import fixture_pixels
+
 @dataclass(frozen=True)
 class Fixture:
     name: str
@@ -27,8 +29,11 @@ class Patch:
             raise ValueError("Fixture name must be unique")
         if not 1 <= f.universe <= 32768 or not 1 <= f.address <= 512 or not 1 <= f.footprint <= 513-f.address:
             raise ValueError("Invalid universe or footprint")
-        offsets = list(f.channels.values())
-        if "Dimmer" not in f.channels or len(offsets)!=len(set(offsets)) or any(type(x) is not int or not 1<=x<=f.footprint for x in offsets):
+        try:
+            fixture_pixels.check_channels(f.channels, f.footprint)
+        except ValueError as error:
+            raise ValueError(f"Unique verified offsets and dimmer required: {error}") from error
+        if "Dimmer" not in f.channels:
             raise ValueError("Unique verified offsets and dimmer required")
         for other in self.fixtures.values():
             if other.universe==f.universe and f.address<other.address+other.footprint and other.address<f.address+f.footprint:
@@ -36,7 +41,7 @@ class Patch:
         self.fixtures[f.name]=f
         # New fixtures start dark and centred (pan / tilt 50 %), like other lighting controllers,
         # so releasing blackout never swings a head to an end stop.
-        self.levels[f.name]={k:(128 if k in ("Pan","Tilt") else 0) for k in f.channels}
+        self.levels[f.name]=fixture_pixels.start_levels(f.channels)
 
     def set_level(self, names, channel, value):
         if type(value) is not int or not 0<=value<=255:
@@ -54,6 +59,11 @@ class Patch:
         result={}
         for n,f in self.fixtures.items():
             frame=result.setdefault(f.universe,bytearray(512))
-            for k,offset in f.channels.items():
-                frame[f.address+offset-2]=0 if self.blackout and k=="Dimmer" else self.levels[n][k]
+            levels=self.levels[n]
+            if fixture_pixels.layout(f.channels) is not None:
+                levels=dict(levels)
+                fixture_pixels.merge(levels,fixture_pixels.layout(f.channels))
+                levels=fixture_pixels.physical(levels,0 if self.blackout else levels["Dimmer"],f.channels)
+            for k,offset in fixture_pixels.real_channels(f.channels).items():
+                frame[f.address+offset-2]=0 if self.blackout and k=="Dimmer" else levels[k]
         return result

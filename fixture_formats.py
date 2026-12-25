@@ -16,6 +16,8 @@ import re
 import xml.etree.ElementTree as ElementTree
 import zipfile
 
+import fixture_pixels
+
 MAX_FILE_BYTES = 8 * 1024 * 1024
 STANDARD = ("Dimmer", "DimmerFine", "Pan", "PanFine", "Tilt", "TiltFine", "MovementSpeed", "Red", "Green",
             "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow", "Lime", "ColorWheel", "Strobe",
@@ -96,7 +98,15 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
             offset = channels.pop(fine)
             channels[f"{_clean(slots[offset - 1][1], fine)[:52]} (ch {offset})"] = offset
     if "Dimmer" not in channels:
-        return None, "no intensity (dimmer) channel"
+        channels = fixture_pixels.complete(channels)         # its colours are dimmed instead, when it has any
+        if "Dimmer" not in channels:
+            return None, "no intensity (dimmer) channel"
+    elif any(map(fixture_pixels.is_segment, channels)):
+        channels = fixture_pixels.complete(channels)
+    try:
+        fixture_pixels.check_channels(channels, len(slots))
+    except ValueError as error:
+        return None, str(error)
     profile = {"manufacturer": _clean(manufacturer, "Unknown"), "model": _clean(model, "Fixture")[:120],
                "footprint": len(slots), "channels": channels,
                "documentation": _clean(f"{source}: {manufacturer} {model}, mode {mode}", source)[:256]}
@@ -112,7 +122,7 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
     # Channels the definition declares as intensity or a colour-intensity component, including
     # second dimmers or LED rings whose names had to be made unique above.
     intensity = sorted({offset for offset, (function, _name) in enumerate(slots, start=1)
-                        if function in INTENSITY_FUNCTIONS}
+                        if function and (function in INTENSITY_FUNCTIONS or fixture_pixels.is_segment(function))}
                        | {offset for offset in (intensity or ()) if type(offset) is int and 1 <= offset <= len(slots)})
     if intensity:
         profile["intensity"] = intensity
@@ -250,6 +260,59 @@ def _ofl_default(channel):
     return None, None
 
 
+def _ofl_matrix(data):
+    """The segments of an Open Fixture Library matrix in reading order: [key], and {group: [keys]}."""
+    matrix = data.get("matrix") or {}
+    keys = []
+    if isinstance(matrix.get("pixelKeys"), list):
+        for layer in matrix["pixelKeys"]:
+            for row in layer or []:
+                keys += [key for key in row or [] if key]
+    elif isinstance(matrix.get("pixelCount"), list) and len(matrix["pixelCount"]) == 3 and all(type(n) is int and n > 0 for n in matrix["pixelCount"]):
+        width, height, depth = matrix["pixelCount"]
+        if width * height * depth <= 512:
+            several = sum(n > 1 for n in (width, height, depth))
+            for z in range(1, depth + 1):
+                for y in range(1, height + 1):
+                    for x in range(1, width + 1):
+                        keys.append(f"({x}, {y}, {z})" if several > 1 else str(max(x, y, z)))
+    groups = {}
+    for name, members in (matrix.get("pixelGroups") or {}).items():
+        groups[name] = list(keys) if members == "all" else list(members) if isinstance(members, list) else []
+    return keys, groups
+
+
+def _ofl_expand(keys, data):
+    """[(channel key or None, segment number or 0, template name)] of a mode with segments; ValueError when it is unclear."""
+    pixels, groups = _ofl_matrix(data)
+    result = []
+    for key in keys:
+        if key is None or isinstance(key, str):
+            result.append((key, 0, ""))
+            continue
+        if not isinstance(key, dict) or key.get("insert") != "matrixChannels" or not isinstance(key.get("templateChannels"), list):
+            raise ValueError("unknown matrix block")
+        repeat = key.get("repeatFor")
+        if repeat == "eachPixelGroup":
+            targets = list(groups)
+        elif isinstance(repeat, list):
+            targets = repeat
+        elif repeat == "eachPixelXYZ" or repeat == "eachPixelABC" or (isinstance(repeat, str) and repeat.startswith("eachPixel")):
+            if repeat not in ("eachPixelXYZ", "eachPixelABC") and len(data.get("matrix", {}).get("pixelCount", [])) == 3 \
+                    and sum(n > 1 for n in data["matrix"]["pixelCount"]) > 1:
+                raise ValueError(f"matrix order {repeat} is not supported")
+            targets = pixels
+        else:
+            raise ValueError("unknown matrix order")
+        templates = key["templateChannels"]
+        if not targets or len(targets) * len(templates) > 512:
+            raise ValueError("empty or too large matrix")
+        order = [(t, n) for n in range(1, len(targets) + 1) for t in templates] if key.get("channelOrder", "perPixel") == "perPixel" \
+            else [(t, n) for t in templates for n in range(1, len(targets) + 1)]
+        result += [(None if t is None else str(t).replace("$pixelKey", str(targets[n - 1])), n, "" if t is None else str(t)) for t, n in order]
+    return result
+
+
 def ofl_profiles(data, manufacturer_key="", manufacturers=None, *, source="Open Fixture Library",
                  license_name="MIT"):
     if not isinstance(data, dict) or not isinstance(data.get("modes"), list):
@@ -275,20 +338,35 @@ def ofl_profiles(data, manufacturer_key="", manufacturers=None, *, source="Open 
                 defaults[alias] = fine
             if key in protected:
                 protected.add(alias)
+    template_functions = {key: _ofl_function(dict(channel, _name=channel.get("name", key)))
+                          for key, channel in (data.get("templateChannels") or {}).items() if isinstance(channel, dict)}
     rdm = data.get("rdm") or {}
     profiles, skipped = [], []
     for mode in data["modes"]:
         name = mode.get("name", "Unnamed")
         keys = mode.get("channels")
-        if not isinstance(keys, list) or any(key is not None and not isinstance(key, str) for key in keys):
-            skipped.append((name, "matrix mode (pixel layout not supported)"))
+        if not isinstance(keys, list):
+            skipped.append((name, "no channel list"))
             continue
+        segments = {}
+        if any(key is not None and not isinstance(key, str) for key in keys):
+            try:
+                expanded = _ofl_expand(keys, data)
+            except ValueError as error:
+                skipped.append((name, str(error)))
+                continue
+            keys = []
+            for offset, (key, number, template) in enumerate(expanded, start=1):
+                keys.append(key)
+                part = functions.get(key) or template_functions.get(template)
+                if number and part and (part == "Dimmer" or part in COLOURS.values()):
+                    segments[offset] = fixture_pixels.pixel_name(number, part)
         slots = []
         for offset, key in enumerate(keys, start=1):
             if key is None:
                 slots.append((None, f"Unused {offset}"))
             else:
-                slots.append((functions.get(key) if key in functions else fines.get(key), key))
+                slots.append((segments.get(offset) or (functions.get(key) if key in functions else fines.get(key)), key))
         built, problem = build_profile(
             manufacturer, data.get("name", "Fixture"), name, slots, source=source, license_name=license_name,
             documentation=f"{source}: {manufacturer} {data.get('name')}",
@@ -340,6 +418,24 @@ def _qlc_function(channel):
     return {"Colour": "ColorWheel", "Gobo": "Gobo", "Prism": "Prism", "Shutter": "Shutter"}.get(kind)
 
 
+def _qlc_segments(mode, slots):
+    """QLC+ names the heads of a mode. Two or more heads with the same colours are the segments of a bar."""
+    heads = [[_integer(entry.text) for entry in _children(head, "Channel")] for head in _children(mode, "Head")]
+    lit = {"Dimmer", *COLOURS.values()}
+    if len(heads) < 2 or any(n is None or not 0 <= n < len(slots) for head in heads for n in head):
+        return slots
+    parts = [sorted(slots[n][0] for n in head if slots[n][0] in lit) for head in heads]
+    every = [n for head in heads for n in head]
+    if not parts[0] or any(p != parts[0] for p in parts) or len(set(parts[0])) != len(parts[0]) or len(set(every)) != len(every):
+        return slots
+    slots = list(slots)
+    for number, head in enumerate(heads, start=1):
+        for n in head:
+            if slots[n][0] in lit:
+                slots[n] = (fixture_pixels.pixel_name(number, slots[n][0]), slots[n][1])
+    return slots
+
+
 def qxf_profiles(text, *, source="QLC+ fixture definition", license_name="As supplied"):
     root = _xml(text)
     if _local(root.tag) != "FixtureDefinition":
@@ -375,6 +471,7 @@ def qxf_profiles(text, *, source="QLC+ fixture definition", license_name="As sup
             skipped.append((name, "channel numbers are not contiguous"))
             continue
         slots = [(channels.get(label), label) for _number, label in sorted(numbered)]
+        slots = _qlc_segments(mode, slots)
         built, problem = build_profile(manufacturer, model, name, slots, source=source, license_name=license_name,
                                        documentation=f"{source}: {manufacturer} {model}",
                                        ranges={offset: documented.get(label, [])
@@ -422,6 +519,21 @@ GDTF_ATTRIBUTES = {
 }
 
 
+def _gdtf_references(fixture):
+    """{geometry name: [DMX offset of each copy]} for geometry that a GDTF file uses several times (the cells of a bar)."""
+    top = _child(fixture, "Geometries")
+    names, copies = {}, {}
+    for geometry in (list(top) if top is not None else []):
+        for part in geometry.iter():
+            if part.get("Name"):
+                names[part.get("Name")] = geometry.get("Name")
+    for part in (top.iter() if top is not None else []):
+        if _local(part.tag) == "GeometryReference" and part.get("Geometry"):
+            starts = [_integer(b.get("DMXOffset")) for b in _children(part, "Break") if (b.get("DMXBreak") or "1") == "1"]
+            copies.setdefault(part.get("Geometry"), []).append(starts[0] if starts and starts[0] else 1)
+    return {name: copies[top_name] for name, top_name in names.items() if top_name in copies}
+
+
 def gdtf_profiles(raw, *, source="GDTF", license_name="As supplied"):
     try:
         archive = zipfile.ZipFile(io.BytesIO(raw))
@@ -448,6 +560,7 @@ def gdtf_profiles(raw, *, source="GDTF", license_name="As supplied"):
             for personality in _children(version, "DMXPersonality"):
                 personalities.setdefault(personality.get("DMXMode", ""), _integer(personality.get("Value")))
     modes = _child(fixture, "DMXModes")
+    references = _gdtf_references(fixture)
     profiles, skipped = [], []
     for mode in (_children(modes, "DMXMode") if modes is not None else []):
         name = mode.get("Name", "Mode")
@@ -499,6 +612,24 @@ def gdtf_profiles(raw, *, source="GDTF", license_name="As supplied"):
             function = GDTF_ATTRIBUTES.get(attribute)
             label = attribute or f"Channel {numbers[0]}"
             geometry = channel.get("Geometry", "")
+            copies = references.get(geometry, [])
+            if len(copies) > 1:                                # the same cell several times: one set of channels for each
+                for cell, start in enumerate(copies, start=1):
+                    for index, number in enumerate(numbers):
+                        slot = number + start - 1
+                        if slot in table or slot > 512:
+                            problem = f"channel {slot} is defined twice"
+                            break
+                        whole = function in ("Dimmer", *COLOURS.values()) and index == 0
+                        table[slot] = (fixture_pixels.pixel_name(cell, function) if whole else None,
+                                       f"{label} cell {cell}" + (f" byte {index + 1}" if index else ""))
+                        if index == 0 and documented.get(numbers[0]):
+                            documented.setdefault(slot, documented[numbers[0]])
+                        if default:
+                            defaults.setdefault(slot, default[index])
+                if problem:
+                    break
+                continue
             if geometry:
                 label = f"{label} {geometry}"
             for index, number in enumerate(numbers):

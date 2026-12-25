@@ -3,12 +3,18 @@ import time
 from ipaddress import IPv4Address
 from socket import AF_INET, SOCK_DGRAM, socket
 
+import fixture_pixels
 from commissioning import MANUAL_ATTRIBUTES
 
 # Strobe is transmitted only when a fixture's review explicitly lists it; its range must
 # then sit inside the review's strobe channel limit (checked by the output plan).
 # Service slots (reset, lamp, macros) stay protected at their reviewed safe values.
-TRANSMITTABLE_ATTRIBUTES = MANUAL_ATTRIBUTES | {"Strobe"}
+TRANSMITTABLE_ATTRIBUTES = MANUAL_ATTRIBUTES | {"Strobe"} | set(fixture_pixels.COLOURS)
+
+
+def transmittable(name,channels):
+    """May this channel be sent? Only documented functions and segments; never one that is calculated, or has another name."""
+    return channels.get(name,0)!=0 and (name in TRANSMITTABLE_ATTRIBUTES or fixture_pixels.may_send(name,channels))
 from hardware_drivers import USB_DRIVERS
 from output_transport import RoutedOutput
 from playback_mix import mix_levels
@@ -44,7 +50,9 @@ class Installation:
                     (None,"Unknown","Simulation only") or not isinstance(chart,str) or not chart.strip()):
                 raise ValueError("A documented manufacturer personality is required")
             ranges=record["ranges"]
-            if not ranges or set(ranges)-TRANSMITTABLE_ATTRIBUTES or "Dimmer" not in ranges:
+            calculated=not fixture.channels["Dimmer"]
+            if (not ranges or any(not transmittable(key,fixture.channels) for key in ranges)
+                    or ("Dimmer" not in ranges and not calculated)):
                 raise ValueError("Review the dimmer and transmitted attributes. Service slots are protected.")
             if "Strobe" in ranges and ("Strobe" not in entry.channel_limits
                                        or not entry.channel_limits["Strobe"][0]<=ranges["Strobe"][0]
@@ -55,7 +63,13 @@ class Installation:
             if len(entry.safe_slots)!=fixture.footprint:
                 raise ValueError(f"{entry.name}: the safe frame needs one value per slot")
             check_review(record.get("safe_review"),list(entry.safe_slots),entry.name)
-            if entry.safe_slots[channels["Dimmer"]-1] or (
+            if calculated:                      # no dimmer to hold at zero: every colour must rest at zero instead
+                lit=[key for key,offset in channels.items() if offset and (key in fixture_pixels.COLOURS or fixture_pixels.may_send(key,channels))]
+                if any(entry.safe_slots[channels[key]-1] for key in lit):
+                    raise ValueError("Every safe frame must have its colours at zero")
+                if set(lit)-set(ranges):
+                    raise ValueError("Review every colour: a fixture without a dimmer goes dark through its colours")
+            elif entry.safe_slots[channels["Dimmer"]-1] or (
                     "DimmerFine" in channels and entry.safe_slots[channels["DimmerFine"]-1]):
                 raise ValueError("Every safe frame must have zero dimmer")
             self.entries[entry.name]=entry
@@ -70,6 +84,7 @@ class Installation:
                     raise ValueError("Enter explicit bounds for transmitted attributes")
                 for value in bounds:
                     self.plan.encode({name:{channel:value}})
+        self.composed={name for name in self.allowed if fixture_pixels.layout(patch.fixtures[name].channels) is not None}
         self.signature=self.patch_signature(patch)
         self.routes=config["routes"]
         universes=set(self.plan.safe_frames())
@@ -108,6 +123,8 @@ class Installation:
         for name,ranges in self.allowed.items():
             values,intensity,changed=resolved[name]
             result[name]={}
+            if name in self.composed:
+                values=fixture_pixels.physical(values,intensity,app.patch.fixtures[name].channels)
             for attribute,(low,high) in ranges.items():
                 level=values[attribute]
                 if attribute=="Dimmer":

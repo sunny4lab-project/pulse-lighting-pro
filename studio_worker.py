@@ -225,6 +225,34 @@ class Work:
         spots = bright_spots(np.asarray(picture), None if m.get("floor") is None else m["floor"] / scale)
         return {"spots": [{**s, "x": s["x"] * scale, "y": s["y"] * scale, "size": s["size"] * scale} for s in spots]}, b""
 
+    def do_text(self, m, _body):
+        """The words of a label, a chart photo or a manual (.pdf, .txt, .csv), read on this computer."""
+        path = m["path"]
+        if not os.path.isfile(path):
+            raise ValueError(f"The file “{os.path.basename(path)}” is no longer where it was.")
+        if os.path.getsize(path) > LARGEST:
+            raise ValueError("That file is larger than 40 MB")
+        with open(path, "rb") as source:
+            head = source.read(5)
+        if head == b"%PDF-":
+            return {"text": _pdf_text(path, m.get("pages") or 60), "from": "pdf"}, b""
+        if path.casefold().endswith((".txt", ".csv", ".tsv", ".md")):
+            with open(path, encoding="utf-8", errors="replace") as source:
+                return {"text": source.read(400_000), "from": "text"}, b""
+        import studio_ai
+        return {"text": studio_ai.read_text(self.photo(path)), "from": "photo"}, b""
+
+    def do_chart(self, m, _body):
+        """Claude reads the picture; what this computer reads in it goes along, to compare."""
+        import studio_ai
+        picture = self.photo(m["path"])
+        found, model, usage = studio_ai.read_chart(picture, m["key"], m.get("base_url"), m.get("patience", 120.0))
+        try:
+            words = studio_ai.read_text(picture)
+        except studio_ai.AIError:
+            words = None
+        return {"found": found, "model": model, "usage": usage, "text": words}, b""
+
     def do_usage(self, _m, _body):
         """What this process has used so far, for the speed check."""
         try:
@@ -274,8 +302,31 @@ class Work:
         return {"recipes": recipes, "model": model, "usage": usage}, b""
 
 
+def _pdf_text(path, pages):
+    try:
+        from pypdf import PdfReader
+        from pypdf.errors import PyPdfError
+    except ImportError as error:
+        raise ValueError("This version cannot open PDF files. Copy the chart's text and paste it.") from error
+    try:
+        reader = PdfReader(path)
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise ValueError("That PDF is locked with a password")
+        text = []
+        for page in list(reader.pages)[:pages]:                  # one page at a time: long manuals stay small in memory
+            text.append(page.extract_text(extraction_mode="layout") or "")
+            if sum(map(len, text)) > 400_000:
+                break
+    except PyPdfError as error:
+        raise ValueError("That PDF cannot be read. Copy the chart's text and paste it, or take a photo of the page.") from error
+    joined = "\n".join(text)
+    if len(joined.strip()) < 20:
+        raise ValueError("That PDF holds only pictures. Take a screenshot or photo of the chart's page and open that.")
+    return joined
+
+
 # Questions to the internet can take minutes. Each has a thread of its own, so that pictures go on being drawn meanwhile.
-ONLINE = ("see", "scenes", "status")
+ONLINE = ("see", "scenes", "status", "chart")
 
 
 def main(address_file):

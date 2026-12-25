@@ -29,12 +29,13 @@ import itertools
 import math
 from dataclasses import asdict, dataclass, field, fields
 
+import fixture_pixels
 from lighting_state import CHASE_COLORS
 
 FADE = 1.0
 SHAPES = {
     "movement": ("Circle", "Figure eight", "Wave", "Sweep", "Fan", "Tilt sweep", "Chase", "Random movement"),
-    "colour": ("Color Chase", "Rainbow", "Color Wave", "Alternate Colors", "Random"),
+    "colour": ("Color Chase", "Rainbow", "Color Wave", "Gradient", "Alternate Colors", "Random"),
     "intensity": ("Intensity Chase", "Pulse", "Alternate Intensity"),
 }
 KIND_OF = {shape: kind for kind, shapes in SHAPES.items() for shape in shapes}
@@ -71,6 +72,7 @@ class EffectLayer:
     state: str = "running"
     bypass: bool = False
     source: str = ""                  # "programmer": the quick effect of the Programmer page
+    pixels: bool = False              # run through the segments of LED bars; a light without segments counts as one
     # runtime (not saved)
     cycles: float = field(default=0.0, compare=False, repr=False)
     amount: float = field(default=0.0, compare=False, repr=False)
@@ -105,6 +107,7 @@ class EffectLayer:
         self.group = str(self.group or "")
         self.name = str(self.name or "")[:40]
         self.bypass = bool(self.bypass)
+        self.pixels = bool(self.pixels) and self.kind != "movement"
         if self.source not in ("", "programmer"):
             raise ValueError("Unknown effect layer source")
         return self
@@ -113,6 +116,8 @@ class EffectLayer:
         """The saved part (show files, presets, undo)."""
         data = {f.name: getattr(self, f.name) for f in fields(self) if f.compare}
         data["targets"], data["colors"] = list(self.targets), [list(c) for c in self.colors]
+        if not self.pixels:
+            del data["pixels"]             # shows without segment effects stay byte for byte as they were
         return data
 
     @classmethod
@@ -181,6 +186,12 @@ def colour(layer, u):
         a, b = colors[0], colors[1 % len(colors)]
         mix = .5 - .5 * math.cos(frac * math.tau)
         return tuple(round(x + (y - x) * mix) for x, y in zip(a, b))
+    if layer.shape == "Gradient":
+        # From the first colour to the last and back, evenly: a still picture at speed 0, a rolling one otherwise.
+        at = (1 - abs(2 * frac - 1)) * (len(colors) - 1)
+        low = min(int(at), max(0, len(colors) - 2))
+        a, b = colors[low], colors[min(low + 1, len(colors) - 1)]
+        return tuple(round(x + (y - x) * (at - low)) for x, y in zip(a, b))
     if layer.shape == "Random":
         # A new saturated colour each step, the same for everyone looking at that step.
         step = int(math.floor(u)) & 0xFFFF
@@ -352,6 +363,8 @@ class EffectEngine:
             if layer.amount <= 0:
                 continue
             names = self.targets_of(layer, patch)
+            if layer.pixels:
+                names = [(name, number) for name in names for number in (fixture_pixels.segments(patch.fixtures[name].channels) or (0,))]
             slots = fixture_slots(len(names), layer.grouping)
             shown = layer.shown
             depth = shown.get("depth", layer.depth) / 100.0 * layer.amount
@@ -368,9 +381,14 @@ class EffectEngine:
             scale = 127 * depth
             for name, (position, positions, group) in zip(names, slots):
                 u = base - sign * spread * position / positions + group * group_offset
+                number = 0
+                if layer.pixels:
+                    name, number = name
                 entry = result.get(name)
                 if entry is None:
                     entry = result[name] = {"move": [0.0, 0.0], "colour": [], "factor": 1.0}
+                if number:                     # one segment of a bar
+                    entry = entry.setdefault("pixels", {}).setdefault(number, {"colour": [], "factor": 1.0})
                 if kind == "movement":
                     dx, dy = movement(layer, u, position, positions)
                     move = entry["move"]
@@ -421,6 +439,7 @@ LIBRARY = {
     "Fan": {"rate": .15, "depth": 35, "spread": 360}, "Tilt sweep": {"rate": .2, "depth": 20},
     "Color Chase": {"rate": .5, "depth": 100}, "Rainbow": {"rate": .1, "depth": 100},
     "Color Wave": {"rate": .2, "depth": 100, "colors": ((0, 80, 255), (255, 0, 180))},
+    "Gradient": {"rate": 0.0, "depth": 100, "spread": 180, "colors": ((0, 60, 255), (255, 0, 140))},
     "Alternate Colors": {"rate": .5, "depth": 100, "grouping": "Odd/Even", "offset": 180,
                          "colors": ((255, 60, 0), (0, 120, 255))},
     "Intensity Chase": {"rate": 1.0, "depth": 100, "spread": 360},

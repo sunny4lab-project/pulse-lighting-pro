@@ -1,3 +1,4 @@
+from fixture_pixels import COLOURS, may_send
 import math
 
 def envelope(samples, previous=0.0, attack=.35, release=.08):
@@ -28,6 +29,12 @@ def preview_frames(patch, master=100):
     if not 0<=master<=100: raise ValueError("Invalid master")
     frames=patch.frames()
     for f in patch.fixtures.values():
+        if not f.channels["Dimmer"]:                 # calculated: the master dims its colours
+            for name,offset in f.channels.items():
+                if offset and (name in COLOURS or may_send(name,f.channels)):
+                    i=f.address+offset-2
+                    frames[f.universe][i]=round(frames[f.universe][i]*master/100)
+            continue
         i=f.address+f.channels["Dimmer"]-2
         frames[f.universe][i]=round(frames[f.universe][i]*master/100)
     return frames

@@ -93,7 +93,7 @@ def no_idle_slots(fixture, profile):
     control) for which no range is documented at all, so nothing says which value is idle."""
     from safe_frame import commands_cover_channel
     profile = profile or {}
-    names = {offset: name for name, offset in fixture.channels.items()}
+    names = {offset: name for name, offset in fixture.channels.items() if offset}
     ranges = profile.get("ranges", {})
     slots = {slot for slot in set(profile.get("protected", []))
              if 1 <= slot <= fixture.footprint and commands_cover_channel(profile, slot)}
@@ -113,7 +113,7 @@ def home_frame(fixture, profile=None, source="", holds=None, rehearsal=False):
     raises ServiceHoldNeeded through auto_config. In a rehearsal (no interface) it is never sent."""
     from safe_frame import command_conflict, propose
     rows = propose(fixture, profile, source)
-    names = {offset: name for name, offset in fixture.channels.items()}
+    names = {offset: name for name, offset in fixture.channels.items() if offset}
     protected = set((profile or {}).get("protected", []))
     no_idle = set(no_idle_slots(fixture, profile))
     slots = []
@@ -155,7 +155,8 @@ def home_frame(fixture, profile=None, source="", holds=None, rehearsal=False):
 def live_ranges(fixture):
     """Every console-controllable attribute over its full range (16-bit where a fine channel exists)."""
     ranges = {}
-    for attribute in sorted(TRANSMITTABLE_ATTRIBUTES.intersection(fixture.channels)):
+    from installation_output import transmittable
+    for attribute in sorted(name for name in fixture.channels if transmittable(name, fixture.channels)):
         wide = attribute in ("Pan", "Tilt", "Dimmer") and attribute + "Fine" in fixture.channels
         ranges[attribute] = [0, 65535 if wide else 255]
     return ranges

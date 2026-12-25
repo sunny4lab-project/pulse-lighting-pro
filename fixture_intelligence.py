@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 import json
 
+import fixture_pixels
+
 @dataclass(frozen=True)
 class Device:
     uid: int
@@ -40,8 +42,7 @@ def validate_profile(profile):
         raise ValueError("Channel names must be 1–64 printable characters without surrounding spaces")
     if len({key.casefold() for key in channels})!=len(channels):
         raise ValueError("Channel names must be unique regardless of case")
-    if any(type(v) is not int or not 1<=v<=footprint for v in channels.values()) or len(set(channels.values()))!=len(channels):
-        raise ValueError("Invalid channel offsets")
+    fixture_pixels.check_channels(channels,footprint)
     for axis in ("Dimmer","Pan","Tilt"):
         if axis+"Fine" in channels and axis not in channels:
             raise ValueError(f"{axis} fine requires its coarse channel")
@@ -89,6 +90,27 @@ def validate_profile(profile):
                 or any(type(n) is not int or not 1<=n<=footprint for n in intensity)):
             raise ValueError("Intensity channels are channel numbers within the footprint")
         result["intensity"]=sorted(set(intensity))
+    if "certainty" in profile:
+        # How each channel's function is known. Missing for profiles made before this was recorded.
+        certainty=profile["certainty"]
+        if (not isinstance(certainty,dict) or len(certainty)>footprint
+                or any(not isinstance(k,str) or not k.isascii() or not k.isdecimal() or len(k)>3
+                       or not 1<=int(k)<=footprint or v not in CERTAINTY for k,v in certainty.items())):
+            raise ValueError("Certainty is verified, inferred or unknown for channels of the footprint")
+        result["certainty"]={str(int(k)):v for k,v in certainty.items()}
+    if "checked" in profile:
+        # Who saw which channel do what on the real fixture: {"<channel>": "name, date"}.
+        checked=profile["checked"]
+        if (not isinstance(checked,dict) or len(checked)>footprint
+                or any(not isinstance(k,str) or not k.isascii() or not k.isdecimal() or len(k)>3 or not 1<=int(k)<=footprint
+                       or not isinstance(v,str) or not v.strip() or len(v)>120 or not v.isprintable() for k,v in checked.items())):
+            raise ValueError("Checked channels name who saw them and when")
+        result["checked"]={str(int(k)):v.strip() for k,v in checked.items()}
+        wrong=[k for k,v in result.get("certainty",{}).items() if v=="verified" and k not in result["checked"]]
+        if wrong:
+            raise ValueError(f"Channel {wrong[0]} is called verified, but nobody is named who saw it")
+    elif "verified" in result.get("certainty",{}).values():
+        raise ValueError("A verified channel names who saw it work")
     if "revision" in profile:
         # A later, separately kept version of a profile (the earlier file stays as it was).
         revision=profile["revision"]
@@ -108,6 +130,9 @@ def validate_profile(profile):
             raise ValueError("defaults_checked is a short note")
         result["defaults_checked"]=note
     return result
+
+
+CERTAINTY = ("verified", "inferred", "unknown")
 
 
 def validate_ranges(ranges,footprint):

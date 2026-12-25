@@ -54,9 +54,9 @@ def physical_stage_values(app, fixtures):
     frames = session.last_written_frames
     if not frames:
         frames = session.plan.safe_frames()
+    from fixture_pixels import from_slots
     return {
-        fixture.name: {attribute: frame[fixture.address + offset - 2]
-                       for attribute, offset in fixture.channels.items()}
+        fixture.name: from_slots(fixture.channels, lambda offset: frame[fixture.address + offset - 2])
         for fixture in fixtures
         if (frame := frames.get(fixture.universe)) is not None
     }
