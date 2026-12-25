@@ -95,7 +95,8 @@ def fixture_plan(fixture, entry, allowed, protected=()):
     """The ordered steps for commissioning one fixture alone."""
     name = fixture.name
     if "Dimmer" not in allowed:
-        raise ValueError(f"{name}: the review does not allow the dimmer; reconfigure the installation")
+        raise ValueError(f"{name}: this light has no dimmer channel of its own; test it from Fixtures instead" if not fixture.channels.get("Dimmer")
+                         else f"{name}: the review does not allow the dimmer; reconfigure the installation")
     base = safe_levels(fixture, entry, allowed)
 
     def at(**extra):

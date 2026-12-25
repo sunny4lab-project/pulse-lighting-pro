@@ -27,6 +27,7 @@ fi
 if [ -n "${UNIVERSAL:-}" ]; then extra+=(--target-architecture universal2); fi
 if [ -n "${DMG:-}" ]; then dmg="installers/$DMG"; fi
 python=${PYTHON:-python3.12}
+"$python" qualification.py free || { echo "Not built: a build would disturb that run"; exit 75; }
 "$python" -m venv .build-venv
 . .build-venv/bin/activate
 python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18' mido python-rtmidi

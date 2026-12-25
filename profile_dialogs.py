@@ -201,7 +201,7 @@ def open_profile_chooser(parent, app, responder, entries, on_use, on_create):
             note.configure(text="")
             return
         for name, offset in sorted(entry.profile["channels"].items(), key=lambda item: item[1]):
-            chart.insert("", "end", values=(offset, name), tags=("row",))
+            chart.insert("", "end", values=(offset or "–", name if offset else f"{name} (Pulse dims the colours)"), tags=("row",))
         license_text = f" · {entry.license}" if entry.license else ""
         note.configure(text=f"{entry.source or entry.origin}{license_text}\n{entry.profile.get('documentation', '')}")
 
@@ -369,7 +369,7 @@ def open_profile_editor(parent, app, responder, on_save, initial=None, hints=Non
     canvas.configure(yscrollcommand=scroll.set)
     canvas.pack(side="left", fill="both", expand=True)
     scroll.pack(side="right", fill="y")
-    by_offset = {offset: name for name, offset in ((initial or {}).get("channels") or {}).items()}
+    by_offset = {offset: name for name, offset in ((initial or {}).get("channels") or {}).items() if offset}
     functions = []
     for offset in range(1, footprint + 1):
         ttk.Label(inner, text=f"Channel {offset}", width=11).grid(row=offset, column=0, sticky="w", pady=1)

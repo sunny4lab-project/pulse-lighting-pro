@@ -48,6 +48,8 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     files = sys.argv[1:] or sorted(glob.glob("test_*.py"))
+    import qualification
+    qualification.stand_aside("The test suite")
     failed, total, skipped = [], 0, 0
     for path in files:
         code, text, count, left_out, seconds = run(path)

@@ -2,6 +2,7 @@
 import tempfile
 import time
 import tkinter as tk
+from contextlib import contextmanager
 from itertools import chain, repeat
 from pathlib import Path
 from tkinter import ttk
@@ -23,6 +24,34 @@ def all_widgets(widget):
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+@contextmanager
+def beams_seen(app,gpu):
+    """Every beam the 3D stage draws, as [(path, resolved beam state)]. ``gpu``: True for the graphics card's path,
+    False for the plain one. Both draw from the same state, and both are observed whichever is asked for."""
+    seen=[]
+    def watch(path):
+        return lambda *args,**_kw: seen.append((path,args[7]))
+    before=app.stage_renderer.get()
+    app.stage_renderer.set("GPU" if gpu else "Vector")
+    try:
+        with patch.object(app,"draw_beam_3d",side_effect=watch("canvas")), patch.object(app,"collect_gpu_fixture",side_effect=watch("gpu")):
+            app.stage_render_key=None
+            yield seen
+    finally:
+        app.stage_renderer.set(before)
+        app.stage_render_key=None
+
+
+def beam_paths(app):
+    """The drawing paths this computer has: always the plain one, and the graphics card's where it works."""
+    before=app.stage_renderer.get()
+    app.stage_renderer.set("GPU")
+    try:
+        return (False,True) if app.gpu_renderer() is not None else (False,)
+    finally:
+        app.stage_renderer.set(before)
 
 
 def set_mapping(button,*values):
@@ -274,12 +303,14 @@ def verify():
                 stage_buttons[full]=stage_buttons[short]       # the short caption on a narrow stage pane
         require({"Perspective","Top","Front","Grid","Fit stage","−","+"}<=set(stage_buttons),
                 "Visualizer is missing Figma view controls")
-        with patch.object(app,"draw_beam_3d") as beam3d:
-            app.master.set(50)
-            app.render_stage()
-            require(beam3d.called and abs(beam3d.call_args_list[0].args[7][3]-90/255)<1e-6,
-                    "3D beam does not reflect shared fixture and master intensity")
-            app.master.set(100)
+        for gpu in beam_paths(app):
+            path="gpu" if gpu else "canvas"
+            with beams_seen(app,gpu) as seen:
+                app.master.set(50)
+                app.render_stage()
+                require(seen and {p for p,_state in seen}=={path},f"The 3D stage did not draw through the {path} path")
+                require(abs(seen[0][1][3]-90/255)<1e-6,f"3D beam ({path}) does not reflect shared fixture and master intensity")
+                app.master.set(100)
         empty=next((x,y) for x,y in ((5,5),(8,app.stage.winfo_height()-8),(app.stage.winfo_width()-8,8))
                    if all((hx-x)**2+(hy-y)**2>144 for _,hx,hy in app.stage_hits))
         app.stage.event_generate("<Button-1>",x=empty[0],y=empty[1])
@@ -312,10 +343,12 @@ def verify():
             require(draw.call_count==2 and all(call.args[4][3]==0 for call in draw.call_args_list),
                     "Global blackout left a visible beam")
         app.stage_view.set("3D")
-        with patch.object(app,"draw_beam_3d") as beam3d:
-            app.render_stage()
-            require(beam3d.call_count==2 and all(call.args[7][3]==0 for call in beam3d.call_args_list),
-                    "Global blackout left a visible 3D beam")
+        for gpu in beam_paths(app):
+            with beams_seen(app,gpu) as seen:
+                app.render_stage()
+                require(len(seen)==2 and all(state[3]==0 for _path,state in seen),
+                        f"Global blackout left a visible 3D beam ({'gpu' if gpu else 'canvas'} path)")
+        print("3D beams checked on: "+", ".join("graphics card" if g else "canvas" for g in beam_paths(app)))
         controls["Visualizer"].invoke()
         panels=app.visualizer_panels
         for _ in range(3):
