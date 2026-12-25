@@ -10,7 +10,7 @@ import stage_render
 import studio_layout
 import studio_structures
 from light_colour import LightColour
-from stage_proposals import ProposalError, accept, accept_sequence, to_programmer
+from stage_proposals import ProposalError, accept, accept_sequence, to_effect_library, to_palettes, to_programmer
 from studio_players import CuePlayer, LivePlayer
 
 VIEWPOINTS = (("Front", (0, 12), 1.0), ("Left side", (62, 14), 1.0), ("Right side", (-62, 14), 1.0), ("Rear", (180, 14), 1.0),
@@ -21,7 +21,6 @@ PAGES = {"Programmer": ("Enterprise programmer", "Programmer"), "Fixtures": ("Fi
          "Effects": ("Effects Engine", "Effects"), "Timeline": ("Timeline", "Timeline"),
          "Visualizer": ("Enterprise programmer", "Visualizer"), "Show Control": ("Show Control", "Show Control")}
 WEIGHT = {"warn": "Check", "note": "Note", "good": "Good"}
-CLOCKS = {"works": "works", None: "not checked yet"}
 
 
 class SceneSteps:
@@ -34,18 +33,34 @@ class SceneSteps:
         source.set(self.source if self.source in (SUGGESTIONS, NOW, *cues) else SUGGESTIONS)
         source.pack(side="left")
         source.bind("<<ComboboxSelected>>", lambda _e: self.look_at(source.get(), cues.get(source.get())))
-        row = self.row((6, 0))
-        ttk.Combobox(row, textvariable=self.part, values=tuple(scene_suggest.PARTS), state="readonly", width=17).pack(side="left", padx=(0, 6))
-        self.button(row, "Three scenes", self.generate)
-        entry = ttk.Entry(self.panel, textvariable=self.brief)
-        entry.pack(fill="x", pady=(6, 4))
-        entry.bind("<Return>", lambda _e: self.suggest())
-        row = self.row()
-        self.button(row, "Suggest", self.suggest, primary=True)
-        self.button(row, "Ask Claude", self.suggest_with_claude)
-        self.button(row, "Stop comparing" if self.compare else "Compare two", self.toggle_compare)
-        self.note("Suggest uses fixed word rules, not AI, and works offline. Ask Claude is an online AI model. " + self.service_words()
-                  + " Neither changes the running show.")
+        if self.design == "By hand":
+            row = self.row((6, 0))
+            self.button(row, "New scene", self.blank_scene, primary=True)
+            self.button(row, "Stop comparing" if self.compare else "Compare two", self.toggle_compare)
+            self.note("Starts from a plain, warm scene. Open Edit to set colours, brightness and movement. Nothing changes the running show.")
+        else:
+            row = self.row((6, 0))
+            ttk.Combobox(row, textvariable=self.part, values=tuple(scene_suggest.PARTS), state="readonly", width=17).pack(side="left", padx=(0, 6))
+            self.button(row, "Three scenes", self.generate)
+            entry = ttk.Entry(self.panel, textvariable=self.brief)
+            entry.pack(fill="x", pady=(6, 4))
+            entry.bind("<Return>", lambda _e: self.suggest())
+            row = self.row()
+            online = self.design == "With Claude"
+            if online:
+                self.button(row, f"Ask Claude ({self.price_words('scenes')})", self.suggest_with_claude, primary=True)
+            self.button(row, "Suggest (free)", self.suggest, primary=not online)
+            self.button(row, "Stop comparing" if self.compare else "Compare two", self.toggle_compare)
+            self.note("Suggest uses fixed word rules on this computer, not AI, and works without internet. "
+                      + ("Claude gets your sentence and what kinds of lights there are: no names, no photo. " + self.service_words() + " " if online else "")
+                      + "Neither changes the running show.")
+        earlier = self.answers.all("scenes", True)[:8]
+        if earlier:
+            self.heading("Earlier answers you used (free, no internet)")
+            for answer in earlier:
+                row = self.plain_row()
+                self.button(row, answer["title"][:34] or "Scenes", lambda a=answer: self.open_answer(a))
+                self.button(row, "✕", lambda a=answer: (self.answers.forget(a["key"]), self.show_step("Scenes")), side="right")
         for scene in self.scenes:
             self.scene_card(scene)
         if self.steps:
@@ -111,7 +126,7 @@ class SceneSteps:
 
     @staticmethod
     def made_by(scene):
-        return "word rules, not AI" if scene.source == "rules" else f"AI: {scene.source}"
+        return "word rules, not AI" if scene.source == "rules" else "made by you" if scene.source == "you" else f"AI: {scene.source}"
 
     def editor(self, card, scene):
         recipe = scene.recipe
@@ -128,7 +143,8 @@ class SceneSteps:
         row = ttk.Frame(card)
         row.pack(anchor="w")
         self.button(row, "Change", lambda: self.change_in_words(scene))
-        self.button(row, "Ask Claude to change", lambda: self.suggest_with_claude(scene))
+        if self.design == "With Claude":
+            self.button(row, "Ask Claude to change", lambda: self.suggest_with_claude(scene))
         grid = ttk.Frame(card)
         grid.pack(fill="x", pady=(6, 0))
 
@@ -172,8 +188,23 @@ class SceneSteps:
         row.pack(anchor="w")
         self.button(row, "Make a sequence", lambda: self.make_sequence(scene))
         self.button(row, "To Programmer", lambda: self.hand_over(scene))
+        row = ttk.Frame(card)
+        row.pack(anchor="w")
+        self.button(row, "Save colours as palettes", lambda: self.save_palettes(scene))
+        if scene.effects:
+            self.button(row, "Save effects", lambda: self.save_effects(scene))
+
+    def blank_scene(self):
+        """By hand: one plain scene to edit. No rule and no model takes part."""
+        used = {s.look["name"] for s in self.scenes}
+        name = next(n for n in (f"My scene {i}" for i in range(1, 99)) if n not in used)
+        recipe = {"name": name, "colours": ["#ffd2a0", "#ffd2a0"], "intensity": 60.0, "fade": 3.0}
+        scene = scene_suggest.cook(recipe, scene_suggest.rig_of(self.app), ["Made by you"], "you")
+        self.show_suggestions([scene, *self.scenes[:5]])
+        self.choose_scene(scene)
 
     def show_suggestions(self, scenes):
+        self.scene_mark = None
         self.scenes, self.chosen, self.steps, self.running = scenes, None, [], None
         self.source, self.added = SUGGESTIONS, False
         self.panes[0].play(self.app.patch, scenes[0])
@@ -204,22 +235,32 @@ class SceneSteps:
 
     def suggest_with_claude(self, scene=None, only=None):
         """Three scenes from Claude, or three versions of ``scene``. Without an answer the word rules step in, and say so."""
-        key = self.key()
-        if not key:
-            self.tell("Asking Claude needs an API key (Find, Claude key). Suggest works without one.")
+        import ai_answers
+        import studio_ai
+        if self.asking:
+            self.tell("Claude is still working on your last question.")
             return
         rig = scene_suggest.rig_of(self.app)
         request = (self.change_words.get() if scene else self.brief.get()).strip() or "Something different"
+        zones = [z for z, lights in rig["zones"].items() if lights]
+        question = studio_ai.scene_question(request, zones, [len(g) for g in rig["groups"].values()], self.rig_words(),
+                                            scene.recipe if scene else None, only)
+        mark = ai_answers.fingerprint(studio_ai.MODEL, studio_ai.QUESTIONS, "scenes", question)
+        kept = self.answers.get(mark)
+        if kept and kept["checked"] and self.asked_again != mark:
+            self.asked_again = mark                              # the same question once more means: something new, please
+            self.open_answer(kept)
+            self.tell("You asked this before and used the answer, so here it is again, free. Ask once more for new ideas.")
+            return
 
-        def done(head, _body):
+        def done(head):
             if "error" in head:
-                self.service = {**self.service, "claude": "did not answer"}
                 if scene is None:
                     self.suggest(f"{head['error']} These scenes are from the word rules, not from AI.")
                 else:
                     self.tell(head["error"])
                 return
-            scenes, refused = [], 0
+            answers = []
             for recipe, why in head["recipes"]:
                 if only:                                        # whatever the model answered, the rest stays as it was
                     sides = {"Colours": ("colours", "grouping"), "Movement": ("movement", "colour_motion", "breathing"),
@@ -227,20 +268,40 @@ class SceneSteps:
                     recipe = {**scene.recipe, **{k: recipe[k] for k in sides}, "name": recipe["name"]}
                 elif scene:
                     recipe = {**recipe, "part": scene.recipe["part"], "position": scene.recipe["position"], "keep": scene.recipe["keep"]}
-                try:
-                    scenes.append(scene_suggest.cook(recipe, rig, [why], head["model"]))
-                except ProposalError:
-                    refused += 1
-            if not scenes:
-                self.suggest("None of the AI model's answers passed the safety checks. These scenes are from the word rules, not from AI.")
-                return
-            self.service = {**self.service, "claude": "works"}
-            self.tell(f"{refused} suggestions did not pass the safety checks and were left out." if refused else "")
-            self.show_suggestions(scenes)
-        self.tell("Claude is thinking…")
-        self.ask("scenes", done, request=request, zones=[z for z, lights in rig["zones"].items() if lights],
-                 groups=[len(g) for g in rig["groups"].values()], key=key, facts=self.rig_words(),
-                 current=scene.recipe if scene else None, only=only)
+                answers.append([recipe, why])
+            self.answers.put(mark, "scenes", request, head["model"], answers)
+            if self.from_answers(answers, head["model"], mark):
+                self.tell(f"Claude made {len(self.scenes)} scenes.{self.last_paid} {self.message_text.get()}".strip())
+        if not self.ask_claude("scenes", f"Scenes: {request}", "Claude is thinking about your request.", done, question=question, zones=zones) \
+                and scene is None and self.has_key() and not self.asking:
+            self.suggest(self.message_text.get() + " These scenes are from the word rules, not from AI.")      # the limit is reached
+
+    def from_answers(self, answers, model, mark):
+        """Show the recipes of an answer, new or kept: both pass the same safety checks."""
+        rig, scenes, refused = scene_suggest.rig_of(self.app), [], 0
+        for recipe, why in answers:
+            try:
+                scenes.append(scene_suggest.cook(recipe, rig, [str(why)], model))
+            except (ProposalError, TypeError, ValueError, KeyError):
+                refused += 1
+        if not scenes:
+            self.suggest("None of the AI model's answers passed the safety checks. These scenes are from the word rules, not from AI.")
+            return False
+        self.tell(f"{refused} suggestions did not pass the safety checks and were left out." if refused else "")
+        self.show_suggestions(scenes)
+        self.scene_mark = mark
+        return True
+
+    def open_answer(self, answer):
+        """Scenes Claude made earlier, from this computer: free, and without internet."""
+        pairs = [p for p in answer["content"] if isinstance(p, (list, tuple)) and len(p) == 2]
+        if self.from_answers(pairs, answer["model"], answer["key"]):
+            self.tell("From an earlier answer. Nothing was sent, and it cost nothing.")
+
+    def used(self, scene):
+        """The operator took a scene of an answer into the show: that approves the answer for next time."""
+        if self.scene_mark and scene.source not in ("rules", "you"):
+            self.answers.approve(self.scene_mark)
 
     def toggle_compare(self):
         self.compare = not self.compare
@@ -309,6 +370,7 @@ class SceneSteps:
             self.tell("This show has as many kept scenes as it can hold.")
             return
         self.remember()
+        self.used(scene)
         self.data["scenes"].append(studio_layout.check_kept({"recipe": scene.recipe, "why": scene.reasons, "source": scene.source}))
         self.tell(f"{scene.look['name']} is kept with this show, below the suggestions.")
         self.show_step("Scenes")
@@ -333,9 +395,37 @@ class SceneSteps:
             self.tell(str(error))
             return
         self.recorded("cue")
+        self.used(scene)
         self.tell(f"{scene.look['name']} is now cue {key[0]}.{key[1] + 1}. Look at it on the stage before a service. Edit it like "
                   "any other cue; Undo takes it away.")
         self.show_step("Scenes")
+
+    def save_palettes(self, scene):
+        """The scene's colours and brightness as ordinary palettes of the show, for Scenes and Live > Presets."""
+        if not self.app.command_allowed("record"):
+            return
+        before = self.snapshot()
+        try:
+            names = to_palettes(self.app, scene)
+        except ProposalError as error:
+            self.tell(str(error))
+            return
+        self.remember(before)
+        self.used(scene)
+        self.tell(f"Saved as {' and '.join(names)}. You find them under Scenes, Palettes, and under Live, Presets.")
+        self.show_step("Scenes")
+
+    def save_effects(self, scene):
+        """The scene's effects in the effect library of this computer, to use on any lights."""
+        if not self.app.command_allowed("record"):
+            return
+        try:
+            names = to_effect_library(self.app, scene)
+        except (ProposalError, ValueError, OSError) as error:
+            self.tell(str(error))
+            return
+        self.used(scene)
+        self.tell(f"Saved in the effect library: {', '.join(names)}. You find them under Effects.")
 
     def hand_over(self, scene):
         try:
@@ -344,6 +434,7 @@ class SceneSteps:
             self.tell(str(error))
             return
         self.recorded("Programmer")
+        self.used(scene)
         self.tell(f"{scene.look['name']} is in the Programmer now, with its effects. Nothing is sent while output is off. Undo takes it back.")
         self.show_step("Scenes")
 
@@ -419,6 +510,7 @@ class SceneSteps:
             self.tell(str(error))
             return
         self.recorded("sequence")
+        self.used(self.steps[0][0])
         self.tell(f"{len(keys)} cues added as {keys[0][0]}.1 to {keys[-1][0]}.{keys[-1][1] + 1}" + (" and to the Timeline" if self.on_timeline else "")
                   + ". Look at them on the stage before a service. Undo takes them all away.")
         self.show_step("Scenes")
@@ -453,37 +545,29 @@ class SceneSteps:
         ready = [n for n in heads if n in self.app.stage_calibrations]
         self.note(f"Aim: {len(ready)} of {len(heads)} heads are calibrated. A photo never shows where a head points: calibrate, then check "
                   "each head at the stage with somebody watching.")
-        self.heading("AI services")
-        self.note("Claude (online): " + CLOCKS.get(self.service.get("claude"), self.service.get("claude") or "") + ".")
-        self.note("Apple Vision (on this Mac): " + {True: "works", False: "not on this computer", None: "not checked yet"}[self.service.get("vision")] + ".")
-        self.button(self.row(), "Check services", self.check_services)
+        self.heading("Online helper")
+        self.note(f"Claude: {self.service_words()} {self.spent_words()}")
+        self.note("People finder of this Mac: " + {True: "works", False: "not on this computer", None: "not checked yet"}[self.service.get("vision")] + ".")
+        row = self.row()
+        self.button(row, "Check services", self.check_services)
+        self.button(row, "Costs, limit and key…", self.connect)
+        self.heading("Is the recognition good?")
+        self.note("Its results are measured on test photos. A person has to say whether the marks in those photos are right.")
+        self.button(self.row(), "Check the reference photos…", self.review_references)
 
     def review(self, scene):
         player = self.panes[0].player
         still = player.still() if hasattr(player, "still") else {}
         return scene_review.review(scene, scene_review.facts(self), self.data["zones"], still)
 
+    def review_references(self):
+        import reference_review
+        reference_review.choose(self.window)
+
     def set_cover(self, on):
         self.cover = on
         self.redraw()
         self.show_step("Check")
-
-    def service_words(self):
-        """One short line wherever an AI service is offered: can it be used now?"""
-        state = self.service.get("claude")
-        if state is None and not self.has_key():
-            state = "no key"
-        if state == "no key":
-            return "Not available: no key is stored."
-        return {"works": "It worked when last asked.", None: ""}.get(state, f"Not available: {state}.")
-
-    def has_key(self):
-        if self.keyed is None:                                 # asked once: the key store can be slow
-            try:
-                self.keyed = bool(self.key())
-            except Exception:                                  # a locked or missing key store means: no key now
-                self.keyed = False
-        return self.keyed
 
     def check_services(self):
         def done(head, _body):

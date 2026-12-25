@@ -1,6 +1,6 @@
 {
  "unchanged": {
-  "frames": 290,
+  "frames": 294,
   "different_frames": 1,
   "show_unchanged": true,
   "refused": [
@@ -49,57 +49,193 @@
   "late": 0,
   "output_running": true
  },
+ "outage": {
+  "ways": [
+   {
+    "way": "good",
+    "told": "Claude made 1 scenes. It cost 2 cents.",
+    "late": 0,
+    "frames": 47,
+    "output_running": true,
+    "counted_cents": 2.4,
+    "pictures_go_on": true
+   },
+   {
+    "way": "nonsense",
+    "told": "Claude's answer could not be read. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 27,
+    "output_running": true,
+    "counted_cents": 2.4,
+    "pictures_go_on": true
+   },
+   {
+    "way": "wrong key",
+    "told": "Claude did not accept the key. Connect Claude again with a new key. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 26,
+    "output_running": true,
+    "counted_cents": 0.0,
+    "pictures_go_on": true
+   },
+   {
+    "way": "no credit",
+    "told": "There is no credit left in your Claude account. Buy more on its Billing page. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 27,
+    "output_running": true,
+    "counted_cents": 0.0,
+    "pictures_go_on": true
+   },
+   {
+    "way": "billing",
+    "told": "There is no credit left in your Claude account. Buy more on its Billing page. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 27,
+    "output_running": true,
+    "counted_cents": 0.0,
+    "pictures_go_on": true
+   },
+   {
+    "way": "too busy",
+    "told": "Claude is busy for this account. Try again in a minute. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 26,
+    "output_running": true,
+    "counted_cents": 0.0,
+    "pictures_go_on": true
+   },
+   {
+    "way": "down",
+    "told": "Claude's service has a problem at the moment. Try again later. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 26,
+    "output_running": true,
+    "counted_cents": 0.0,
+    "pictures_go_on": true
+   },
+   {
+    "way": "breaks off",
+    "told": "No internet connection to Claude. Everything else in the studio works without it. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 27,
+    "output_running": true,
+    "counted_cents": 21.5,
+    "pictures_go_on": true
+   },
+   {
+    "way": "no connection",
+    "told": "No internet connection to Claude. Everything else in the studio works without it. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 26,
+    "output_running": true,
+    "counted_cents": 0.0,
+    "pictures_go_on": true
+   },
+   {
+    "way": "silent",
+    "told": "Claude did not answer in time. The lights are not affected. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 103,
+    "output_running": true,
+    "counted_cents": 21.5,
+    "pictures_go_on": true
+   },
+   {
+    "way": "stopped waiting",
+    "told": "Stopped waiting. If Claude had already begun, the question still counts. Nothing in your show changed.",
+    "late": 0,
+    "frames": 150,
+    "output_running": true,
+    "counted_cents": 2.4,
+    "pictures_go_on": true
+   },
+   {
+    "way": "limit reached",
+    "told": "Not asked: it could cost up to 22 cents, and with 50 cents used today that would pass your limit of $0.00. Everything else goes on working. You can change the limit under \u201cCosts, limit and key\u201d. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 25,
+    "output_running": true,
+    "counted_cents": 0.0,
+    "pictures_go_on": true
+   },
+   {
+    "way": "picture process killed",
+    "told": "The picture process stopped. If the picture does not come back, close and open the studio. These scenes are from the word rules, not from AI.",
+    "late": 0,
+    "frames": 52,
+    "output_running": true,
+    "counted_cents": 21.5,
+    "pictures_go_on": true
+   }
+  ],
+  "late": 0,
+  "dropped": 0,
+  "longest_gap_ms": 41.5,
+  "window_longest_pause_ms": 40.8,
+  "show_unchanged": true,
+  "account_right": true,
+  "expected_cents": {
+   "good": 2.4,
+   "nonsense": 2.4,
+   "stopped waiting": 2.4,
+   "breaks off": 21.5,
+   "silent": 21.5,
+   "picture process killed": 21.5
+  },
+  "output_never_stopped": true
+ },
  "benchmark": [
   {
    "case": "without the studio",
-   "seconds": 30.6,
-   "console_cpu_percent": 18.0,
+   "seconds": 30.4,
+   "console_cpu_percent": 18.9,
    "picture_process_cpu_percent": 0.0,
    "picture_process_memory_mb": 0,
-   "graphics_chip_percent": 6.7,
+   "graphics_chip_percent": 4.3,
    "pictures_a_second": 0.0,
    "one_picture_ms": null,
    "engine": "",
    "window_gap_ms_median": 6.2,
-   "window_gap_ms_99": 36.3,
-   "window_gap_ms_max": 43.5,
-   "dmx_frames": 764,
+   "window_gap_ms_99": 36.9,
+   "window_gap_ms_max": 43.8,
+   "dmx_frames": 759,
    "dmx_late": 0,
-   "dmx_max_ms_so_far": 46.5
+   "dmx_max_ms_so_far": 49.6
   },
   {
    "case": "graphics chip",
    "seconds": 30.3,
-   "console_cpu_percent": 47.9,
-   "picture_process_cpu_percent": 2.3,
-   "picture_process_memory_mb": 203,
-   "graphics_chip_percent": 5.3,
+   "console_cpu_percent": 47.7,
+   "picture_process_cpu_percent": 2.4,
+   "picture_process_memory_mb": 243,
+   "graphics_chip_percent": 4.1,
    "pictures_a_second": 22.5,
    "one_picture_ms": 1.3,
    "engine": "graphics chip (Apple M4)",
    "window_gap_ms_median": 6.4,
-   "window_gap_ms_99": 20.1,
-   "window_gap_ms_max": 33.7,
+   "window_gap_ms_99": 19.6,
+   "window_gap_ms_max": 33.1,
    "dmx_frames": 759,
    "dmx_late": 0,
-   "dmx_max_ms_so_far": 46.5
+   "dmx_max_ms_so_far": 49.6
   },
   {
    "case": "processor only",
    "seconds": 30.3,
-   "console_cpu_percent": 47.4,
-   "picture_process_cpu_percent": 56.6,
-   "picture_process_memory_mb": 323,
-   "graphics_chip_percent": 4.7,
-   "pictures_a_second": 22.6,
-   "one_picture_ms": 24.9,
+   "console_cpu_percent": 45.6,
+   "picture_process_cpu_percent": 55.4,
+   "picture_process_memory_mb": 317,
+   "graphics_chip_percent": 2.1,
+   "pictures_a_second": 22.5,
+   "one_picture_ms": 24.5,
    "engine": "processor",
-   "window_gap_ms_median": 6.3,
-   "window_gap_ms_99": 21.2,
-   "window_gap_ms_max": 31.9,
-   "dmx_frames": 760,
+   "window_gap_ms_median": 6.4,
+   "window_gap_ms_99": 19.3,
+   "window_gap_ms_max": 31.4,
+   "dmx_frames": 758,
    "dmx_late": 0,
-   "dmx_max_ms_so_far": 54.5
+   "dmx_max_ms_so_far": 49.6
   }
  ],
  "crash": {

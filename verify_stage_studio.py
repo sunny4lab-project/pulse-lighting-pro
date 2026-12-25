@@ -6,7 +6,11 @@
      parts, scenes, sequences, partial redo, undo, every view. EVERY frame sent must be byte for byte the same, the show must
      be the same, and whatever would change the show must be refused.
   2. The program is killed (SIGKILL) with unsaved studio work; the recovery copy must hold it and open.
-  3. Processor, graphics chip, memory, pace of the pictures and the longest pause of the window: without the studio, and with it
+  3. Every way the online helper can fail, one after another, while a moving show runs: no connection, wrong key, no credit, too
+     busy, service down, nonsense, a line that breaks, no answer at all, an answer after the operator stopped waiting, the limit
+     reached, and the picture process killed in the middle of a question. No frame may be late, the output must keep running,
+     the show must be the same, and the account must count every request that may have been paid for.
+  4. Processor, graphics chip, memory, pace of the pictures and the longest pause of the window: without the studio, and with it
      drawing two moving scenes without a break, by graphics chip and by processor only.
 """
 import argparse
@@ -33,6 +37,7 @@ class NoReceivers:
 
 
 def make_rig(show, profiles):
+    os.environ["PULSE_STUDIO_NO_KEY"] = "1"                # never the owner's key: this check cannot cost anything
     import verify_hardware_output as vho
     from verify_service_rehearsal import load_real_show
     vho.LoopbackReceivers = NoReceivers
@@ -223,6 +228,130 @@ def child_play(show, profiles):
             print("AUTOSAVED", flush=True)
 
 
+class BrokenService:
+    """A pretended Claude on this computer that fails in the way ``self.way`` says."""
+
+    def __init__(self):
+        import http.server
+        import socketserver
+        import threading
+        self.way, self.asked, service = "good", 0, self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                service.asked += 1
+                way = service.way
+                if way == "silent":
+                    time.sleep(12)
+                    return
+                if way == "breaks off":
+                    self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 5000\r\n\r\n{\"id\": ")
+                    self.wfile.flush()
+                    self.connection.close()
+                    return
+                if way == "slow":
+                    time.sleep(2.5)
+                errors = {"wrong key": (401, "authentication_error", "invalid x-api-key"), "no credit": (400, "invalid_request_error",
+                          "Your credit balance is too low to access the Anthropic API"), "billing": (402, "billing_error", "billing"),
+                          "too busy": (429, "rate_limit_error", "slow down"), "down": (529, "overloaded_error", "Overloaded")}
+                recipe = {"name": "Late", "colours": ["#102030"], "intensity": 50, "movement": 3, "colour_motion": 2, "breathing": True, "fade": 1,
+                          "symmetry": True, "grouping": "All together", "keep_zone": "", "keep_colour": "", "keep_intensity": 0, "why": "x"}
+                status, body = 200, {"id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "stop_sequence": None,
+                                     "content": [{"type": "text", "text": "<nonsense" if way == "nonsense" else json.dumps({"scenes": [recipe]})}],
+                                     "stop_reason": "end_turn", "usage": {"input_tokens": 1000, "output_tokens": 1000}}
+                if way in errors:
+                    status, kind, words = errors[way]
+                    body = {"type": "error", "error": {"type": kind, "message": words}}
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                try:
+                    self.wfile.write(data)
+                except OSError:
+                    pass
+
+            def log_message(self, *_args):
+                pass
+
+        class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+        self.server = Server(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.address = f"http://127.0.0.1:{self.server.server_port}"
+
+
+def outage(show, profiles, folder):
+    import types
+
+    import ai_answers
+    import ai_costs
+    import stage_studio
+    rig = make_rig(show, profiles)
+    app, root = rig.app, rig.root
+    rig.start()
+    app.go_cue(max(app.cues, key=lambda k: len(app.cue_effects.get(k) or [])))
+    rig.run(8)
+    timing = lambda: app.live_output.session.timing.summary()
+    service, studio = BrokenService(), stage_studio.open_studio(app)
+    studio.select_photo(None)
+    studio.keys = types.SimpleNamespace(load=lambda: "k", place="a test", save=lambda _k: True, delete=lambda: None)
+    studio.keyed, studio.account, studio.answers = None, ai_costs.Account(folder), ai_answers.Answers(folder)
+    studio.account.set_limits(month=50, day=50)
+    studio.set_design("With Claude")
+    studio.generate()
+    rig.run(1)
+    before = [app.programmer_state()[0], app.programmer_state()[3], dict(app.positions), app.active_cue]
+    start, gaps, last, results = timing(), [], [time.monotonic()], []
+
+    def beat():
+        now = time.monotonic()
+        gaps.append(now - last[0])
+        last[0] = now
+        beat.timer = root.after(5, beat)
+    beat()
+    ways = ("good", "nonsense", "wrong key", "no credit", "billing", "too busy", "down", "breaks off", "no connection", "silent", "stopped waiting",
+            "limit reached", "picture process killed")
+    for number, way in enumerate(ways):
+        t0, spent, pictures = timing(), studio.account.spent()["ever"], studio.panes[0].last
+        service.way = {"stopped waiting": "slow", "picture process killed": "slow"}.get(way, way)
+        studio.elsewhere = {"base_url": "http://127.0.0.1:9" if way == "no connection" else service.address, "patience": 3.0}
+        if way == "limit reached":
+            studio.account.set_limits(month=0, day=0)
+        studio.brief.set(f"slow worship {number}")
+        studio.tell("")
+        studio.suggest_with_claude()
+        if way == "stopped waiting":
+            rig.run(1)
+            studio.stop_waiting()
+            rig.run(4)
+        elif way == "picture process killed":
+            rig.run(1)
+            studio.worker.process.kill()                         # the worker this check started
+        wait(rig, lambda: studio.asking is None, 30)
+        rig.run(1)
+        t1 = timing()
+        results.append({"way": way, "told": studio.message_text.get(), "late": t1["late"] - t0["late"], "frames": t1["frames"] - t0["frames"],
+                        "output_running": app.live_output.running, "counted_cents": round((studio.account.spent()["ever"] - spent) * 100, 1),
+                        "pictures_go_on": studio.panes[0].last > pictures})
+        if way == "limit reached":
+            studio.account.set_limits(month=50, day=50)
+    root.after_cancel(beat.timer)
+    after, end = [app.programmer_state()[0], app.programmer_state()[3], dict(app.positions), app.active_cue], timing()
+    studio.close()
+    rig.run(.5)
+    rig.close()
+    worst = round(ai_costs.most("scenes") * 100, 1)
+    counted = {r["way"]: r["counted_cents"] for r in results}
+    expected = {"good": 2.4, "nonsense": 2.4, "stopped waiting": 2.4, "breaks off": worst, "silent": worst, "picture process killed": worst}
+    return {"ways": results, "late": end["late"] - start["late"], "dropped": end["dropped"] - start["dropped"], "longest_gap_ms": end["max_interval_ms"],
+            "window_longest_pause_ms": round(max(gaps) * 1000, 1), "show_unchanged": before == after,
+            "account_right": all(abs(counted[w] - expected.get(w, 0)) < .15 for w in counted), "expected_cents": expected,
+            "output_never_stopped": all(r["output_running"] for r in results)}
+
+
 def alive(pid):
     try:
         os.kill(pid, 0)
@@ -352,13 +481,16 @@ def main():
     parser.add_argument("--json")
     parser.add_argument("--seconds", type=float, default=40)
     parser.add_argument("--child")
-    parser.add_argument("--part", choices=("unchanged", "benchmark", "crash"))
+    parser.add_argument("--part", choices=("unchanged", "outage", "benchmark", "crash"))
     args = parser.parse_args()
     if args.child:
         return child_play(args.child, args.profiles)
     folder = tempfile.mkdtemp(prefix="pulse-studio-check-")
     if args.part == "unchanged":
         print("RESULT " + json.dumps(unchanged(args.show, args.profiles, folder)))
+        return 0
+    if args.part == "outage":
+        print("RESULT " + json.dumps(outage(args.show, args.profiles, folder)))
         return 0
     if args.part == "benchmark":
         print("RESULT " + json.dumps(benchmark(args.show, args.profiles, args.seconds)))
@@ -367,7 +499,7 @@ def main():
         print("RESULT " + json.dumps(crash(args.show, args.profiles, folder)))
         return 0
     result = {}
-    for part in ("unchanged", "benchmark"):                      # a console of its own for each: two in one process hang Tk on a Mac
+    for part in ("unchanged", "outage", "benchmark"):                      # a console of its own for each: two in one process hang Tk on a Mac
         done = subprocess.run([sys.executable, os.path.abspath(__file__), args.show, "--profiles", args.profiles, "--part", part,
                                "--seconds", str(args.seconds)], capture_output=True, text=True, timeout=600)
         line = next((x for x in done.stdout.splitlines() if x.startswith("RESULT ")), None)
@@ -377,8 +509,8 @@ def main():
         print(part, json.dumps(result[part], indent=1), flush=True)
     result["crash"] = crash(args.show, args.profiles, folder)
     print("crash", json.dumps(result["crash"]))
-    u, c = result["unchanged"], result["crash"]
-    result["passed"] = (u["different_frames"] == 1 and u["show_unchanged"] and u["all_refused"] and u["late"] == 0 and u["output_running"]
+    u, c, o = result["unchanged"], result["crash"], result["outage"]
+    result["passed"] = (o["late"] == 0 and o["dropped"] == 0 and o["show_unchanged"] and o["account_right"] and o["output_never_stopped"] and u["different_frames"] == 1 and u["show_unchanged"] and u["all_refused"] and u["late"] == 0 and u["output_running"]
                         and min(c["photos"], c["zones"], c["parts"], c["kept_scenes"]) == 1 and c["corners"] == 4
                         and c["picture_processes_left"] == 0 and all(b["dmx_late"] == 0 for b in result["benchmark"]))
     if args.json:

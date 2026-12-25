@@ -31,12 +31,17 @@ def _receive(connection):
 
 class Work:
     def __init__(self):
+        self.reading = threading.RLock()                   # drawing and asking may want the same photo
         self.photos, self.views, self.gpu, self.gpu_said = {}, {}, None, ""
         self.boxes = None                                  # people found in the last photo asked about
         self.step, self.took = None, None                  # for "Automatic": pixels skipped, and how long pictures take
 
     def photo(self, path, bend=0.0):
         """The photo, straightened by ``bend`` (photo_lens.py), at most 2400 pixels wide."""
+        with self.reading:
+            return self._photo(path, bend)
+
+    def _photo(self, path, bend):
         from PIL import Image, ImageOps
         if (path, bend) in self.photos:
             return self.photos[path, bend]
@@ -249,20 +254,28 @@ class Work:
         return studio_ai.hide_below(picture, m["below"]), None if boxes is None else sum(b["kind"] == "person" for b in boxes)
 
     def do_preview(self, m, _body):
+        import ai_answers
+        import studio_ai
         picture, hidden = self.outgoing(m)
-        return {"width": m["width"], "height": m["height"], "hidden": hidden}, picture.resize((m["width"], m["height"])).tobytes()
+        jpeg, size = studio_ai.as_sent(picture)
+        # The fingerprint of what would be sent: an answer kept for exactly this picture need not be paid for again.
+        mark = ai_answers.fingerprint(studio_ai.MODEL, studio_ai.QUESTIONS, "photo", jpeg)
+        return {"mark": mark, "sent": size, "width": m["width"], "height": m["height"], "hidden": hidden}, picture.resize((m["width"], m["height"])).tobytes()
 
     def do_see(self, m, _body):
         import studio_ai
         picture, _hidden = self.outgoing(m)
-        items, model = studio_ai.see(picture, m["key"], m.get("base_url"))
-        return {"items": items, "model": model}, b""
+        items, model, usage = studio_ai.see(picture, m["key"], m.get("base_url"), m.get("patience", 120.0))
+        return {"items": items, "model": model, "usage": usage}, b""
 
     def do_scenes(self, m, _body):
         import studio_ai
-        recipes, model = studio_ai.scenes(m["request"], m["zones"], m["groups"], m["key"], m.get("base_url"), facts=m.get("facts", ""),
-                                          current=m.get("current"), only=m.get("only"))
-        return {"recipes": recipes, "model": model}, b""
+        recipes, model, usage = studio_ai.scenes(m["question"], m["zones"], m["key"], m.get("base_url"), m.get("patience", 120.0))
+        return {"recipes": recipes, "model": model, "usage": usage}, b""
+
+
+# Questions to the internet can take minutes. Each has a thread of its own, so that pictures go on being drawn meanwhile.
+ONLINE = ("see", "scenes", "status")
 
 
 def main(address_file):
@@ -279,18 +292,29 @@ def main(address_file):
         told = json.load(source)
     address = told["address"] if isinstance(told["address"], str) else tuple(told["address"])
     connection, work = Client(address, authkey=bytes.fromhex(told["key"])), Work()
+    sending = threading.Lock()
+
+    def answer(message, body):
+        try:
+            head, out = getattr(work, "do_" + message["op"])(message, body)
+        except Exception as error:                         # whatever happens to a picture is told, never fatal
+            head, out = {"error": str(error)[:300] or type(error).__name__, "usage": getattr(error, "usage", None),
+                         "certain": getattr(error, "certain", True), "kind": getattr(error, "kind", "")}, b""
+        try:
+            with sending:
+                _send(connection, {"id": message["id"], **head}, out)
+            return True
+        except (OSError, ValueError):
+            return False
+
     while True:
         try:
             message, body = _receive(connection)
         except (EOFError, OSError):
             return 0                                       # the console closed or ended
-        try:
-            head, out = getattr(work, "do_" + message["op"])(message, body)
-        except Exception as error:                         # whatever happens to a picture is told, never fatal
-            head, out = {"error": str(error)[:300] or type(error).__name__}, b""
-        try:
-            _send(connection, {"id": message["id"], **head}, out)
-        except OSError:
+        if message["op"] in ONLINE:
+            threading.Thread(target=answer, args=(message, body), daemon=True).start()
+        elif not answer(message, body):
             return 0
 
 
@@ -340,7 +364,7 @@ class Worker:
     def ask(self, op, done, **settings):
         """``done(head, body)`` is called later from ``poll``; ``head`` holds "error" when it went wrong."""
         if not self.alive:
-            done({"error": "The picture process stopped. Close and open the studio."}, b"")
+            done({"error": "The picture process stopped. If the picture does not come back, close and open the studio."}, b"")
             return
         head = {"id": self.next_id, "op": op, **settings}
         self.waiting[self.next_id] = done
@@ -369,7 +393,7 @@ class Worker:
         if self.waiting and not self.alive:
             waiting, self.waiting = self.waiting, {}
             for done in waiting.values():
-                done({"error": "The picture process stopped. Close and open the studio."}, b"")
+                done({"error": "The picture process stopped. If the picture does not come back, close and open the studio."}, b"")
 
     def close(self):
         if self.closed:
@@ -415,7 +439,7 @@ def self_check(seconds=60):
                beams=[{"from": [6, 6, 4], "to": [6, 3, 0], "colour": [255, 0, 0], "level": 1, "angle": 20}])
     worker.ask("open", keep("photo"), path=path)
     worker.ask("people", keep("people (Apple Vision)"), path=path)
-    worker.ask("scenes", keep("Claude connection"), request="x", zones=[], groups=[1], key="")
+    worker.ask("scenes", keep("Claude connection"), question="x", zones=[], key="")
     end = time.monotonic() + seconds
     while len(answers) < 4 and time.monotonic() < end:
         worker.poll()

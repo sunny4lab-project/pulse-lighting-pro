@@ -272,6 +272,46 @@ def to_programmer(app, scene):
 LAYER = "Studio · "
 
 
+def _new_name(name, used):
+    used = {u.casefold() for u in used}
+    return next(n for n in (name[:40], *(f"{name[:36]} {i}" for i in range(2, 999))) if n.casefold() not in used)
+
+
+def to_palettes(app, scene):
+    """Store a scene's colours and brightness as ordinary palettes of the show, under new names. Returns them in words.
+
+    A palette is only stored, never recalled here; like everything of the studio it waits until output is off."""
+    scene = scene.checked()
+    require_output_off(app)
+    from programmer import PALETTE_ATTRIBUTES
+    made = []
+    for kind, word in (("Color", "colour"), ("Intensity", "brightness")):
+        values = {name: {k: v for k, v in scene.values(name, levels).items() if k in PALETTE_ATTRIBUTES[kind]} for name, levels in app.patch.levels.items()}
+        values = {name: row for name, row in values.items() if row}
+        if values:
+            bank = app.palettes.setdefault(kind, {})
+            title = _new_name(scene.look["name"], bank)
+            bank[title] = values
+            made.append(f"{word} palette “{title}”")
+    if not made:
+        raise ProposalError("This scene sets no colour and no brightness")
+    return made
+
+
+def to_effect_library(app, scene):
+    """Store the scene's effects as presets in the operator's own effect library. Returns their names."""
+    from effect_layers import LIBRARY, load_presets, save_preset
+    scene = scene.checked()
+    require_output_off(app)
+    names = []
+    for index, item in enumerate(scene.effects, 1):
+        layer = EffectLayer(id=index, **item).validate()
+        names.append(save_preset(_new_name(f"{scene.look['name']} {item['shape']}", {*LIBRARY, *load_presets()}), layer))
+    if not names:
+        raise ProposalError("This scene has no effects")
+    return names
+
+
 def accept(app, scene, key):
     """Record a scene as an ordinary, editable cue in an empty slot. One undo step; nothing is sent."""
     if key in app.cues:

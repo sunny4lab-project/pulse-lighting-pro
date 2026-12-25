@@ -1,7 +1,8 @@
 """Stage Studio, the steps about the stage itself: Photos, Find, Zones (Phase 6). Part of the window in stage_studio.py."""
 import os
+import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import fluid_text
 import photo_lens
@@ -11,6 +12,7 @@ from fixture_finder import family, match_library, overlap
 from photo_stage import PhotoError, triangulate
 from stage_layout import dimensions
 from stage_proposals import Placement, ProposalError, require_output_off
+from studio_claude import sureness
 
 CORNERS = ("front left", "front right", "back right", "back left")
 ABOVE = ("back left", "back right", "front left", "front right")
@@ -19,7 +21,6 @@ LIGHT_KINDS = ("light", "moving head", "PAR or wash light", "LED bar", "spotligh
 AREA_KINDS = {"pulpit": "Pulpit", "choir area": "Choir", "musicians area": "Musicians", "altar": "Altar", "screen": "Screen"}
 PART_KINDS = tuple(studio_structures.FROM_PHOTO)
 ALL_KINDS = tuple(dict.fromkeys((*LIGHT_KINDS, *PART_KINDS, *AREA_KINDS, "stage edge", "speaker", "person")))
-KEY_ACCOUNT = "stage-studio-claude"
 NO_LIGHT = "not chosen"
 ODD = {"document", "screenshot", "chart", "food", "animal", "vehicle", "sports", "map"}
 
@@ -30,15 +31,15 @@ def short(name, most=14):
 
 
 class SendCheck:
-    """Shows the exact picture that would go to Claude. The operator hides people in it, then sends it or not.
+    """Shows the exact picture that would go to Claude, and what it costs. The operator hides people, agrees, then sends it or not.
 
     A model blurs the people it finds (on a Mac), but it misses many, above all in a crowd. So a line hides everything below
-    it, half way up at first, and only the operator says that the picture may go."""
+    it, half way up at first. Nothing goes without the tick, and a changed line takes the tick away again."""
 
-    def __init__(self, studio, key):
-        self.studio, self.key, self.photo, self.job, self.image, self.shown = studio, key, studio.photo, None, None, None
+    def __init__(self, studio):
+        self.studio, self.photo, self.job, self.image, self.shown, self.mark, self.earlier = studio, studio.photo, None, None, None, None, None
         width, height = self.photo["size"]
-        scale = min(900 / width, 460 / height, 1.0)
+        scale = min(900 / width, 430 / height, 1.0)
         self.w, self.h = max(40, round(width * scale)), max(40, round(height * scale))
         window = self.window = tk.Toplevel(studio.window)
         window.title("Look at the picture before it is sent")
@@ -46,10 +47,10 @@ class SendCheck:
         window.protocol("WM_DELETE_WINDOW", self.cancel)
         body = ttk.Frame(window, padding=14)
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text="This picture would go to Anthropic over the internet", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(body, text="This picture would go to Claude over the internet", style="Section.TLabel").pack(anchor="w")
         ttk.Label(body, style="Muted.TLabel", wraplength=880, justify="left",
-                  text="Slide the line up until nobody can be recognised. Lights and trusses above it stay clear. No fixture names, addresses or "
-                       "show data are sent. The request is billed to your account.").pack(anchor="w", pady=(2, 8))
+                  text="Slide the line up until nobody can be recognised. Lights and trusses above it stay clear. No names or addresses of your "
+                       "lights are sent. The company normally deletes the picture within 30 days.").pack(anchor="w", pady=(2, 8))
         self.canvas = tk.Canvas(body, width=self.w, height=self.h, highlightthickness=0, background="#05090f")
         self.canvas.pack()
         self.words = ttk.Label(body, style="Muted.TLabel", wraplength=880, justify="left", text="Looking for people on this computer…")
@@ -59,25 +60,42 @@ class SendCheck:
         row.pack(fill="x")
         ttk.Label(row, text="Hide everything below").pack(side="left", padx=(0, 10))
         ttk.Scale(row, from_=.1, to=1.0, variable=self.share, command=lambda _v: self.later()).pack(side="left", fill="x", expand=True)
+        self.agreed = tk.BooleanVar(window, value=False)
+        self.tick = ttk.Checkbutton(body, text="I have looked at this picture. Nobody who has not agreed can be recognised, and I may share it.",
+                                    variable=self.agreed, command=self.paint)
+        self.tick.pack(anchor="w", pady=(10, 0))
+        ttk.Label(body, style="Muted.TLabel", wraplength=880, justify="left",
+                  text=f"Costs {studio.price_words('photo', studio.picture_size())}. {studio.spent_words()}").pack(anchor="w", pady=(6, 0))
         row = ttk.Frame(body)
         row.pack(fill="x", pady=(12, 0))
         self.send_key = ttk.Button(row, text="Send this picture", style="Primary.Compact.TButton", command=self.send)
         self.send_key.pack(side="right")
         ttk.Button(row, text="Do not send", style="Compact.TButton", command=self.cancel).pack(side="right", padx=(0, 8))
-        self.send_key.state(["disabled"])
+        self.earlier_key = ttk.Button(row, text="Use my earlier answer (free)", style="Compact.TButton", command=self.use_earlier)
         self.look()
+
+    def paint(self):
+        ready = self.shown is not None and self.shown == self.below() and self.agreed.get()
+        self.send_key.state(["!disabled" if ready else "disabled"])
+        self.tick.state(["!disabled" if self.shown == self.below() else "disabled"])
+        if self.earlier and self.shown == self.below():
+            self.earlier_key.pack(side="left")
+        else:
+            self.earlier_key.pack_forget()
 
     def below(self):
         return round(self.photo["size"][1] * self.share.get())
 
     def later(self):
-        self.send_key.state(["disabled"])                          # only a picture that was shown may go
+        self.agreed.set(False)                                    # the tick is for the picture that was looked at
+        self.paint()
         if self.job:
             self.window.after_cancel(self.job)
         self.job = self.window.after(150, self.look)
 
     def look(self):
         self.job, below = None, self.below()
+        self.paint()
 
         def seen(head, body):
             if not self.window.winfo_exists():
@@ -90,19 +108,23 @@ class SendCheck:
             self.canvas.create_image(0, 0, image=self.image, anchor="nw")
             line = below / self.photo["size"][1] * self.h
             self.canvas.create_line(0, line, self.w, line, fill="#f0b86e", width=2, dash=(6, 4))
-            self.words.configure(text="People cannot be found by a model on this computer: use the line." if head["hidden"] is None else
-                                 f"{head['hidden']} people were found and blurred by Apple's model on this Mac. It misses many, above all in a "
-                                 "crowd: look yourself.")
-            self.shown = below
-            if below == self.below():
-                self.send_key.state(["!disabled"])
+            self.words.configure(text="People cannot be found by this computer: use the line." if head["hidden"] is None else
+                                 f"{head['hidden']} people were found and blurred by this Mac. It misses many, above all in a crowd: look yourself.")
+            self.shown, self.mark = below, head["mark"]
+            self.earlier = self.studio.answers.get(self.mark)
+            self.paint()
         self.studio.ask("preview", seen, path=self.photo["path"], bend=self.photo["bend"], below=below, width=self.w, height=self.h)
 
     def send(self):
-        if self.shown != self.below() or self.studio.photo is not self.photo:
+        if self.shown is None or self.shown != self.below() or not self.agreed.get() or self.studio.photo is not self.photo:
             return
         self.window.destroy()
-        self.studio.send_photo(self.key, self.shown)
+        self.studio.send_photo(self.shown, self.mark)
+
+    def use_earlier(self):
+        self.window.destroy()
+        if self.earlier and self.studio.photo is self.photo:
+            self.studio.use_earlier(self.earlier)
 
     def cancel(self):
         self.window.destroy()
@@ -288,20 +310,21 @@ class PhotoSteps:
         if self.photo is None:
             self.note("Choose a photo first, under Photos.")
             return
-        self.heading("Look for things in this photo")
-        row = self.row()
-        self.button(row, "Bright spots", self.find_spots, primary=True)
-        self.button(row, "Edges and panels", self.find_shapes)
-        self.note("Fixed arithmetic, not AI. A first help only: on 20 real stage photos it found about one lamp in four, and half of what it "
-                  "marked was wrong. Adding by hand is often quicker.")
-        row = self.row()
-        self.button(row, "Ask Claude…", self.find_with_claude)
-        self.button(row, "Claude key…", self.enter_key)
-        self.note("AI model, online: lights, trusses, LED walls, stage edges, areas. On the same photos it found about four lights in five. You see the exact picture before it is sent. "
-                  + self.service_words())
-        row = self.row()
-        self.button(row, "Find people", self.find_people)
-        self.note("AI model of macOS, on this Mac. It misses many people, above all in a crowd.")
+        if self.design == "With Claude":
+            self.heading("Let Claude look at this photo")
+            self.button(self.row(), f"Ask Claude ({self.price_words('photo', self.picture_size())})", self.find_with_claude, primary=True)
+            self.note("It names lights, trusses, LED walls and areas; on 20 real photos it found about four lights in five. You see the "
+                      f"picture and say yes before it is sent. {self.service_words()}")
+            row = self.row()
+            self.button(row, "Costs, limit and key…", self.connect)
+            self.button(row, "Find people", self.find_people)
+        if self.design != "By hand":
+            self.heading("Look without internet")
+            row = self.row()
+            self.button(row, "Bright spots", self.find_spots, primary=self.design == "Suggestions")
+            self.button(row, "Edges and panels", self.find_shapes)
+            self.note("Free, fixed arithmetic, not AI. A first help only: on 20 real photos it found about one lamp in four, and half of what "
+                      "it marked was wrong. Adding by hand is often quicker.")
         self.heading("Add by hand")
         row = self.row()
         ttk.Combobox(row, textvariable=self.item_kind, values=ALL_KINDS, state="readonly", width=17).pack(side="left", padx=(0, 6))
@@ -317,6 +340,9 @@ class PhotoSteps:
             row = self.row((4, 4))
             self.button(row, "Use the lights", self.use_found, primary=True)
             self.button(row, "Use areas and parts", self.use_areas)
+            if any(not i.get("checked") for i in self.found):
+                self.button(self.row(), "All correct now", self.approve_answer)
+                self.note("Press this when you have looked at everything and corrected it.")
             for source, words in studio_layout.confidence_words(self.photo).items():
                 self.note(f"{source}: {words}.")
         if self.places:
@@ -339,7 +365,7 @@ class PhotoSteps:
     def item_row(self, index, item):
         row = self.plain_row((0, 2))
         open_ = item is self.selected
-        words = "checked" if item.get("checked") else f"{item['confidence'] * 100:.0f} %"
+        words = "checked" if item.get("checked") else sureness(item["confidence"])
         self.button(row, f"{index + 1}. {item['kind']}", lambda: self.pick_item(None if open_ else item), on=open_)
         ttk.Label(row, text=words + (f" · {short(item['fixture'])}" if item.get("fixture") else ""), style="Muted.TLabel").pack(side="left")
         self.button(row, "✕", lambda: self.drop_item(item), side="right")
@@ -368,7 +394,8 @@ class PhotoSteps:
                 row.pack(anchor="w")
                 self.button(row, "Open in Fixtures", lambda: self.go_to("Fixtures", [item["fixture"]]))
         if item.get("why"):
-            ttk.Label(card, text=f"{item['source']}: {item['why']}", style="Muted.TLabel", wraplength=self.wrap - 22, justify="left").pack(anchor="w")
+            sure = "" if item["source"] == "you" else f" Its own estimate: {item['confidence'] * 100:.0f} %."
+            ttk.Label(card, text=f"{item['source']}: {item['why']}.{sure}", style="Muted.TLabel", wraplength=self.wrap - 22, justify="left").pack(anchor="w")
 
     def pick_item(self, item):
         self.selected = item
@@ -487,48 +514,67 @@ class PhotoSteps:
                 "box": [box[k] for k in ("left", "top", "right", "bottom")], "confidence": box["confidence"], "why": box.get("why", ""),
                 **more}
 
-    def secrets(self):
-        from operator_preferences import preferences_path
-        from secret_store import SecretStore
-        return SecretStore(preferences_path().parent)
-
-    def key(self):
-        saved = self.secrets().load(KEY_ACCOUNT)
-        return saved.decode("utf-8", "ignore") if saved else ""
-
-    def enter_key(self):
-        value = simpledialog.askstring("Claude key", "Paste the API key of your Anthropic Console account. It is kept in this "
-                                       "computer's key store.\nLeave empty to remove it. Use is billed to that account.",
-                                       show="•", parent=self.window)
-        if value is None:
-            return
-        if value.strip():
-            self.secrets().save(KEY_ACCOUNT, value.strip().encode("utf-8"))
-            self.tell("The key is stored on this computer.")
-        else:
-            self.secrets().delete(KEY_ACCOUNT)
-            self.tell("The key was removed.")
-        self.service, self.keyed = {}, None
-        self.show_step(self.step)
-
     def find_with_claude(self):
-        key = self.key()
-        if not key:
-            self.tell("Asking Claude needs an API key. Everything else works without one.")
+        """Nothing is sent from here: the operator first sees the picture, what it costs, and says yes."""
+        if not self.has_key():
+            self.tell("Claude is not connected yet. Everything else works without it.")
+            self.connect()
             return
-        SendCheck(self, key)
+        if self.asking:
+            self.tell("Claude is still working on your last question.")
+            return
+        SendCheck(self)
 
-    def send_photo(self, key, below):
-        """Called only by the Send key of SendCheck, with the picture the operator has just seen."""
+    def send_photo(self, below, mark):
+        """Called only by the Send key of SendCheck, with the picture the operator has just seen and agreed to."""
+        photo = self.photo
+
         def done(head):
+            if "error" in head:
+                self.tell(head["error"] + " You can mark the lights by hand.")
+                return
             self.library_names()
             items = []
             for item in head["items"]:
                 match = match_library(item["model_guess"], self.library)
                 items.append(self.boxed(item["kind"], item, library=match[0][1] if match else ""))
-            self.take_in(f"Claude ({head['model']})"[:60], items)
-            self.tell(f"{len(items)} items from {head['model']}. Percentages are the model's own estimate: check each one.")
-        self.look_for("see", "Claude is looking at the photo…", done, key=key, below=below)
+            self.answers.put(mark, "photo", photo["name"], head["model"], items)
+            if photo not in self.data["photos"]:
+                return                                             # removed meanwhile: the answer is kept for next time
+            if photo is not self.photo:
+                self.select_photo(photo)
+            self.show_step("Find")
+            self.take_answer(head["model"], items, mark, f"Claude named {len(items)} things.{self.last_paid}")
+        self.ask_claude("photo", f"Photo {photo['name']}", "Claude is looking at the photo.", done, picture=self.picture_size(), op="see",
+                        path=photo["path"], bend=photo["bend"], below=below)
+
+    def take_answer(self, model, items, mark, words):
+        self.take_in(f"Claude ({model})"[:60], items)
+        self.photo["asked"] = mark
+        self.tell(f"{words} Check each one: correct it, remove it, or leave it.")
+        self.show_step("Find")
+
+    def use_earlier(self, answer):
+        """An answer kept on this computer for exactly this picture: free, and it works without internet."""
+        try:
+            items = [studio_layout.check_item(i) for i in answer["content"]]
+        except (ValueError, KeyError, TypeError):
+            self.answers.forget(answer["key"])
+            self.tell("That earlier answer was damaged and is removed.")
+            return
+        self.take_answer(answer["model"], items, answer["key"], f"Your earlier answer from {time.strftime('%d %B', time.localtime(answer['at']))}, "
+                         + ("as you corrected it." if answer["checked"] else "not checked yet.") + " Nothing was sent, and it cost nothing.")
+
+    def approve_answer(self):
+        """The operator says that what is marked now is right. It is kept, as corrected, for this very picture."""
+        self.remember()
+        for item in self.found:
+            item["checked"] = True
+        mark = self.photo.get("asked")
+        kept = bool(mark) and self.answers.approve(mark, [dict(i) for i in self.found])
+        self.tell("Everything in this photo counts as checked." + (" If you ask about the same picture again, this answer is used, free." if kept else ""))
+        self.redraw()
+        self.show_step("Find")
 
     def use_found(self):
         if self.stage is None:

@@ -9,6 +9,7 @@ import unittest.mock
 
 os.environ.setdefault("XDG_CONFIG_HOME", tempfile.mkdtemp(prefix="pulse-studio-"))
 os.environ.setdefault("LOCALAPPDATA", os.environ["XDG_CONFIG_HOME"])
+os.environ["PULSE_STUDIO_NO_KEY"] = "1"            # never the owner's own key: no test can ask Claude for real, or cost anything
 from photo_stage import PhotoError, PhotoStage, suggest_placements
 from scene_suggest import suggest
 from stage3d import Camera
@@ -304,6 +305,148 @@ class SequenceTests(unittest.TestCase):
         self.assertIn("The two colours are", fast)
 
 
+class AccountTests(unittest.TestCase):
+    """What Claude costs, the limit, answers kept, and the key. No network."""
+
+    def setUp(self):
+        import ai_costs
+        self.folder, self.now = tempfile.mkdtemp(prefix="pulse-account-"), 1798000000.0
+        self.costs, self.account = ai_costs, ai_costs.Account(self.folder, lambda: self.now)
+
+    def test_a_request_counts_in_full_until_its_cost_is_known(self):
+        worst = self.costs.most("photo", 4784)
+        number = self.account.begin("Photo", worst)
+        self.assertAlmostEqual(self.account.spent()["day"], worst, places=5)
+        paid = self.account.finish(number, [{"model": "claude-opus-5-6", "sent": 6000, "answered": 3000}])
+        self.assertAlmostEqual(paid, .084)
+        self.assertAlmostEqual(self.costs.Account(self.folder, lambda: self.now).spent()["month"], .084)
+        lost = self.account.begin("Photo", worst)
+        self.account.finish(lost, None, certain=False)
+        self.assertAlmostEqual(self.account.spent()["month"], .084 + worst, places=5)
+        free = self.account.begin("Photo", worst)
+        self.account.finish(free, None, certain=True)
+        self.assertAlmostEqual(self.account.spent()["month"], .084 + worst, places=5)
+        self.assertLess(self.costs.usual("photo", 4784), worst)
+        self.assertEqual(self.costs.cost([{"model": "unknown", "sent": 1_000_000, "answered": 0}]), self.costs.DEAREST[0])
+
+    def test_nothing_can_pass_the_limits(self):
+        self.account.set_limits(month=1.0, day=.5)
+        asked = 0
+        for day in range(4):
+            for _ in range(5):
+                try:
+                    number = self.account.begin("x", .2)
+                    self.account.finish(number, None, certain=False)
+                    asked += 1
+                except self.costs.LimitReached:
+                    pass
+            self.assertLessEqual(self.account.spent()["day"], .5)
+            self.now += 86400
+        self.assertEqual(asked, 5)
+        self.assertEqual(self.account.left(), 0)
+        self.now += 35 * 86400
+        self.assertEqual(self.account.spent()["month"], 0)
+        for bad in ({"month": -1, "day": 0}, {"month": 1, "day": 2}, {"month": float("nan"), "day": 0}, {"month": 1e9, "day": 1}):
+            with self.assertRaises(ValueError):
+                self.account.set_limits(**bad)
+
+    def test_two_programs_at_once_share_one_limit(self):
+        import threading
+        self.account.set_limits(month=1.0, day=1.0)
+        done = []
+
+        def ask():
+            try:
+                self.account.begin("x", .3)
+                done.append(1)
+            except self.costs.LimitReached:
+                pass
+        threads = [threading.Thread(target=ask) for _ in range(12)]
+        [t.start() for t in threads], [t.join() for t in threads]
+        self.assertEqual(len(done), 3)
+
+    def test_an_account_that_cannot_be_trusted_asks_nothing(self):
+        self.account.begin("x", .1)
+        with open(self.account.path, "a") as out:
+            out.write('{"id": "cut off by a cra')
+        self.assertAlmostEqual(self.account.spent()["month"], .1)          # the last line, broken by a crash
+        self.account.begin("y", .1)
+        with self.assertRaisesRegex(self.costs.LimitReached, "damaged"):   # now it is in the middle: something else is wrong
+            self.account.begin("z", .1)
+        self.account.reset_damaged()
+        with self.assertRaisesRegex(self.costs.LimitReached, "pass your limit"):
+            self.account.begin("z", .1)
+        with open(self.account.limits_path, "w") as out:
+            out.write("{")
+        self.assertEqual(self.account.limits, {"month": 0.0, "day": 0.0})
+
+    def test_answers_are_kept_by_question_and_only_the_operator_approves(self):
+        import ai_answers
+        answers, mark = ai_answers.Answers(self.folder), ai_answers.fingerprint("a", b"picture")
+        self.assertNotEqual(ai_answers.fingerprint("ab", "c"), ai_answers.fingerprint("a", "bc"))
+        self.assertIsNone(answers.get(mark))
+        answers.put(mark, "photo", "Stage", "m", [{"kind": "light"}])
+        self.assertFalse(answers.get(mark)["checked"])
+        self.assertEqual(answers.all("photo", True), [])
+        answers.approve(mark, [])
+        self.assertEqual((answers.get(mark)["checked"], answers.get(mark)["content"]), (True, []))
+        with self.assertRaises(ValueError):
+            answers.forget("../../etc/passwd")
+        with open(os.path.join(answers.folder, mark + ".json"), "w") as out:
+            out.write("[")
+        self.assertIsNone(answers.get(mark))
+
+    def test_the_key_never_stands_in_a_command_or_a_file(self):
+        import studio_key
+        import types
+        seen, vault = [], {}
+
+        def run(command, input=None, **_more):
+            seen.append(command)
+            if input:
+                vault["key"] = input.split(" -w ")[1].split()[0]
+            return types.SimpleNamespace(returncode=0, stdout=vault.get("key", ""))
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("PULSE_STUDIO_NO_KEY")
+            store = studio_key.KeyStore("darwin", run)
+            self.assertTrue(store.save(" sk-ant-secret\n"))
+            self.assertEqual(studio_key.KeyStore("darwin", run).load(), "sk-ant-secret")
+        import base64
+        self.assertNotIn(base64.b64encode(b"sk-ant-secret").decode(), str(seen))
+        self.assertNotIn("sk-ant-secret", str(seen))
+        for bad in ("", "two words", "é"):
+            with self.assertRaises(ValueError):
+                store.save(bad)
+        none = studio_key.KeyStore("none")
+        self.assertFalse(none.save("sk-ant-secret"))                    # no store: only until the program closes
+        self.assertEqual((none.load(), studio_key.KeyStore("none").load()), ("sk-ant-secret", ""))
+
+    @unittest.skipUnless(os.name == "nt", "Windows Credential Manager")
+    def test_windows_credential_manager_keeps_and_forgets(self):
+        import studio_key
+        with unittest.mock.patch.dict(os.environ), unittest.mock.patch.object(studio_key, "SERVICE", "Pulse Stage Studio test"):
+            os.environ.pop("PULSE_STUDIO_NO_KEY")
+            store = studio_key.KeyStore()
+            try:
+                self.assertTrue(store.save("sk-ant-secret"))
+                self.assertEqual(studio_key.KeyStore()._stored(), "sk-ant-secret")
+            finally:
+                store.delete()
+            self.assertEqual(studio_key.KeyStore()._stored(), "")
+
+    def test_the_online_part_knows_nothing_of_the_output(self):
+        """Read from the code: neither the model's side nor its process can reach the show, the DMX thread or an interface."""
+        import ast
+        allowed = {"studio_ai", "studio_worker", "stage_render", "stage_gpu", "fixture_finder", "photo_lens", "ai_answers", "stage3d"}
+        here = pathlib.Path(__file__).parent
+        ours = {p.stem for p in here.glob("*.py")}
+        for name in ("studio_ai", "studio_worker", "ai_costs", "ai_answers"):
+            tree = ast.parse((here / f"{name}.py").read_text(encoding="utf-8"))
+            used = {n.name.split(".")[0] for t in ast.walk(tree) if isinstance(t, ast.Import) for n in t.names}
+            used |= {t.module.split(".")[0] for t in ast.walk(tree) if isinstance(t, ast.ImportFrom) and t.module}
+            self.assertLessEqual(used & ours, allowed, name)
+
+
 class LensAndPartsTests(unittest.TestCase):
     def test_a_bent_edge_gives_the_bend_and_marks_move_both_ways(self):
         import photo_lens
@@ -594,7 +737,8 @@ class ModelConnectionTests(unittest.TestCase):
         item = {"kind": "moving head", "left": width / 2, "top": 0, "right": width / 2 + 50, "bottom": 60, "confidence": 140,
                 "model_guess": "", "why": "x"}
         url, seen = self.serve({"items": [item, {**item, "kind": "laser cannon"}, {**item, "right": item["left"]}]})
-        found, model = studio_ai.see(picture, "test-key", url)
+        found, model, usage = studio_ai.see(picture, "test-key", url)
+        self.assertEqual(usage, [{"model": "claude-opus-5-6", "sent": 1, "answered": 1}])
         self.assertEqual((len(found), model), (1, "claude-opus-5-6"))
         self.assertAlmostEqual(found[0]["left"], 2500, delta=3)
         self.assertEqual(found[0]["confidence"], 1.0)
@@ -603,14 +747,14 @@ class ModelConnectionTests(unittest.TestCase):
 
     def test_failures_are_told_in_words(self):
         import studio_ai
-        for kwargs, words in (({"status": 401}, "did not accept"), ({"stop": "refusal"}, "no usable answer")):
+        for kwargs, words in (({"status": 401}, "did not accept"), ({"stop": "refusal"}, "declined")):
             url, _seen = self.serve({"scenes": []}, **kwargs)
             with self.assertRaisesRegex(studio_ai.AIError, words):
-                studio_ai.scenes("x", [], [8], "test-key", url)
-        with self.assertRaisesRegex(studio_ai.AIError, "No connection"):
-            studio_ai.scenes("x", [], [8], "test-key", "http://127.0.0.1:9")
+                studio_ai.scenes("x", [], "test-key", url)
+        with self.assertRaisesRegex(studio_ai.AIError, "No internet connection"):
+            studio_ai.scenes("x", [], "test-key", "http://127.0.0.1:9")
         with self.assertRaisesRegex(studio_ai.AIError, "Add a Claude API key"):
-            studio_ai.scenes("x", [], [8], "")
+            studio_ai.scenes("x", [], "")
 
     def test_a_models_scene_passes_the_same_checks_as_any_other(self):
         import scene_suggest
@@ -619,7 +763,7 @@ class ModelConnectionTests(unittest.TestCase):
                 "breathing": True, "fade": 4, "symmetry": True, "grouping": "Every other light", "keep_zone": "Moon",
                 "keep_colour": "", "keep_intensity": 90, "why": "Soft"}
         url, seen = self.serve({"scenes": [good, {**good, "colours": ["red"]}, {**good, "keep_zone": "Pulpit"}]})
-        recipes, model = studio_ai.scenes("calm", ["Pulpit"], [4, 4], "test-key", url)
+        recipes, model, _usage = studio_ai.scenes(studio_ai.scene_question("calm", ["Pulpit"], [4, 4]), ["Pulpit"], "test-key", url)
         self.assertNotIn("H3", str(seen))                                    # no fixture names leave
         scene = scene_suggest.cook(recipes[0][0], AssistantTests.RIG, [recipes[0][1]], model)
         self.assertEqual((scene.look["intensity"], scene.source, scene.recipe["keep"]), (100.0, "claude-opus-5-6", None))
@@ -629,11 +773,10 @@ class ModelConnectionTests(unittest.TestCase):
 
     def test_a_change_keeps_the_scene_in_the_question_and_the_service_can_be_asked_whether_it_works(self):
         import studio_ai
-        url, seen = self.serve({"scenes": []})
-        studio_ai.scenes("warmer", [], [8], "test-key", url, facts="8 lights", current={
+        url, _seen = self.serve({"scenes": []})
+        text = studio_ai.scene_question("warmer", [], [8], "8 lights", {
             "name": "Calm", "colours": ["#102030"], "intensity": 40, "movement": 0, "colour_motion": 0, "breathing": False, "fade": 3,
-            "symmetry": True, "grouping": "All together"}, only="Colours")
-        text = str(seen[0]["messages"])
+            "symmetry": True, "grouping": "All together"}, "Colours")
         self.assertIn("#102030", text)
         self.assertIn("Change only its colours", text)
         self.assertIn("8 lights", text)
@@ -987,28 +1130,247 @@ class StudioWindowTests(unittest.TestCase):
             self.assertAlmostEqual(levels["Head 1"], self.app.cues[(1, 0)]["Head 1"]["Dimmer"] / 255 if key else 40 / 255, delta=.13)
         self.assertEqual(self.app.programmer_state(), state)
 
+    def connected(self):
+        """The studio with a pretended key, an empty account and no worker: asked() returns what would go online."""
+        import ai_answers
+        import ai_costs
+        import types
+        folder = tempfile.mkdtemp(prefix="pulse-studio-claude-")
+        self.studio.keys = types.SimpleNamespace(load=lambda: "k", place="a test", save=lambda _k: True, delete=lambda: None)
+        self.studio.keyed, self.studio.account, self.studio.answers = None, ai_costs.Account(folder), ai_answers.Answers(folder)
+        waiting, worker = [], self.studio.worker.ask
+
+        def ask(op, done, **settings):
+            if op in ("see", "scenes", "status"):
+                waiting.append((op, done, settings))
+            else:
+                worker(op, done, **settings)
+        self.studio.ask = ask
+        return waiting
+    USED = [{"model": "claude-opus-5-6", "sent": 1000, "answered": 1000}]
+
     def test_without_an_answer_from_claude_the_word_rules_step_in_and_say_so(self):
-        answers = []
-        self.studio.keyed = True
-        with unittest.mock.patch.object(self.studio, "key", return_value="k"), \
-                unittest.mock.patch.object(self.studio, "ask", side_effect=lambda op, done, **s: answers.append((op, done, s))):
-            self.studio.brief.set("fast praise")
-            self.studio.suggest_with_claude()
-            op, done, sent = answers.pop()
-            self.assertEqual(op, "scenes")
-            self.assertNotIn("Head", str(sent))                       # no fixture names
-            done({"error": "No connection to Claude."}, b"")
-            self.assertEqual({s.source for s in self.studio.scenes}, {"rules"})
-            self.assertIn("not from AI", self.studio.message_text.get())
-            self.assertIn("Not available", self.studio.service_words())
-            scene = self.studio.scenes[0]
-            self.studio.suggest_with_claude(scene, "Colours")
-            other = {**scene.recipe, "colours": ["#112233", "#445566"], "intensity": 7.0, "movement": 0, "name": "X"}
-            answers.pop()[1]({"recipes": [[other, "calm"]], "model": "claude-opus-5-6"}, b"")
+        waiting = self.connected()
+        self.studio.brief.set("fast praise")
+        self.studio.suggest_with_claude()
+        op, done, sent = waiting.pop()
+        self.assertEqual(op, "scenes")
+        self.assertNotIn("Head", str(sent))                       # no fixture names
+        self.assertGreater(self.studio.account.spent()["month"], .1)   # counted in full while nobody knows
+        done({"error": "No internet connection to Claude.", "certain": True, "kind": "offline", "usage": None}, b"")
+        self.assertEqual(self.studio.account.spent()["month"], 0)
+        self.assertEqual({s.source for s in self.studio.scenes}, {"rules"})
+        self.assertIn("not from AI", self.studio.message_text.get())
+        self.assertIn("Not available", self.studio.service_words())
+        scene = self.studio.scenes[0]
+        self.studio.suggest_with_claude(scene, "Colours")
+        other = {**scene.recipe, "colours": ["#112233", "#445566"], "intensity": 7.0, "movement": 0, "name": "X"}
+        waiting.pop()[1]({"recipes": [[other, "calm"]], "model": "claude-opus-5-6", "usage": self.USED}, b"")
         new = self.studio.scenes[0]
         self.assertEqual(new.recipe["colours"], ["#112233", "#445566"])
         self.assertEqual((new.recipe["intensity"], new.recipe["movement"]), (scene.recipe["intensity"], scene.recipe["movement"]))
         self.assertEqual(new.source, "claude-opus-5-6")
+        self.assertAlmostEqual(self.studio.account.spent()["month"], .024)
+
+    def test_an_answer_that_was_used_is_not_paid_for_twice(self):
+        import scene_suggest
+        waiting = self.connected()
+        self.studio.brief.set("quiet evening prayer")
+        recipe = {**scene_suggest.recipes_for("Prayer")[0], "name": "Evening"}
+        answer = {"recipes": [[recipe, "calm"]], "model": "claude-opus-5-6", "usage": self.USED}
+        self.studio.suggest_with_claude()
+        waiting.pop()[1](answer, b"")
+        self.studio.suggest_with_claude()                         # not used yet: a new question
+        waiting.pop()[1](answer, b"")
+        self.studio.add(self.studio.scenes[0])                    # used: that approves it
+        paid = self.studio.account.spent()["month"]
+        self.studio.show_suggestions(scene_suggest.generate("Sermon"))
+        self.studio.keys.load = lambda: ""                        # and now without a key or internet
+        self.studio.suggest_with_claude()
+        self.assertEqual((waiting, self.studio.scenes[0].look["name"]), ([], "Evening"))
+        self.assertEqual(self.studio.account.spent()["month"], paid)
+        self.assertEqual(len(self.studio.answers.all("scenes", True)), 1)
+        self.studio.open_answer(self.studio.answers.all("scenes", True)[0])
+        self.studio.add(self.studio.scenes[0])                    # plays and becomes a cue offline
+        self.assertEqual(len(self.app.cues), 2)
+
+    def test_the_limit_stops_the_question_and_the_operator_goes_on(self):
+        waiting = self.connected()
+        self.studio.account.set_limits(month=.05, day=.05)
+        self.studio.brief.set("slow worship")
+        self.studio.suggest_with_claude()
+        self.assertEqual(waiting, [])
+        self.assertIn("would pass your limit", self.studio.message_text.get())
+        self.assertEqual({s.source for s in self.studio.scenes}, {"rules"})
+        self.assertIsNone(self.studio.asking)
+
+    def test_waiting_can_be_stopped_and_a_late_answer_changes_nothing(self):
+        waiting = self.connected()
+        self.studio.brief.set("fast praise")
+        self.studio.suggest()
+        before = list(self.studio.scenes)
+        self.studio.brief.set("something else")
+        self.studio.suggest_with_claude()
+        self.studio.suggest_with_claude()
+        self.assertEqual(len(waiting), 1)                          # one question at a time
+        self.assertTrue(self.studio.ask_bar.winfo_manager())
+        self.studio.stop_waiting()
+        self.assertFalse(self.studio.ask_bar.winfo_manager())
+        waiting.pop()[1]({"recipes": [], "model": "claude-opus-5-6", "usage": self.USED}, b"")
+        self.assertEqual(self.studio.scenes, before)
+        self.assertAlmostEqual(self.studio.account.spent()["month"], .024)     # but it is counted
+
+    def test_a_corrected_photo_answer_is_kept_for_that_very_picture(self):
+        import studio_photo_steps
+        from PIL import Image
+        waiting = self.connected()
+        path = os.path.join(self.folder, "uneven.png")
+        Image.fromarray(np.linspace(0, 255, 1600 * 1000 * 3).reshape(1000, 1600, 3).astype("u1")).save(path)
+        self.open(path)
+        self.measured()
+        check = studio_photo_steps.SendCheck(self.studio)
+        self.wait(lambda: check.shown is not None)
+        self.assertTrue(check.send_key.instate(["disabled"]))       # no tick, no sending
+        check.agreed.set(True)
+        check.paint()
+        check.send()
+        box = {"left": 100.0, "top": 100.0, "right": 140.0, "bottom": 140.0, "confidence": .4, "model_guess": "", "why": "x"}
+        waiting.pop()[1]({"items": [{"kind": "moving head", **box}, {"kind": "speaker", **{**box, "left": 500.0, "right": 560.0}}],
+                          "model": "claude-opus-5-6", "usage": self.USED}, b"")
+        self.assertIn("cost 2 cents", self.studio.message_text.get())
+        self.assertFalse(any(i.get("checked") for i in self.studio.found))
+        self.studio.drop_item(self.studio.found[1])
+        self.studio.approve_answer()
+        self.studio.photo["items"] = []
+        again = studio_photo_steps.SendCheck(self.studio)
+        self.wait(lambda: again.earlier is not None)
+        again.use_earlier()
+        self.assertEqual([(i["kind"], i["checked"]) for i in self.studio.found], [("moving head", True)])
+        self.assertEqual(waiting, [])
+        other = studio_photo_steps.SendCheck(self.studio)           # another line is another picture
+        other.share.set(.3)
+        other.later()
+        self.wait(lambda: other.shown == 300)
+        self.assertIsNone(other.earlier)
+        self.assertFalse(other.agreed.get())
+        other.cancel()
+
+    def test_each_way_of_working_offers_what_it_says(self):
+        from tkinter import ttk
+        self.connected()
+        self.studio.suggest()
+
+        def words(widget):
+            result = [str(widget.cget("text"))] if isinstance(widget, (ttk.Button, ttk.Label)) else []
+            return result + [w for child in widget.winfo_children() for w in words(child)]
+        shown = {}
+        for mode in self.studio.mode_buttons:
+            self.studio.set_design(mode)
+            shown[mode] = ""
+            for step in self.studio.step_buttons:
+                self.studio.show_step(step)
+                shown[mode] += " | ".join(words(self.studio.panel))
+        self.assertNotIn("Ask Claude", shown["By hand"] + shown["Suggestions"])
+        self.assertNotIn("Bright spots", shown["By hand"])
+        self.assertIn("New scene", shown["By hand"])
+        self.assertIn("Bright spots", shown["Suggestions"])
+        self.assertIn("Ask Claude (about 4 cents)", shown["With Claude"])
+        self.assertNotIn("API", shown["With Claude"])
+        self.studio.set_design("By hand")
+        self.studio.blank_scene()
+        self.assertEqual(self.studio.scenes[0].source, "you")
+        self.studio.undo() if self.studio.done_before else None
+        self.assertEqual(self.studio.design, "By hand")
+
+    def test_the_connection_window_saves_tests_and_forgets(self):
+        waiting = self.connected()
+        saved = []
+        self.studio.keys.save = lambda k: saved.append(k) or True
+        window = self.studio.connect()
+        window.entry.insert(0, "sk-test")
+        window.save_key()
+        self.assertEqual((saved, window.entry.get()), (["sk-test"], ""))
+        waiting.pop()[1]({"claude": "works", "vision": True}, b"")
+        self.assertIn("It works", window.note.cget("text"))
+        window.fields["day"].delete(0, "end")
+        window.fields["day"].insert(0, "50")
+        window.save_limits()
+        self.assertIn("cannot be higher", window.note.cget("text"))
+        self.assertEqual(self.studio.account.limits["day"], 2.0)
+        self.studio.keys.load = lambda: ""
+        window.remove_key()
+        self.assertIn("No key yet", window.state.cget("text"))
+        window.window.destroy()
+
+    def test_a_person_checks_the_reference_marks_and_only_that_counts(self):
+        import json
+
+        import reference_review as review
+        from PIL import Image
+        folder = tempfile.mkdtemp(prefix="pulse-review-")
+        lamps = [{"kind": "light", "on": True, "box": [100 + 100 * i, 50, 120 + 100 * i, 70]} for i in range(4)]
+        for name in ("a", "b"):
+            Image.new("RGB", (1500, 900), (40, 40, 40)).save(os.path.join(folder, name + ".jpg"))
+            for what, data in (("truth", lamps), ("answer", {"items": [{"kind": "moving head", "left": 100 + 100 * i, "top": 50, "right": 120 + 100 * i,
+                                                                      "bottom": 70} for i in range(3)]})):
+                with open(os.path.join(folder, f"{name}.{what}.json"), "w") as out:
+                    json.dump(data, out)
+        self.assertEqual(review.result_of(folder)["photos"], 0)          # the model's own marks do not count as reviewed
+        window = review.ReviewWindow(self.studio.window, folder)
+        self.root.update()
+        window.done()
+        self.assertIn("name", window.words.cget("text"))
+        window.reviewer.set("Tester")
+        at = lambda x, y: tk_event(round(x * window.zoom), round(y * window.zoom))
+        window.press(at(410, 60))
+        window.remove()                                                 # the fourth was no lamp
+        window.toggle_add()
+        window.press(at(700, 200)), window.move(at(730, 230)), window.release(at(730, 230))
+        window.toggle_add()
+        window.done()
+        result = review.result_of(folder)
+        self.assertEqual((result["photos"], result["of"], result["reviewers"]), (1, 2, ["Tester"]))
+        self.assertEqual(result["changed"], {"removed": 1, "added": 1, "kept": 3})
+        self.assertEqual(result["finder"]["light"], {"right": 3, "wrong": 0, "missed": 1})
+        self.assertIn("3 of 4 lamps (75 %)", review.words_of(result))
+        self.assertEqual(window.name, "b")
+        window.done()
+        self.assertIn("2 of 2 photos", window.words.cget("text"))
+        window.go(1)
+        window.chosen = window.marks[0]
+        window.rekind()                                                  # a later change makes that photo unfinished again
+        self.assertEqual(review.result_of(folder)["photos"], 1)
+        window.undo()
+        window.window.destroy()
+
+    def test_colours_and_effects_become_palettes_and_library_effects(self):
+        import effect_layers
+        palettes = {k: dict(v) for k, v in self.app.palettes.items()}
+        self.studio.part.set("Fast praise")
+        self.studio.generate()
+        scene = self.studio.scenes[0]
+        self.studio.save_palettes(scene)
+        name = scene.look["name"]
+        self.assertEqual(self.app.palettes["Color"][name]["Head 1"], {k: v for k, v in scene.values("Head 1", self.app.patch.levels["Head 1"]).items() if k != "Dimmer"})
+        self.assertEqual(self.app.palettes["Intensity"][name]["Head 1"], {"Dimmer": 255})
+        from programmer import validate_palettes
+        validate_palettes(self.app.palettes)
+        self.studio.save_palettes(scene)
+        self.assertIn(name + " 2", self.app.palettes["Color"])
+        self.studio.undo()
+        self.studio.undo()
+        self.assertEqual({k: v for k, v in self.app.palettes.items() if v}, {k: v for k, v in palettes.items() if v})
+        self.studio.save_effects(scene)
+        self.assertTrue([n for n in effect_layers.load_presets() if n.startswith(name)], self.studio.message_text.get())
+
+        class On:
+            running, message = True, ""
+        saved, self.app.live_output = getattr(self.app, "live_output", None), On()
+        try:
+            self.studio.save_palettes(scene)
+            self.assertIn("output off", self.studio.message_text.get())
+        finally:
+            self.app.live_output = saved
 
     def test_poor_photos_are_told_and_lost_ones_harm_nothing(self):
         from PIL import Image, ImageFilter
@@ -1093,43 +1455,36 @@ class StudioWindowTests(unittest.TestCase):
         self.assertEqual(len(self.app.studio_layout["photos"]), 1)
 
     def test_no_photo_is_sent_without_a_key_or_against_the_operators_will(self):
-        self.measured()
-        sent = []
-        self.studio.worker.ask = lambda op, *_a, **_k: sent.append(op)
-        with unittest.mock.patch.object(self.studio, "key", return_value=""):
-            self.studio.find_with_claude()
-            self.studio.suggest_with_claude()
-        with unittest.mock.patch.object(self.studio, "key", return_value="k"):
-            self.studio.find_with_claude()                              # opens the check, sends nothing
-        self.root.update()
-        self.assertFalse({"see", "scenes"} & set(sent))
-
-    def test_only_the_picture_the_operator_has_seen_is_sent(self):
         import studio_photo_steps
-        asked, worker = [], self.studio.worker.ask
-
-        def ask(op, done, **settings):
-            asked.append((op, settings))
-            if op != "see":
-                worker(op, done, **settings)
-        self.studio.worker.ask = ask
-        check = studio_photo_steps.SendCheck(self.studio, "k")
+        waiting = self.connected()
+        self.measured()
+        self.studio.keys.load = lambda: ""
+        self.studio.find_with_claude()                                  # opens the connection window instead
+        self.studio.suggest_with_claude()
+        self.assertEqual(waiting, [])
+        self.studio.connection.window.destroy()
+        self.studio.keys.load, self.studio.keyed = lambda: "k", None
+        check = studio_photo_steps.SendCheck(self.studio)
         check.send()                                                    # nothing shown yet: refused
-        self.assertNotIn("see", [op for op, _s in asked])
         self.wait(lambda: check.shown is not None)
         self.assertEqual(check.shown, 500)                              # the lower half is hidden from the start
+        check.send()                                                    # not agreed: refused
+        self.assertEqual(waiting, [])
+        check.agreed.set(True)
         check.share.set(.3)
         check.later()
-        self.assertTrue(check.send_key.instate(["disabled"]))
-        check.send()
-        self.assertNotIn("see", [op for op, _s in asked])
+        self.assertFalse(check.agreed.get())                            # the tick was for the other picture
+        check.agreed.set(True)
+        check.send()                                                    # the new picture was not shown yet
+        self.assertEqual(waiting, [])
         self.wait(lambda: check.shown == 300)
+        check.agreed.set(True)
         check.send()
-        self.assertEqual([s["below"] for op, s in asked if op == "see"], [300])
-        other = studio_photo_steps.SendCheck(self.studio, "k")
+        self.assertEqual([s["below"] for op, _d, s in waiting if op == "see"], [300])
+        other = studio_photo_steps.SendCheck(self.studio)
         self.wait(lambda: other.shown is not None)
         other.cancel()
-        self.assertEqual([op for op, _s in asked].count("see"), 1)
+        self.assertEqual(len(waiting), 1)
 
     def test_nothing_can_be_recognised_below_the_line(self):
         import studio_ai

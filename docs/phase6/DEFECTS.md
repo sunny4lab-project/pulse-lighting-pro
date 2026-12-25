@@ -7,6 +7,7 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 |---|---|---|---|
 | 1 | **Gate** | No photo of the RCN stage was tried. On 20 other real photos: `ROADMAP.md`, Recognition | Photos of the stage, with the owner's yes |
 | 2 | **Gate** | The app never asked Claude for real: there is no key. The same model answered the app's question on 20 real photos through the development session | The owner decides about a key and about sending photos |
+| 2b | **Gate** | The recognition figures rest on marks no person has checked | "Check the reference photos" in Stage Studio, about 30 to 60 minutes, by somebody other than the maker |
 | 3 | High | Apple's people finder misses most of a crowd and people in the dark (measured). It no longer decides alone: the operator sees the exact picture and hides everything below a line | Look at every picture before "Send this picture" |
 | 4 | **Gate** | No scene was seen on real lights | Supervised session, after calibration |
 | 5 | Medium | On real photos the fixed arithmetic is weak: about one lamp in four, half of the marks wrong; trusses and screens about one in five | Add by hand, or Claude. The window says so |
@@ -20,11 +21,16 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 | 13 | Low | The photo is not inside the show file. Moved or deleted, it must be added again | Keep photos in one folder |
 | 14 | Low | Gobos, prisms, strobes and shadows are not drawn; lamp brightness is unknown | Judge at the stage |
 | 15 | Low | On the 3D stage dressed with photos, what stands in front of a wall is painted on it | Use it for orientation only |
+| 17 | Low | Costs are Pulse's own account at the prices of December 2026. A price change, or use of the same key elsewhere, is not seen | Set a limit on the company's pages too |
+| 18 | Low | The first real question will show whether the estimates (9 and 4 cents) fit | Compare with the bill once |
 | 16 | Low | No Figma frame exists for this window | The owner or designer decides |
 
 ## Found and fixed
 | What | Proof |
 |---|---|
+| While Claude was thinking, no pictures were drawn: both waited in one queue | the outage check, "pictures go on" |
+| The key could be read by other programs for a moment while it was saved, and fell back to a file when the Keychain refused | `test_the_key_never_stands_in_a_command_or_a_file` |
+| A question whose line broke could be asked, and paid for, twice without notice | one try each, counted; `test_a_request_counts_in_full_until_its_cost_is_known` |
 | **People would have been sent to Claude unblurred:** the finder saw people in only 4 of 17 photos that show some | the check before sending; `test_only_the_picture_the_operator_has_seen_is_sent`, `test_nothing_can_be_recognised_below_the_line` |
 | Bright spots took faces, sleeves, screens and beams for lamps in real photos (28 % right, now 48 %) | `measure_recognition.py --answers` |
 | An outdoor stage was called "not a stage"; labels piled up when many things were found | real photo 19 |

@@ -21,7 +21,7 @@ if [ -n "${STUDIO:-}" ]; then
   name="Pulse Stage Studio"; identifier=com.sunny4lab.pulselightingpro.studio; volume=$name
   extra=(--runtime-hook packaging/preview_settings.py --hidden-import studio_worker --hidden-import stage_render
          --hidden-import fixture_finder --hidden-import studio_ai --hidden-import Vision
-         --hidden-import stage_gpu --hidden-import photo_lens --hidden-import moderngl --collect-submodules glcontext)
+         --hidden-import stage_gpu --hidden-import photo_lens --hidden-import reference_review --hidden-import ai_answers --hidden-import moderngl --collect-submodules glcontext)
   dmg=installers/PulseStageStudio-macOS-TRIAL.dmg
 fi
 if [ -n "${UNIVERSAL:-}" ]; then extra+=(--target-architecture universal2); fi

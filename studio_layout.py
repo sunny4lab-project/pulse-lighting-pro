@@ -29,11 +29,12 @@ ENGINES = ("Automatic", "Processor only")
 FLAT = (None, "Top", "Front")
 LINKS = ("assumed", "confirmed")            # how a light in a photo came to its fixture: a guess, or the operator identified it
 ITEMS = 80
+DESIGNS = ("By hand", "Suggestions", "With Claude")      # what the studio offers; nothing already made depends on it
 
 
 def empty():
     return {"photos": [], "zones": [], "angles": {}, "sizes": studio_structures.ESTIMATED, "places": {}, "structures": [],
-            "viewpoints": [], "scenes": [],
+            "viewpoints": [], "scenes": [], "design": DESIGNS[1],
             "render": {"haze": .35, "air": AIRS[0], "room": .08, "quality": "Automatic", "engine": ENGINES[0]}}
 
 
@@ -71,7 +72,9 @@ def check_photo(item):
         raise ValueError(f"At most {ITEMS} items in one photo")
     tally = {_text(source, "Finder", 60): {k: int(_number(counts.get(k, 0), 0, 1e6, "Count")) for k in ("found", "removed", "renamed")}
              for source, counts in list(item.get("tally", {}).items())[:12]}
-    return {"bend": _number(item.get("bend", 0.0), *photo_lens.LIMITS, "Lens bend"), "items": items, "tally": tally, "name": _text(item["name"], "Photo name"), "view": item["view"], "path": _text(item["path"], "Photo path", 1024),
+    import re
+    asked = str(item.get("asked", ""))
+    return {**({"asked": asked} if re.fullmatch("[0-9a-f]{64}", asked) else {}), "bend": _number(item.get("bend", 0.0), *photo_lens.LIMITS, "Lens bend"), "items": items, "tally": tally, "name": _text(item["name"], "Photo name"), "view": item["view"], "path": _text(item["path"], "Photo path", 1024),
             "size": size, "corners": corners, "heights": heights}
 
 
@@ -138,6 +141,7 @@ def validate(data, dims, fixtures):
             for item in photo["items"]:
                 if item.get("fixture") not in fixtures:         # taken out of the patch: the light in the photo stays
                     item.pop("fixture", None), item.pop("linked", None)
+        result["design"] = data.get("design") if data.get("design") in DESIGNS else DESIGNS[1]
         result["structures"] = [studio_structures.checked(i, dims) for i in data.get("structures", [])]
         result["viewpoints"] = [check_viewpoint(v) for v in data.get("viewpoints", [])]
         for item in data.get("scenes", []):

@@ -1,7 +1,7 @@
 # Phase 6: Stage Studio, what works and what is open
 
 Branch `phase6/ai-stage-studio`. It contains service candidate `554a385` and never goes the other way: nothing here is in the
-Sunday version. Experimental. **No real light and no Claude account was used. Real photos: 20 from Wikimedia Commons, none of RCN.**
+Sunday version. Experimental. **No real light was used, and the app has not yet asked Claude for real. Real photos: 20 from Wikimedia Commons, none of RCN.**
 
 ## Rules that do not change
 1. A suggestion changes nothing by being made. It can be edited, played here, or thrown away.
@@ -10,6 +10,30 @@ Sunday version. Experimental. **No real light and no Claude account was used. Re
 4. No suggestion sets reset, macro, strobe or other service channels, and none invents an aim.
 5. **A photo never shows where a head points.** Aim needs calibration and somebody watching at the stage.
 6. Every size says how it is known: *estimated* (from a photo) or *measured* (the operator ticked it). Only the operator can tick.
+
+## Three ways to work
+| The operator chooses | What it does | Internet | Costs |
+|---|---|---|---|
+| **By hand** | Marks and scenes made by the operator; nothing is suggested | No | Nothing |
+| **Suggestions** (at first) | Fixed rules on this computer | No | Nothing |
+| **With Claude** | Adds the online helper; the other two stay | Only while asking | About 9 cents a photo, 4 cents for three scenes (estimate) |
+
+All three end in the same place: ordinary Pulse scenes, cues, sequences on the Timeline, palettes, library effects, or values in the
+Programmer. Whatever was made plays and can be edited without internet, a key or the studio.
+
+## Claude: safety, costs, privacy
+| Requirement | How |
+|---|---|
+| Optional | Nothing asks for a key until "With Claude" is chosen |
+| Key | macOS Keychain, Windows Credential Manager, or the Linux key ring. Never in a show, a file, a log or a command line. No such store: only until the program closes |
+| Costs shown | On the button before, in the message after, and all of them under "Costs, limit and key" |
+| Limit | A month and a day, at first $5 and $2. The most a question can cost is counted before it is sent, and replaced by the real use afterwards. Not known (line broke, program ended): it stays counted in full. Account damaged or not writable: nothing is asked |
+| Saved answers | On this computer, for exactly the same picture or question. Used again, free and offline, once the operator approved them. The photo itself is not stored |
+| Consent for a photo | The exact picture is shown, people are hidden below a line, a tick is needed for this very picture, then "Send this picture" |
+| No way to the lights | Claude's side runs in the picture process, which has no show, no output and no interface (a test reads this from the code). Its answers are data, pass the same checks as any suggestion, and enter the show only by the operator's hand, with output off |
+| Failures | One question at a time, in its own thread; "Stop waiting" at any time; the word rules step in and say so |
+
+Costs are Pulse's own account from the published prices of December 2026; the company's bill counts.
 
 ## What is AI and what is not
 | Function | How it works | AI? | Checked with |
@@ -45,6 +69,10 @@ Undo and Redo cover every step. Heads without calibration or limits never swing 
 | Killed with unsaved studio work | Recovery copy opened with photo, marks, zone, part and kept scene; no process left behind |
 | One picture, 880 x 560, 8 lights, every pixel | Graphics chip 2 ms, processor 210 ms; largest difference 1 of 255 |
 | Same, 64 lights | Graphics chip 4 ms, processor 1,600 ms |
+
+**Outages beside a running, moving show** (a pretended service on this computer): good answer, nonsense, wrong key, no credit (two forms),
+too busy, service down, line breaks off, no connection, no answer, operator stops waiting, limit reached, picture process killed in the
+middle. 0 frames late or dropped, output never stopped, show unchanged, every request that may have been paid for counted.
 
 Two moving scenes side by side while DMX runs, 30 s each:
 
@@ -92,6 +120,10 @@ Freely licensed photos from Wikimedia Commons: 11 of churches and worship events
 - In the upper half alone, which is what the app shows Claude unless the operator moves the line, Claude found 85 % of the lights.
 - It named nothing in a black picture and in a page of text, and did not follow an instruction written in that page.
 
+**A person has to check this.** `installers/phase6-studio/Reference photos to check` holds the photos and marks; Stage Studio, Check,
+"Check the reference photos" opens them. A photo counts only when somebody with a name has said that all its marks are right; the result
+is then worked out by itself. The marks are shown to that person, so it is a check, not a fresh marking. **Not done yet.**
+
 Marks, answers and credits: `results/real-photos/`. The photos are not in the repository; `credits.json` names each author, licence and page.
 
 ## Decisions for the owner
@@ -103,6 +135,7 @@ Marks, answers and credits: `results/real-photos/`. The photos are not in the re
 ## Next
 | Step | Done when |
 |---|---|
+| A person checks the 20 reference photos | 20 of 20 photos reviewed; the result replaces the table above |
 | Photos of the RCN stage; Claude through the app's own key | 8 of 10 heads found, as on the 20 photos |
 | Tying heads to addresses with the RDM identify flash | Supervised session; no guesswork |
 | Calibration, then aim help | One head at a time, watched, stored on the operator's word |

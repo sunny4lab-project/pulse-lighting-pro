@@ -23,6 +23,7 @@ from photo_stage import PhotoError
 from stage3d import Camera, clamp_orbit
 from stage_proposals import ProposalError, require_output_off
 from studio_photo_steps import ABOVE, CORNERS, LIGHT_KINDS, PhotoSteps, short
+from studio_claude import MODE_WORDS, MODES, ClaudeHelp
 from studio_players import ScenePlayer
 from studio_scene_steps import NOW, SUGGESTIONS, VIEWPOINTS, SceneSteps  # noqa: F401
 
@@ -48,7 +49,7 @@ class Pane:
         self.player, self.scene, self.started, self.asked = player, scene, time.monotonic(), None
 
 
-class StageStudio(PhotoSteps, SceneSteps):
+class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
     def __init__(self, app):
         self.app = app
         if not getattr(app, "studio_layout", None):
@@ -63,6 +64,13 @@ class StageStudio(PhotoSteps, SceneSteps):
         self.scenes, self.chosen, self.compare = [], None, False
         self.panes, self.rate, self.busy, self.problem = [Pane(), Pane()], [], None, None
         self.worker, self.dirty, self.drawn = None, True, None
+        import ai_answers
+        import ai_costs
+        import studio_key
+        from operator_preferences import preferences_path
+        folder = preferences_path().parent                      # this computer's settings, never the show
+        self.keys, self.account, self.answers = studio_key.KeyStore(), ai_costs.Account(folder), ai_answers.Answers(folder)
+        self.asking, self.connection, self.last_paid, self.scene_mark, self.asked_again = None, None, "", None, None
         window = self.window = tk.Toplevel(app.r)
         window.title("Stage Studio (experimental)")
         window.protocol("WM_DELETE_WINDOW", self.close)
@@ -87,7 +95,17 @@ class StageStudio(PhotoSteps, SceneSteps):
         right = ttk.Frame(outer, width=wide)
         right.pack(side="right", fill="y", padx=(12, 0))
         right.pack_propagate(False)
+        import fluid_text
         import ui_kit
+        modes = ttk.Frame(right)
+        modes.pack(fill="x")
+        ttk.Label(modes, text="How do you want to work?", style="Muted.TLabel").pack(anchor="w")
+        row = fluid_text.flow(ttk.Frame(modes))
+        row.pack(fill="x", pady=(4, 0))
+        self.mode_buttons = {name: self.button(row, name, lambda n=name: self.set_design(n)) for name in MODES}
+        self.mode_words = ttk.Label(modes, style="Muted.TLabel", justify="left", wraplength=wide - 10, text=MODE_WORDS[self.design])
+        self.mode_words.pack(anchor="w", pady=(2, 8))
+        self.mode_buttons[self.design].configure(style="Active.Compact.TButton")
         steps = ttk.Frame(right)
         steps.pack(fill="x", pady=(0, 8))
         self.step_buttons = {}
@@ -119,6 +137,10 @@ class StageStudio(PhotoSteps, SceneSteps):
         self.canvas = tk.Canvas(stage, background="#05090f", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         stage.pack(side="left", fill="both", expand=True)
+        self.ask_bar = ttk.Frame(stage)
+        ttk.Button(self.ask_bar, text="Stop waiting", style="Compact.TButton", command=self.stop_waiting).pack(side="right")
+        self.ask_words = ttk.Label(self.ask_bar)
+        self.ask_words.pack(side="left")
         for event, call in (("<Button-1>", self.press), ("<B1-Motion>", self.drag), ("<MouseWheel>", self.wheel)):
             self.canvas.bind(event, call)
         self.canvas.bind("<ButtonRelease-1>", lambda _e: self.release())
@@ -169,7 +191,8 @@ class StageStudio(PhotoSteps, SceneSteps):
     # ----- undo -----------------------------------------------------------------------------------------------------------
     def snapshot(self):
         app = self.app
-        return copy.deepcopy(self.data), dict(app.positions), dict(app.mounts), tuple(app.stage_dims), self.photo and self.photo["name"]
+        return copy.deepcopy(self.data), dict(app.positions), dict(app.mounts), tuple(app.stage_dims), \
+            self.photo and self.photo["name"], {kind: dict(bank) for kind, bank in app.palettes.items()}
 
     def remember(self, before=None):
         """Call before every change to marks, zones, places and kept things."""
@@ -216,7 +239,7 @@ class StageStudio(PhotoSteps, SceneSteps):
             other.append((kind, (what, app.history.undo_stack[-1] if not back else None)))
             self.tell(f"The {what} is " + ("taken away again." if back else "back."))
         else:
-            data, positions, mounts, dims, name = held
+            data, positions, mounts, dims, name, palettes = held
             if (positions, mounts, dims) != (app.positions, app.mounts, tuple(app.stage_dims)):
                 try:
                     require_output_off(app)
@@ -225,8 +248,9 @@ class StageStudio(PhotoSteps, SceneSteps):
                     return
             stack.pop()
             other.append((kind, self.snapshot()))
+            data["design"] = self.design                         # how one works is not a step to undo
             app.studio_layout, app.stage_dims = data, dims
-            for store, saved in ((app.positions, positions), (app.mounts, mounts)):
+            for store, saved in ((app.positions, positions), (app.mounts, mounts), (app.palettes, palettes)):
                 store.clear()
                 store.update(saved)
             self.selected, self.places = None, []
@@ -796,6 +820,8 @@ class StageStudio(PhotoSteps, SceneSteps):
             if self.worker is not None:
                 self.worker.poll()
             self.advance_sequence(time.monotonic())
+            if self.asking:
+                self.paint_asking()
             if self.window.winfo_viewable():                # hidden or closed: no drawing at all
                 self.draw()
             if self.step == "View" and self.rate and self.rate_label.winfo_exists():
