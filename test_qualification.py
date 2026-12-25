@@ -12,6 +12,7 @@ from output_stats import FrameTiming
 
 GOOD = {
     "minutes": 180, "elapsed_minutes": 180.03, "frames": 269571, "frames_due": 270000, "dmx_late": 0, "dmx_dropped": 0, "write_errors": 22,
+    "write_errors_expected": 22, "write_errors_unexpected": [],
     "output_faults": [], "output_running_at_end": True, "faults_requested": 11, "blackout_checks": 359, "blackout_failures": 0, "error_count": 0,
     "injected_faults": [{"ok": True, "write_errors_in_window": 2} for _ in range(11)], "loopback_sequence_errors": 0, "tk_longest_stall_ms": 312.0,
     "samples": [{"minute": m, "memory_mb": 250.0 + m % 3, "others_percent": 4.0} for m in range(181)],
@@ -33,7 +34,8 @@ class VerdictTests(unittest.TestCase):
 
     def test_every_single_miss_fails(self):
         eleven = GOOD["injected_faults"]
-        for values in ({"dmx_late": 1}, {"dmx_dropped": 1}, {"write_errors": 23}, {"output_faults": [{"at_s": 5}]}, {"output_running_at_end": False},
+        for values in ({"dmx_late": 1}, {"dmx_dropped": 1}, {"write_errors": 23},
+                       {"write_errors_unexpected": [{"route": "Network"}], "write_errors_expected": 21}, {"write_errors_expected": 21}, {"output_faults": [{"at_s": 5}]}, {"output_running_at_end": False},
                        {"elapsed_minutes": 179.9}, {"frames": 260000}, {"frames": 0, "frames_due": 0}, {"blackout_checks": 0}, {"blackout_failures": 1},
                        {"error_count": 1}, {"injected_faults": eleven[:10]}, {"injected_faults": [*eleven[:10], {"ok": False, "write_errors_in_window": 2}]},
                        {"injected_faults": [*eleven[:10], {"ok": True, "write_errors_in_window": 0}]}, {"loopback_sequence_errors": 1},
@@ -104,23 +106,41 @@ class ReadingTests(unittest.TestCase):
         total = q.combine_sessions([late.summary(now=2), self.session(1, errors=1), self.session(2, errors=2)])
         self.assertEqual((total["late"], total["dropped"], total["write_errors"], total["max_interval_ms"]), (1, 2, 3, 120.0))
 
-    def test_a_failed_reading_is_recorded_and_the_next_one_still_comes(self):
-        errors, taken, waiting, left = [], [], [], [4]
+    @staticmethod
+    def timetable(last, delays=(), fail=()):
+        """Runs keep_reading on a pretended clock. delays {reading: s late}. Returns (times of the readings, errors, missed)."""
+        now, errors, taken, waiting, delays = [100.0], [], [], [], dict(delays)
 
         def take():
-            taken.append(1)
-            if len(taken) == 2:
+            taken.append(round(now[0] - 100, 1))
+            if len(taken) - 1 in fail:
                 raise TypeError("no jitter yet")
-
-        def running():
-            left[0] -= 1
-            return left[0] > 0
-        q.keep_reading(lambda ms, call: waiting.append((ms, call)), take, errors, running)()
+        tick = q.keep_reading(lambda ms, call: waiting.append((ms, call)), take, errors, last, clock=lambda: now[0])
+        tick()
         while waiting:
             ms, call = waiting.pop()
-            self.assertEqual(ms, 60000)
+            now[0] += ms / 1000 + delays.pop(len(taken), 0)
             call()
-        self.assertEqual((len(taken), errors), (4, ["reading: TypeError: no jitter yet"]))
+        return taken, errors, tick.missed
+
+    def test_a_reading_every_minute_to_the_very_end(self):
+        taken, errors, missed = self.timetable(180)
+        self.assertEqual((taken, errors, missed), ([60.0 * n for n in range(181)], [], 0))
+
+    def test_a_failed_reading_is_recorded_and_the_next_one_still_comes(self):
+        taken, errors, missed = self.timetable(5, fail=(2, 4))
+        self.assertEqual((len(taken), errors, missed), (6, ["reading: TypeError: no jitter yet"] * 2, 0))
+
+    def test_late_callbacks_do_not_push_the_later_readings_back(self):
+        taken, _errors, missed = self.timetable(6, delays={2: 20, 3: 45, 5: 59})
+        self.assertEqual((taken, missed), ([0, 60, 140, 225, 240, 359, 360], 0))
+
+    def test_readings_missed_by_a_long_delay_are_counted_and_not_made_up(self):
+        taken, _errors, missed = self.timetable(6, delays={2: 130})
+        self.assertEqual((taken, missed), ([0, 60, 250, 300, 360], 2))
+        samples = [{"minute": t / 60, "memory_mb": 250, "others_percent": 4} for t in taken]
+        self.assertGreater(q.longest_without_reading({"samples": samples, "elapsed_minutes": 6.03}), q.READING_GAP_MINUTES)
+        self.assertEqual(self.timetable(3, delays={1: 500})[::2], ([0, 560], 2))          # never more than were due
 
 
 class ReservationTests(unittest.TestCase):

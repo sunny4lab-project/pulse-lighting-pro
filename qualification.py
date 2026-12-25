@@ -179,17 +179,30 @@ def combine_sessions(parts):
             "rate_hz": parts[-1]["rate_hz"], "sessions": len(parts)}
 
 
-def keep_reading(after, take, errors, running, every_ms=60000):
-    """A callback that takes a reading now and every ``every_ms`` while running(). A reading that fails is an error of
-    the run, and the next one still comes: in a run of 25 December one failure silently ended all later readings."""
+def keep_reading(after, take, errors, last, every=60, clock=time.monotonic):
+    """A callback that takes reading 0 now and reading n at n x ``every`` seconds, up to ``last``. ``tick.missed`` counts the skipped.
+
+    - The times are counted from the start, so a late callback does not push the later readings back.
+    - A reading that fails is an error of the run, and the next one still comes: on 25 December one failure silently
+      ended all later readings.
+    - After a delay of more than a whole interval the readings in between are missed, not made up afterwards."""
+    state = {"began": None, "number": 0}
+
     def tick():
+        if state["began"] is None:
+            state["began"] = clock()
         try:
             take()
         except Exception as exc:
             errors.append(f"reading: {type(exc).__name__}: {exc}")
         finally:
-            if running():
-                after(every_ms, tick)
+            passed = clock() - state["began"]
+            following = max(state["number"] + 1, int(passed // every) + 1)
+            tick.missed += min(following, last + 1) - state["number"] - 1
+            state["number"] = following
+            if following <= last:
+                after(max(1, round((following * every - passed) * 1000)), tick)
+    tick.missed = 0
     return tick
 
 
@@ -203,13 +216,15 @@ def longest_without_reading(r):
 def rehearsal_limits(r):
     """[(name, value, limit in words, met)] about the program. ``r``: the record of verify_service_rehearsal.py."""
     faults, wanted = r["injected_faults"], r.get("faults_requested", 0)
-    outside = r["write_errors"] - sum(f.get("write_errors_in_window") or 0 for f in faults)
+    # Expected is a failed write to the unplugged interface while it is unplugged. Counted twice: by time, and one by one.
+    outside = max(r["write_errors"] - sum(f.get("write_errors_in_window") or 0 for f in faults), len(r["write_errors_unexpected"]),
+                  abs(r["write_errors"] - r["write_errors_expected"]))
     lines = [
         ("length", r["elapsed_minutes"], f"at least {r['minutes']:g} minutes", r["elapsed_minutes"] >= r["minutes"]),
         ("frames", r["frames"], f"at least {FRAMES_SHARE:.0%} of the {r['frames_due']} due", r["frames"] >= FRAMES_SHARE * r["frames_due"] > 0),
         ("late frames", r["dmx_late"], "0", r["dmx_late"] == 0),
         ("dropped frames", r["dmx_dropped"], "0", r["dmx_dropped"] == 0),
-        ("write errors while plugged in", outside, "0", outside == 0),
+        ("write errors not caused by the unplug test", outside, "0", outside == 0),
         ("unexpected output stops", len(r["output_faults"]), "0", not r["output_faults"]),
         ("output running at the end", r["output_running_at_end"], "yes", r["output_running_at_end"] is True),
         ("unplug tests", f"{sum(bool(f.get('ok')) for f in faults)} of {wanted}", "all done and all recovered",
