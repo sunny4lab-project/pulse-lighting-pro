@@ -266,7 +266,7 @@ def build_fixture_console(page, app, open_patch):
 
     # -- Fixture library -----------------------------------------------------------------------
     query = tk.StringVar(page)
-    search_hint = ttk.Label(library.body, text="Search name or group", style="Muted.TLabel", justify="left")
+    search_hint = ttk.Label(library.body, text="Name, group, maker, U3 or 3.101", style="Muted.TLabel", justify="left")
     search_hint.pack(anchor="w", pady=(0, 2))
     on_size(library.body, lambda event: set_wrap(search_hint, max(80, event.width - 4)))
     search = ttk.Entry(library.body, textvariable=query)
@@ -777,6 +777,17 @@ def build_fixture_console(page, app, open_patch):
         model = (record.get("profile") or {}).get("model")
         return f"{types[name]} – {model}" if model else types[name]
 
+    known = {}
+
+    def found(needles, name, f, layer):
+        """Every word must be somewhere: ID, name, group, layer, kind, maker's model, "u3", "3.101", or "ch24" for lights of 24 channels."""
+        words = known["words"].get(name)
+        if words is None:
+            words = known["words"][name] = (f"{known['ids'][name]} {name} {f.group} {model_of(name)} u{f.universe} {f.universe}.{f.address} "
+                                             f"{f.universe:03}.{f.address:03} ch{f.footprint} ").casefold()
+        layer = layer.casefold()
+        return all(n in words or n in layer for n in needles)
+
     def refresh():
         nonlocal signature, inspected
         all_fixtures = app.patch.fixtures
@@ -786,11 +797,16 @@ def build_fixture_console(page, app, open_patch):
         layer_names = tuple(sorted({MAIN_STAGE, *getattr(app, "stage_layers", {}).values()}))
         if tuple(entries["Layer"].cget("values")) != layer_names:
             set_options(entries["Layer"], values=layer_names)
-        types.clear()
-        types.update({name: fixture_type(f.channels) for name, f in all_fixtures.items()})
+        held = list(all_fixtures.values())
+        if known.get("fixtures") != held:                 # the same objects compare at once: worked out only after a change
+            types.clear()
+            types.update({name: fixture_type(f.channels) for name, f in all_fixtures.items()})
+            known.update(fixtures=held, ids=fixture_ids(all_fixtures, types), words={})
         session = getattr(app, "installation_session", None)
         live = set(getattr(session, "last_written_frames", {})) if session else set()
-        statuses = fixture_statuses(list(all_fixtures.values()), live)
+        if known.get("live") != (held, live):
+            known.update(live=(held, live), statuses=fixture_statuses(held, live))
+        statuses = known["statuses"]
         counts = {name: 0 for name in chip_buttons}
         for value in types.values():
             counts[value] += 1
@@ -805,14 +821,14 @@ def build_fixture_console(page, app, open_patch):
             set_options(button, text=f"{chip_names.get(name, name)} ({counts[name]})",
                              width=len(chip_names.get(name, name)) + 4,
                              style="Active.Compact.TButton" if kind.get() == name else "Compact.TButton")
-        needle = query.get().strip().casefold()
-        ids = fixture_ids(all_fixtures, types)
+        needles = query.get().casefold().split()
+        ids = known["ids"]
         layers = getattr(app, "stage_layers", {})
         records = [(ids[name], name, model_of(name), f.universe, f"{f.address:03}", f.footprint, f.group,
                     statuses.get(name, "Patched"))
                    for name, f in all_fixtures.items()
                    if (groups.get() == "All" or inside(f.group, groups.get())) and kind.get() in ("All", types[name])
-                   and needle in f"{ids[name]} {name} {f.group} {layers.get(name, MAIN_STAGE)}".casefold()]
+                   and (not needles or found(needles, name, f, layers.get(name, MAIN_STAGE)))]
         paging["records"] = records
         size = max(1, paging["size"])
         pages = max(1, -(-len(records) // size))

@@ -7,10 +7,12 @@ from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
 from fixture_attributes import set_attributes
 from dynamic_cues import PIXEL_EFFECTS
+import pixel_engine
+from light_colour import LightColour
 from operator_preferences import preferences_path
 from show_engine import MOVEMENT_PATTERNS
 from window_layout import fit_dialog
-from preview_math import curve_at, load_favorites, load_points, pixel_values, save_favorites
+from preview_math import curve_at, load_favorites, load_points, save_favorites
 
 
 def preview_allowed(app):
@@ -117,7 +119,7 @@ def open_pixel_map(app):
     controls = ttk.Frame(window)
     controls.pack(fill="x")
     effect = tk.StringVar(value="Rainbow")
-    ttk.Combobox(controls, values=PIXEL_EFFECTS, textvariable=effect, state="readonly", width=17).pack(side="left")
+    ttk.Combobox(controls, values=(*PIXEL_EFFECTS, pixel_engine.PICTURE), textvariable=effect, state="readonly", width=17).pack(side="left")
     speed = tk.DoubleVar(value=.5)
     ttk.Scale(controls, from_=-2, to=2, variable=speed).pack(side="left")
     intensity = tk.DoubleVar(value=1)
@@ -128,14 +130,12 @@ def open_pixel_map(app):
                                 "on, the map drives the selected fixtures' colours in the Visualizer and armed output.")
     ttk.Label(window, textvariable=status).pack(anchor="w")
     source_patch = app.patch
-    names = [name for name in app.programmer_targets()
-             if {"Red", "Green", "Blue"} <= source_patch.levels[name].keys()][:1024]
-    columns = min(32, max(1, math.ceil(math.sqrt(len(names)))))
-    rows = max(1, math.ceil(len(names)/columns))
-    points = {name: ((i % columns + .5)/columns, (i // columns + .5)/rows)
-              for i, name in enumerate(names)}
-    cells = {name: canvas.create_rectangle(0, 0, 0, 0, outline="#466077") for name in names}
-    reverse = {item: name for name, item in cells.items()}
+    pixels = pixel_engine.PixelMap(source_patch, app.programmer_targets())
+    names, columns, rows = pixels.names, pixels.columns, pixels.rows
+    most = max((len(pixels.of(name)) for name in names[:200]), default=1)          # dots side by side in one bar
+    cells = [canvas.create_rectangle(0, 0, 0, 0, outline="#466077") for _dot in pixels.cells]
+    reverse = {item: pixels.cells[number][0] for number, item in enumerate(cells)}
+    status.set(f"{len(names)} colour lights, {len(pixels)} dots. " + status.get() if names else "Select lights with red, green and blue first, then open the Pixel Map again.")
     selection = set()
     dragging = None
     phase = 0
@@ -143,13 +143,20 @@ def open_pixel_map(app):
     timer = None
     painted={}
 
-    def color(name, effect_name=None, energy=None, gain=None):
-        x, y = points[name]
-        values=pixel_values(effect.get() if effect_name is None else effect_name, x, y, phase,
-                            app.energy.get() if energy is None else energy,
-                            "White" in source_patch.levels.get(name,{}))
-        gain=intensity.get() if gain is None else gain
-        return {channel:round(value*gain) for channel,value in values.items()}
+    def look():
+        return effect.get(), phase, app.energy.get(), intensity.get()
+
+    def choose_picture():
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(parent=window, title="Picture for the map", filetypes=[("Pictures", "*.png *.jpg *.jpeg")])
+        if path:
+            try:
+                from PIL import Image
+                with Image.open(path) as image:
+                    pixels.picture(image)
+                effect.set(pixel_engine.PICTURE)
+            except (OSError, ValueError, ImportError) as error:
+                status.set(f"That picture cannot be used: {error}")
 
     def tick():
         nonlocal phase, last_tick, timer
@@ -160,31 +167,25 @@ def open_pixel_map(app):
         if not window.winfo_viewable():
             timer=window.after(200,tick)
             return
+        began = time.perf_counter()
         width, height = canvas.winfo_width(), canvas.winfo_height()
-        radius = max(3, min(16, width/(columns*2.5), height/(rows*2.5)))
+        radius_x, radius_y = max(1, min(16, width/(columns*most*2.5))), max(2, min(16, height/(rows*2.5)))
         lit = app.patch is source_patch and not app.patch.blackout
-        effect_name,energy,gain=effect.get(),app.energy.get(),intensity.get()
-        for name, item in cells.items():
-            x, y = points[name]
-            geometry=(x,y,width,height)
-            paint_key=(effect_name,energy if effect_name=="Audio pulse" else None,
-                       phase if effect_name not in ("Gradient","Audio pulse") else None,gain,x,y) if lit else None
-            previous_geometry,previous_key,previous_fill,previous_outline=painted.get(name,(None,None,None,None))
-            if geometry!=previous_geometry:
-                canvas.coords(item,x*width-radius,y*height-radius,x*width+radius,y*height+radius)
-            fill=previous_fill
-            if paint_key!=previous_key or fill is None:
-                fill="#263343"
-                if lit:
-                    values=color(name,effect_name,energy,gain)
-                    white=values.get("White",0)
-                    fill="#%02x%02x%02x" % tuple(min(255,values[channel]+white)
-                                                for channel in ("Red","Green","Blue"))
-            outline="#ffffff" if name in selection else "#466077"
-            if fill!=previous_fill or outline!=previous_outline:
-                canvas.itemconfigure(item,fill=fill,outline=outline)
-            painted[name]=(geometry,paint_key,fill,outline)
-        timer = window.after(50 if playing.get() else 150, tick)
+        shades = pixels.colours(*look()) if lit else None
+        for number, item in enumerate(cells):
+            geometry = (*pixels.points[number], width, height)
+            fill = LightColour("#%02x%02x%02x" % tuple(shades[number])) if lit else "#263343"        # light, not a colour of the theme
+            outline = "#ffffff" if pixels.cells[number][0] in selection else "#466077"
+            before_geometry, before_fill, before_outline = painted.get(number, (None, None, None))
+            if geometry != before_geometry:
+                x, y = pixels.points[number]
+                canvas.coords(item, x*width-radius_x, y*height-radius_y, x*width+radius_x, y*height+radius_y)
+            if fill != before_fill or outline != before_outline:
+                canvas.itemconfigure(item, fill=fill, outline=outline)
+            painted[number] = (geometry, fill, outline)
+        # Thousands of dots take time to paint: the lights go on at full speed, this picture takes a third of the time at most.
+        cost = (time.perf_counter() - began) * 1000
+        timer = window.after(max(50 if playing.get() else 150, round(cost * 2)), tick)
 
     def select(_event):
         nonlocal dragging
@@ -196,9 +197,7 @@ def open_pixel_map(app):
 
     def drag(event):
         if dragging:
-            points[dragging] = tuple(max(0, min(1, position/max(1, size)))
-                                     for position, size in ((event.x, canvas.winfo_width()),
-                                                            (event.y, canvas.winfo_height())))
+            pixels.move(dragging, event.x/max(1, canvas.winfo_width()), event.y/max(1, canvas.winfo_height()))
 
     def capture():
         if not preview_allowed(app) or app.patch is not source_patch:
@@ -206,9 +205,9 @@ def open_pixel_map(app):
             return
         before = app.programmer_state()
         app.transition = app.hold_started = None
-        for name in selection or names:
+        for name, values in pixels.values(*look(), only=selection).items():
             if name in app.patch.levels:
-                set_attributes(app.patch, [name], color(name))
+                set_attributes(app.patch, [name], values)
         app.history.record(before,app.programmer_state())
         app.refresh_table()
         status.set("Frame applied to the programmer. Store it in an executor to recall it in a cue.")
@@ -217,7 +216,7 @@ def open_pixel_map(app):
         """Live colours for the lighting engine (Visualizer and armed output) while animating."""
         if app.patch is not source_patch or not playing.get():
             return {}
-        return {name: color(name) for name in (selection or names) if name in source_patch.levels}
+        return pixels.values(*look(), only=selection)
 
     def sync_layer(*_):
         app.pixel_layer = layer if playing.get() and window.winfo_exists() else None
@@ -239,13 +238,16 @@ def open_pixel_map(app):
     window.protocol("WM_DELETE_WINDOW", close)
     ttk.Button(controls, text="Apply frame", command=capture).pack(side="left")
     ttk.Button(controls, text="Clear selection", command=selection.clear).pack(side="left")
-    preset_buttons(controls,window,lambda:points,
-                   lambda loaded:points.update({name:loaded[name] for name in names if name in loaded}),
+    ttk.Button(controls, text="Picture…", command=choose_picture).pack(side="left")
+    preset_buttons(controls,window,lambda:{name:pixels.place(name) for name in names},
+                   lambda loaded:[pixels.move(name,*loaded[name]) for name in names if name in loaded],
                    mapping=True)
     def config():
         if app.patch is not source_patch:
             raise ValueError("Reopen Pixel Map after changing shows")
-        return {"kind":"pixel","targets":{name:points[name] for name in selection or names},
+        if effect.get()==pixel_engine.PICTURE:
+            raise ValueError("A picture cannot be stored as an animated cue yet. Use Apply frame and store that")
+        return {"kind":"pixel","targets":{name:pixels.place(name) for name in selection or names},
                 "rate":speed.get(),"intensity":intensity.get(),"effect":effect.get()}
     cue_row=ttk.Frame(window)
     cue_row.pack(fill="x")

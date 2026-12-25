@@ -89,9 +89,9 @@ def save_favorites(path, records):
 
 def load_points(path, *, mapping):
     with path.open("rb") as stream:
-        points = json.loads(stream.read(65537))
+        points = json.loads(stream.read(1 << 26 if mapping else 65537))
     if mapping:
-        if not isinstance(points,dict) or len(points)>1024:
+        if not isinstance(points,dict):
             raise ValueError("Expected a fixture-cell map")
         coordinates = points.values()
     else:

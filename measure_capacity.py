@@ -33,7 +33,7 @@ KINDS = (("Head", HEAD, 11, 3), ("Wash", RGBW, 6, 2), ("PAR", RGB, 3, 1), ("Bar"
 
 def receive(ports, pipe):
     """The nodes: counts what arrives and what is missing, for each universe."""
-    stop, counts, last, missing, held = threading.Event(), {}, {}, [0], []
+    stop, counts, last, missing, held = threading.Event(), {}, {}, {}, []       # each by sender: another test must not be counted here
 
     def listen(port):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -43,15 +43,16 @@ def receive(ports, pipe):
         held.append(sock)
         while not stop.is_set():
             try:
-                data = sock.recv(700)
+                data, sender = sock.recvfrom(700)
             except OSError:
                 continue
             if port == 6454:
                 key, number, turn = ("A", struct.unpack_from("<H", data, 14)[0]), data[12], 255
             else:
                 key, number, turn = ("S", struct.unpack_from(">H", data, 113)[0]), data[111], 256
+            key = (sender, *key)
             if key in last:
-                missing[0] += (number - last[key] - 1) % turn
+                missing[sender] = missing.get(sender, 0) + (number - last[key] - 1) % turn
             last[key] = number
             counts[key] = counts.get(key, 0) + 1
     threads = [threading.Thread(target=listen, args=(p,), daemon=True) for p in ports]
@@ -62,11 +63,14 @@ def receive(ports, pipe):
     while True:
         word = pipe.recv()
         if word == "reset":
-            counts.clear(), last.clear()
-            missing[0] = 0
+            counts.clear(), last.clear(), missing.clear()
             pipe.send("done")
         elif word == "report":
-            pipe.send((dict(counts), missing[0]))
+            by_sender = {}
+            for (sender, *_universe), number in list(counts.items()):
+                by_sender[sender] = by_sender.get(sender, 0) + number
+            ours = max(by_sender, key=by_sender.get, default=None)
+            pipe.send(({k[1:]: n for k, n in counts.items() if k[0] == ours}, missing.get(ours, 0), sum(by_sender.values()) - by_sender.get(ours, 0)))
         else:
             stop.set()
             return
@@ -152,7 +156,25 @@ def one(count, seconds):
         app.set_selection(names)
         root.update()
         result["select_all_ms"] = ms(began)
+        began = time.perf_counter()
+        app.program_attributes({"Dimmer": 120})
+        root.update()
+        result["edit_all_ms"] = ms(began)
         app.set_selection(names[:1])
+        try:                                                 # Phase 7 only
+            import pixel_engine
+            import stage_overview
+            pixels = pixel_engine.PixelMap(app.patch, names)
+            pixels.values("Ripple", 0)
+            began = time.perf_counter()
+            pixels.values("Ripple", .3)
+            result["pixel_dots"], result["pixel_map_ms"] = len(pixels), ms(began)
+            began = time.perf_counter()
+            _names, places, colours = stage_overview.dots(app)
+            stage_overview.picture(places, colours, 1200, 700, 3)
+            result["overview_ms"] = ms(began)
+        except ImportError:
+            pass
         path = os.path.join(tempfile.mkdtemp(), "size.json")
         began = time.perf_counter()
         app.write_project(path)
@@ -196,10 +218,10 @@ def one(count, seconds):
         submitted[0] = 0
         result["cpu_percent"] = rig.run(seconds)
         timing = session.timing.summary()
-        counts, missing = rig.receivers.ask("report")
+        counts, missing, foreign = rig.receivers.ask("report")
         result.update({"new_values_a_second": round(submitted[0] / seconds, 1), "rate_hz": timing["rate_hz"], "frames": timing["frames"], "late": timing["late"], "dropped": timing["dropped"],
                        "longest_gap_ms": timing["max_interval_ms"], "write_errors": timing["write_errors"], "window_pause_ms": round(stall[0] * 1000, 1),
-                       "network_universes": len(counts), "network_packets": sum(counts.values()), "network_missing": missing,
+                       "network_universes": len(counts), "network_packets": sum(counts.values()), "network_missing": missing, "network_from_others": foreign,
                        "message": live.message[:120], "running": live.running})
         # A cue of every light, faded in over three seconds, on top of the running effects.
         for slot, level in ((0, 40), (1, 220)):

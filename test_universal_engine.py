@@ -204,6 +204,120 @@ class LargeShowTests(unittest.TestCase):
             self.assertEqual(reads.call_count, 2)
 
 
+class ProfileManagerTests(unittest.TestCase):
+    FOUR = {"manufacturer": "Acme", "model": "Bar", "footprint": 4, "channels": {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}}
+
+    def patch(self, gap=0):
+        patch = EnterprisePatch()
+        patch.add_many([*(Fixture(f"Bar {n}", 1, n * (3 + gap) + 1, 3, dict(RGB), "Bars") for n in range(5)), Fixture("Front", 1, 60, 1, {"Dimmer": 1})])
+        return patch
+
+    def test_what_is_in_use_and_what_a_change_would_do(self):
+        import profile_manager as pm
+        patch = self.patch()
+        entry = types.SimpleNamespace(profile={"channels": dict(RGB)}, footprint=3, title="Acme Bar 3")
+        uses = pm.in_use(patch, [entry])
+        self.assertEqual([(u.title, len(u.names), u.known) for u in uses], [("Acme Bar 3", 5, True), ("1 channels, not in the library", 1, False)])
+        entry.origin = "library"                                                  # the same channels are not proof of the same light
+        self.assertEqual(pm.in_use(patch, [entry])[0].title, "3 channels, like Acme Bar 3")
+        planned = pm.plan(patch, {(1, 0): {"Bar 1": {"Red": 1, "Gobo": 3}}}, uses[0].names, self.FOUR)
+        self.assertEqual([f.address for f in planned.fixtures], [1, 5, 9, 13, 17])
+        self.assertEqual((planned.moved, planned.lost, planned.cue_values), (4, (), 1))
+        self.assertEqual(pm.plan(self.patch(gap=1), {}, uses[0].names, self.FOUR).moved, 0)
+        self.assertRaises(ValueError, pm.plan, patch, {}, [], self.FOUR)
+        full = EnterprisePatch()
+        full.add_many([Fixture("A", 1, 1, 3, dict(RGB)), Fixture("B", 1, 4, 509, {"Dimmer": 1})])
+        self.assertEqual((pm.plan(full, {}, ["A"], self.FOUR).fixtures[0].universe, list(full.fixtures)), (2, ["A", "B"]))
+
+    def test_a_folder_of_files_is_read_and_a_bad_one_stops_nothing(self):
+        import pathlib
+        import profile_manager as pm
+        folder = pathlib.Path(tempfile.mkdtemp())
+        (folder / "deep").mkdir()
+        one = {**self.FOUR, "documentation": "manual"}
+        (folder / "a.json").write_text(json.dumps(one))
+        (folder / "deep" / "same.json").write_text(json.dumps(one))
+        (folder / "other.json").write_text(json.dumps({**one, "channels": {"Dimmer": 4, "Red": 1, "Green": 2, "Blue": 3}}))
+        (folder / "bad.json").write_text("{")
+        (folder / "bad.gdtf").write_bytes(b"PK nothing")
+        (folder / "notes.txt").write_text("x")
+        kept = []
+        saved, same, problems = pm.read_folder(folder, save=kept.append, found=[])
+        self.assertEqual((saved, same, len(kept)), (["Acme Bar"], 1, 1))
+        self.assertEqual(sorted(p.split(":")[0].split(",")[0] for p in problems), ["bad.gdtf", "bad.json", "other.json"])
+
+
+class PixelMapTests(unittest.TestCase):
+    def patch(self, count=64):
+        patch = EnterprisePatch()
+        mc.build(patch, count)
+        return patch
+
+    def test_all_dots_at_once_are_the_same_as_one_by_one(self):
+        import pixel_engine as pe
+        from dynamic_cues import PIXEL_EFFECTS
+        from preview_math import pixel_values
+        patch = self.patch()
+        pixels = pe.PixelMap(patch, patch.fixtures)
+        self.assertEqual(len(pixels), sum(8 if n.startswith("Bar") else 1 for n in pixels.names))
+        for effect in PIXEL_EFFECTS:
+            for phase in (0, .13, .5, .999):
+                quick = pixels.colours(effect, phase, .4)
+                self.assertEqual([tuple(c) for c in quick], [tuple(pixel_values(effect, x, y, phase, .4)[c] for c in pe.RGB) for x, y in pixels.points], effect)
+                with unittest.mock.patch.object(pe, "np", None):
+                    self.assertEqual([tuple(c) for c in pixels.colours(effect, phase, .4)], [tuple(c) for c in quick])
+
+    def test_segments_reach_their_own_channels_and_the_white_is_taken_out(self):
+        import pixel_engine as pe
+        patch = EnterprisePatch()
+        patch.add_many([Fixture("Bar", 1, 1, 24, dict(mc.BAR)), Fixture("Wash", 1, 30, 6, dict(mc.RGBW)), Fixture("Front", 1, 40, 1, {"Dimmer": 1})])
+        pixels = pe.PixelMap(patch, patch.fixtures)
+        values = pixels.values("Rainbow", 0)
+        self.assertEqual(set(values), {"Bar", "Wash"})
+        self.assertEqual(set(values["Bar"]), {f"Pixel {n} {c}" for n in range(1, 9) for c in pe.RGB})
+        self.assertGreater(len({tuple(values["Bar"][f"Pixel {n} {c}"] for c in pe.RGB) for n in range(1, 9)}), 4)
+        self.assertEqual(min(values["Wash"][c] for c in pe.RGB), 0)
+        before = pixels.place("Bar")
+        pixels.move("Bar", .5, .5)
+        self.assertNotEqual(before, pixels.place("Bar"))
+        self.assertAlmostEqual(pixels.place("Bar")[0], .5)
+        self.assertEqual(set(pixels.values("Rainbow", 0, only={"Wash"})), {"Wash"})
+
+    def test_a_picture_lies_over_the_lights(self):
+        import pixel_engine as pe
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is not installed")
+        patch = EnterprisePatch()
+        patch.add_many(Fixture(f"P{n}", 1, 3 * n + 1, 3, dict(RGB)) for n in range(4))
+        pixels = pe.PixelMap(patch, patch.fixtures)
+        image = Image.new("RGB", (2, 2))
+        for at, colour in (((0, 0), (255, 0, 0)), ((1, 0), (0, 255, 0)), ((0, 1), (0, 0, 255)), ((1, 1), (9, 8, 7))):
+            image.putpixel(at, colour)
+        self.assertEqual(pixels.colours(pe.PICTURE, 0), [(0, 0, 0)] * 4)
+        pixels.picture(image)
+        self.assertEqual(pixels.colours(pe.PICTURE, 0), [(255, 0, 0), (0, 255, 0), (0, 0, 255), (9, 8, 7)])
+        self.assertEqual(pixels.colours(pe.PICTURE, .5)[0], (0, 255, 0))
+
+    def test_ten_thousand_dots_in_time_for_a_frame(self):
+        import pixel_engine as pe
+        if pe.np is None:
+            self.skipTest("numpy is not installed")
+        patch = self.patch(5000)
+        pixels = pe.PixelMap(patch, patch.fixtures)
+        self.assertGreater(len(pixels), 8000)
+        pixels.values("Ripple", 0)
+        took = min(self.timed(lambda: pixels.values("Ripple", .1 * n)) for n in range(5))
+        self.assertLess(took, .04)
+
+    @staticmethod
+    def timed(work):
+        began = time.perf_counter()
+        work()
+        return time.perf_counter() - began
+
+
 class GroupTests(unittest.TestCase):
     def setUp(self):
         self.patch = EnterprisePatch()
@@ -465,6 +579,79 @@ class EngineTests(unittest.TestCase):
         for line in lines.values():
             line.away = True
         self.assertRaises(OSError, InstallationOutput, plan, independent=True)
+
+    def test_another_profile_for_many_lights_keeps_what_both_have(self):
+        import profile_manager as pm
+        app = self.app
+        app.patch.simulation_only = False
+        app.patch.add_many([*(Fixture(f"Bar {n}", 1, n * 3 + 1, 3, dict(RGB), "Bars > Left") for n in range(3)), Fixture("Front", 1, 60, 1, {"Dimmer": 1})])
+        for n in range(3):
+            app.patch.levels[f"Bar {n}"].update(Red=40 + n, Dimmer=200)
+        app.cues[1, 0] = {n: dict(v) for n, v in app.patch.levels.items()}
+        self.addCleanup(app.cues.clear)
+        white = {"manufacturer": "Acme", "model": "Two", "footprint": 2, "channels": {"Red": 1, "White": 2, "Dimmer": 0}}
+        window = pm.open_profile_manager(app)
+        self.addCleanup(lambda: window.window.destroy())
+        self.assertEqual(len(window.found[0].names), 3)
+        pm.change(app, pm.plan(app.patch, app.cues, window.found[0].names, white))
+        self.assertEqual(app.patch.levels["Bar 2"], {"Red": 42, "White": 0, "Dimmer": 200})
+        self.assertEqual(app.cues[1, 0]["Bar 1"], {"Red": 41, "Dimmer": 200})
+        self.assertEqual((app.patch.fixtures["Bar 1"].address, app.patch.fixtures["Bar 1"].group, list(app.patch.fixtures)), (4, "Bars > Left", ["Bar 0", "Bar 1", "Bar 2", "Front"]))
+        self.assertTrue(app.patch.blackout)
+        path = os.path.join(tempfile.mkdtemp(), "x.json")
+        app.write_project(path)
+        app.restore_project(path, recovery=False, confirm=False)                  # the show with fewer channels opens again
+        self.assertEqual(app.cues[1, 0]["Bar 1"], {"Red": 41, "Dimmer": 200})
+        with unittest.mock.patch.object(app, "physical_session_active", lambda: True):
+            self.assertRaises(ValueError, pm.change, app, pm.plan(app.patch, app.cues, ["Bar 0"], white))
+
+    def test_the_whole_rig_from_above(self):
+        import stage_overview as so
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy is not installed")
+        app = self.app
+        mc.build(app.patch, 3000)
+        app.patch.blackout = False
+        for name, values in app.patch.levels.items():
+            values.update({k: 0 for k in values})
+        app.patch.levels["PAR 0006"].update(Red=255, Dimmer=255)
+        names, places, colours = so.dots(app)
+        self.assertEqual((len(names), [n for n, c in zip(names, colours) if any(c)]), (3000, ["PAR 0006"]))
+        self.assertEqual(colours[names.index("PAR 0006")], (255, 0, 0))
+        head, _, body = so.picture(places, colours, 900, 500, 2, [3]).partition(b"255\n")
+        image = np.frombuffer(body, np.uint8).reshape(500, 900, 3)
+        self.assertTrue((image == (255, *so.DARK[1:])).all(2).any() and (image == 255).all(2).any())
+        self.assertEqual(so.colour_of({"Red": 0, "Emitter Warm white": 90}), (90, 90, 90))
+        window = so.open_overview(app)
+        self.addCleanup(lambda: window.window.destroy())
+        end = time.monotonic() + 4
+        while time.monotonic() < end and not window.took:
+            self.root.update()
+        self.assertIn("3,000 lights", window.words.cget("text"))
+        width, height = window.canvas.winfo_width(), window.canvas.winfo_height()
+        x, y = places[10]
+        window.pick(types.SimpleNamespace(x=x * (width - 40) + 20, y=y * (height - 40) + 20))
+        self.assertEqual(len(app.programmer_targets()), 1)
+
+    def test_the_pixel_map_window_colours_every_segment(self):
+        from advanced_preview import open_pixel_map
+        app = self.app
+        app.patch.add_many(Fixture(f"Bar {n}", 1, 24 * n + 1, 24, dict(mc.BAR)) for n in range(6))
+        app.set_selection(list(app.patch.fixtures))
+        window = open_pixel_map(app)
+        self.addCleanup(lambda: window.winfo_exists() and window.destroy())
+        self.root.update()
+        app.patch.blackout = False
+        layer = app.pixel_layer()
+        self.assertEqual((len(layer), len(layer["Bar 0"])), (6, 24))
+        app.patch.levels["Bar 3"]["Dimmer"] = 255
+        from lighting_state import resolve_app
+        values, _level, changed = resolve_app(app, {n: 255 for n in app.patch.fixtures}, 0.0)["Bar 3"]
+        self.assertEqual({k: values[k] for k in layer["Bar 3"]}, app.pixel_layer()["Bar 3"])
+        window.destroy()
+        self.assertIsNone(app.pixel_layer)
 
     def test_every_group_can_be_reached_on_the_live_page(self):
         app = self.app
