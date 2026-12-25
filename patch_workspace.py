@@ -64,8 +64,10 @@ class PatchWorkspace:
                    command=self.review_rdm_mapping).pack(side="right", padx=(8, 0))
         ttk.Button(actions, text="Import RDM", style="Compact.TButton",
                    command=self.import_rdm).pack(side="right", padx=(8, 0))
-        ttk.Button(actions, text="Import / bulk edit", style="Primary.Compact.TButton",
-                   command=import_patch).pack(side="right")
+        ttk.Button(actions, text="Import / bulk edit", style="Compact.TButton",
+                   command=import_patch).pack(side="right", padx=(8, 0))
+        ttk.Button(actions, text="+ Add lights", style="Primary.Compact.TButton",
+                   command=self.add_lights).pack(side="right")
 
         figures = ui_kit.metric_row(page, ("Selected universe", "Assigned addresses", "Patched fixtures", "Address conflicts"))
         self.cards = {name: (box.value, box.detail) for name, box in figures.items()}
@@ -158,6 +160,10 @@ class PatchWorkspace:
         except tk.TclError:
             return
         self.map.after(1000, self.tick)
+
+    def add_lights(self):
+        from add_lights import open_add_lights
+        return open_add_lights(self.app)
 
     def import_rdm(self):
         from rdm_import_workspace import open_rdm_import

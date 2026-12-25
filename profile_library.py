@@ -148,8 +148,11 @@ def collect_profile(manufacturer, model, mode, reference, functions):
         seen[name.casefold()] = offset
         channels[name] = offset
     if channels and "Dimmer" not in channels and not missing:
-        problems.append("Pulse needs one channel named Dimmer (the fixture's master intensity) to keep the "
-                        "fixture dark during blackout.")
+        import fixture_pixels
+        channels = fixture_pixels.complete(channels)            # an RGB bar or PAR: Pulse dims its colours instead
+        if "Dimmer" not in channels:
+            problems.append("Pulse needs one channel named Dimmer (the fixture's master intensity), or colours it can dim, "
+                            "to keep the fixture dark during blackout.")
     if problems:
         raise ValueError("\n".join(problems))
     documentation = f"{reference.strip()} · {mode.strip()}" if mode.strip() else reference.strip()
