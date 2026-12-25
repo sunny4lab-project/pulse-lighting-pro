@@ -26,12 +26,13 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 | 19 | **Gate** | Fixture recognition, chart reading, the guided check and LED bar segments were never used with a real light, label or manual | One unknown light at the stage, supervised |
 | 20 | Medium | Reading photos of labels and charts was tried on drawn charts only. Claude's reading was never tried | Photos from the owner |
 | 21 | Low | Colour wheels and gobos are plain values; no suggested scene uses them | Open work |
-| 22 | Low | Drawn bars are always one metre wide | Open work |
+| 22 | Low | An LED bar is drawn one metre long until its length is typed in (View, "Length of the LED bars"), and always straight across the stage | Type it in; direction is open work |
 | 16 | Low | No Figma frame exists for this window | The owner or designer decides |
 
 ## Found and fixed
 | What | Proof |
 |---|---|
+| The rehearsal judged light in blackout on the first DMX line only and stopped its readings after some reconnects | tools of QA revision `9697877`; a segment left on in blackout is found |
 | The chart reader took "Dimmer curve", "Red fine" and "Prism 2" for the dimmer, red and the prism, and a sister model for the light itself | `measure_fixture_recognition.py`; `test_a_word_beside_the_function_makes_it_another_channel` |
 | Five library profiles with irregular segments stopped the whole library from opening | they are named, not driven; `test_an_irregular_set_is_named_but_never_sent` |
 | The rehearsal check read a light without a dimmer from its neighbour's channel | `verify_service_rehearsal.py` |

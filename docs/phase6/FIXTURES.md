@@ -53,7 +53,7 @@ The first version of the reader was too sure ("Dimmer curve" was the dimmer, "Re
 - **Still pictures:** one colour for each segment, gradients, from the middle outwards, one picture through all bars.
 - **Moving:** every colour and intensity effect can run *through the segments*: gradient, rainbow, colour wave, colour and intensity chase, alternating,
   pulse, random; forward, reverse, to and fro; mirrored; odd and even. Heads, bars and PARs in one effect form one line.
-- **Stage Studio** draws up to 12 beams for each bar and its suggested colour motion runs through the segments. A bar's length is not in a profile: it is drawn one metre wide.
+- **Stage Studio** draws up to 12 beams for each bar and its suggested colour motion runs through the segments. A bar's length is not in a profile: type it in (View, "Length of the LED bars"); until then it is drawn one metre long.
 
 ## One hour with a mixed rig (simulated)
 24 made-up lights on two lines: 8 moving heads, 4 bars of 8 segments, RGBA and RGBW PARs, front lights (`mixed_demo.py`). Commit `f23c046`; later commits

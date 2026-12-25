@@ -526,9 +526,10 @@ class WindowTests(unittest.TestCase):
         def width():
             places = [b["from"][0] for b in StageStudio.beams(studio, pane, 0)]
             return round(max(places) - min(places), 3)
-        self.assertEqual(width(), .875)                                            # eight beams over one metre, as before
+        self.assertAlmostEqual(width(), .875, delta=.0021)                         # to the rounded millimetre; eight beams over one metre, as before
         StageStudio.set_length(studio, ["Bar"], "2,0")
-        self.assertEqual((width(), len(undo)), (1.75, 1))
+        self.assertAlmostEqual(width(), 1.75, delta=.0021)
+        self.assertEqual(len(undo), 1)
         for wrong in ("", "0", "9", "long", "nan"):
             StageStudio.set_length(studio, ["Bar"], wrong)
         self.assertEqual((studio.data["lengths"], len(said), len(undo)), ({"Bar": 2.0}, 5, 1))
