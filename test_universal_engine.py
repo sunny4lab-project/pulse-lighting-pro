@@ -184,6 +184,32 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(engine.targets_of(layer, self.patch), ["a", "b", "f"])        # the kept list follows the patch
 
 
+class FadeTests(unittest.TestCase):
+    def test_the_quick_crossfade_gives_the_same_values(self):
+        from programmer import _fade, crossfade, transition_time
+
+        def slow(initial, target, elapsed, fade_in, fade_out):                 # as it was before Phase 7
+            output = {}
+            for name, attributes in initial.items():
+                destination = target.get(name, {})
+                levels = {key: _fade(value, destination.get(key, value), elapsed, transition_time(key, value, destination.get(key, value), fade_in, fade_out))
+                          for key, value in attributes.items()}
+                for coarse, fine in (("Pan", "PanFine"), ("Tilt", "TiltFine"), ("Dimmer", "DimmerFine")):
+                    if coarse in attributes and fine in attributes:
+                        start = attributes[coarse] * 256 + attributes[fine]
+                        end = destination.get(coarse, attributes[coarse]) * 256 + destination.get(fine, attributes[fine])
+                        levels[coarse], levels[fine] = divmod(_fade(start, end, elapsed, transition_time(coarse, start, end, fade_in, fade_out)), 256)
+                output[name] = levels
+            return output
+        draw = random.Random(3)
+        keys = ("Dimmer", "DimmerFine", "Pan", "PanFine", "Tilt", "Red", "Gobo")
+        for _ in range(3000):
+            one = {n: {k: draw.randrange(256) for k in keys if draw.random() < .8} for n in "abc"}
+            two = {n: {k: draw.choice((draw.randrange(256), one[n].get(k, 0))) for k in keys if draw.random() < .8} for n in "ab"}
+            args = one, two, draw.choice((0, .5, 1, 2.2, 9)), draw.choice((0, 1, 3)), draw.choice((0, 1, 3))
+            self.assertEqual(crossfade(*args), slow(*args))
+
+
 class SocketTests(unittest.TestCase):
     def test_the_quick_way_sends_the_same_packets(self):
         listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

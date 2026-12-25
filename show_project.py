@@ -1,5 +1,6 @@
 import json
 import os
+import capacity
 import tempfile
 import shutil
 from dataclasses import asdict
@@ -104,7 +105,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
 def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
               include_cue_names=False, include_integration_routes=False, include_stage_views=False,
               include_screen_image=False, include_stage_targets=False, include_stage_layers=False):
-    if os.path.getsize(path)>64*1024*1024:raise ValueError('Show file too large')
+    if os.path.getsize(path)>capacity.SHOW_BYTES:raise ValueError('Show file too large')
     with open(path,encoding="utf-8") as src: data=json.load(src)
     if data["version"]!=1: raise ValueError("Unsupported show format")
     marker=data.get("simulation_only",False)
@@ -151,7 +152,7 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
         if "name" in c:
             names[b,s]=validate_cue_name(c["name"])
     favorites=data.get("favorite_cues",[])
-    if not isinstance(favorites,list) or len(favorites)>1000:
+    if not isinstance(favorites,list) or len(favorites)>len(cues):
         raise ValueError("Invalid favorite cues")
     for item in favorites:
         if (not isinstance(item,list) or len(item)!=2 or any(type(part) is not int for part in item)

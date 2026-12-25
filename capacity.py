@@ -11,6 +11,7 @@ There is no limit here on fixtures, groups, interfaces or nodes. How many lights
 SLOTS = 512
 ARTNET_UNIVERSES = 32768
 SACN_UNIVERSES = 63999
+SHOW_BYTES = 1024 ** 3                                      # a guard against opening something else by mistake. 8,192 lights: 3 MB, and 2 to 3 MB a cue
 UNIVERSES = SACN_UNIVERSES                                  # the highest number that any supported route can carry
 NETWORK = {"Art-Net": ARTNET_UNIVERSES, "sACN": SACN_UNIVERSES}
 

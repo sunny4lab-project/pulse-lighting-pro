@@ -22,8 +22,8 @@ def validate_effect(config, fixtures):
     if not isinstance(config,dict) or config.get("kind") not in ("pixel","curve"):
         raise ValueError("Invalid dynamic cue kind")
     coordinates=config.get("targets")
-    if not isinstance(coordinates,dict) or not 1<=len(coordinates)<=1024:
-        raise ValueError("Dynamic cues need 1–1024 fixture targets")
+    if not isinstance(coordinates,dict) or not coordinates:
+        raise ValueError("Dynamic cues need at least one fixture target")
     targets={}
     pixel=config["kind"]=="pixel"
     required={"Red","Green","Blue"} if pixel else {"Pan","Tilt"}

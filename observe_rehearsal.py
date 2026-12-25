@@ -177,7 +177,9 @@ def compare(run, numbers, host):
     ours = run.get("process")
     seen_pids = {r["pid"] for r in host if "pid" in r}
     rows.append(("the process that was watched", ours, sorted(seen_pids), "", seen_pids == {ours}))
-    add("frames sent", run["frames"], seen["frames"], 3 * sessions)       # each opening and closing sends a dark frame that is not timed
+    # With several lines the others go on while this one is away: those frames never came to the interface that is watched.
+    alone = [b["back_s"] for b, f in zip(seen["breaks"], run["injected_faults"]) if f.get("independent") and b["back_s"] is not None]
+    add("frames sent", run["frames"] - round(sum(alone) / run["frame_interval_s"]), seen["frames"], 3 * sessions + 2 * len(alone))       # each opening and closing sends a dark frame that is not timed
     add("late frames", run["dmx_late"], seen["late"], 0)
     add("dropped frames", run["dmx_dropped"], seen["dropped"], 0)
     add("longest gap, ms", run["dmx_max_interval_ms"], seen["longest_ms"], 5)

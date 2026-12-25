@@ -42,7 +42,7 @@ def validate_palettes(palettes):
 
 
 def validate_timeline(timeline, cues):
-    if not isinstance(timeline, list) or len(timeline) > 1000:
+    if not isinstance(timeline, list):
         raise ValueError("Invalid cue timeline")
     result = []
     for entry in timeline:
@@ -71,20 +71,30 @@ def transition_time(attribute, start, end, fade_in, fade_out):
     return fade_in
 
 
+PAIRS = (("Pan", "PanFine"), ("Tilt", "TiltFine"), ("Dimmer", "DimmerFine"))
+
+
 def crossfade(initial, target, elapsed, fade_in, fade_out):
+    share_in = min(1, max(0, elapsed / fade_in)) if fade_in else 1            # the same for every light: worked out once
+    share_out = min(1, max(0, elapsed / fade_out)) if fade_out else 1
     output = {}
     for name, attributes in initial.items():
-        destination = target.get(name, {})
-        levels = {key: _fade(value, destination.get(key, value), elapsed,
-                             transition_time(key, value, destination.get(key, value), fade_in, fade_out))
-                  for key, value in attributes.items()}
-        for coarse, fine in (("Pan", "PanFine"), ("Tilt", "TiltFine"), ("Dimmer", "DimmerFine")):
-            if coarse in attributes and fine in attributes:
+        destination = target.get(name)
+        levels = output[name] = dict(attributes)
+        if not destination:
+            continue
+        for key, start in attributes.items():
+            end = destination.get(key, start)
+            if end != start:
+                share = share_out if end < start and key in INTENSITY_ATTRIBUTES else share_in
+                levels[key] = round(start + (end - start) * share)
+        for coarse, fine in PAIRS:
+            if fine in attributes and coarse in attributes:
                 start = attributes[coarse] * 256 + attributes[fine]
                 end = destination.get(coarse, attributes[coarse]) * 256 + destination.get(fine, attributes[fine])
-                duration = transition_time(coarse, start, end, fade_in, fade_out)
-                levels[coarse], levels[fine] = divmod(_fade(start, end, elapsed, duration), 256)
-        output[name] = levels
+                if end != start:
+                    share = share_out if end < start and coarse in INTENSITY_ATTRIBUTES else share_in
+                    levels[coarse], levels[fine] = divmod(round(start + (end - start) * share), 256)
     return output
 
 

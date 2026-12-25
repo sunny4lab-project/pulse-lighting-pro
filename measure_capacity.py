@@ -200,7 +200,25 @@ def one(count, seconds):
         result.update({"new_values_a_second": round(submitted[0] / seconds, 1), "rate_hz": timing["rate_hz"], "frames": timing["frames"], "late": timing["late"], "dropped": timing["dropped"],
                        "longest_gap_ms": timing["max_interval_ms"], "write_errors": timing["write_errors"], "window_pause_ms": round(stall[0] * 1000, 1),
                        "network_universes": len(counts), "network_packets": sum(counts.values()), "network_missing": missing,
-                       "memory_mb": qualification.memory_mb()[0], "running": live.running, "message": live.message[:120]})
+                       "message": live.message[:120], "running": live.running})
+        # A cue of every light, faded in over three seconds, on top of the running effects.
+        for slot, level in ((0, 40), (1, 220)):
+            for values in app.patch.levels.values():
+                for key in ("Dimmer", "Red", "Green", "Blue"):
+                    if key in values:
+                        values[key] = level
+            app.cues[1, slot] = {n: dict(v) for n, v in app.patch.levels.items()}
+            app.cue_names[1, slot], app.cue_timing[1, slot] = f"Cue {slot}", {"fade_in": 3.0, "fade_out": 3.0}
+        app.go_cue((1, 0))
+        rig.run(.3)
+        session.timing, submitted[0], stall[0], last[0] = type(session.timing)(session.interval), 0, 0.0, time.perf_counter()
+        began = time.perf_counter()
+        app.go_cue((1, 1))
+        result["go_ms"] = ms(began)
+        rig.run(3)
+        timing = session.timing.summary()
+        result.update({"fade_values_a_second": round(submitted[0] / 3, 1), "fade_late": timing["late"], "fade_longest_gap_ms": timing["max_interval_ms"], "fade_window_pause_ms": round(stall[0] * 1000, 1),
+                       "memory_mb": qualification.memory_mb()[0], "ends_running": live.running})
     finally:
         rig.close()
     return result

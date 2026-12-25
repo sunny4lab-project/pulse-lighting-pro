@@ -319,6 +319,10 @@ def rehearse(args, qualification):
         widget.unplugged = True
         rig.hardware.plugged = False
 
+        alone = bool(getattr(live.session, "independent", False))       # several lines: only this one goes, the others go on
+        record["independent"] = alone
+        others_before = rig.hardware.widgets["mock-dmxking"].packets + sum(rig.receivers.counts.values())
+
         def operator_during_fault():
             # The operator (and a remote) try to bring the look back while the interface is gone:
             # release Blackout, GO, a quick look. None of these may release blackout.
@@ -331,6 +335,9 @@ def rehearse(args, qualification):
         def check_unplugged():
             record["stopped_or_waiting"] = bool((not live.running) or getattr(live, "waiting", False))
             record["blackout_held"] = bool(app.patch.blackout)
+            if alone:
+                record["only_this_line_lost"] = bool(live.running and [l.universes for l in live.session.lost_lines()] == [(rig.universes[0],)])
+                record["others_went_on"] = rig.hardware.widgets["mock-dmxking"].packets + sum(rig.receivers.counts.values()) - others_before > 50
             record["message"] = str(live.message)[:120]
             widget.unplugged = False
             rig.hardware.plugged = True
@@ -342,6 +349,12 @@ def rehearse(args, qualification):
             record["ok"] = (record["stopped_or_waiting"] and record["blackout_held"] and record["reopened"]
                             and record["still_blackout_after_reopen"]
                             and record.get("blackout_after_manual_commands") is True)
+            if alone:
+                lines = live.session.dark_lines() if live.session is not None else []
+                here = {n: f for n, f in app.patch.fixtures.items() if f.universe == rig.universes[0]}
+                record["back_and_dark"] = [l.universes for l in lines] == [(rig.universes[0],)] and not any(measure.light(here, measure.last_frames(rig)).values())
+                record["ok"] = bool(record["only_this_line_lost"] and record["others_went_on"] and record["reopened"] and record["back_and_dark"])
+                live.release_lines()                 # the operator releases the line that came back
             app.set_black(False)                     # the operator releases blackout
             now_timing = live.session.timing if live.session is not None else session.timing
             record["late_in_fault_window"] = now_timing.late - record["late_before"] \

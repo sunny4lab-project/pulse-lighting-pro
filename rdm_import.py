@@ -313,7 +313,7 @@ def encode_records(patch):
 
 
 def decode_records(data, patch):
-    if not isinstance(data, list) or len(data) > 4096:
+    if not isinstance(data, list):
         raise ValueError("Invalid RDM fixture records")
     records = {}
     for item in data:
