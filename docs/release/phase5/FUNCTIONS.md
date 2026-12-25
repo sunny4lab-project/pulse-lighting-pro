@@ -1,4 +1,4 @@
-# What was exercised, and how: candidate 554a385
+# What was exercised, and how: candidate d724be7
 
 **Simulated**: a stand-in for the USB interface inside the program. **Loopback**: real network messages, to this computer only.
 **Physical**: seen by the owner on the church's lights. Physical results are from **earlier versions, 17 to 19 December**;
@@ -11,9 +11,11 @@ none exist for this candidate. A dash means no result of that kind.
 | RDM discovery and identification | pass | - | 8 heads found, 8 December | `test_rdm_*`, `verify_rdm_rig` |
 | Automatic profile matching | pass | - | - | `test_rdm_import`, `verify_rdm_rig` |
 | Manual fixture set-up, patch, address clashes | pass | - | corrected mapping, 17 December | `test_patch*`, `test_fixtures_workspace` |
+| Adding lights by hand: library, maker's file, typed channels | pass | - | - | `test_add_lights` |
 | USB DMX output | pass | - | pass | `verify_service_show` (every byte), rehearsal |
 | Art-Net and sACN output | pass | pass | - | `verify_live_show`, `test_network_dmx`, speed test |
 | One fixture, groups, group masters | pass | pass | pass | `verify_service_show`, `verify_live_show` |
+| RGB, RGBW and RGBA lights without a dimmer channel (Pulse dims the colours); amber and UV sent | pass | - | - | `test_calculated_dimmer`, mixed-installation check |
 | Red, green, blue, white mixing | pass | pass | pass, all 8 | same |
 | Pan, tilt (16 bit), dimmer | pass | pass | pass | same |
 | Zoom | pass | pass | pass, first head | same |

@@ -1,0 +1,6 @@
+554a385, then this version: every scene, brightness, group level and blackout, DMX frames after the output's own encoder
+554a385: rcn 2600 frames 0e938474afa86e2053ecd67ec6c3dcd1; sunday 2600 a3164fb449521109883e435f00a57938; positions 2600 a3164fb449521109883e435f00a57938
+rcn 8 lights 12 cues 2600 frames 0e938474afa86e2053ecd67ec6c3dcd1
+sunday 8 lights 12 cues 2600 frames a3164fb449521109883e435f00a57938
+positions 8 lights 12 cues 2600 frames a3164fb449521109883e435f00a57938
+frames with light 7800

@@ -5,7 +5,10 @@ M4, macOS 15.7.9, with OBS open. The run plays the real service show without pau
 saving, resizing the window; every 15 minutes the interface is unplugged and put back.
 
 ## Three hours
-| | `0b2c9ab` (before the timing fix) | **`554a385` (this version)** |
+**On `d724be7`: open.** The table is for the versions before it. The church's show gives the same bytes in both, but only a run on the exact version
+counts.
+
+| | `0b2c9ab` (before the timing fix) | **`554a385` (the version before this one)** |
 |---|---|---|
 | Frames sent | 269,574 | 269,571 |
 | Late (over 60 ms) / dropped | 0 / 0 | 0 / 0 |
