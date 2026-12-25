@@ -145,11 +145,11 @@ class DescribedTests(unittest.TestCase):
         self.assertFalse(report["complete"])
         self.assertIn("describes 18 slots", report["problems"][0])
 
-    def test_no_intensity_slot_means_no_profile(self):
+    def test_without_an_intensity_slot_its_colours_are_dimmed(self):
         slots = [slot if slot[1] not in (0x0001, 0x0002) else (PRIMARY, 0x0504, slot[2], 0) for slot in SLOTS]
         report, _bus = inspect(dict(self.fixture, slots=slots))
-        self.assertFalse(report["complete"])
-        self.assertIn("no intensity", report["problems"][0])
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["profile"]["channels"]["Dimmer"], 0)            # calculated, never sent
 
     def test_through_the_enttec_widget_framing(self):
         from usb_dmx_families import WidgetRdmController

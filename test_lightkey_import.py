@@ -115,7 +115,7 @@ def rig_archive():
 class LightkeyTests(unittest.TestCase):
     def test_project_modes_channels_and_patch(self):
         profiles, skipped = lightkey_profiles(rig_archive().dump())
-        self.assertEqual([name for name, _ in skipped], ["Wash 19 · 1-channel"])
+        self.assertEqual(skipped, [])                       # a mode without a dimmer channel gets a calculated one
         rig = next(item for item in profiles if item["profile"]["footprint"] == 19)
         channels = {offset: name for name, offset in rig["profile"]["channels"].items()}
         self.assertEqual(channels, {1: "Pan", 2: "PanFine", 3: "Tilt", 4: "TiltFine", 5: "MovementSpeed", 6: "Zoom",
