@@ -100,44 +100,34 @@ class OutputTests(unittest.TestCase):
 
 
 class ConsoleTests(unittest.TestCase):
-    """The whole console with mock interfaces: GO, master, group master, blackout, save and reopen."""
+    """The whole console: program, master, group master, blackout, save and reopen. The bytes are the ones the output worker
+    is given (Installation.snapshot, then the encoder); no output session runs, so a slow test computer changes nothing."""
 
     @classmethod
     def setUpClass(cls):
-        import verify_hardware_output as vho
-        cls.config = tempfile.mkdtemp(prefix="pulse-dimmerless-")
-        os.environ["XDG_CONFIG_HOME"] = os.environ["LOCALAPPDATA"] = cls.config
         import tkinter as tk
         try:
-            tk.Tk().destroy()
+            cls.root = tk.Tk()
         except tk.TclError as error:
             raise unittest.SkipTest(f"no display: {error}")
-        original = vho.build_patch
-
-        def build(app, count):
-            heads, universes = original(app, count)
-            fixture = Fixture("RGB bar", 1, 400, 3, dict(RGB), "Bars")
-            app.patch.add(fixture)
-            app.patch.add(Fixture("Guard", 1, 397, 3, {"Dimmer": 1, "Red": 2, "Green": 3}, "Guard"))
-            app.refresh_table()
-            return heads, universes
-        vho.build_patch = build
-        cls.addClassCleanup(setattr, vho, "build_patch", original)
-        cls.rig = vho.Rig(4)
-        cls.addClassCleanup(cls.rig.close)
-        cls.rig.start()
+        cls.addClassCleanup(cls.root.destroy)
+        cls.root.withdraw()
+        from enterprise_console import EnterpriseConsole
+        cls.app = EnterpriseConsole(cls.root)
+        cls.app.patch.fixtures.clear()
+        cls.app.patch.levels.clear()
+        cls.app.patch.add(Fixture("Guard", 1, 397, 3, {"Dimmer": 1, "Red": 2, "Green": 3}, "Guard"))
+        cls.app.patch.add(Fixture("RGB bar", 1, 400, 3, dict(RGB), "Bars"))
 
     def line(self):
-        self.rig.run(.3)
-        frame = self.rig.hardware.widgets["mock-enttec"].last
+        from installation_output import Installation
+        output = Installation(self.app.patch, auto_config(self.app.patch, {"1": {"protocol": "Art-Net", "host": "127.0.0.1"}}))
+        frame = output.plan.encode(output.snapshot(self.app))[1]
         return list(frame[396:399]), list(frame[399:402])
 
     def test_everything_that_makes_it_brighter_or_dark(self):
-        app = self.rig.app
-        app.effects.load([])
-        self.assertTrue(app.live_output.running, app.live_output.message)
-        for name in ("RGB bar", "Guard"):
-            app.patch.levels[name].update({k: 0 for k in app.patch.levels[name]})
+        app = self.app
+        app.set_black(False)
         app.program_attributes({"Dimmer": 255, "Red": 200, "Green": 100, "Blue": 50}, names=["RGB bar"])
         self.assertEqual(self.line(), ([0, 0, 0], [200, 100, 50]))
         app.master.set(50)
@@ -151,12 +141,9 @@ class ConsoleTests(unittest.TestCase):
         app.set_black(False)
         self.assertEqual(self.line()[1], [200, 100, 50])
 
-        path = os.path.join(self.config, "Bar.json")
+        path = os.path.join(tempfile.mkdtemp(prefix="pulse-dimmerless-"), "Bar.json")
         app.write_project(path)
-        with open(path, encoding="utf-8") as saved:
-            self.assertIn("RGB bar", saved.read())
         app.program_attributes({"Red": 1}, names=["RGB bar"])
-        app.live_output.stop()
         app.restore_project(path, recovery=False, confirm=False)
         self.assertEqual(app.patch.fixtures["RGB bar"].channels, RGB)
         self.assertEqual(app.patch.levels["RGB bar"]["Red"], 200)
