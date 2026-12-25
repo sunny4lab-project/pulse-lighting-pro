@@ -11,6 +11,7 @@ Probing safety: a port is probed automatically only when its USB descriptor name
 a family with a query protocol. Other FTDI or serial devices are listed and probed
 only on an operator request, because raw interfaces put bytes onto the DMX line.
 """
+import capacity
 from dataclasses import dataclass, field, replace
 import queue
 import threading
@@ -24,7 +25,7 @@ HEARTBEAT_SECONDS = 2.0
 CONNECT_ATTEMPTS = 3            # open the port / ask for identity up to three times before reporting
 CONNECT_RETRY_SECONDS = .3
 SCAN_SECONDS = 3.0
-MAX_UNIVERSE = 256
+MAX_UNIVERSE = capacity.UNIVERSES
 
 # Communication states shown to the operator.
 NOT_CONNECTED, CONNECTED, NO_RESPONSE, UNPLUGGED, BUSY, IN_OUTPUT, FAULT, UNSUPPORTED = (
@@ -699,9 +700,7 @@ class HardwareManager:
             driver = driver or device.driver
             if driver not in device.drivers:
                 raise ValueError(f"{device.title} has no supported driver")
-            if not 1 <= int(universe) <= MAX_UNIVERSE:
-                raise ValueError(f"Choose a universe from 1 to {MAX_UNIVERSE}")
-            universe = int(universe)
+            universe = capacity.universe_number(universe)
             other = self.assignments.get(universe)
             if other is not None and other.key != key:
                 holder = self.devices.get(other.key)
@@ -714,14 +713,27 @@ class HardwareManager:
             self.version += 1
             self._save()
 
+    def assign_many(self, key, universes):
+        """Several universes to one network node, all or none. ValueError names the ones that belong to another interface."""
+        with self.lock:
+            node = self.network_nodes.get(key)
+            if node is None:
+                raise ValueError("Add or discover the network node first")
+            universes = [capacity.universe_number(u, node.protocol) for u in universes]
+            taken = [u for u in universes if u in self.assignments and self.assignments[u].key != key]
+            if taken:
+                raise ValueError(f"Already assigned to another interface: universe {capacity.universe_spans(taken)}")
+            for universe in universes:
+                self.assignments[universe] = Assignment(universe, key, node.protocol)
+            self.version += 1
+            self._save()
+
     def _assign_network(self, key, universe):
         with self.lock:
             node = self.network_nodes.get(key)
             if node is None:
                 raise ValueError("Add or discover the network node first")
-            if not 1 <= int(universe) <= MAX_UNIVERSE:
-                raise ValueError(f"Choose a universe from 1 to {MAX_UNIVERSE}")
-            universe = int(universe)
+            universe = capacity.universe_number(universe, node.protocol)
             other = self.assignments.get(universe)
             if other is not None and other.key != key:
                 raise ValueError(f"Universe {universe} is already assigned")

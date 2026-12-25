@@ -1,4 +1,5 @@
 """Pure DMX patch helpers for the Patch workspace (no Tk)."""
+import fixture_pixels
 
 
 def universe_usage(fixtures, universe):
@@ -12,7 +13,7 @@ def universe_usage(fixtures, universe):
     return members, slots, conflicts
 
 
-FIXTURE_TYPES = ("Moving head", "Colour wash", "Dimmer", "Other")
+FIXTURE_TYPES = ("Moving head", "LED bar", "Colour wash", "Dimmer", "Other")
 
 
 def fixture_type(channels):
@@ -20,6 +21,8 @@ def fixture_type(channels):
     keys = set(channels)
     if {"Pan", "Tilt"} <= keys:
         return "Moving head"
+    if fixture_pixels.segments(channels):
+        return "LED bar"
     if {"Red", "Green", "Blue"} <= keys:
         return "Colour wash"
     if "Dimmer" in keys or "Intensity" in keys:

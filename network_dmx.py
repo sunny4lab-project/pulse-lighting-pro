@@ -1,15 +1,18 @@
 import struct
 import uuid
 
+import fast_udp
+from capacity import valid_universe
+
 def artnet_packet(universe, frame, sequence=1):
-    if not 1 <= universe <= 256 or len(frame) != 512:
+    if not valid_universe(universe, "Art-Net") or len(frame) != 512:
         raise ValueError("Invalid universe or frame")
     return (b"Art-Net\0"+struct.pack("<H",0x5000)+struct.pack(">H",14)
             +bytes([sequence,0])+struct.pack("<H",universe-1)
             +struct.pack(">H",512)+bytes(frame))
 
 def sacn_packet(universe, frame, cid, sequence=0, terminated=False, priority=100):
-    if not 1 <= universe <= 256 or len(frame)!=512 or len(cid)!=16 or not 0 <= priority <= 200:
+    if not valid_universe(universe, "sACN") or len(frame)!=512 or len(cid)!=16 or not 0 <= priority <= 200:
         raise ValueError("Invalid sACN frame")
     dmp=struct.pack(">HB B H H H",0x7000|523,2,0xa1,0,1,513)+b"\0"+bytes(frame)
     framing=(struct.pack(">HI",0x7000|600,2)+b"Pulse Lighting Pro".ljust(64,b"\0")
@@ -51,15 +54,14 @@ class NetworkOutput:
     def send(self, frames, protocol, host):
         if protocol not in ("Art-Net","sACN"):
             raise ValueError("Unsupported protocol")
+        packets=[]
         for universe, frame in frames.items():
             key=(protocol,host,universe)
             sequence=(self.sequences.get(key,0)+1)%256
             if protocol=="Art-Net":
                 sequence=sequence or 1          # 0 disables Art-Net sequencing
-                packet=artnet_packet(universe,frame,sequence)
-                port=6454
+                packets.append(artnet_packet(universe,frame,sequence))
             else:
-                packet=sacn_packet(universe,frame,self.cid,sequence,priority=self.priority)
-                port=5568
+                packets.append(sacn_packet(universe,frame,self.cid,sequence,priority=self.priority))
             self.sequences[key]=sequence
-            self.sock.sendto(packet,(host,port))
+        fast_udp.send(self.sock,packets,host,6454 if protocol=="Art-Net" else 5568)

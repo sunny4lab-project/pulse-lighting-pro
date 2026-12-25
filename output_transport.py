@@ -4,6 +4,7 @@ import ipaddress
 from collections import deque
 from threading import Lock
 from time import monotonic
+from capacity import valid_universe
 from network_dmx import NetworkOutput
 
 def enttec_packet(frame):
@@ -13,7 +14,7 @@ def enttec_packet(frame):
 
 class UsbOutput:
     def __init__(self, serial_port, universe=1):
-        if not 1<=universe<=256: raise ValueError("Invalid universe")
+        if not valid_universe(universe): raise ValueError("Invalid universe")
         self.port=serial_port
         self.universe=universe
         self._lock=Lock()
@@ -49,8 +50,8 @@ class RoutedOutput:
         self.network=NetworkOutput(sock,cid)
         self.routes={}
         for universe,(protocol,host) in routes.items():
-            if type(universe) is not int or not 1<=universe<=256: raise ValueError("Invalid universe")
             if protocol not in ("Art-Net","sACN"): raise ValueError("Invalid protocol")
+            if not valid_universe(universe,protocol): raise ValueError("Invalid universe")
             addr=ipaddress.IPv4Address(host)
             if addr.is_unspecified or addr.is_multicast or str(addr)=="255.255.255.255":
                 raise ValueError("Explicit unicast destination required")

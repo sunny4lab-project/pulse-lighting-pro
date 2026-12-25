@@ -299,7 +299,11 @@ class AttributePanel(ttk.Frame):
         for child in self.dials.winfo_children():
             child.destroy()
         self.knobs.clear()
-        for index,name in enumerate(CATEGORIES[category]):
+        names=CATEGORIES[category]
+        if category=="Color":                                # lamp colours that only some profiles have
+            import fixture_pixels
+            names=(*names,*dict.fromkeys(n for f in self.app.patch.fixtures.values() for n in fixture_pixels.emitters(f.channels)))
+        for index,name in enumerate(names):
             dial=Dial(self.dials,name,lambda key,value:self.app.program_attributes({key:value}))
             self.knobs[name]=dial
             dial.grid(row=index//4,column=index%4,sticky="ew",padx=1,pady=(0,4))

@@ -1,3 +1,4 @@
+import capacity
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import csv
@@ -168,14 +169,14 @@ def install_workspaces(app,tabs):
                 f"{verified['footprint']} channels and the displayed channel offsets."
                 +("\n\nThis profile makes the show simulation-only." if simulated else ""),parent=app.r):
             return
-        count=simpledialog.askinteger("Add Lights","Number of identical fixtures",initialvalue=1,minvalue=1,maxvalue=512,parent=app.r)
+        count=simpledialog.askinteger("Add Lights","Number of identical fixtures",initialvalue=1,minvalue=1,parent=app.r)
         if count is None:
             return
         group=simpledialog.askstring("Add Lights","Fixture group",initialvalue="Stage",parent=app.r)
         if not group or not group.strip():
             return
         universe=simpledialog.askinteger("Add Lights","First universe to search for free addresses",
-                                         initialvalue=1,minvalue=1,maxvalue=256,parent=app.r)
+                                         initialvalue=1,minvalue=1,maxvalue=capacity.UNIVERSES,parent=app.r)
         if universe is None:
             return
         try:

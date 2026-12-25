@@ -18,6 +18,7 @@ import fixture_pixels
 import ui_kit
 from enterprise_theme import PANEL, TEXT, workspace_header
 from fixture_console import card, fixture_ids
+from group_paths import all_groups
 from patch_math import fixture_type
 from selection import patch_order
 from widget_updates import LightSwatch, set_options
@@ -267,7 +268,7 @@ class EffectsWorkspace:
 
     def load_editor(self):
         settings, layer = self.current()
-        groups = sorted({f.group for f in self.app.patch.fixtures.values() if f.group})
+        groups = [g for g in all_groups(self.app.patch.fixtures.values()) if g]
         set_options(self.target_box, values=[SELECTION] + [f"Group: {g}" for g in groups])
         if layer is not None:
             self.target_var.set(f"Group: {layer.group}" if layer.group else f"{len(layer.targets)} fixtures (ordered)")

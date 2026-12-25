@@ -61,8 +61,7 @@ def parse_artpoll_reply(data):
     for index in range(ports):
         if data[174 + index] & 0x80:   # port can output DMX from the network
             address = (net << 8) | (sub << 4) | (data[190 + index] & 0x0F)
-            if address + 1 <= 256:
-                universes.append(address + 1)
+            universes.append(address + 1)
     try:
         host = unicast_host(host)
     except ValueError:

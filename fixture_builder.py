@@ -640,7 +640,7 @@ class FixtureBuilder(ClaudeHelp):
             if address + size - 1 > 512:
                 universe, address = universe + 1, 1                # the next line, never across its end
             if not 1 <= universe <= self.app.patch.MAX_UNIVERSES or address < 1:
-                raise ValueError("Universe is 1 to 256 and the address 1 to 512")
+                raise ValueError(f"Universe is 1 to {self.app.patch.MAX_UNIVERSES} and the address 1 to 512")
             hit = next((o for o in self.app.patch.fixtures.values() if o.universe == universe and address < o.address + o.footprint and o.address < address + size), None)
             if hit:
                 raise ValueError(f"Universe {universe}, channels {address} to {address + size - 1}: {hit.name} is already there ({hit.address} to {hit.address + hit.footprint - 1}). "

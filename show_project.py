@@ -127,7 +127,7 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
     if "show_favorites" in data:
         from preview_math import validate_favorites
         patch.show_favorites=validate_favorites(data["show_favorites"])
-    for f in data["fixtures"]: patch.add(Fixture(**f))
+    patch.add_many(Fixture(**f) for f in data["fixtures"])
     def validate(levels):
         for name,values in levels.items():
             if name not in patch.fixtures: raise ValueError("Unknown fixture")

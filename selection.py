@@ -6,6 +6,8 @@ spread follow it. Nothing here sends output.
 """
 from dataclasses import replace
 
+import capacity
+
 TOOLS = ("All", "None", "Invert", "Odd", "Even", "First half", "Second half", "Outside in",
          "Centre out", "Reverse")
 
@@ -61,74 +63,56 @@ def pairs(selection):
     return [(selection[i], selection[-1 - i]) for i in range(len(selection) // 2)]
 
 
-def free_address(patch, universe, footprint, start=1, max_universe=256):
+def free_address(patch, universe, footprint, start=1, max_universe=capacity.UNIVERSES):
     """The first (universe, address) at or after ``universe``/``start`` with ``footprint`` free slots."""
-    for u in range(universe, max_universe + 1):
-        used = bytearray(513)
-        for f in patch.fixtures.values():
-            if f.universe == u:
-                used[f.address:f.address + f.footprint] = b"\1" * f.footprint
-        address = start if u == universe else 1
-        while address + footprint - 1 <= 512:
-            if not any(used[address:address + footprint]):
-                return u, address
-            address += 1
-    raise ValueError("No free DMX addresses for the clone")
+    found = capacity.free_place(capacity.occupancy(patch.fixtures.values()), footprint, universe, start)
+    if found[0] > max_universe:
+        raise ValueError("No free DMX addresses for the clone")
+    return found
 
 
-def clone_name(patch, name, taken=()):
-    """'Spot 3' -> 'Spot 4' (the next free number), else 'Name copy', 'Name copy 2' …"""
+def clone_name(patch, name, taken=(), reached=None):
+    """'Spot 3' -> 'Spot 4' (the next free number), else 'Name copy', 'Name copy 2' …
+
+    ``reached``: a dict kept over many calls, so that a thousand clones do not count from the start each time."""
     import re
+    reached = {} if reached is None else reached
     match = re.match(r"^(.*?)(\d+)$", name)
-    if match:
-        stem, digits = match.groups()
-        number = int(digits) + 1
-        while True:
-            candidate = f"{stem}{number:0{len(digits)}d}"
-            if candidate not in patch.fixtures and candidate not in taken:
-                return candidate
-            number += 1
-    candidate, number = f"{name} copy", 2
-    while candidate in patch.fixtures or candidate in taken:
-        candidate, number = f"{name} copy {number}", number + 1
-    return candidate
+    stem, digits = match.groups() if match else (f"{name} copy", "")
+    number = max(int(digits) if digits else 0, reached.get((stem, len(digits)), 0))
+    while True:
+        number += 1
+        candidate = f"{stem}{number:0{len(digits)}d}" if digits else stem if number == 1 else f"{stem} {number}"
+        if candidate not in patch.fixtures and candidate not in taken:
+            reached[stem, len(digits)] = number
+            return candidate
 
 
 def plan_clones(patch, names, copies=1):
     """Fixtures for ``copies`` clones of each of ``names`` (same type, group and programmed
     values), each at the next free address after its source. Nothing is added yet."""
-    staged, taken = [], set()
-
-    class View:          # the patch plus the staged clones, for address and name allocation
-        fixtures = dict(patch.fixtures)
-
+    staged, taken, reached, places = [], set(), {}, {}
+    used = capacity.occupancy(patch.fixtures.values())
+    order = patch_order(patch, names)
     for _ in range(copies):
-        for name in patch_order(patch, names):
+        for name in order:
             source = patch.fixtures[name]
-            new_name = clone_name(View, name, taken)
-            universe, address = free_address(View, source.universe, source.footprint, source.address)
-            fixture = replace(source, name=new_name, universe=universe, address=address)
-            View.fixtures[new_name] = fixture
+            new_name = clone_name(patch, name, taken, reached)
+            # Channels only fill up: the next copy of the same light starts where the last one was put.
+            universe, address = places[name] = capacity.free_place(used, source.footprint, *places.get(name, (source.universe, source.address)))
+            used.setdefault(universe, bytearray(capacity.SLOTS))[address - 1:address - 1 + source.footprint] = b"\1" * source.footprint
             taken.add(new_name)
-            staged.append((name, fixture))
+            staged.append((name, replace(source, name=new_name, universe=universe, address=address)))
     return staged
 
 
 def clone(patch, names, copies=1):
-    """Add the planned clones; returns [(source, clone name)]. Programmed values are copied."""
+    """Add the planned clones, all or none; returns [(source, clone name)]. Programmed values are copied."""
     staged = plan_clones(patch, names, copies)
-    added = []
-    try:
-        for source, fixture in staged:
-            patch.add(fixture)
-            patch.levels[fixture.name] = dict(patch.levels[source])
-            added.append((source, fixture.name))
-    except ValueError:
-        for _source, name in added:
-            patch.fixtures.pop(name, None)
-            patch.levels.pop(name, None)
-        raise
-    return added
+    patch.add_many(fixture for _source, fixture in staged)
+    for source, fixture in staged:
+        patch.levels[fixture.name] = dict(patch.levels[source])
+    return [(source, fixture.name) for source, fixture in staged]
 
 
 def copy_values(patch, source, targets, attributes=None):

@@ -1,4 +1,5 @@
 """Stage-only rendering. Read preview state and never transmit DMX."""
+from group_paths import master_of
 import math
 from itertools import islice
 
@@ -68,7 +69,7 @@ def stage_signature(app,fixtures):
     return (blackout,app.master.get(),app.pattern.get(),app.animate_strobe.get(),app.preview_effect_name,
             str(look),app.director_group.get(),app.stage_dims, tuple((f.name,tuple(app.patch.levels[f.name].items()),
             app.positions.get(f.name),app.mounts.get(f.name),app.stage_optics.get(f.name),
-            app.stage_calibrations.get(f.name),app.group_masters.get(f.group)) for f in fixtures),
+            app.stage_calibrations.get(f.name),master_of(app.group_masters,f.group)) for f in fixtures),
             tuple(app.faders.items()),frozenset(app.flashes))
 
 
@@ -120,7 +121,7 @@ def render(canvas,now):
             # Director look on top when it is not overridden.
             levels,dim,_=resolved[f.name]
             if look is not None and director_group in ("All preview groups",f.group):
-                factor=master*app.group_masters.get(f.group,100)/10000
+                factor=master*master_of(app.group_masters,f.group)/10000
                 levels,dim=preview_overlay(levels,dim,look,app.director.mode,scale=factor)
         else:
             levels=physical.get(f.name, {})

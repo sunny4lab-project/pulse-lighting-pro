@@ -14,7 +14,7 @@ class EnterpriseTests(unittest.TestCase):
     def test_atomic_capacity(self):
         p=EnterprisePatch()
         with self.assertRaises(ValueError):
-            p.bulk_add("MH",33,16,{"Dimmer":1},start_universe=256)
+            p.bulk_add("MH",33,16,{"Dimmer":1},start_universe=p.MAX_UNIVERSES)
         self.assertEqual(len(p.fixtures),0)
     def test_reuse(self):
         p=EnterprisePatch()

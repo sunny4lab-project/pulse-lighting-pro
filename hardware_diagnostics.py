@@ -1,4 +1,5 @@
 """Read-only diagnostics for the console and isolated USB bench."""
+import capacity
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -73,7 +74,7 @@ def open_diagnostics(app, read_bench):
     bar.pack(fill="x")
     universe=tk.IntVar(value=1)
     ttk.Label(bar,text="Preview universe").pack(side="left")
-    ttk.Spinbox(bar,from_=1,to=256,width=5,textvariable=universe).pack(side="left",padx=5)
+    ttk.Spinbox(bar,from_=1,to=capacity.UNIVERSES,width=5,textvariable=universe).pack(side="left",padx=5)
     body=ttk.Frame(win,padding=8)
     body.pack(fill="both",expand=True)
     view=tk.Text(body,wrap="none",state="disabled",background="#101925",foreground="#d8e9ff")
@@ -97,8 +98,8 @@ def open_diagnostics(app, read_bench):
         last=now if span>=.2 else last
         try:
             number=universe.get()
-            if not 1<=number<=256:
-                raise ValueError("Select a universe from 1 to 256")
+            if not capacity.valid_universe(number):
+                raise ValueError(capacity.universe_words())
             report=diagnostics_snapshot(app,number,read_bench(),devices,cpu,scan_error)
             shown={**report,"preview":{**report["preview"]}}
             values=shown["preview"].pop("slots")

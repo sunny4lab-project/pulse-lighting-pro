@@ -51,7 +51,7 @@ def match_profiles(profiles, query, footprint=None):
     return sorted(results, key=lambda r: (-r[0], r[1]["name"], r[2]["name"]))
 
 def allocate(count, footprint):
-    if not 1 <= count <= 256 or not 1 <= footprint <= 512:
-        raise ValueError("Count must be 1–256 and footprint 1–512")
+    if count < 1 or not 1 <= footprint <= 512:
+        raise ValueError("Count must be at least 1 and footprint 1–512")
     per = 512 // footprint
     return [(i//per+1, (i%per)*footprint+1) for i in range(count)]

@@ -13,6 +13,7 @@ Protocols:
 - Open DMX (FTDI): host-timed DMX on raw FTDI interfaces (no identity protocol;
   the route is bound to the FTDI USB serial number).
 """
+from capacity import valid_universe
 from collections import deque
 from threading import Lock
 from time import monotonic, sleep
@@ -107,7 +108,7 @@ class OpenDmxOutput:
     MAB_SECONDS = .0001
 
     def __init__(self, port, universe):
-        if not 1 <= universe <= 256:
+        if not valid_universe(universe):
             raise ValueError("Invalid universe")
         self.port, self.universe = port, universe
         self._lock = Lock()

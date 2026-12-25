@@ -72,7 +72,7 @@ class CloneTests(unittest.TestCase):
         self.assertEqual((patch.fixtures["Big 2"].universe, patch.fixtures["Big 2"].address), (2, 1))
         self.assertEqual(free_address(patch, 1, 10), (1, 301))
         with self.assertRaises(ValueError):
-            plan_clones(patch, ["Big 1"], copies=600)
+            plan_clones(patch, ["Big 1"], copies=64000)              # more than there are universes
         self.assertEqual(len(patch.fixtures), 2)                   # nothing added on refusal
 
     def test_copy_values_and_patch_order(self):

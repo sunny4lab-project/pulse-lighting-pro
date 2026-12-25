@@ -25,7 +25,7 @@ is safe; the citation is kept in the review and checked again before arming.
 """
 import re
 
-from fixture_pixels import is_segment
+from fixture_pixels import is_colour, is_segment
 
 ACCEPTED = ("rule", "documented", "confirmed", "auto")
 EVIDENCE_KEYS = ("ranges", "defaults", "protected", "intensity", "defaults_checked")
@@ -173,7 +173,7 @@ def propose(fixture, profile=None, source=""):
             value, text, verified = inactive
             row.update(value=value, status="documented" if verified else "unverified",
                        evidence=text + origin)
-        elif function in COLOUR_INTENSITY or slot in intensity or (function and is_segment(function)):
+        elif function in COLOUR_INTENSITY or (function and is_colour(function)) or slot in intensity or (function and is_segment(function)):
             row.update(value=0, status="unverified",
                        evidence=f"Declared {'colour ' if function not in INTENSITY_ZERO else ''}intensity"
                                 f"{origin}: 0 is no output; confirm against the chart")

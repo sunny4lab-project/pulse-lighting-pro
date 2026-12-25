@@ -11,7 +11,7 @@ import tempfile
 
 from operator_preferences import preferences_path
 
-MAX_BYTES = 4 * 1024 * 1024
+MAX_BYTES = 512 * 1024 * 1024          # a guard against a wrong file, not a limit on lights: 8,192 need about 40 MB
 
 
 def remembered_path():
@@ -34,7 +34,7 @@ def read_config(path):
 def write_config(config, path):
     """Atomically write a configuration so a crash never leaves a partial file."""
     path = Path(path)
-    data = json.dumps(config, indent=2, sort_keys=True).encode("utf-8")
+    data = json.dumps(config, indent=2 if len(config.get("fixtures", ())) <= 256 else None, sort_keys=True).encode("utf-8")
     if len(data) > MAX_BYTES:
         raise ValueError("Installation configuration is too large")
     path.parent.mkdir(parents=True, exist_ok=True)

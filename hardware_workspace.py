@@ -12,6 +12,7 @@ import ui_kit
 from widget_updates import set_options
 from tkinter import messagebox, ttk
 
+import capacity
 from usb_dmx import (BUSY, CONNECTED, FAULT, IN_OUTPUT, MAX_UNIVERSE, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED,
                      UNSUPPORTED, AssignmentStore, HardwareManager)
 
@@ -93,6 +94,36 @@ def build_hardware_manager(page, app, *, manager=None):
     middle = tk.Frame(page, background=M.panel)
     middle.pack(fill="x")
     middle.columnconfigure(1, weight=1)
+    # Only while a line of several is away, or back and held dark.
+    line_bar = wl_card(page)
+    line_words = wl_label(line_bar, role="body", fg=M.muted, wraplength=700)
+    line_words.pack(side="left", padx=(0, 12))
+    line_button = ttk.Button(line_bar, text="Release returned lines", style="Primary.Compact.TButton")
+
+    def release_returned():
+        if app.command_allowed("play"):
+            app.live_output.release_lines()
+            show_lines()
+    line_button.configure(command=release_returned)
+
+    def show_lines():
+        live = getattr(app, "live_output", None)
+        session = live.session if live is not None and live.running else None
+        lost, dark = (session.lost_lines(), session.dark_lines()) if hasattr(session, "lost_lines") else ([], [])
+        if not lost and not dark:
+            if line_bar.winfo_manager():
+                line_bar.pack_forget()
+            return
+        set_options(line_words, text=" · ".join(filter(None, (
+            "Not sending: " + ", ".join(l.title for l in lost) + ". Pulse tries again every second; the other lines go on." if lost else "",
+            "Back and held dark: " + ", ".join(l.title for l in dark) + ". Its lights follow the show again when you release it." if dark else ""))))
+        if dark and not line_button.winfo_manager():
+            line_button.pack(side="right")
+        elif not dark and line_button.winfo_manager():
+            line_button.pack_forget()
+        if not line_bar.winfo_manager():
+            line_bar.pack(fill="x", pady=(0, 8), before=middle)
+    app.hardware_lines = show_lines, line_words, line_button
     list_card = wl_card(middle)
     list_card.grid(row=0, column=0, sticky="nsew")
     list_head = tk.Frame(list_card, background=M.panel)
@@ -354,7 +385,7 @@ def build_hardware_manager(page, app, *, manager=None):
     node_assign.pack(fill="x", pady=(4, 0))
     ttk.Label(node_assign, text="Universe", style="Muted.TLabel").pack(side="left")
     node_universe = tk.StringVar(page, value="1")
-    ttk.Spinbox(node_assign, from_=1, to=MAX_UNIVERSE, textvariable=node_universe, width=6).pack(side="left", padx=4)
+    ttk.Entry(node_assign, textvariable=node_universe, width=12).pack(side="left", padx=4)          # 5, or 1-64, or 1-4, 9
 
     def network_allowed():
         return allowed()
@@ -386,7 +417,7 @@ def build_hardware_manager(page, app, *, manager=None):
         if not chosen or not network_allowed():
             return
         try:
-            manager.assign(chosen[0], int(node_universe.get()))
+            manager.assign_many(chosen[0], capacity.universe_list(node_universe.get()))
         except (ValueError, tk.TclError) as exc:
             messagebox.showerror("Assign universe", str(exc), parent=app.r)
         refresh(force=True)
@@ -396,12 +427,14 @@ def build_hardware_manager(page, app, *, manager=None):
         if not chosen or not network_allowed():
             return
         try:
-            number = int(node_universe.get())
-        except (ValueError, tk.TclError):
+            numbers = capacity.universe_list(node_universe.get())
+        except (ValueError, tk.TclError) as exc:
+            messagebox.showerror("Clear universe", str(exc), parent=app.r)
             return
-        assignment = manager.assignments.get(number)
-        if assignment is not None and assignment.key == chosen[0]:
-            manager.unassign(number)
+        for number in numbers:
+            assignment = manager.assignments.get(number)
+            if assignment is not None and assignment.key == chosen[0]:
+                manager.unassign(number)
         refresh(force=True)
 
     for label, command in (("Discover Art-Net / sACN", discover_nodes),
@@ -419,8 +452,8 @@ def build_hardware_manager(page, app, *, manager=None):
         for node in sorted(nodes, key=lambda n: (n.protocol, tuple(int(p) for p in n.host.split(".")))):
             assigned = sorted(u for u, a in assignments.items() if a.key == node.key)
             rows.append((node.key, node.name or node.long_name or node.host,
-                         (node.protocol, node.host, ", ".join(f"U{u:02}" for u in node.universes) or "—",
-                          ", ".join(f"U{u:02}" for u in assigned) or "—", node.source)))
+                         (node.protocol, node.host, capacity.universe_spans(node.universes) or "—",
+                          capacity.universe_spans(assigned) or "—", node.source)))
         status_text = note or "Discover Art-Net nodes, or add a receiver by its IP address"
         if drawn_nodes.get("rows") == (rows, status_text):
             return                     # unchanged: no table rebuild, no repaint (refresh runs every few s)
@@ -565,6 +598,7 @@ def build_hardware_manager(page, app, *, manager=None):
         return device.status
 
     def refresh(force=False):
+        show_lines()
         ports, stats = output_state()
         if ports != manager.output_ports:
             manager.mark_output(ports)

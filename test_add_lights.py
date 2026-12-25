@@ -39,7 +39,7 @@ class PlanTests(unittest.TestCase):
             self.plan(address=511)
 
     def test_nonsense(self):
-        for values in ({"count": 0}, {"count": 129}, {"universe": 0}, {"universe": 257}, {"address": 0}, {"name": " "}, {"group": ""}):
+        for values in ({"count": 0}, {"universe": 0}, {"universe": 64000}, {"address": 0}, {"name": " "}, {"group": ""}):
             with self.assertRaises(ValueError):
                 self.plan(**values)
 

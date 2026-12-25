@@ -9,6 +9,8 @@ Fixture controls · Patch inspector on top, one Fixture inventory card with the 
 address, group) need the patch permission, blackout and disarmed output; a rename updates
 every show reference to the fixture in one step (fixture_rename.py).
 """
+import capacity
+from group_paths import all_groups, inside
 from dataclasses import replace
 from pathlib import Path
 import time
@@ -32,7 +34,7 @@ TILE = "#0f2130"
 TILE_ACTIVE = "#163a44"
 
 
-ID_PREFIX = {"Moving head": "MH", "Colour wash": "WASH", "Dimmer": "DIM", "Other": "FX"}
+ID_PREFIX = {"Moving head": "MH", "LED bar": "BAR", "Colour wash": "WASH", "Dimmer": "DIM", "Other": "FX"}
 MAIN_STAGE = "Main stage"
 PRESET_HINT = {False: "Hover a preset to see what it needs. + Target sets stage targets.",
                True: "Hover a preset to see what it needs."}
@@ -274,7 +276,7 @@ def build_fixture_console(page, app, open_patch):
     chips = fluid_text.flow(ttk.Frame(library.body), shown=page.winfo_ismapped)
     fitting.append(chips._fluid_refit)
     chips.pack(fill="x", pady=(0, 6))
-    chip_names = {"Moving head": "Moving", "Colour wash": "Wash"}
+    chip_names = {"Moving head": "Moving", "Colour wash": "Wash", "LED bar": "Bars"}
     chip_buttons = {}
     for name in ("All", *FIXTURE_TYPES):
         chip_buttons[name] = ttk.Button(chips, style="Compact.TButton",
@@ -334,7 +336,7 @@ def build_fixture_console(page, app, open_patch):
     ttk.Label(inspector, text="Universe", style="Muted.TLabel").grid(row=2, column=0, sticky="w")
     ttk.Label(inspector, text="DMX address", style="Muted.TLabel").grid(row=2, column=1, sticky="w", padx=(8, 0))
     entries = {"Name": name_entry}
-    entries["Universe"] = ttk.Spinbox(inspector, from_=1, to=256, textvariable=fields["Universe"], width=6)
+    entries["Universe"] = ttk.Spinbox(inspector, from_=1, to=capacity.UNIVERSES, textvariable=fields["Universe"], width=6)
     entries["Universe"].grid(row=3, column=0, sticky="ew", pady=(2, 6))
     entries["Address"] = ttk.Spinbox(inspector, from_=1, to=512, textvariable=fields["Address"], width=6)
     entries["Address"].grid(row=3, column=1, sticky="ew", padx=(8, 0), pady=(2, 6))
@@ -389,8 +391,8 @@ def build_fixture_console(page, app, open_patch):
             new = validate_name(fields["Name"].get(), app.patch, old)
             candidate = replace(inspected, universe=int(fields["Universe"].get()),
                                 address=int(fields["Address"].get()), group=fields["Group"].get().strip())
-            if not 1 <= candidate.universe <= 256 or not candidate.group:
-                raise ValueError("Enter a universe from 1 to 256 and a fixture group.")
+            if not capacity.valid_universe(candidate.universe) or not candidate.group:
+                raise ValueError(f"Enter a universe from 1 to {capacity.UNIVERSES} and a fixture group.")
             layer = " ".join(fields["Layer"].get().split()) or MAIN_STAGE
             if len(layer) > 40 or not layer.isprintable():
                 raise ValueError("Stage layer names are 1–40 printable characters.")
@@ -521,7 +523,7 @@ def build_fixture_console(page, app, open_patch):
     order_button.configure(width=0)
     order_button.pack(side="left", padx=(0, 18))
 
-    def clone_selected():
+    def clone_selected(copies=1):
         chosen = list(app.programmer_targets()) if app.programmer_selected.get() else []
         if not chosen:
             status_line.configure(text="Select the fixtures to clone.")
@@ -529,7 +531,7 @@ def build_fixture_console(page, app, open_patch):
         if not app.command_allowed("patch"):
             return
         try:
-            added = selection.clone(app.patch, chosen)
+            added = selection.clone(app.patch, chosen, copies)
         except ValueError as exc:
             messagebox.showerror("Clone fixtures", str(exc), parent=page)
             return
@@ -543,6 +545,13 @@ def build_fixture_console(page, app, open_patch):
         status_line.configure(text=f"Cloned {len(added)} fixture{'s' if len(added) != 1 else ''}: "
                                    + ", ".join(name for _s, name in added[:4]) + ("…" if len(added) > 4 else ""))
         refresh()
+
+    def ask_copies():
+        chosen = len(app.programmer_targets()) if app.programmer_selected.get() else 0
+        copies = simpledialog.askinteger("Clone fixtures", f"How many copies of {'this light' if chosen == 1 else f'these {chosen} lights'}? Each goes to "
+                                         "the next free address, dark until you use it.", initialvalue=1, minvalue=1, parent=page) if chosen else 1
+        if copies:
+            clone_selected(copies)
 
     def copy_from_first():
         chosen = list(app.programmer_targets()) if app.programmer_selected.get() else []
@@ -569,7 +578,7 @@ def build_fixture_console(page, app, open_patch):
 
     highlight_button.configure(command=toggle_highlight)
     export_button = ttk.Button(tools, text="Export", width=0, style="Compact.TButton")
-    for button in (ttk.Button(tools, text="Clone", width=0, style="Compact.TButton", command=clone_selected),
+    for button in (ttk.Button(tools, text="Clone", width=0, style="Compact.TButton", command=ask_copies),
                    ttk.Button(tools, text="Copy values", width=0, style="Compact.TButton",
                               command=copy_from_first),
                    highlight_button, export_button):
@@ -771,7 +780,7 @@ def build_fixture_console(page, app, open_patch):
     def refresh():
         nonlocal signature, inspected
         all_fixtures = app.patch.fixtures
-        available_groups = ("All", *sorted({f.group for f in all_fixtures.values()} - {"All"}))
+        available_groups = ("All", *(g for g in all_groups(all_fixtures.values()) if g != "All"))
         if tuple(entries["Group"].cget("values")) != available_groups[1:]:
             set_options(entries["Group"], values=available_groups[1:])
         layer_names = tuple(sorted({MAIN_STAGE, *getattr(app, "stage_layers", {}).values()}))
@@ -802,7 +811,7 @@ def build_fixture_console(page, app, open_patch):
         records = [(ids[name], name, model_of(name), f.universe, f"{f.address:03}", f.footprint, f.group,
                     statuses.get(name, "Patched"))
                    for name, f in all_fixtures.items()
-                   if groups.get() in ("All", f.group) and kind.get() in ("All", types[name])
+                   if (groups.get() == "All" or inside(f.group, groups.get())) and kind.get() in ("All", types[name])
                    and needle in f"{ids[name]} {name} {f.group} {layers.get(name, MAIN_STAGE)}".casefold()]
         paging["records"] = records
         size = max(1, paging["size"])

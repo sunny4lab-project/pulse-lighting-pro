@@ -13,7 +13,8 @@ from fixture_catalog import Entry, entry_from_item, rank, search
 
 GOOD, WARN, MUTED, BAD = "#3ddc97", "#f5b84b", "#8b9bb4", "#ff6b6b"
 FUNCTION_CHOICES = ("Dimmer", "DimmerFine", "Pan", "PanFine", "Tilt", "TiltFine", "MovementSpeed", "Red", "Green",
-                    "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow", "Lime", "ColorWheel",
+                    "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow", "Lime", "Emitter Warm white", "Emitter Cool white",
+                    "Emitter Indigo", "ColorWheel",
                     "Color macro", "Strobe", "Shutter", "Zoom", "Focus", "Gobo", "GoboRotation", "Prism",
                     "Auto program", "Program speed", "Sound control", "Reset", "Control", "No function")
 from profile_library import REPEATABLE, collect_profile  # noqa: E402  (re-exported for the editor)

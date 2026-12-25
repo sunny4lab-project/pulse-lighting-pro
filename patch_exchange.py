@@ -1,4 +1,5 @@
 """Offline fixture patch exchange. Every applied migration is simulation-only."""
+import capacity
 import csv
 import io
 import json
@@ -61,7 +62,7 @@ def read_patch(path, profiles):
             name = _label(row.get("name"), "fixture name")
             if name in fixtures:
                 raise ValueError(f"Duplicate fixture {name}")
-            universe = _integer(row.get("universe"), "Universe", 256)
+            universe = _integer(row.get("universe"), "Universe", capacity.UNIVERSES)
             address = _integer(row.get("address"), "Address", 512)
             group = _label(row.get("group") or "All", "group")
             model = _label(row.get("profile") or name, "profile name")

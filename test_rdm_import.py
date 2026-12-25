@@ -124,7 +124,7 @@ class ConflictTests(unittest.TestCase):
         self.assertTrue(rows[0].ready)
 
     def test_universe_is_validated(self):
-        for universe in (0, 257, "8"):
+        for universe in (0, 64000, "8"):
             with self.assertRaises(ValueError):
                 review(EnterprisePatch(), RIG, universe, [])
 

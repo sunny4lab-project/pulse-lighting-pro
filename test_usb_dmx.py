@@ -500,7 +500,7 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual(self.widgets["COM5"].writes, [])
 
     def test_store_ignores_bad_records(self):
-        self.store.path.write_text('{"assignments": {"1": {"key": "case:1"}, "x": {}, "999": {"key": "k"}}}')
+        self.store.path.write_text('{"assignments": {"1": {"key": "case:1"}, "x": {}, "64000": {"key": "k"}}}')
         self.assertEqual(self.store.load(), {1: {"key": "case:1", "driver": ""}})
 
 

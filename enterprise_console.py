@@ -1,3 +1,4 @@
+from group_paths import all_groups, master_of
 import sqlite3
 import tkinter as tk
 import fluid_text
@@ -727,7 +728,7 @@ class EnterpriseConsole(FullStudio):
         try: self.flashes.add((self.bank.get(),i))
         except tk.TclError: pass
     def refresh_groups(self):
-        choices=["All"]+sorted({f.group for f in self.patch.fixtures.values()}-{"All"})
+        choices=["All"]+[g for g in all_groups(self.patch.fixtures.values()) if g!="All"]
         if tuple(choices)!=tuple(self.groups.cget("values")):
             self.groups.configure(values=choices)
         if self.target.get() not in choices:
@@ -1958,7 +1959,7 @@ class EnterpriseConsole(FullStudio):
             fixture_key=tuple((f.name,f.group,tuple(self.patch.levels[f.name].items()),mixed[f.name],
                                self.positions.get(f.name),self.mounts.get(f.name),
                                self.stage_calibrations.get(f.name),self.stage_optics.get(f.name),
-                               self.group_masters.get(f.group)) for f in fixtures)
+                               master_of(self.group_masters,f.group)) for f in fixtures)
             key=(w,h,view,gpu is not None,self.stage_screen_image,grid,self.stage_dims,camera,hidden,room,beams,self.inspected_fixture,total,universes,
                  self.patch.blackout,master,look,self.director.mode,self.director_group.get(),fixture_key,physical)
             if key==self.stage_render_key and not (gpu is not None and self.gpu_needs_settle(c)):
@@ -1994,7 +1995,7 @@ class EnterpriseConsole(FullStudio):
             if physical is None:
                 values,level,_=resolved[f.name]
                 if look is not None and self.director_group.get() in ("All preview groups",f.group):
-                    scale=master*self.group_masters.get(f.group,100)/10000
+                    scale=master*master_of(self.group_masters,f.group)/10000
                     values,level=preview_overlay(values,level,look,self.director.mode,scale=scale)
                     if self.patch.blackout:
                         level=0

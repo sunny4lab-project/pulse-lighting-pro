@@ -26,6 +26,7 @@ releasing blackout restores levels at once. Stop output closes the interface.
 """
 import output_scheduling
 import re
+import threading
 import time
 import tkinter as tk
 
@@ -299,6 +300,9 @@ class LiveOutput:
         self.interrupted = ""
         self.reconnects = 0
         self._watch_job = None
+        # True: one interface that fails does not stop the others (with one interface nothing changes).
+        self.independent = getattr(app, "operator_preferences", {}).get("independent_lines", True)
+        self._recovering, self._normal_message = None, ""
 
     @property
     def running(self):
@@ -373,7 +377,7 @@ class LiveOutput:
             if hardware is not None and hasattr(hardware, "release_for_output"):
                 # Hardware Manager lets go of the interface ports this output is about to own.
                 hardware.release_for_output({r["port"] for r in installation.routes.values() if "port" in r})
-            session = InstallationOutput(installation, watchdog=self.watchdog)
+            session = InstallationOutput(installation, watchdog=self.watchdog, independent=self.independent)
             session.arm(confirm_simulated=True)        # arms in blackout: the home frame
         except ServiceHoldNeeded as exc:
             self.pending_holds = exc.needed
@@ -383,6 +387,7 @@ class LiveOutput:
             self.message = f"Output not started: {exc}"
             return False
         self.pending_holds = []
+        self._normal_message = ""
         self.installation, self.config, self.session = installation, config, session
         if config.get("automatic"):
             from installation_store import load_remembered, remember
@@ -422,6 +427,7 @@ class LiveOutput:
 
     def _release(self):
         try:
+            self.session.release_lines()
             self.session.release_blackout(confirm_simulated=True)
         except RuntimeError as exc:
             self.fail(str(exc))
@@ -453,22 +459,85 @@ class LiveOutput:
         try:
             if self.session.fault:
                 raise RuntimeError(self.session.fault)
-            if Installation.patch_signature(app.patch) != self.installation.signature \
-                    or app.patch is not self.installation.patch:
+            began = time.perf_counter()
+            self._beats = getattr(self, "_beats", 0) + 1
+            if not self.installation.unchanged(app.patch) or app.patch.simulation_only or (
+                    self._beats % 25 == 0 and Installation.patch_signature(app.patch) != self.installation.signature):
                 self.restart()                         # patch edited while live: rebuild, no prompt
                 return
             if app.patch.blackout and not self.session._blackout_latched:
                 self.session.blackout()
             elif not app.patch.blackout and self.session._blackout_latched:
                 self._release()
-            self.session.submit(self.installation.snapshot(app, clamp=True))
-            self._beats = getattr(self, "_beats", 0) + 1
+            self.session.submit_frames(self.installation.frames(app))
             if self._beats % 25 == 0:                  # about once a second: helper threads that started meanwhile
                 output_scheduling.steady_new_threads()
+                self._look_after_lines()
         except (OSError, ValueError, KeyError, RuntimeError, tk.TclError) as exc:
             self.fail(str(exc))
             return
-        self._job = app.r.after(self.interval_ms, self._tick)
+        # The next values are due 40 ms after these began, not after they were ready; the window always gets its turn.
+        used = (time.perf_counter() - began) * 1000
+        self._job = app.r.after(max(self.interval_ms // 4, round(self.interval_ms - used)), self._tick)
+
+    def release_lines(self):
+        """The operator lets lines that came back follow the show again. Blackout itself is not touched."""
+        if self.session is not None:
+            self.session.release_lines()
+            self._say_lines()
+
+    def _look_after_lines(self):
+        """About once a second: try again to open what failed, in a thread of its own, so nothing waits for it."""
+        session = self.session
+        if self._recovering is not None and not self._recovering.is_alive():
+            self._recovering = None
+        lost = session.lost_lines()
+        if lost and self._recovering is None:
+            hardware = getattr(self.app, "hardware", None)
+            if hardware is not None and hasattr(hardware, "tick"):
+                try:
+                    hardware.tick()                    # rescans USB: the identity check is read-only
+                except (OSError, ValueError, RuntimeError):
+                    pass
+            self._recovering = threading.Thread(target=self._bring_back, args=(session, lost), daemon=True, name="Pulse line recovery")
+            self._recovering.start()
+        self._say_lines()
+
+    def _bring_back(self, session, lost):
+        hardware = getattr(self.app, "hardware", None)
+        try:
+            routes, _problems = hardware.routes() if hardware is not None else (self.installation.routes, {})
+        except (OSError, ValueError, RuntimeError):
+            return
+        for line in lost:
+            route = routes.get(str(line.universes[0]))
+            planned = self.installation.routes[str(line.universes[0])] if self.installation is not None else None
+            if route is None or planned is None or route.get("protocol") != planned["protocol"] \
+                    or route.get("case_serial") != planned.get("case_serial") or route.get("usb_serial") != planned.get("usb_serial") \
+                    or route.get("host") != planned.get("host"):
+                continue                               # still away, or another interface: only the one that was reviewed comes back
+            try:
+                if "port" in route and hasattr(hardware, "release_for_output"):
+                    hardware.release_for_output({route["port"]})       # Hardware Manager looked who it is; now output owns it
+                session.bring_back(line, route if line.handle is not None or "port" in route else None)
+                self.reconnects += 1
+            except (OSError, ValueError, KeyError, RuntimeError):
+                continue
+
+    def _say_lines(self):
+        session = self.session
+        lost, dark = session.lost_lines(), session.dark_lines()
+        words = []
+        if lost:
+            words.append(f"NOT SENDING: {', '.join(line.title for line in lost)} · trying again, the others go on")
+        if dark:
+            words.append(f"BACK, HELD DARK: {', '.join(line.title for line in dark)} · release it in Hardware, or press Blackout twice")
+        if words and not self._normal_message:
+            self._normal_message = self.message
+        if words:
+            self.message = " · ".join(words)
+        elif self._normal_message:
+            self.message, self._normal_message = self._normal_message, ""
 
     def restart(self):
         self._stop_session("Patch changed")

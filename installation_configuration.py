@@ -1,7 +1,7 @@
 """Enter reviewed physical routes and safety envelopes inside the console."""
 from tkinter import messagebox, simpledialog
 
-from fixture_pixels import COLOURS
+from fixture_pixels import emitters, is_colour
 from installation_output import TRANSMITTABLE_ATTRIBUTES
 from safe_frame import profile_for, review_dialog as review_safe_frame
 
@@ -85,9 +85,9 @@ def configure_installation(parent, patch, hardware=None):
         movement = {axis: bounds(axis) for axis in ("Pan", "Tilt") if axis in fixture.channels}
         guarded = {axis: bounds(axis) for axis in ("Shutter", "Strobe") if axis in fixture.channels}
         # Strobe can be chosen only when the fixture has one; its range is the reviewed strobe limit.
-        supported = sorted(TRANSMITTABLE_ATTRIBUTES.intersection(fixture.channels))
+        supported = sorted((TRANSMITTABLE_ATTRIBUTES.intersection(fixture.channels)) | set(emitters(fixture.channels)))
         own_dimmer = bool(fixture.channels.get("Dimmer"))
-        colours = [name for name in COLOURS if fixture.channels.get(name)]
+        colours = [name for name in fixture.channels if fixture.channels[name] and is_colour(name)]
         supported = [name for name in supported if fixture.channels[name]]
         attributes = [part.strip() for part in ask(
             "Physical attributes", f"{name}\nReviewed attributes to transmit, separated by commas.\nAvailable: {', '.join(supported)}",

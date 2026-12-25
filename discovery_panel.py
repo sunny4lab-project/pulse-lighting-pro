@@ -1,4 +1,5 @@
 """Operator review surface for the simulated Automatic Fixture Discovery workflow."""
+import capacity
 import tkinter as tk
 from tkinter import messagebox,ttk
 
@@ -54,7 +55,7 @@ def open_discovery(app,profiles):
     ttk.Entry(controls,textvariable=group,width=14).grid(row=0,column=1,sticky="w")
     universe=tk.IntVar(value=1)
     ttk.Label(controls,text="Universe").grid(row=0,column=2,sticky="e")
-    ttk.Spinbox(controls,textvariable=universe,from_=1,to=256,width=4).grid(row=0,column=3)
+    ttk.Spinbox(controls,textvariable=universe,from_=1,to=capacity.UNIVERSES,width=4).grid(row=0,column=3)
     rows={}
 
     def scan(sample_overlap=False):

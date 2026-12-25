@@ -60,6 +60,11 @@ def validate_profile(profile):
         if not isinstance(documentation,str) or not documentation.strip() or len(documentation)>256 or not documentation.isprintable():
             raise ValueError("Enter a printable manual or chart reference")
         result["documentation"]=documentation.strip()
+    if "kind" in profile:                                   # what sort of light the maker says it is; nothing depends on it
+        from capabilities import KINDS
+        if profile["kind"] not in KINDS:
+            raise ValueError(f"kind is one of {', '.join(KINDS)}")
+        result["kind"]=profile["kind"]
     if "rdm" in profile:
         rdm=profile["rdm"]
         if not isinstance(rdm,dict) or set(rdm)!={"manufacturer_id","model_id","personality"}:

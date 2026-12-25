@@ -1,4 +1,5 @@
 """Review RDM evidence and prepare an atomic simulation-only patch addition."""
+import capacity
 from dataclasses import dataclass
 
 from enttec_rdm import EnttecRdm, SimulatedWidget
@@ -66,8 +67,8 @@ def overlaps(rows):
 
 
 def plan_additions(patch,rows,selected,universe,group):
-    if type(universe) is not int or not 1<=universe<=256:
-        raise ValueError("Universe must be 1–256")
+    if not capacity.valid_universe(universe):
+        raise ValueError(capacity.universe_words())
     if not group or not group.strip() or len(group)>64 or not group.isprintable():
         raise ValueError("Enter a printable group name")
     if patch.fixtures and not patch.simulation_only:

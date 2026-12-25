@@ -3,28 +3,33 @@
 Setup > Patch > "+ Add lights": choose a profile (yours, the library, a maker's file, or one typed from the manual's DMX chart),
 say how many and where, and they join the show, dark and in blackout. Nothing is sent and nothing is asked on the cable.
 Two lights never share a channel. A profile you corrected yourself is never replaced by one from the library."""
+import capabilities
+import capacity
+import group_paths
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from patch_engine import Fixture
 
 GOOD, WARN = "#3ddc97", "#f5b84b"
-MOST = 128
 
 
 def plan(patch, profile, name, count, universe, address, group):
     """The fixtures asked for, one after another; a line that is full goes on at the next universe. ValueError says what is in the way."""
     name, group, size = " ".join(name.split()), " ".join(group.split()), profile["footprint"]
-    if not name or not group or not 1 <= count <= MOST:
-        raise ValueError(f"Give a name, a group and 1 to {MOST} lights")
+    if not name or not group or type(count) is not int or count < 1:
+        raise ValueError("Give a name, a group and how many lights")
+    group = group_paths.tidy(group)
     taken, made, number = set(patch.fixtures), [], 1
+    used = capacity.occupancy(patch.fixtures.values())
     for _ in range(count):
         if address + size - 1 > 512 and made:
             universe, address = universe + 1, 1
-        if not 1 <= universe <= 256 or address < 1 or address + size - 1 > 512:
-            raise ValueError(f"A light with {size} channels does not fit there. Universe is 1 to 256, first address 1 to {513 - size}")
-        hit = next((f for f in patch.fixtures.values() if f.universe == universe and address < f.address + f.footprint and f.address < address + size), None)
-        if hit:
+        if not capacity.valid_universe(universe) or address < 1 or address + size - 1 > 512:
+            raise ValueError(f"A light with {size} channels does not fit there. Universe is 1 to {capacity.UNIVERSES}, first address 1 to {513 - size}")
+        line = used.get(universe)
+        if line is not None and any(line[address - 1:address - 1 + size]):
+            hit = next(f for f in patch.fixtures.values() if f.universe == universe and address < f.address + f.footprint and f.address < address + size)
             raise ValueError(f"Universe {universe}, channels {address} to {address + size - 1}: {hit.name} is already there "
                              f"({hit.address} to {hit.address + hit.footprint - 1}). Two lights on the same channels would copy each other")
         label = name if count == 1 and name not in taken else None
@@ -61,14 +66,9 @@ def add(app, profile, fixtures):
         save_profile(profile)                              # Output takes the resting values of each channel from it
     if not app.patch.fixtures:
         app.patch.simulation_only = False
-    done = []
-    try:
-        for fixture in fixtures:
-            app.patch.add(fixture)
-            done.append(fixture.name)
-    except ValueError:
-        app.patch.remove(done)
-        raise
+    fixtures = list(fixtures)
+    app.patch.add_many(fixtures)                           # all or none
+    done = [fixture.name for fixture in fixtures]
     _after_patch_change(app, done)
     return done
 
@@ -172,7 +172,8 @@ class AddLights:
         except ValueError as error:
             self.tell(str(error) + ".")
             return
-        dimmer = "" if self.entry().profile["channels"]["Dimmer"] else " It has no dimmer channel: Pulse dims its colours."
+        profile = self.entry().profile
+        dimmer = " " + capabilities.sentence(profile["channels"], profile.get("kind"))
         self.tell(f"Set each light's own menu to {self.entry().footprint} channels and to its address: "
                   + ", ".join(f"{f.name} = {f.address}" + (f" on universe {f.universe}" if f.universe != 1 else "") for f in made[:10])
                   + (" …" if len(made) > 10 else ".") + dimmer, GOOD)

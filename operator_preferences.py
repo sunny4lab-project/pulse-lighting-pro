@@ -39,6 +39,8 @@ def validate_preferences(values):
         result["sidebar_collapsed"]=values["sidebar_collapsed"]
     if type(values.get("compact_navigation")) is bool:
         result["compact_navigation"]=values["compact_navigation"]
+    if type(values.get("independent_lines")) is bool:         # one interface that fails does not stop the others
+        result["independent_lines"]=values["independent_lines"]
     if type(values.get("auto_rdm_discovery")) is bool:
         result["auto_rdm_discovery"]=values["auto_rdm_discovery"]
     # Workspace layout (Figma 80:1358 / 80:1036 / 80:1485 shells): last mode, page and setup step,

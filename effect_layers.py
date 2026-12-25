@@ -24,6 +24,7 @@ Parameters
 Start, stop and bypass fade over FADE seconds; depth, spread, phase and offset glide to new values
 over the same time, so live edits never jump. Pause freezes the phase and holds the look.
 """
+from group_paths import inside
 import colorsys
 import itertools
 import math
@@ -45,6 +46,7 @@ GROUPINGS = ("Sequential", "Odd/Even", "Mirror")
 STATES = ("running", "paused", "stopped")
 MOVEMENT_ATTRIBUTES = ("Pan", "Tilt")
 COLOUR_ATTRIBUTES = ("Red", "Green", "Blue")
+COLOUR_SET = frozenset(COLOUR_ATTRIBUTES)
 LIMITS = {"rate": (0.0, 10.0), "depth": (0.0, 100.0), "phase": (0.0, 360.0), "spread": (0.0, 720.0),
           "offset": (0.0, 360.0)}
 GLIDE = ("depth", "spread", "phase", "offset")
@@ -346,13 +348,27 @@ class EffectEngine:
         return any(layer.amount > 0 or (layer.state == "running" and not layer.bypass) for layer in self.layers)
 
     def targets_of(self, layer, patch):
+        """The lights of a layer, in order. Kept until the patch or the layer's choice changes: sorting thousands takes time."""
+        held, names = getattr(self, "_targets", (None, {}))
+        fixtures = list(patch.fixtures.values())
+        if held != fixtures:                                 # the same objects compare at once
+            held, names = fixtures, {}
+            self._targets = held, names
+        key = (layer.source, layer.kind, layer.group, tuple(layer.targets))
+        if key not in names:
+            if len(names) > 200:
+                names.clear()
+            names[key] = self._find_targets(layer, patch)
+        return names[key]
+
+    def _find_targets(self, layer, patch):
         if layer.source == "programmer" and not layer.targets and not layer.group:
             needs = MOVEMENT_ATTRIBUTES if layer.kind == "movement" else \
                 COLOUR_ATTRIBUTES if layer.kind == "colour" else ()
             names = [n for n, f in patch.fixtures.items() if all(a in f.channels for a in needs)]
             return sorted(names, key=lambda n: (patch.fixtures[n].universe, patch.fixtures[n].address, n))
         if layer.group:
-            names = [n for n, f in patch.fixtures.items() if f.group == layer.group]
+            names = [n for n, f in patch.fixtures.items() if inside(f.group, layer.group)]
             return sorted(names, key=lambda n: (patch.fixtures[n].universe, patch.fixtures[n].address, n))
         return [name for name in layer.targets if name in patch.fixtures]
 
@@ -416,16 +432,17 @@ def apply(values, level, entry, offset_axis):
     fixture has are touched; ``offset_axis`` is lighting_state's coarse/fine-aware offset."""
     changed = set()
     dx, dy = entry["move"]
-    if (dx or dy) and set(MOVEMENT_ATTRIBUTES) <= values.keys():
+    if (dx or dy) and "Pan" in values and "Tilt" in values:
         offset_axis(values, "Pan", round(dx))
         offset_axis(values, "Tilt", round(dy))
         changed |= {"Pan", "Tilt", "PanFine", "TiltFine"} & values.keys()
-    if entry["colour"] and set(COLOUR_ATTRIBUTES) <= values.keys():
-        rgb = [values[key] for key in COLOUR_ATTRIBUTES]
-        for target, weight in entry["colour"]:
-            rgb = [current + (goal - current) * weight for current, goal in zip(rgb, target)]
-        values.update({key: max(0, min(255, round(v))) for key, v in zip(COLOUR_ATTRIBUTES, rgb)})
-        changed |= set(COLOUR_ATTRIBUTES)
+    if entry["colour"] and "Red" in values and "Green" in values and "Blue" in values:
+        red, green, blue = values["Red"], values["Green"], values["Blue"]
+        for (r, g, b), weight in entry["colour"]:
+            red, green, blue = red + (r - red) * weight, green + (g - green) * weight, blue + (b - blue) * weight
+        for key, v in (("Red", round(red)), ("Green", round(green)), ("Blue", round(blue))):
+            values[key] = 0 if v < 0 else 255 if v > 255 else v
+        changed |= COLOUR_SET
     if entry["factor"] != 1.0:
         level = level * entry["factor"]
         changed.add("Dimmer")

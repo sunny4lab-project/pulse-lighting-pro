@@ -11,6 +11,9 @@ Where the whole bar and a segment are both set, the brighter one wins, colour by
 import re
 
 COLOURS = ("Red", "Green", "Blue", "White", "Amber", "UV", "Cyan", "Magenta", "Yellow", "Lime")
+# Any other lamp colour a manual names: "Emitter Warm white", "Emitter Indigo" ... It is light, so it goes dark with a calculated
+# dimmer and in blackout, rests at 0, and has a knob of its own. No other name is ever taken for one.
+EMITTER = re.compile(r"^Emitter [^\s].{0,39}$")
 PIXEL = re.compile(r"^Pixel ([1-9]\d{0,2}) (Dimmer|" + "|".join(COLOURS) + ")$")
 CALCULATED = 0
 MOST_PIXELS = 170                      # RGB segments in one universe
@@ -18,6 +21,16 @@ _layouts = {}
 
 
 SEGMENTS = True             # False in the production candidate: there a bar is one light, and a "Pixel 3 Red" channel is only a name
+
+
+def is_colour(name):
+    """Is this channel a lamp colour: one of the usual ones, or one named in the profile as an emitter?"""
+    return name in COLOURS or EMITTER.match(name) is not None
+
+
+def emitters(channels):
+    """The named emitters among these channels, in the order of the chart."""
+    return sorted((name for name in channels if name[:8] == "Emitter " and EMITTER.match(name)), key=lambda name: channels[name])
 
 
 def pixel_name(number, part):
@@ -45,7 +58,7 @@ def layout(channels):
     found = None
     if pixels or dimmer or colours:
         found = {"pixels": sorted(pixels.items()), "dimmer": dimmer, "colours": colours,
-                 "real": tuple(c for c in COLOURS if channels.get(c, CALCULATED) != CALCULATED)}
+                 "real": (*(c for c in COLOURS if channels.get(c, CALCULATED) != CALCULATED), *(c for c in emitters(channels) if channels[c] != CALCULATED))}
     if len(_layouts) > 20000:
         _layouts.clear()
     _layouts[key] = (channels, len(channels), found)
@@ -70,7 +83,7 @@ def check_channels(channels, footprint):
     if not calculated and not found:
         return
     pixels = found["pixels"] if found else []
-    lit = {part for _n, parts in pixels for part in parts} | {c for c in COLOURS if channels.get(c, CALCULATED) != CALCULATED}
+    lit = {part for _n, parts in pixels for part in parts} | {c for c in channels if is_colour(c) and channels[c] != CALCULATED}
     if calculated - {"Dimmer", *COLOURS}:
         raise ValueError(f"Only a dimmer or a colour can be calculated, not {sorted(calculated - {'Dimmer', *COLOURS})[0]}")
     if "Dimmer" in calculated and not lit:
@@ -84,7 +97,7 @@ def complete(channels):
     """The map with the calculated channels it needs: a dimmer, and whole-bar colours for a bar that has only segments."""
     result = dict(channels)
     parts = {match.group(2) for match in map(PIXEL.match, channels) if match} if SEGMENTS else set()
-    if "Dimmer" not in result and (parts or set(COLOURS) & set(result)):
+    if "Dimmer" not in result and (parts or any(map(is_colour, result))):
         result["Dimmer"] = CALCULATED
     for colour in COLOURS:
         if colour in parts and colour not in result:

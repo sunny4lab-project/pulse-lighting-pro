@@ -1,5 +1,6 @@
 """Locally authorized, explicitly armed output for a documented installation."""
 import time
+from threading import Lock
 from ipaddress import IPv4Address
 from socket import AF_INET, SOCK_DGRAM, socket
 
@@ -14,7 +15,7 @@ TRANSMITTABLE_ATTRIBUTES = MANUAL_ATTRIBUTES | {"Strobe"} | set(fixture_pixels.C
 
 def transmittable(name,channels):
     """May this channel be sent? Only documented functions and segments; never one that is calculated, or has another name."""
-    return channels.get(name,0)!=0 and (name in TRANSMITTABLE_ATTRIBUTES or fixture_pixels.may_send(name,channels))
+    return channels.get(name,0)!=0 and (name in TRANSMITTABLE_ATTRIBUTES or fixture_pixels.is_colour(name) or fixture_pixels.may_send(name,channels))
 from hardware_drivers import USB_DRIVERS
 from output_transport import RoutedOutput
 from playback_mix import mix_levels
@@ -64,7 +65,7 @@ class Installation:
                 raise ValueError(f"{entry.name}: the safe frame needs one value per slot")
             check_review(record.get("safe_review"),list(entry.safe_slots),entry.name)
             if calculated:                      # no dimmer to hold at zero: every colour must rest at zero instead
-                lit=[key for key,offset in channels.items() if offset and (key in fixture_pixels.COLOURS or fixture_pixels.may_send(key,channels))]
+                lit=[key for key,offset in channels.items() if offset and (fixture_pixels.is_colour(key) or fixture_pixels.may_send(key,channels))]
                 if any(entry.safe_slots[channels[key]-1] for key in lit):
                     raise ValueError("Every safe frame must have its colours at zero")
                 if set(lit)-set(ranges):
@@ -83,9 +84,11 @@ class Installation:
                         any(type(n) is not int for n in bounds) or bounds[0]>bounds[1]):
                     raise ValueError("Enter explicit bounds for transmitted attributes")
                 for value in bounds:
-                    self.plan.encode({name:{channel:value}})
+                    self.plan.check(name,channel,value)
         self.composed={name for name in self.allowed if fixture_pixels.layout(patch.fixtures[name].channels) is not None}
         self.signature=self.patch_signature(patch)
+        self._held=(list(patch.fixtures),list(patch.fixtures.values()))
+        self._writers=self._compile()
         self.routes=config["routes"]
         universes=set(self.plan.safe_frames())
         if set(self.routes)!={str(universe) for universe in universes}:
@@ -103,6 +106,63 @@ class Installation:
                 raise ValueError("Unknown output protocol")
         if len(usb_ports)!=len(set(usb_ports)):
             raise ValueError("A single-port USB interface cannot be assigned to multiple universes")
+
+    def unchanged(self,patch):
+        """Quick look, for every frame: the same fixtures as reviewed? (A changed fixture is always a new object.)"""
+        return patch is self.patch and list(patch.fixtures)==self._held[0] and list(patch.fixtures.values())==self._held[1]
+
+    def _compile(self):
+        """How each fixture's values become bytes, worked out once. See frames()."""
+        from operator import itemgetter
+        writers=[]
+        for name,ranges in self.allowed.items():
+            entry,channels=self.entries[name],self.patch.fixtures[name].channels
+            real={offset:key for key,offset in channels.items() if offset}
+            first,size,home=entry.address-1,entry.profile["footprint"],entry.safe_slots
+            wide={a for a in ("Pan","Tilt","Dimmer") if a+"Fine" in channels}
+            full=all(tuple(b)==(0,65535 if a in wide else 255) for a,b in ranges.items())
+            sent=set(ranges)|{a+"Fine" for a in ranges if a in wide}
+            keys=[real.get(slot) for slot in range(1,size+1)]
+            if full and size>1 and all(keys):               # every byte is a value as it is: copied in one step
+                rest=tuple((first+slot,home[slot]) for slot,key in enumerate(keys) if key not in sent)
+                dims=tuple(first+channels[k]-1 for k in ("Dimmer","DimmerFine") if channels.get(k) and k in sent)
+                writers.append((name,entry.universe,first,first+size,itemgetter(*keys),dims,rest,name in self.composed,channels))
+            else:
+                steps=tuple((a,first+channels[a]-1,first+channels[a+"Fine"]-1 if a in wide else None,*b) for a,b in ranges.items())
+                writers.append((name,entry.universe,None,None,None,None,steps,name in self.composed,channels))
+        return writers
+
+    def frames(self,app):
+        """plan.encode(self.snapshot(app, clamp=True)) without the steps between: the same bytes, several times faster.
+
+        Every value is kept inside the reviewed range, and channels without one keep their home value."""
+        from lighting_state import resolve_app
+        intensities=mix_levels(app.patch,app.cues,app.faders,app.flashes,app.group_masters,app.master.get())
+        elapsed=time.monotonic()-getattr(app,"effect_start",time.monotonic())
+        resolved=resolve_app(app,intensities,elapsed,names=self.allowed)
+        frames={u:bytearray(f) for u,f in self.plan.safe_frames().items()}
+        for name,universe,first,end,values_of,dims,rest,composed,channels in self._writers:
+            values,level,_changed=resolved[name]
+            if composed:
+                values=fixture_pixels.physical(values,level,channels)
+            frame=frames[universe]
+            if values_of is not None:
+                frame[first:end]=bytes(values_of(values))
+                for at in dims:
+                    frame[at]=level
+                for at,value in rest:
+                    frame[at]=value
+                continue
+            for attribute,at,fine,low,high in rest:
+                value=level if attribute=="Dimmer" else values[attribute]
+                if fine is not None:
+                    value=level*257 if attribute=="Dimmer" else value*256+values[attribute+"Fine"]
+                value=low if value<low else high if value>high else value
+                if fine is None:
+                    frame[at]=value
+                else:
+                    frame[at],frame[fine]=value>>8,value&255
+        return {u:bytes(f) for u,f in frames.items()}
 
     @staticmethod
     def patch_signature(patch):
@@ -146,8 +206,23 @@ class Installation:
         return result
 
 
+class Line:
+    """One way out: a USB interface with its universe, or a network node with all of its universes."""
+
+    def __init__(self, name, title, universes, writer, handle=None):
+        self.name, self.title, self.universes, self.writer, self.handle = name, title, tuple(universes), writer, handle
+        self.lost = ""                                      # why it is not sending now
+        self.dark = False                                   # back after a fault: the home frame until the operator releases it
+
+
 class InstallationOutput(SimulatedOutput):
-    def __init__(self,installation,watchdog=.5):
+    """Sends the frames to every line.
+
+    ``independent``: with two or more lines, one that fails is taken out and the others go on. It may come back with
+    ``bring_back``, and is then held at the home frame (dark) until ``release_lines``. Without it, or when the last line
+    fails, any failure stops the output in blackout, as it always did."""
+
+    def __init__(self,installation,watchdog=.5,independent=False):
         super().__init__(installation.plan,watchdog=watchdog)
         self.last_written_frames = {}
         self.route_protocols = sorted({route["protocol"] for route in installation.routes.values()})
@@ -155,6 +230,8 @@ class InstallationOutput(SimulatedOutput):
         self.ports=[]
         self.sock=None
         self.network=None
+        self.lines=[]
+        self._line_lock=Lock()
         routes={}
         try:
             for universe,route in installation.routes.items():
@@ -163,43 +240,100 @@ class InstallationOutput(SimulatedOutput):
                     writer, handle = driver.open(route, int(universe))
                     self.ports.append(handle)
                     self.usb[int(universe)] = writer
+                    self.lines.append(Line(f"U{universe}",f"{route['protocol']} (universe {universe})",(int(universe),),writer,handle))
                 else:
                     routes[int(universe)]=(route["protocol"],route["host"])
             if routes:
                 self.sock=socket(AF_INET,SOCK_DGRAM)
                 self.sock.settimeout(.05)
                 from network_dmx import persistent_cid
-                self.network=RoutedOutput(self.sock,routes,cid=persistent_cid() if any(
-                    protocol=="sACN" for protocol,_host in routes.values()) else None)
+                cid=persistent_cid() if any(protocol=="sACN" for protocol,_host in routes.values()) else None
+                nodes={}
+                for universe,target in routes.items():
+                    nodes.setdefault(target,{})[universe]=target
+                self.network=RoutedOutput(self.sock,routes,cid=cid)
+                for (protocol,host),mine in nodes.items():
+                    writer=RoutedOutput(self.sock,mine,cid=cid)
+                    writer.network=self.network.network         # one sender: one sequence for each universe
+                    self.lines.append(Line("Network" if len(nodes)==1 else f"{protocol} {host}",
+                                           f"{protocol} {host} ({len(mine)} universe{'s' if len(mine)!=1 else ''})",mine,writer))
         except BaseException:
             try:
                 self.close()
             except OSError:
                 pass
             raise
+        self.independent=bool(independent) and len(self.lines)>1
+        self._home=self.plan.safe_frames()
 
     def _emit(self,frames):
-        errors=[]
-        writers=[(f"U{u}",w) for u,w in self.usb.items()]+([("Network",self.network)] if self.network else [])
-        for route,writer in writers:
+        errors,sent=[],{}
+        for line in self.lines:
+            if line.lost:
+                continue
+            mine=self._home if line.dark else frames
             try:
-                writer.send(frames)
+                line.writer.send(mine)
             except OSError as exc:
                 errors.append(str(exc))
                 timing=getattr(self,"timing",None)
                 if timing is not None:
-                    timing.error(route,str(exc))
-        if errors:
+                    timing.error(line.name,str(exc))
+                if self.independent:
+                    line.lost=str(exc) or type(exc).__name__
+                continue
+            for universe in line.universes:
+                sent[universe]=mine[universe]
+        if errors and (not self.independent or not sent):
             raise OSError(" | ".join(errors))
-        self.last_written_frames = frames
+        if not sent:
+            raise OSError(" | ".join(line.lost for line in self.lines) or "No line is left")
+        self.last_written_frames = sent
         self.frames_sent+=1
+
+    # ----- lines that failed (called from outside the output thread) -----
+    def lost_lines(self):
+        return [line for line in self.lines if line.lost]
+
+    def dark_lines(self):
+        return [line for line in self.lines if line.dark and not line.lost]
+
+    def bring_back(self,line,route=None):
+        """Open a lost line again; OSError or ValueError when it is still away. It sends the home frame until released."""
+        with self._line_lock:
+            if self._stop.is_set() or not line.lost:
+                return
+            if line.handle is not None:
+                old,line.handle=line.handle,None
+                if old in self.ports:
+                    self.ports.remove(old)
+                try:
+                    old.close()                                 # its writer is not used while the line is lost
+                except OSError:
+                    pass
+            if route is not None:
+                writer,handle=USB_DRIVERS[route["protocol"]].open(route,line.universes[0])
+                if self._stop.is_set():                         # output was switched off meanwhile
+                    handle.close()
+                    return
+                self.ports.append(handle)
+                line.writer,line.handle=writer,handle
+                self.usb[line.universes[0]]=writer
+            line.dark=True                                      # before it counts as present: never lit by itself
+            line.lost=""
+
+    def release_lines(self):
+        """The operator's word: lines that came back follow the show again."""
+        for line in self.lines:
+            line.dark=False
 
     def close(self):
         try:
             super().close()
         finally:
             errors = []
-            handles = self.ports + ([self.sock] if self.sock else [])
+            with self._line_lock:
+                handles = self.ports + ([self.sock] if self.sock else [])
             for handle in handles:
                 try:
                     handle.close()

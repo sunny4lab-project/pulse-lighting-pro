@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from threading import Event, Lock, Thread
 import time
 
+from capacity import valid_universe
 from fixture_intelligence import validate_profile
 from network_preview import SimulatedReceivers
 from output_transport import RoutedOutput, enttec_packet
@@ -33,7 +34,7 @@ class OutputPlan:
             channels=profile["channels"]
             width=profile["footprint"]
             if (not item.name or item.name in self._fixtures or not item.group
-                    or type(item.universe) is not int or not 1<=item.universe<=256
+                    or not valid_universe(item.universe)
                     or type(item.address) is not int or not 1<=item.address<=513-width):
                 raise ValueError("Invalid fixture name, group, universe or address")
             if len(item.safe_slots)!=width or any(type(v) is not int or not 0<=v<=255 for v in item.safe_slots):
@@ -71,6 +72,15 @@ class OutputPlan:
 
     def safe_frames(self):
         return dict(self._safe)
+
+    def check(self, name, key, value):
+        """The same refusals as encode() for one value, without building any frame."""
+        _universe,_offset,channels,combined,limits,_group=self._fixtures[name]
+        if key not in channels or key in {axis+"Fine" for axis in combined} or type(value) is not int:
+            raise ValueError("Use a declared 8-bit or combined 16-bit fixture attribute")
+        low,high=limits.get(key,(0,65535 if key in combined else 255))
+        if not low<=value<=high:
+            raise ValueError(f"{key} outside the verified range")
 
     def encode(self, levels, group_masters=None):
         group_masters=group_masters or {}
@@ -130,7 +140,10 @@ class SimulatedOutput:
             self._thread.start()
 
     def submit(self,levels,group_masters=None):
-        frames=self.plan.encode(levels,group_masters)
+        self.submit_frames(self.plan.encode(levels,group_masters))
+
+    def submit_frames(self,frames):
+        """Frames for every universe of the plan, made by it (Installation.frames)."""
         with self._lock:
             if self._thread is None or self._stop.is_set() or self.fault:
                 raise RuntimeError("Simulation is not armed")

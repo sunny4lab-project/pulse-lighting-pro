@@ -19,7 +19,7 @@ def brightness(channels, address, frame):
     value = lambda offset: frame[address + offset - 2]
     if channels.get("Dimmer"):
         return max(value(channels[n]) for n in ("Dimmer", "DimmerFine") if channels.get(n))
-    found, segments = [value(channels[c]) for c in fp.COLOURS if channels.get(c)], {}
+    found, segments = [value(channels[c]) for c in channels if channels[c] and (fp.is_colour(c) if hasattr(fp, "is_colour") else c in fp.COLOURS)], {}
     for name, offset in channels.items():
         match = fp.PIXEL.match(name)
         if match and offset:

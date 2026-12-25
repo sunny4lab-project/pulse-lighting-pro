@@ -3,6 +3,7 @@
 Opened from the Hardware Manager, the Patch workspace and the Fixtures page. Uses
 the Hardware Manager's existing RDM results; it never sends RDM or DMX itself.
 """
+import capacity
 import json
 import time
 import tkinter as tk
@@ -93,7 +94,7 @@ def open_rdm_import(app, manager=None, device_key=None):
     source_box.grid(row=1, column=0, sticky="w", padx=(0, 12))
     ttk.Label(controls, text="Universe", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
     universe_var = tk.StringVar(value="1")
-    ttk.Spinbox(controls, from_=1, to=256, textvariable=universe_var, width=6,
+    ttk.Spinbox(controls, from_=1, to=capacity.UNIVERSES, textvariable=universe_var, width=6,
                 command=lambda: refresh()).grid(row=1, column=1, sticky="w", padx=(0, 12))
     ttk.Label(controls, text="Group", style="Muted.TLabel").grid(row=0, column=2, sticky="w")
     group_var = tk.StringVar(value="RDM")
@@ -154,7 +155,7 @@ def open_rdm_import(app, manager=None, device_key=None):
             value = int(universe_var.get())
         except (ValueError, tk.TclError):
             return None
-        return value if 1 <= value <= 256 else None
+        return value if capacity.valid_universe(value) else None
 
     def refresh():
         entry = state["sources"].get(source_var.get())
@@ -170,7 +171,7 @@ def open_rdm_import(app, manager=None, device_key=None):
                                       if assigned_universe else "This interface has no universe assigned yet"),
                                 foreground=MUTED if number == assigned_universe else WARN)
         if number is None:
-            summary.configure(text="Enter a universe from 1 to 256.")
+            summary.configure(text=capacity.universe_words() + ".")
             return
         try:
             rows = review(app.patch, device.rdm_responders, number, state["profiles"], state["assigned"])

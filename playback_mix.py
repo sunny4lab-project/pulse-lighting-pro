@@ -1,4 +1,6 @@
 """Preview-only intensity playback. Never sends DMX."""
+from group_paths import master_of
+
 def mix_levels(patch,cues,faders,flashes=(),group_masters=None,master=100,*,fixtures=None):
     group_masters=group_masters or {}
     if not 0<=master<=100 or any(not 0<=v<=100 for v in group_masters.values()) or any(not 0<=v<=100 for v in faders.values()):
@@ -16,5 +18,5 @@ def mix_levels(patch,cues,faders,flashes=(),group_masters=None,master=100,*,fixt
         for cue,amount in sources:
             intensity=cue.get(name,{}).get("Dimmer",0)
             level=max(level,round(intensity*amount/100))
-        result[name]=round(level*master*group_masters.get(fixture.group,100)/10000)
+        result[name]=round(level*master*master_of(group_masters,fixture.group)/10000)
     return result

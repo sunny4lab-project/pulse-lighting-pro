@@ -8,6 +8,7 @@ physical control (Installation Output) can use it.
 Pure logic, no GUI. Discovery itself is unchanged: rows come from the Hardware
 Manager's existing RDM responder results.
 """
+import capacity
 import hashlib
 import json
 from dataclasses import dataclass, field
@@ -77,8 +78,8 @@ def review(patch, responders, universe, profiles, assigned=None):
     ``assigned`` maps a responder key (see responder_key) to a profile the operator
     chose for that RDM model and personality in this import.
     """
-    if type(universe) is not int or not 1 <= universe <= 256:
-        raise ValueError("Universe must be 1–256")
+    if not capacity.valid_universe(universe):
+        raise ValueError(capacity.universe_words())
     profiles = [validate_profile(profile) for profile in profiles]
     assigned = assigned or {}
     imported = {record["uid"]: name for name, record in rdm_records(patch).items()}
@@ -145,8 +146,8 @@ def _mark_conflicts(patch, rows, universe):
 
 def plan_import(patch, rows, selected, universe, group):
     """Fixtures to add for the selected ready rows, validated against the whole patch."""
-    if type(universe) is not int or not 1 <= universe <= 256:
-        raise ValueError("Universe must be 1–256")
+    if not capacity.valid_universe(universe):
+        raise ValueError(capacity.universe_words())
     group = (group or "").strip()
     if not group or len(group) > 64 or not group.isprintable():
         raise ValueError("Enter a printable group name")
