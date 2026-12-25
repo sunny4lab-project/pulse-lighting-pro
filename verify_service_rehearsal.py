@@ -96,8 +96,10 @@ def dimmers(rig, app):
     """What the mock ENTTEC was last told for every dimmer of its universe."""
     frame = rig.hardware.widgets["mock-enttec"].last or bytes(512)
     first = min(f.universe for f in app.patch.fixtures.values())
-    return {n: frame[f.address + f.channels["Dimmer"] - 2] for n, f in app.patch.fixtures.items()
-            if f.universe == first and "Dimmer" in f.channels}
+    # A light without a dimmer channel is as bright as its brightest colour (or segment).
+    import fixture_pixels as fp
+    own = lambda f: [f.channels["Dimmer"]] if f.channels["Dimmer"] else [o for n, o in f.channels.items() if o and (n in fp.COLOURS or fp.is_segment(n))]
+    return {n: max(frame[f.address + offset - 2] for offset in own(f)) for n, f in app.patch.fixtures.items() if f.universe == first and "Dimmer" in f.channels}
 
 
 def main():
