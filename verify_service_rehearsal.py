@@ -25,16 +25,18 @@ reserves the computer; when other programs were busy, or the source is not a cle
 """
 import argparse
 import json
-import math
 import os
 import socket
 import struct
 import sys
 import tempfile
 import time
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+
+import rehearsal_measure as measure
 
 
 def osc(address, tags="", *values):
@@ -92,14 +94,9 @@ def load_real_show(rig, path):
     rig.start = start
 
 
-def dimmers(rig, app):
-    """What the mock ENTTEC was last told for every dimmer of its universe."""
-    frame = rig.hardware.widgets["mock-enttec"].last or bytes(512)
-    first = min(f.universe for f in app.patch.fixtures.values())
-    # A light without a dimmer channel is as bright as its brightest colour (or segment).
-    import fixture_pixels as fp
-    own = lambda f: [f.channels["Dimmer"]] if f.channels["Dimmer"] else [o for n, o in f.channels.items() if o and (n in fp.COLOURS or fp.is_segment(n))]
-    return {n: max(frame[f.address + offset - 2] for offset in own(f)) for n, f in app.patch.fixtures.items() if f.universe == first and "Dimmer" in f.channels}
+def light(rig, app):
+    """{light: brightness} from the last frame of every universe, USB and network, also for lights without a dimmer and for bars."""
+    return measure.light(app.patch.fixtures, measure.last_frames(rig))
 
 
 def main():
@@ -128,6 +125,7 @@ def rehearse(args, qualification):
     print(json.dumps({"source": source}), flush=True)
     import verify_hardware_output as vho
     import service_template as st
+    from output_stats import FrameTiming
     from show_recovery import save_snapshot
 
     if args.profiles:
@@ -160,9 +158,15 @@ def rehearse(args, qualification):
     port = app.osc_input.start(0)
     sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
+    write_errors = measure.WriteErrors(f"U{rig.universes[0]}", "USB device removed", lambda: rig.hardware.widgets["mock-enttec"].unplugged)
+    write_errors.listen(FrameTiming)
     rig.start()
     live = app.live_output
     session = live.session
+    write_errors.expected, write_errors.unexpected = 0, []
+    base = os.path.splitext(args.json)[0] if args.json else os.path.join(folder, "rehearsal")
+    here = [f for f in app.patch.fixtures.values() if f.universe == rig.universes[0]]
+    witness = measure.FrameWitness(rig.hardware.widgets["mock-enttec"], here, base + ".frames.bin")
     session.timing = type(session.timing)(session.interval)
     interval = session.interval
     watch = qualification.HostWatch()
@@ -179,14 +183,17 @@ def rehearse(args, qualification):
                 trace.append((round(time.monotonic() - began, 3), "LATE", round((timing._last - before) * 1000, 1)))
         timing.record = record
     state = {"step": 0, "last": time.perf_counter(), "stall": 0.0, "stall_minute": 0.0, "errors": [],
-             "counts": {}, "blackout_checks": 0, "blackout_failures": 0, "faults": []}
+             "counts": {}, "blackout_checks": 0, "blackout_failures": 0, "faults": [], "seen_lit": set(), "long_pauses": []}
     samples = []
-    began = time.monotonic()
+    began, started_at = time.monotonic(), time.time()
     end = began + args.minutes * 60
 
     def pulse():
         now = time.perf_counter()
         gap = now - state["last"]
+        if gap > .4 and len(state["long_pauses"]) < 200:     # to find the cause: when, and what was done before
+            state["long_pauses"].append({"at_s": round(time.monotonic() - began, 1), "ms": round(gap * 1000), "after": state.get("doing"),
+                                         "ms_in_action": state.get("doing_ms")})
         state["stall"] = max(state["stall"], gap)
         state["stall_minute"] = max(state["stall_minute"], gap)
         state["last"] = now
@@ -235,6 +242,7 @@ def rehearse(args, qualification):
             elif kind == "master":
                 app.master.set((100, 80, 100, 60)[step % 4])
             elif kind == "blackout":
+                state["seen_lit"].update(n for n, value in light(rig, app).items() if value)
                 app.set_black(True)
                 state["blackout_checks"] += 1
                 state["blackout_pending"] = True
@@ -247,8 +255,10 @@ def rehearse(args, qualification):
                         state["blackout_pending"] = False
                         return
                     try:
-                        if not (live.running and app.patch.blackout):
+                        lit = [n for n, value in light(rig, app).items() if value]
+                        if not (live.running and app.patch.blackout) or lit:
                             state["blackout_failures"] += 1
+                            state["errors"].append(f"blackout left light on {lit[:3]}")
                     finally:
                         app.set_black(False)
                         state["blackout_pending"] = False
@@ -267,13 +277,14 @@ def rehearse(args, qualification):
                 state["blackout_pending"] = True
 
                 def mid_fade():
+                    state["seen_lit"].update(n for n, value in light(rig, app).items() if value)
                     app.set_black(True)
                     state["blackout_checks"] += 1
                     state["counts"]["blackout_mid_fade"] = state["counts"].get("blackout_mid_fade", 0) + 1
                     root.after(250, after_blackout)
 
                 def after_blackout():
-                    lit = [n for n, value in dimmers(rig, app).items() if value]
+                    lit = [n for n, value in light(rig, app).items() if value]
                     if not live.running or not app.patch.blackout or lit:
                         state["blackout_failures"] += 1
                         state["errors"].append(f"blackout in a fade left light on {lit[:3]}")
@@ -287,6 +298,7 @@ def rehearse(args, qualification):
         except Exception as exc:
             state["errors"].append(f"{kind}: {exc}")
         state["counts"][kind] = state["counts"].get(kind, 0) + 1
+        state["doing"], state["doing_ms"] = f"{kind} (step {step})", round((time.perf_counter() - started) * 1000)
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), kind, round((time.perf_counter() - started) * 1000, 1)))
         if time.monotonic() < end:
@@ -342,8 +354,7 @@ def rehearse(args, qualification):
                 trace.append((round(time.monotonic() - began, 3), "fault", record["ok"]))
         root.after(1500, operator_during_fault)
         root.after(3000, check_unplugged)
-        if time.monotonic() + args.fault_every * 60 < end:
-            root.after(int(args.fault_every * 60000), fault)
+        plan_fault()
 
     def save():
         started = time.perf_counter()
@@ -351,14 +362,20 @@ def rehearse(args, qualification):
             app.save_show()
             save_snapshot(show, app.write_project, 5)
             state["counts"]["save"] = state["counts"].get("save", 0) + 1
+            state["doing"], state["doing_ms"] = "save", round((time.perf_counter() - started) * 1000)
         except Exception as exc:
             state["errors"].append(f"save: {exc}")
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), "save", round((time.perf_counter() - started) * 1000, 1)))
         if time.monotonic() < end:
             root.after(60000, save)
-    if args.fault_every > 0:
-        root.after(int(args.fault_every * 60000), fault)
+    planned = qualification.unplug_times(args.minutes, args.fault_every)
+    faults_requested = len(planned)
+
+    def plan_fault():
+        if planned:                                          # counted from the start, so that no delay adds up
+            root.after(max(1, round((began + planned.pop(0) * 60 - time.monotonic()) * 1000)), fault)
+    plan_fault()
 
     # Each reopen after a fault starts a new output session with its own counters: keep them all.
     sessions = [session]
@@ -369,15 +386,10 @@ def rehearse(args, qualification):
 
     def combined():
         note_session()
-        parts = [item.timing.summary() for item in sessions]
-        total = {"frames": sum(p["frames"] for p in parts), "late": sum(p["late"] for p in parts),
-                 "dropped": sum(p["dropped"] for p in parts), "write_errors": sum(p["write_errors"] for p in parts),
-                 "max_interval_ms": max(p["max_interval_ms"] for p in parts),
-                 "jitter_ms": max(p["jitter_ms"] for p in parts), "rate_hz": parts[-1]["rate_hz"],
-                 "sessions": len(parts)}
-        return total
+        return qualification.combine_sessions([item.timing.summary() for item in sessions])
 
-    def sample():
+    def reading():
+        witness.flush()
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), "sample", 0))
         timing = combined()
@@ -391,8 +403,13 @@ def rehearse(args, qualification):
                         "effects": len(app.effects.layers)})
         state["stall_minute"] = 0.0
         print(json.dumps(samples[-1]), flush=True)
-        if time.monotonic() < end:
-            root.after(60000, sample)
+
+    def callback_failed(kind, exc, trace_back):
+        """Anything that fails inside the window's own callbacks is an error of the run, not only a line in the log."""
+        state["errors"].append(f"callback: {kind.__name__}: {exc}")
+        traceback.print_exception(kind, exc, trace_back)
+    root.report_callback_exception = callback_failed
+    sample = qualification.keep_reading(root.after, reading, state["errors"], round(args.minutes))
 
     studio_pictures = [0]
 
@@ -416,22 +433,28 @@ def rehearse(args, qualification):
     root.after(10, pulse)
     root.after(500, act)
     root.after(60000, save)
-    root.after(1000, sample)
+    root.after(1, sample)
     cpu = rig.run(args.minutes * 60 + 2)
-    elapsed = (time.monotonic() - began) / 60
+    elapsed, ended_at = (time.monotonic() - began) / 60, time.time()
+    witness.flush()
     timing = combined()
-    first, last = samples[0], samples[-1]
+    nothing = {"memory_mb": None, "memory_kind": None, "widgets": None, "minute": None}
+    first, last = (samples[0], samples[-1]) if samples else (nothing, nothing)
     result = {
         "minutes": args.minutes, "fixtures": args.fixtures, "universes": len(rig.universes),
         "cpu_percent_mean": cpu, "frames": timing["frames"], "dmx_late": timing["late"],
         "dmx_dropped": timing["dropped"], "dmx_max_interval_ms": timing["max_interval_ms"],
         "dmx_jitter_ms": timing["jitter_ms"], "dmx_rate_hz": timing["rate_hz"],
         "output_sessions": timing["sessions"],
-        "write_errors": timing["write_errors"], "output_faults": state["faults"],
+        "write_errors": timing["write_errors"], "write_errors_expected": write_errors.expected,
+        "write_errors_unexpected": write_errors.unexpected[:50], "frame_interval_s": interval, "started_at": started_at, "ended_at": ended_at,
+        "process": os.getpid(), "long_pauses": state["long_pauses"], "processors": os.cpu_count(), "readings": len(samples), "readings_missed": sample.missed,
+        "lights_judged_in_blackout": len(light(rig, app)), "lights_never_seen_lit": sorted(set(light(rig, app)) - state["seen_lit"]),
+        "output_faults": state["faults"],
         "output_running_at_end": live.running, "tk_longest_stall_ms": round(state["stall"] * 1000, 1),
         "elapsed_minutes": round(elapsed, 2), "frames_due": int((elapsed * 60 - sum(f["window_s"] for f in fault_log)) / interval),
-        "faults_requested": math.ceil(args.minutes / args.fault_every) - 1 if args.fault_every > 0 else 0,
-        "memory_mb_start": first["memory_mb"], "memory_mb_end": last["memory_mb"], "memory_kind": first["memory_kind"],
+        "faults_requested": faults_requested,
+        "memory_mb_start": first["memory_mb"], "memory_mb_end": last["memory_mb"], "last_reading_minute": last["minute"], "memory_kind": first["memory_kind"],
         "source": source, "source_at_end": qualification.source(HERE),
         "widgets_start": first["widgets"], "widgets_end": last["widgets"],
         "blackout_checks": state["blackout_checks"], "blackout_failures": state["blackout_failures"],
