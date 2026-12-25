@@ -55,6 +55,16 @@ The first version of the reader was too sure ("Dimmer curve" was the dimmer, "Re
   pulse, random; forward, reverse, to and fro; mirrored; odd and even. Heads, bars and PARs in one effect form one line.
 - **Stage Studio** draws up to 12 beams for each bar and its suggested colour motion runs through the segments. A bar's length is not in a profile: it is drawn one metre wide.
 
+## One hour with a mixed rig (simulated)
+24 made-up lights on two lines: 8 moving heads, 4 bars of 8 segments, RGBA and RGBW PARs, front lights (`mixed_demo.py`). Commit `f23c046`; later commits
+changed knobs for amber and UV, chart reading and documents, not the output. Strict verdict **PASSED**.
+
+| Frames | Late / dropped | Longest gap | Unplugged | Blackout checks | Memory growth | Longest window pause |
+|---|---|---|---|---|---|---|
+| 89,866 | 0 / 0 | 42.9 ms | 4 of 4 recovered, dark until released | 120, 0 failed | 0.7 MB | 304 ms |
+
+Light development work went on beside it (other programs: 6 % of the computer on average, 14 % at most), so it is no isolated qualification.
+
 ## What is not there
 - Colour wheels and gobos are knobs from 0 to 255; pictures of the gobos are not shown. Frost and iris are never sent.
 - Effects use red, green and blue. White, amber and UV follow their own sliders.
