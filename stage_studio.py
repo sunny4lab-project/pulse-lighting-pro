@@ -799,7 +799,7 @@ class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
             if sketch:
                 notes.append(f"{sketch} lights have no place in this show yet: drawn in a row to look at only")
             if aim_unknown and pane.player:
-                notes.append(f"where {aim_unknown} heads point is not known: drawn straight ahead")
+                notes.append(f"where {aim_unknown} lights point is not known: drawn straight ahead")
             if notes and pane is self.panes[0]:
                 text = ". ".join(n[0].upper() + n[1:] for n in notes) + "."
                 c.create_text(pane.x + 11, pane.y + 11, anchor="nw", fill="#000000", text=text, width=max(120, pane.w - 24))
