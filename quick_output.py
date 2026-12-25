@@ -529,9 +529,9 @@ class LiveOutput:
         lost, dark = session.lost_lines(), session.dark_lines()
         words = []
         if lost:
-            words.append(f"NOT SENDING: {', '.join(line.title for line in lost)} · trying again, the others go on")
+            words.append(f"NOT SENDING: {lost[0].title if len(lost) == 1 else f'{len(lost)} lines'} · others go on")
         if dark:
-            words.append(f"BACK, HELD DARK: {', '.join(line.title for line in dark)} · release it in Hardware, or press Blackout twice")
+            words.append(f"HELD DARK: {dark[0].title if len(dark) == 1 else f'{len(dark)} lines'} · see Hardware")
         if words and not self._normal_message:
             self._normal_message = self.message
         if words:

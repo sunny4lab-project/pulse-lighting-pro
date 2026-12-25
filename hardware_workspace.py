@@ -97,7 +97,7 @@ def build_hardware_manager(page, app, *, manager=None):
     # Only while a line of several is away, or back and held dark.
     line_bar = wl_card(page)
     line_words = wl_label(line_bar, role="body", fg=M.muted, wraplength=700)
-    line_words.pack(side="left", padx=(0, 12))
+    line_words.pack(side="left", padx=(16, 12), pady=12)
     line_button = ttk.Button(line_bar, text="Release returned lines", style="Primary.Compact.TButton")
 
     def release_returned():
@@ -118,7 +118,7 @@ def build_hardware_manager(page, app, *, manager=None):
             "Not sending: " + ", ".join(l.title for l in lost) + ". Pulse tries again every second; the other lines go on." if lost else "",
             "Back and held dark: " + ", ".join(l.title for l in dark) + ". Its lights follow the show again when you release it." if dark else ""))))
         if dark and not line_button.winfo_manager():
-            line_button.pack(side="right")
+            line_button.pack(side="right", padx=(0, 12), pady=8)
         elif not dark and line_button.winfo_manager():
             line_button.pack_forget()
         if not line_bar.winfo_manager():

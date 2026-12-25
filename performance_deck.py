@@ -380,7 +380,11 @@ class PerformanceDeck:
         for widget in self.groups_grid.winfo_children():
             widget.destroy()
         self.group_rows = {}
-        groups = [g for g in self.app.groups.cget("values") if g and g != "All"][:6]
+        every = [g for g in self.app.groups.cget("values") if g and g != "All"]
+        rows = 6 if len(every) <= 6 else 5                       # more groups than rows: pages, in the sixth row
+        self.group_page = min(getattr(self, "group_page", 0), max(0, (len(every) - 1) // rows))
+        first = self.group_page * rows
+        groups = every[first:first + rows]
         if not groups:
             label(self.groups_grid, "No fixture groups in this show yet. Groups are made in Program › Fixtures.",
                   role="body", fg=M.muted, wraplength=px(380)).grid(row=0, column=0, sticky="w")
@@ -398,8 +402,19 @@ class PerformanceDeck:
                             pady=(0 if row == 0 else px(6), 0))
                 buttons.append(button)
             self.group_rows[group] = (level, buttons)
+        if len(every) > rows:
+            label(self.groups_grid, f"Groups {first + 1}–{first + len(groups)} of {len(every)}", role="secondary", fg=M.muted).grid(
+                row=rows, column=0, columnspan=2, sticky="w", pady=(px(6), 0))
+            for column, (text, step) in enumerate((("‹ Back", -1), ("More ›", 1))):
+                ttk.Button(self.groups_grid, text=text, style="Tight.Bar.TButton", command=lambda s=step: self.turn_groups(s)).grid(
+                    row=rows, column=2 + column, sticky="ew", padx=(px(6), 0), pady=(px(6), 0))
         self.groups_grid.columnconfigure(0, weight=1)
         self.paint_groups()
+
+    def turn_groups(self, step):
+        pages = max(1, -(-len([g for g in self.app.groups.cget("values") if g and g != "All"]) // 5))
+        self.group_page = (getattr(self, "group_page", 0) + step) % pages
+        self.build_groups()
 
     def paint_groups(self):
         for group, (level, _buttons) in self.group_rows.items():

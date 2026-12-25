@@ -365,6 +365,19 @@ class EngineTests(unittest.TestCase):
         lines[f"P{universes[1]}"].away = True
         self.assertRaises(OSError, old._emit, plan2.plan.safe_frames())
 
+    def test_every_group_can_be_reached_on_the_live_page(self):
+        app = self.app
+        deck = next(v for v in vars(app).values() if hasattr(v, "build_groups"))
+        app.patch.add_many(Fixture(f"L{n}", 1, n * 3 + 1, 3, dict(RGB), f"Group {n:02}") for n in range(13))
+        app.refresh_groups()
+        deck.group_page, seen = 0, []
+        for _ in range(3):
+            deck.build_groups()
+            seen += deck.group_rows
+            deck.turn_groups(1)
+        self.assertEqual(seen, [f"Group {n:02}" for n in range(13)])
+        self.assertEqual(deck.group_page, 0)
+
     def test_the_console_brings_a_line_back_by_itself_and_the_operator_releases_it(self):
         """The whole way: LiveOutput, its once-a-second look, Hardware's message and button."""
         import verify_hardware_output as v
