@@ -24,11 +24,19 @@ jobs:
       - name: A screen for Linux
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb && echo "RUN=xvfb-run -a -s '-screen 0 1920x1080x24'" >> "$GITHUB_ENV"
+      - name: Give the window tests a full-size screen
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Studio tests
         shell: bash
-        run: eval "$RUN python -X faulthandler -m unittest -v test_stage_studio"
+        run: eval "$RUN python run_tests.py test_stage_studio.py"
       - name: Picture process and recognition on drawn stages
+        if: always()
         shell: bash
         run: |
-          eval "$RUN python enterprise_console.py --studio-check"
-          python measure_recognition.py --first 100 --drawn 12
+          eval "$RUN python enterprise_console.py --studio-check" | tee check.txt; code=${PIPESTATUS[0]}
+          python measure_recognition.py --first 100 --drawn 12 | tee -a check.txt
+          echo "::notice title=picture process on $RUNNER_OS::$(sed ':a;N;$!ba;s/\r//g;s/%/%25/g;s/\n/%0A/g' check.txt 2>/dev/null || tr '\n' ' ' < check.txt)"
+          exit $code
