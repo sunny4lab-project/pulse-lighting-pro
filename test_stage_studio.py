@@ -1045,7 +1045,7 @@ class StudioWindowTests(unittest.TestCase):
         first["path"] = os.path.join(self.folder, "moved-away.png")      # the file is gone since the show was saved
         self.studio.select_photo(first)
         self.studio.panes[0].image = None
-        self.wait(lambda: "No such file" in self.studio.status.cget("text") or "read" in self.studio.status.cget("text"))
+        self.wait(lambda: "no longer where it was" in self.studio.status.cget("text"))
         self.studio.select_photo(None)
         self.studio.panes[0].image = None
         self.wait(lambda: self.studio.panes[0].image is not None)        # the 3D stage goes on

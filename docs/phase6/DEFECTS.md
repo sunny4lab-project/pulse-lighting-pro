@@ -12,7 +12,7 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 | 5 | Medium | "Edges and panels" names about as many false trusses as real ones | Remove them; or Claude |
 | 6 | Medium | Bright spots cannot find lamps that are off | Take the photo with the lamps on, or add them by hand |
 | 7 | Medium | Where a head points is unknown until it is calibrated or its zone is chosen. The picture says so | Zones, then calibration |
-| 8 | Medium | On Windows the window and the graphics drawing were not seen on a real PC. People cannot be blurred there, so the photo question says so | Test before use |
+| 8 | Medium | On Windows the 62 window tests run on GitHub's machine, which has no graphics chip, so the processor drew. Nobody saw it on a real PC. People cannot be blurred there, so the photo question says so | Test before use |
 | 9 | Medium | The console works harder while moving scenes play (18 % to 48 % of one core here). No DMX frame was late | Close the studio during a service |
 | 10 | Low | One number describes the lens. Fisheye photos stay bent | Stand further back |
 | 11 | Low | A rear or side photo must show all four corners of the stage floor | Raise the camera |
@@ -32,5 +32,6 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 | Automatic quality dropped too low while a view was being built | pictures |
 | "Only new brightness" did nothing at 100 % | `test_only_the_side_asked_for_is_made_again` |
 | Cut or squeezed keys at 150 and 200 % text, and a squeezed "Face height" box | measured at 100, 150, 200 % and 1280 x 680 |
+| A photo that was moved or deleted gave the computer's own error instead of advice (found on Windows) | `test_poor_photos_are_told_and_lost_ones_harm_nothing` |
 | Leaving the Photos step with an unmarked photo stopped the window with an error | `test_an_edited_scene_becomes_a_cue...` |
 | The window redrew 25 times a second even when nothing moved | `..._nothing_is_drawn_twice` |

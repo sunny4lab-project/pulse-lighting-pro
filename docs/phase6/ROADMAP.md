@@ -64,6 +64,7 @@ Two moving scenes side by side while DMX runs, 30 s each:
 | Longest pause of the window; unplug recoveries; blackout checks | 267 ms; 2 of 2; 20, 0 failed |
 
 Unit tests on this branch: 685 run, 0 failed, 46 skipped; the 62 studio tests also run with every optional package, 0 failed.
+GitHub runs the studio tests on Windows, Mac and Linux after every push; no installer is made there.
 `verify_stage_studio.py` repeats the check beside a live show. Windows graphics (Intel, AMD): written for OpenGL 3.3 and falls back to the processor, but
 **never run on such a computer**.
 

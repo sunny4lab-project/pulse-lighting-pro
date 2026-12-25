@@ -42,6 +42,8 @@ class Work:
         if bend:
             import photo_lens
             return self._keep((path, bend), photo_lens.straighten(self.photo(path), bend))
+        if not os.path.isfile(path):
+            raise ValueError(f"The photo “{os.path.basename(path)}” is no longer where it was. Put it back, or add it again.")
         if os.path.getsize(path) > LARGEST:
             raise ValueError("That file is larger than 40 MB")
         try:
