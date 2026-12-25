@@ -45,7 +45,7 @@ def _name_fit(entry, tokens, plain):
     telling = [t for t in _tokens(model) if t not in COMMON and (len(t) >= 3 or any(c.isdigit() for c in t))]
     model_fits = len(whole) >= 4 and whole in plain and bool(telling)
     share = sum(t in tokens for t in telling) / len(telling) if telling else 0.0
-    if maker_fits and model_fits:
+    if model_fits and (maker_fits or (maker_words and maker_words[0] in tokens)):       # "Chauvet" is enough for "Chauvet DJ"
         return STRONG, ["maker and model are on the label"]
     if model_fits and any(c.isdigit() for c in whole) and len(whole) >= 5:
         return POSSIBLE, ["the model is on the label, the maker is not"]
@@ -100,6 +100,8 @@ def identify(entries, evidence, limit=12):
         if f["entry"].origin == "yours" and f["entry"].profile.get("revision", 1) < newest[same(f["entry"])]:
             f["level"], f["score"] = POSSIBLE, f["score"] - 150
             f["why"].append(f"an earlier version: version {newest[same(f['entry'])]} corrected it")
+    if any(f["level"] in (CONFIRMED, STRONG) for f in found.values()) or any("the model is on the label" in " ".join(f["why"]) for f in found.values()):
+        found = {k: f for k, f in found.items() if "the maker and part of the model are on the label" not in f["why"]}       # the light itself was found
     result = sorted(found.values(), key=lambda f: (LEVELS.index(f["level"]), -f["score"], f["entry"].origin != "yours", f["entry"].title.casefold(),
                                                    f["entry"].footprint))
     # Several personalities of one model: without the light's own word it stays open which one is set.

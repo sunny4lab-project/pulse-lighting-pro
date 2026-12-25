@@ -273,6 +273,9 @@ class RecognitionTests(unittest.TestCase):
         self.assertEqual({f["entry"].footprint for f in both}, {9, 14})
         self.assertIn("Choose one", rec.summary(both))
         self.assertEqual(rec.identify(entries, {"text": "ACME ZAP-300", "footprint": 14})[0]["entry"].footprint, 14)
+        dj = Known("Acme DJ", "Zap 300", 9).entry
+        near = Known("Acme DJ", "Zap 200", 9).entry
+        self.assertEqual([(f["entry"], f["level"]) for f in rec.identify([near, dj], {"text": "Acme Zap 300"})], [(dj, rec.STRONG)])
         self.assertEqual(rec.identify(entries, {"text": "Nameless LED light"}), [])
         self.assertIn("not in the library", rec.summary([]))
 

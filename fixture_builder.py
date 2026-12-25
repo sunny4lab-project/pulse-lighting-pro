@@ -129,6 +129,7 @@ class FixtureBuilder(ClaudeHelp):
 
     def show_step(self, step):
         self.step = step
+        self.tell("")
         for number, button in self.step_buttons.items():
             button.configure(style="Active.Compact.TButton" if number == step else "Compact.TButton")
         self.card.title.configure(text=STEPS[step])
