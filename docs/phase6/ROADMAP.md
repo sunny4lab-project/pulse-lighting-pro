@@ -58,7 +58,13 @@ Two moving scenes side by side while DMX runs, 30 s each:
 | Longest pause of the window | 44 ms | 34 ms | 32 ms |
 | Late DMX frames | 0 | 0 | 0 |
 
-`verify_stage_studio.py` repeats this. Windows graphics (Intel, AMD): written for OpenGL 3.3 and falls back to the processor, but
+| Ten minutes of the service show, two scenes drawn at best quality throughout, interface unplugged twice | Result |
+|---|---|
+| Frames / late / dropped / longest gap | 14,916 / 0 / 0 / 44.0 ms |
+| Longest pause of the window; unplug recoveries; blackout checks | 267 ms; 2 of 2; 20, 0 failed |
+
+Unit tests on this branch: 685 run, 0 failed, 46 skipped; the 62 studio tests also run with every optional package, 0 failed.
+`verify_stage_studio.py` repeats the check beside a live show. Windows graphics (Intel, AMD): written for OpenGL 3.3 and falls back to the processor, but
 **never run on such a computer**.
 
 ## Recognition, on drawn stages only

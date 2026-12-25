@@ -1,6 +1,7 @@
 name: Pulse Lighting build
 on:
   push:
+    branches-ignore: ['phase6/**']   # experimental: tested by stage-studio.yml, never packaged as Pulse Lighting Pro
   pull_request:
   workflow_dispatch:
 jobs:
