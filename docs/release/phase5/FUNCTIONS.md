@@ -15,7 +15,7 @@ none exist for this candidate. A dash means no result of that kind.
 | USB DMX output | pass | - | pass | `verify_service_show` (every byte), rehearsal |
 | Art-Net and sACN output | pass | pass | - | `verify_live_show`, `test_network_dmx`, speed test |
 | One fixture, groups, group masters | pass | pass | pass | `verify_service_show`, `verify_live_show` |
-| RGB, RGBW and RGBA lights without a dimmer channel (Pulse dims the colours); amber and UV sent | pass | - | - | `test_calculated_dimmer`, mixed-installation check |
+| RGB, RGBW and RGBA lights without a dimmer channel (Pulse dims the colours) | pass | - | - | `test_calculated_dimmer`, mixed-installation check |
 | Red, green, blue, white mixing | pass | pass | pass, all 8 | same |
 | Pan, tilt (16 bit), dimmer | pass | pass | pass | same |
 | Zoom | pass | pass | pass, first head | same |

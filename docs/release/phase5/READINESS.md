@@ -50,7 +50,7 @@ pan, tilt, zoom, blackout on one head, groups, single heads and effects. Which f
 - Every head keeps its straight-ahead aim, because no real position was ever stored.
 
 ## What changed since 554a385
-- RGB, RGBW and RGBA lights **without a dimmer channel** work: Pulse dims their colours. Amber and UV are sent.
+- RGB, RGBW and RGBA lights **without a dimmer channel** work: Pulse dims their colours. Amber and UV can be sent, but have no knob yet.
 - **Setup › Patch › + Add lights**: lights that cannot be found over the cable can now be added by hand. Before, there was no way.
 - The rehearsal's verdict is strict, the run reserves the computer, and a run on a busy computer does not count.
 All in `DEFECTS.md`. What other lights can and cannot do: `MIXED_FIXTURES.md`.

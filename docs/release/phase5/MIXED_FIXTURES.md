@@ -4,12 +4,12 @@ For Saturday. Everything here is **simulated**; only the 8 moving heads were eve
 
 | Light | In this version |
 |---|---|
-| Moving heads: beam, wash, spot, hybrid | Dimmer, pan, tilt, zoom, colours. A colour wheel, gobo, prism or frost is held at its resting value and not driven |
+| Moving heads: beam, wash, spot, hybrid | Dimmer, pan, tilt, colours, zoom, focus, colour wheel, gobo, gobo rotation, prism, shutter. The wheels and gobos are plain values from 0 to 255 unless the profile names them. Frost and iris are never sent |
 | RGB and RGBW PARs and bars **with** a dimmer channel | Yes |
 | RGB, RGBW and RGBA PARs and bars **without** a dimmer channel | **Yes, new.** Pulse dims their colours |
-| Amber and UV | **Sent now.** Set them with their own sliders; colour buttons use red, green, blue and white only |
+| Amber and UV | They **stay dark**: this version can send them but has no knob for them. The light works with red, green, blue and white |
 | COB, front and theatrical lights with a dimmer | Yes |
-| Strobe | Only inside the range you confirm |
+| Strobe | Knob under **Fixtures › Attributes › Dimmer**. No suggested scene uses it. Warn people before you try it |
 | Bars with separately controlled segments | **As one light only.** Set the bar's menu to a mode with one shared colour (3, 4 or 5 channels are common). Segment effects are in the experimental version and are not for Sunday |
 | Reset, lamp and other service channels | Never driven |
 
