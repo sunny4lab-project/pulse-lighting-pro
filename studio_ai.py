@@ -68,7 +68,48 @@ def sent_size(width, height, max_edge=MAX_EDGE, max_tokens=MAX_TOKENS):
 # ----- on this Mac ------------------------------------------------------------------------------------------------------
 
 def people(picture):
-    """[{"left", "top", "right", "bottom", "confidence"}] of people in a Pillow picture, by Apple's Vision model."""
+    """[{"kind", "left", "top", "right", "bottom", "confidence"}] of people in a Pillow picture, by Apple's Vision model.
+
+    Asked for the whole picture and for enlarged, overlapping pieces: in a wide photo of a stage people are too small for it.
+    Even so it misses most of a crowd and people in the dark (measured on real photos), so it never decides alone what is
+    hidden before a photo is sent."""
+    found = []
+    for parts in (1, 2, 4):
+        w, h = picture.width / parts, picture.height / parts
+        for row in range(parts):
+            for column in range(parts):
+                left, top = max(0, int((column - .25) * w)), max(0, int((row - .25) * h))
+                piece = picture.crop((left, top, min(picture.width, int((column + 1.25) * w)), min(picture.height, int((row + 1.25) * h))))
+                k = max(1.0, 1400 / max(piece.size))
+                if k > 1:
+                    piece = piece.resize((int(piece.width * k), int(piece.height * k)))
+                for box in _people(piece):
+                    box = {**box, **{e: box[e] / k + (left if e in ("left", "right") else top) for e in ("left", "right", "top", "bottom")}}
+                    if all(b["kind"] != box["kind"] or _same(b, box) < .4 for b in found):
+                        found.append(box)
+    return found
+
+
+def _same(a, b):
+    from fixture_finder import overlap
+    return overlap(*([box[k] for k in ("left", "top", "right", "bottom")] for box in (a, b)))
+
+
+def hide_below(picture, row):
+    """Everything under ``row`` as broad patches of colour: no person can be told apart there."""
+    row = max(0, min(picture.height, int(row)))
+    if row >= picture.height - 1:
+        return picture
+    from PIL import Image
+    picture = picture.copy()
+    area = (0, row, picture.width, picture.height)
+    wide = 14
+    small = picture.crop(area).resize((wide, max(2, round(wide * (picture.height - row) / picture.width))), Image.BOX)
+    picture.paste(small.resize((picture.width, picture.height - row), Image.BICUBIC), area)
+    return picture
+
+
+def _people(picture):
     try:
         import Vision
         from Foundation import NSData

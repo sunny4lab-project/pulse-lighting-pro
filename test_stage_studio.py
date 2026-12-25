@@ -1099,11 +1099,46 @@ class StudioWindowTests(unittest.TestCase):
         with unittest.mock.patch.object(self.studio, "key", return_value=""):
             self.studio.find_with_claude()
             self.studio.suggest_with_claude()
-        with unittest.mock.patch.object(self.studio, "key", return_value="k"), \
-                unittest.mock.patch("stage_studio.messagebox.askyesno", return_value=False) as asked:
-            self.studio.find_with_claude()
-        asked.assert_called_once()
+        with unittest.mock.patch.object(self.studio, "key", return_value="k"):
+            self.studio.find_with_claude()                              # opens the check, sends nothing
+        self.root.update()
         self.assertFalse({"see", "scenes"} & set(sent))
+
+    def test_only_the_picture_the_operator_has_seen_is_sent(self):
+        import studio_photo_steps
+        asked, worker = [], self.studio.worker.ask
+
+        def ask(op, done, **settings):
+            asked.append((op, settings))
+            if op != "see":
+                worker(op, done, **settings)
+        self.studio.worker.ask = ask
+        check = studio_photo_steps.SendCheck(self.studio, "k")
+        check.send()                                                    # nothing shown yet: refused
+        self.assertNotIn("see", [op for op, _s in asked])
+        self.wait(lambda: check.shown is not None)
+        self.assertEqual(check.shown, 500)                              # the lower half is hidden from the start
+        check.share.set(.3)
+        check.later()
+        self.assertTrue(check.send_key.instate(["disabled"]))
+        check.send()
+        self.assertNotIn("see", [op for op, _s in asked])
+        self.wait(lambda: check.shown == 300)
+        check.send()
+        self.assertEqual([s["below"] for op, s in asked if op == "see"], [300])
+        other = studio_photo_steps.SendCheck(self.studio, "k")
+        self.wait(lambda: other.shown is not None)
+        other.cancel()
+        self.assertEqual([op for op, _s in asked].count("see"), 1)
+
+    def test_nothing_can_be_recognised_below_the_line(self):
+        import studio_ai
+        from PIL import Image
+        noise = Image.fromarray(np.random.default_rng(3).integers(0, 255, (400, 600, 3), "u1"))
+        hidden = np.asarray(studio_ai.hide_below(noise, 200), float)
+        self.assertLess(hidden[200:].std(), 12)
+        self.assertTrue((hidden[:200] == np.asarray(noise)[:200]).all())
+        self.assertIs(studio_ai.hide_below(noise, 400), noise)
 
 
 def tk_event(x, y):

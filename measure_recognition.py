@@ -94,7 +94,17 @@ def centred(item):
     return item
 
 
+def countable(found, truth):
+    """Finds without those in an "ignore" area (fixtures that cannot be counted there) unless they hit something marked."""
+    areas = [t["box"] for t in truth if t["kind"] == "ignore"]
+    real = [t for t in truth if t["kind"] != "ignore"]
+    inside = lambda f, b, more=0: b[0] - more <= f["x"] <= b[2] + more and b[1] - more <= f["y"] <= b[3] + more
+    return [f for f in found if not any(inside(f, b) for b in areas)
+            or any(family(t["kind"]) == family(f["kind"]) and inside(f, t["box"], 6) for t in real)]
+
+
 def add(table, finder, kind, found, truth, width):
+    found = countable([centred(f) for f in found], truth)
     result = score([centred(f) for f in found if family(f["kind"]) == kind], [t for t in truth if family(t["kind"]) == kind], .015 * width)
     row = table.setdefault((finder, kind), {"right": 0, "wrong": 0, "missed": 0})
     for key in row:
@@ -142,7 +152,10 @@ def main():
         for name in sorted(n for n in os.listdir(args.answers) if n.endswith(".answer.json")):
             base = os.path.join(args.answers, name[:-12])
             with open(base + ".truth.json", encoding="utf-8") as one, open(os.path.join(args.answers, name), encoding="utf-8") as two:
-                truth, answer = json.load(one), json.load(two)
+                    truth, answer = json.load(one), json.load(two)
+            for t in truth:
+                a, b, c, d = t["box"]
+                t.update(x=(a + c) / 2, y=(b + d) / 2, w=c - a, h=d - b)
             picture = Image.open(base + ".png")
             for kind in GROUPS:
                 add(table, "AI model", kind, answer["items"], truth, picture.width)

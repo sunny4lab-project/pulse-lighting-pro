@@ -1,6 +1,5 @@
 """Stage Studio, the steps about the stage itself: Photos, Find, Zones (Phase 6). Part of the window in stage_studio.py."""
 import os
-import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
@@ -28,6 +27,86 @@ ODD = {"document", "screenshot", "chart", "food", "animal", "vehicle", "outdoor"
 def short(name, most=14):
     """The end of a long fixture name: that is where lights of one model differ."""
     return name if len(name) <= most else "…" + name[1 - most:].strip()
+
+
+class SendCheck:
+    """Shows the exact picture that would go to Claude. The operator hides people in it, then sends it or not.
+
+    A model blurs the people it finds (on a Mac), but it misses many, above all in a crowd. So a line hides everything below
+    it, half way up at first, and only the operator says that the picture may go."""
+
+    def __init__(self, studio, key):
+        self.studio, self.key, self.photo, self.job, self.image, self.shown = studio, key, studio.photo, None, None, None
+        width, height = self.photo["size"]
+        scale = min(900 / width, 460 / height, 1.0)
+        self.w, self.h = max(40, round(width * scale)), max(40, round(height * scale))
+        window = self.window = tk.Toplevel(studio.window)
+        window.title("Look at the picture before it is sent")
+        window.transient(studio.window)
+        window.protocol("WM_DELETE_WINDOW", self.cancel)
+        body = ttk.Frame(window, padding=14)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="This picture would go to Anthropic over the internet", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(body, style="Muted.TLabel", wraplength=880, justify="left",
+                  text="Slide the line up until nobody can be recognised. Lights and trusses above it stay clear. No fixture names, addresses or "
+                       "show data are sent. The request is billed to your account.").pack(anchor="w", pady=(2, 8))
+        self.canvas = tk.Canvas(body, width=self.w, height=self.h, highlightthickness=0, background="#05090f")
+        self.canvas.pack()
+        self.words = ttk.Label(body, style="Muted.TLabel", wraplength=880, justify="left", text="Looking for people on this computer…")
+        self.words.pack(anchor="w", pady=(8, 2))
+        self.share = tk.DoubleVar(window, value=.5)
+        row = ttk.Frame(body)
+        row.pack(fill="x")
+        ttk.Label(row, text="Hide everything below").pack(side="left", padx=(0, 10))
+        ttk.Scale(row, from_=.1, to=1.0, variable=self.share, command=lambda _v: self.later()).pack(side="left", fill="x", expand=True)
+        row = ttk.Frame(body)
+        row.pack(fill="x", pady=(12, 0))
+        self.send_key = ttk.Button(row, text="Send this picture", style="Primary.Compact.TButton", command=self.send)
+        self.send_key.pack(side="right")
+        ttk.Button(row, text="Do not send", style="Compact.TButton", command=self.cancel).pack(side="right", padx=(0, 8))
+        self.send_key.state(["disabled"])
+        self.look()
+
+    def below(self):
+        return round(self.photo["size"][1] * self.share.get())
+
+    def later(self):
+        self.send_key.state(["disabled"])                          # only a picture that was shown may go
+        if self.job:
+            self.window.after_cancel(self.job)
+        self.job = self.window.after(150, self.look)
+
+    def look(self):
+        self.job, below = None, self.below()
+
+        def seen(head, body):
+            if not self.window.winfo_exists():
+                return
+            if "error" in head:
+                self.words.configure(text=head["error"])
+                return
+            self.image = tk.PhotoImage(master=self.window, data=b"P6 %d %d 255\n" % (self.w, self.h) + body, format="ppm")
+            self.canvas.delete("all")
+            self.canvas.create_image(0, 0, image=self.image, anchor="nw")
+            line = below / self.photo["size"][1] * self.h
+            self.canvas.create_line(0, line, self.w, line, fill="#f0b86e", width=2, dash=(6, 4))
+            self.words.configure(text="People cannot be found by a model on this computer: use the line." if head["hidden"] is None else
+                                 f"{head['hidden']} people were found and blurred by Apple's model on this Mac. It misses many, above all in a "
+                                 "crowd: look yourself.")
+            self.shown = below
+            if below == self.below():
+                self.send_key.state(["!disabled"])
+        self.studio.ask("preview", seen, path=self.photo["path"], bend=self.photo["bend"], below=below, width=self.w, height=self.h)
+
+    def send(self):
+        if self.shown != self.below() or self.studio.photo is not self.photo:
+            return
+        self.window.destroy()
+        self.studio.send_photo(self.key, self.shown)
+
+    def cancel(self):
+        self.window.destroy()
+        self.studio.tell("Nothing was sent.")
 
 
 class PhotoSteps:
@@ -217,7 +296,7 @@ class PhotoSteps:
         row = self.row()
         self.button(row, "Ask Claude…", self.find_with_claude)
         self.button(row, "Claude key…", self.enter_key)
-        self.note("AI model, online: lights, trusses, LED walls, stage edges, areas. Sends this photo only after you agree. "
+        self.note("AI model, online: lights, trusses, LED walls, stage edges, areas. You see the exact picture before it is sent. "
                   + self.service_words())
         row = self.row()
         self.button(row, "Find people", self.find_people)
@@ -436,13 +515,10 @@ class PhotoSteps:
         if not key:
             self.tell("Asking Claude needs an API key. Everything else works without one.")
             return
-        hiding = "People in it are blurred first by a model on this Mac; check the photo yourself, because it can miss someone." \
-            if sys.platform == "darwin" else "People in it CANNOT be hidden on this computer."
-        if not messagebox.askyesno("Send this photo?", f"Send “{self.photo['name']}” to Anthropic over the internet?\n\n{hiding}\n\nNo "
-                                   "fixture names, addresses or show data are sent. The request is billed to your account.",
-                                   default="no", parent=self.window):
-            return
+        SendCheck(self, key)
 
+    def send_photo(self, key, below):
+        """Called only by the Send key of SendCheck, with the picture the operator has just seen."""
         def done(head):
             self.library_names()
             items = []
@@ -450,9 +526,8 @@ class PhotoSteps:
                 match = match_library(item["model_guess"], self.library)
                 items.append(self.boxed(item["kind"], item, library=match[0][1] if match else ""))
             self.take_in(f"Claude ({head['model']})"[:60], items)
-            hidden = "" if head["hidden"] is None else f" {head['hidden']} people and faces were blurred first."
-            self.tell(f"{len(items)} items from {head['model']}. Percentages are the model's own estimate: check each one.{hidden}")
-        self.look_for("see", "Claude is looking at the photo…", done, key=key, without_hiding=sys.platform != "darwin")
+            self.tell(f"{len(items)} items from {head['model']}. Percentages are the model's own estimate: check each one.")
+        self.look_for("see", "Claude is looking at the photo…", done, key=key, below=below)
 
     def use_found(self):
         if self.stage is None:

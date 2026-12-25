@@ -32,6 +32,7 @@ def _receive(connection):
 class Work:
     def __init__(self):
         self.photos, self.views, self.gpu, self.gpu_said = {}, {}, None, ""
+        self.boxes = None                                  # people found in the last photo asked about
         self.step, self.took = None, None                  # for "Automatic": pixels skipped, and how long pictures take
 
     def photo(self, path, bend=0.0):
@@ -232,17 +233,30 @@ class Work:
         import studio_ai
         return {"people": studio_ai.people(self.photo(m["path"], m.get("bend", 0.0)))}, b""
 
+    def outgoing(self, m):
+        """(the picture as it would be sent, people blurred in it or None): what ``do_preview`` shows is what ``do_see`` sends."""
+        import studio_ai
+        picture = self.photo(m["path"], m.get("bend", 0.0))
+        key = m["path"], m.get("bend", 0.0)
+        if self.boxes is None or self.boxes[0] != key:
+            try:
+                self.boxes = key, studio_ai.people(picture)
+            except studio_ai.AIError:
+                self.boxes = key, None
+        boxes = self.boxes[1]
+        if boxes:
+            picture = studio_ai.hide(picture, boxes)
+        return studio_ai.hide_below(picture, m["below"]), None if boxes is None else sum(b["kind"] == "person" for b in boxes)
+
+    def do_preview(self, m, _body):
+        picture, hidden = self.outgoing(m)
+        return {"width": m["width"], "height": m["height"], "hidden": hidden}, picture.resize((m["width"], m["height"])).tobytes()
+
     def do_see(self, m, _body):
         import studio_ai
-        picture, hidden = self.photo(m["path"], m.get("bend", 0.0)), None
-        try:
-            boxes = studio_ai.people(picture)
-            picture, hidden = studio_ai.hide(picture, boxes), len(boxes)
-        except studio_ai.AIError:
-            if not m.get("without_hiding"):
-                raise studio_ai.AIError("People in the photo cannot be hidden on this computer, so it was not sent.") from None
+        picture, _hidden = self.outgoing(m)
         items, model = studio_ai.see(picture, m["key"], m.get("base_url"))
-        return {"items": items, "model": model, "hidden": hidden}, b""
+        return {"items": items, "model": model}, b""
 
     def do_scenes(self, m, _body):
         import studio_ai
