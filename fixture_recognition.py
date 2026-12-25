@@ -36,6 +36,26 @@ def facts(text):
     return {"footprints": sorted(set(sizes)), "watts": int(watts.group(1)) if watts else None}
 
 
+# What may follow a model on a label without making it another model.
+AFTER = re.compile(r"^((?:ac|dc)\d*v?|dmx\d*|led|leds|input|power|voltage|serial|sn|no|model|made|ip\d\d|\d+(?:w|v|hz|a|ma|kg|ch|channels?|k|mm)?|"
+                   r"moving|head|light|lights|par|bar|wash|spot|beam|with|and|the|in|for|of|by|max|input|output|channel|channels|mode|dimensions|weight|www|http\w*)$")
+
+
+def goes_on(model, text):
+    """The word on the label after the model that may make it another model ("Mega Bar 50RGB RC"), or ""."""
+    whole, tokens = _plain(model), _tokens(text)
+    for start in range(len(tokens)):
+        joined = ""
+        for end in range(start, len(tokens)):
+            joined += tokens[end]
+            if joined == whole:
+                following = tokens[end + 1] if end + 1 < len(tokens) else ""
+                return "" if not following or AFTER.match(following) else following
+            if not whole.startswith(joined):
+                break
+    return "" if whole not in _plain(text) else "?"                  # only a part of a longer word
+
+
 def _name_fit(entry, tokens, plain):
     """(level or None, reasons) for maker and model in some words."""
     maker, model = entry.profile["manufacturer"], entry.profile["model"]
@@ -82,6 +102,9 @@ def identify(entries, evidence, limit=12):
     if tokens:
         for entry in entries:
             level, why = _name_fit(entry, tokens, plain)
+            more = goes_on(entry.profile["model"], text) if level == STRONG else ""
+            if more:
+                level, why = POSSIBLE, [*why, f"but the label goes on with “{more}”: it may be a sister model" if more != "?" else "but only as part of a longer name"]
             if level is None:
                 continue
             if size and entry.footprint != size:

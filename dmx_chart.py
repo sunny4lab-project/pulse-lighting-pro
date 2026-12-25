@@ -17,7 +17,7 @@ SERVICE = re.compile(r"\b(reset|lamp|maintenance|calibrat\w*|reboot|firmware|ser
 AUTOMATIC = re.compile(r"\b(auto(?:matic)?|sound|macro|program(?:me|s)?|built[- ]?in|effect|show mode|chase|scene|function)\b", re.I)
 # The order matters: the first that fits wins, so the special ones stand before the general ones.
 FUNCTIONS = (
-    ("PanFine", r"\bpan\b.*\b(fine|16 ?bit|lsb|micro)\b|\bfine pan\b|\bx[- ]?axis fine\b"), ("TiltFine", r"\btilt\b.*\b(fine|16 ?bit|lsb|micro)\b|\bfine tilt\b|\by[- ]?axis fine\b"),
+    ("PanFine", r"^(?!.*\bmsb\b).*\bpan\b.*\b(fine|16 ?bit|lsb|micro)\b|\bfine pan\b|\bx[- ]?axis fine\b"), ("TiltFine", r"^(?!.*\bmsb\b).*\btilt\b.*\b(fine|16 ?bit|lsb|micro)\b|\bfine tilt\b|\by[- ]?axis fine\b"),
     ("DimmerFine", r"\b(dimmer|dimming|intensity)\b.*\b(fine|16 ?bit|lsb)\b"),
     ("MovementSpeed", r"\b(pan|tilt|p/?t|x/?y|xy|movement|motor|head)\b.*\bspeed\b|\bspeed\b.*\b(pan|tilt|p/?t|x/?y|movement|motor)\b"),
     ("Pan", r"\bpan\b|\bx[- ]?axis\b|\bhorizontal (?:move|rot)\w*"), ("Tilt", r"\btilt\b|\by[- ]?axis\b|\bvertical (?:move|rot)\w*"),
@@ -30,6 +30,10 @@ FUNCTIONS = (
     ("Red", r"\bred\b"), ("Green", r"\bgreen\b"), ("Blue", r"\bblue\b"), ("White", r"\b(?:cool |warm |cold )?white\b"),
     ("Dimmer", r"\b(master dimmer|total dimm(?:er|ing)|dimmer|dimming|intensity|brightness|master)\b"),
 )
+# Words that make it another channel than the one it names: "Dimmer curve" is not the dimmer, "Red fine" is not red.
+OTHERWISE = re.compile(r"\b(fine|16 ?bit|lsb|msb|speed|rate|modes?|curves?|delay|time|duration|presets?|shak\w*|select\w*|temperature|temp|cto|ctb|correction|"
+                       r"response|background|bkg|virtual|group|foreground|aura|ring|halo|offset|indexing|blade|frost|iris|random|smooth\w*|fade|fading|"
+                       r"snap|macros?|auto(?:matic)?|sound|program(?:me|s)?|continuous|endless|infinite|laser|options?|settings?|adjust\w*|limits?|colou?r mix\w*|crossfade|x-?fade)\b", re.I)
 LETTERS = {"r": "Red", "g": "Green", "b": "Blue", "w": "White", "a": "Amber", "uv": "UV"}
 ROW = re.compile(r"^\s*(?:ch(?:annel|\.)?|c|dmx|slot|kanal|no\.?|#)?\s*(\d{1,3})(?:\s*(?:-|–|to|…|\.\.\.?)\s*(?:ch(?:annel)?\s*)?(\d{1,3}))?\s*(?:[|:.)\t;,]|-\s|–\s|\s{1,})\s*(\D.*)$", re.I)
 VALUES = re.compile(r"(?<![\d.])(\d{1,3})\s*(?:-|–|—|~|to|\.\.\.?|…)\s*(\d{1,3})(?![\d.])")
@@ -66,7 +70,23 @@ def function_of(text):
         return None, "unknown", f"Several colours are named ({', '.join(colours)}): a mixed or macro channel", False
     if AUTOMATIC.search(words) and first in (*fixture_pixels.COLOURS, "Dimmer", "Strobe"):
         return None, "unknown", f"“{AUTOMATIC.search(words).group(0)}” beside “{first}”: not a plain {first.lower()} channel", False
+    if otherwise(first, words):
+        return None, "unknown", f"“{otherwise(first, words)}” beside “{first}”: not simply the {first} channel", False
     return first, "inferred", f"The chart's words “{words[:60]}”", False
+
+
+def otherwise(function, words):
+    """The word that says this row is not simply ``function``, or "". Numbers count too: "Prism 2" is a second prism."""
+    if function in ("PanFine", "TiltFine", "DimmerFine", "MovementSpeed", "GoboRotation"):
+        found = re.search(r"\b(macros?|auto(?:matic)?|time)\b", words, re.I) or (re.search(r"\b(fine|16 ?bit|lsb)\b", words, re.I) if function == "GoboRotation" else None) \
+            or (re.search(r"(?<![\d%.])\b0?[2-9]\b(?![\d%])", words) if function != "MovementSpeed" else None)
+        return found.group(0) if found else ""
+    if function in ("Strobe", "Shutter"):
+        words = re.sub(r"\b(speed|rate)\b", " ", words, flags=re.I)
+    if function in ("Pan", "Tilt"):
+        words = re.sub(r"\b(msb|16 ?bit)\b", " ", words, flags=re.I)
+    found = OTHERWISE.search(words) or (re.search(r"\bmaster\b", words, re.I) if function in fixture_pixels.COLOURS else None) or re.search(r"(?<![\d%.])\b0?[2-9]\b(?![\d%])", words)
+    return found.group(0) if found else ""
 
 
 def _segment(text):
@@ -225,6 +245,9 @@ def check(rows, problems):
         base = function.split()[-1] if fixture_pixels.is_segment(function) else function
         if words and plain and plain != base and not (segment and segment[1] == base) and not re.search(r"\brgb", words, re.I):
             refuse(f"Suggested as {function}, but the chart's words say {plain}")
+            continue
+        if words and not segment and not fixture_pixels.is_segment(function) and not re.search(r"\brgb", words, re.I) and otherwise(function, words):
+            refuse(f"“{otherwise(function, words)}” in the chart's words: not simply the {function} channel")
             continue
         if function in seen:
             refuse(f"{function} is already channel {seen[function]}; which one is right has to be checked")

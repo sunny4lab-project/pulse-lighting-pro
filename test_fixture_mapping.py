@@ -67,6 +67,17 @@ class ChartTests(unittest.TestCase):
         with self.assertRaises(chart.ChartError):
             chart.read("Thank you for buying this product.\nRead the safety notes.")
 
+    def test_a_word_beside_the_function_makes_it_another_channel(self):
+        for words in ("Dimmer speed", "Dimmer curve", "Dimmer mode", "Red fine", "Blue 16 bit", "Red master", "Prism 2", "Gobo wheel 2", "Zoom presets",
+                      "Pan mode", "White temperature", "Background red", "Colour wheel speed", "Zoom fine"):
+            self.assertIsNone(chart.function_of(words)[0], words)
+        for words, function in (("Strobe speed", "Strobe"), ("Pan (16 bit MSB)", "Pan"), ("Master dimmer", "Dimmer"), ("Tilt fine", "TiltFine"), ("Dimmer 0-100%", "Dimmer"),
+                                ("Pan/Tilt speed", "MovementSpeed"), ("Red 1", "Red")):
+            self.assertEqual(chart.function_of(words)[0], function, words)
+        got = chart.from_model({"name": "", "channels": [{"first": 1, "last": 1, "words": "Dimmer", "function": "Dimmer", "ranges": []},
+                                                         {"first": 2, "last": 2, "words": "Red fine", "function": "Red", "ranges": []}]})
+        self.assertEqual(functions(got), {1: "Dimmer", 2: None})
+
     def test_segments_by_hand(self):
         draft = chart.fill_segments(chart.blank(24), 1, "RGB", 8)
         self.assertEqual(functions(draft)[24], "Pixel 8 Blue")
@@ -273,6 +284,7 @@ class RecognitionTests(unittest.TestCase):
         self.assertEqual({f["entry"].footprint for f in both}, {9, 14})
         self.assertIn("Choose one", rec.summary(both))
         self.assertEqual(rec.identify(entries, {"text": "ACME ZAP-300", "footprint": 14})[0]["entry"].footprint, 14)
+        self.assertEqual(rec.identify(entries, {"text": "Acme Zap 300 RC"})[0]["level"], rec.POSSIBLE)      # a sister model
         dj = Known("Acme DJ", "Zap 300", 9).entry
         near = Known("Acme DJ", "Zap 200", 9).entry
         self.assertEqual([(f["entry"], f["level"]) for f in rec.identify([near, dj], {"text": "Acme Zap 300"})], [(dj, rec.STRONG)])
