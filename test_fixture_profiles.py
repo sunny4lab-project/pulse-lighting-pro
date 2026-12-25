@@ -230,7 +230,9 @@ class EditorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repeats 'Red'"):
             collect_profile("Jiawei", "LED WASH", "P1", "Manual", ["Dimmer", "Red", "Red"])
         with self.assertRaisesRegex(ValueError, "named Dimmer"):
-            collect_profile("Jiawei", "LED WASH", "P1", "Manual", ["Red", "Green"])
+            collect_profile("Jiawei", "LED WASH", "P1", "Manual", ["Pan", "Tilt"])
+        # Colours without a dimmer channel are enough: Pulse dims them.
+        self.assertEqual(collect_profile("Jiawei", "PAR", "P1", "Manual", ["Red", "Green"])["channels"], {"Red": 1, "Green": 2, "Dimmer": 0})
         profile = collect_profile("Jiawei", "LED WASH", "Personality 1", "Manual p.7",
                                   ["Pan", "Tilt", "Dimmer", "No function", "No function", "Auto program"])
         self.assertEqual(by_offset(profile), {1: "Pan", 2: "Tilt", 3: "Dimmer", 4: "No function (ch 4)",
