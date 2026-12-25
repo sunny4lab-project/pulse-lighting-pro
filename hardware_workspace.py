@@ -110,6 +110,7 @@ def build_hardware_manager(page, app, *, manager=None):
         live = getattr(app, "live_output", None)
         session = live.session if live is not None and live.running else None
         lost, dark = (session.lost_lines(), session.dark_lines()) if hasattr(session, "lost_lines") else ([], [])
+        show_line_table(session.reports() if hasattr(session, "reports") else [])
         if not lost and not dark:
             if line_bar.winfo_manager():
                 line_bar.pack_forget()
@@ -363,6 +364,32 @@ def build_hardware_manager(page, app, *, manager=None):
     connect_row.pack(fill="x", pady=(6, 0))
     hint = ttk.Label(routes_tab, style="Muted.TLabel", wraplength=290, justify="left")
     hint.pack(anchor="w", pady=(8, 0))
+
+    # What each line does while output is on: every interface and node by itself.
+    line_table = ttk.Treeview(routes_tab, columns=("state", "frames", "errors", "time", "last"), show="tree headings", height=5, selectmode="none", style="Hw.Treeview")
+    for key, label, width in (("#0", "Line", 210), ("state", "State", 90), ("frames", "Frames", 80), ("errors", "Errors", 60), ("time", "Hand-over, usual / most", 160), ("last", "Last error", 200)):
+        line_table.heading(key, text=label, anchor="w")
+        line_table.column(key, width=width, anchor="w", stretch=key == "last")
+    line_table.pack(fill="x", pady=(10, 0))
+    line_rows = {}
+
+    def show_line_table(reports):
+        keep = []
+        for number, r in enumerate(reports):
+            values = (r["state"], f"{r['frames']:,}", r["errors"], f"{r['usual_ms']:.1f} / {r['slowest_ms']:.1f} ms",
+                      f"{time.strftime('%H:%M:%S', time.localtime(r['last_error_at']))}  {r['last_error']}" if r["last_error_at"] else "—")
+            name = str(number)
+            keep.append(name)
+            if line_rows.get(name) != (r["title"], values):
+                line_rows[name] = (r["title"], values)
+                if line_table.exists(name):
+                    line_table.item(name, text=r["title"], values=values)
+                else:
+                    line_table.insert("", "end", iid=name, text=r["title"], values=values)
+        for name in [n for n in line_rows if n not in keep]:
+            line_table.delete(name)
+            del line_rows[name]
+    app.hardware_line_table = line_table
 
     # ----- network nodes ------------------------------------------------
     network_box = ui_kit.Panel(advanced_body, text="Network DMX nodes (Art-Net · sACN)")

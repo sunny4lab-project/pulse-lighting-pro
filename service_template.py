@@ -113,10 +113,9 @@ def validate(template):
 
 def load_from_show(path):
     """The template stored in a show file, or None (shows saved before templates)."""
-    import json
     try:
-        with open(path, encoding="utf-8") as source:
-            data = json.load(source)
+        from show_project import read_file
+        data = read_file(path)
         raw = data.get("service") if isinstance(data, dict) else None
         return validate(raw) if raw else None
     except (OSError, ValueError):

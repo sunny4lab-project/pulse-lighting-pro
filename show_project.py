@@ -1,8 +1,10 @@
+import functools
 import json
 import os
 import capacity
 import tempfile
 import shutil
+from contextlib import contextmanager
 from dataclasses import asdict
 from enterprise_pool import EnterprisePatch
 from patch_engine import Fixture
@@ -13,11 +15,76 @@ from programmer import validate_palettes, validate_timeline
 from cue_routes import decode_routes, encode_routes
 from dynamic_cues import validate_effect
 
+_open_file = {}                                            # {"key", "data"} while a show is being opened
+
+
+@contextmanager
+def one_reading():
+    """While a show is opened its file is read once, not once for each part of it."""
+    _open_file["on"] = True
+    try:
+        yield
+    finally:
+        _open_file.clear()
+
+
+def read_file(path):
+    if os.path.getsize(path) > capacity.SHOW_BYTES:
+        raise ValueError('Show file too large')
+    facts = os.stat(path)
+    key = (os.path.abspath(path), facts.st_mtime_ns, facts.st_size)
+    if _open_file.get("key") == key:
+        return _open_file["data"]
+    with open(path, encoding="utf-8") as source:
+        data = json.load(source)
+    if _open_file.get("on"):
+        _open_file.update(key=key, data=data)
+    return data
+
+
+PIECE = 256                                                # lights at a time
+
+
+def pieces(data):
+    """The same text as json.dumps(data), in pieces: thousands of lights and cues never hold up the DMX output meanwhile."""
+    text = functools.partial(json.dumps, allow_nan=False)
+
+    def table(levels):                                     # {light: values}
+        names = list(levels)
+        yield "{"
+        for at in range(0, len(names), PIECE):
+            yield (", " if at else "") + text({n: levels[n] for n in names[at:at + PIECE]})[1:-1]
+        yield "}"
+    yield "{"
+    for number, (key, value) in enumerate(data.items()):
+        yield (", " if number else "") + text(key) + ": "
+        if key == "levels" and isinstance(value, dict):
+            yield from table(value)
+        elif key == "fixtures":
+            yield "["
+            for at in range(0, len(value), PIECE):
+                yield (", " if at else "") + text(value[at:at + PIECE])[1:-1]
+            yield "]"
+        elif key == "cues":
+            yield "["
+            for at, cue in enumerate(value):
+                yield ", {" if at else "{"
+                for part, (name, content) in enumerate(cue.items()):
+                    yield (", " if part else "") + text(name) + ": "
+                    yield from table(content) if name == "levels" else (text(content),)
+                yield "}"
+            yield "]"
+        else:
+            yield text(value)
+    yield "}"
+
+
 def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIMENSIONS,
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
               effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, service=None, backup=False,
-              studio=None):
+              studio=None, alive=None):
+    """``alive``: called again and again while a large show is written (the output's sign of life)."""
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
     if patch.simulation_only:
@@ -84,7 +151,10 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     fd,tmp=tempfile.mkstemp(dir=directory,prefix=".pulse-",suffix=".tmp")
     try:
         with os.fdopen(fd,"w",encoding="utf-8") as out:
-            json.dump(data,out,allow_nan=False)
+            for number, piece in enumerate(pieces(data)):
+                out.write(piece)
+                if alive is not None and number % 16 == 0:
+                    alive()
             out.flush()
             os.fsync(out.fileno())
         if backup and os.path.isfile(path):
@@ -105,8 +175,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
 def load_show(path, include_positions=False, *, include_stage=False, include_programming=False,
               include_cue_names=False, include_integration_routes=False, include_stage_views=False,
               include_screen_image=False, include_stage_targets=False, include_stage_layers=False):
-    if os.path.getsize(path)>capacity.SHOW_BYTES:raise ValueError('Show file too large')
-    with open(path,encoding="utf-8") as src: data=json.load(src)
+    data=read_file(path)
     if data["version"]!=1: raise ValueError("Unsupported show format")
     marker=data.get("simulation_only",False)
     if type(marker) is not bool:
@@ -219,16 +288,14 @@ def validate_timeline_settings(settings):
 
 
 def load_timeline_settings(path):
-    with open(path, encoding="utf-8") as source:
-        data = json.load(source)
+    data = read_file(path)
     raw = data.get("timeline_settings") if isinstance(data, dict) else None
     return validate_timeline_settings(raw) if raw else {"loop": False, "snap": 1.0}
 
 
 def load_cue_extras(path, cues):
     """Per-cue effect layers and timing ({}, {} for shows saved before them)."""
-    with open(path, encoding="utf-8") as source:
-        data = json.load(source)
+    data = read_file(path)
     if not isinstance(data, dict):
         return {}, {}
     from cue_playback import deserialise
@@ -237,8 +304,7 @@ def load_cue_extras(path, cues):
 
 def load_effect_layers(path):
     """The effect layers of a saved show ([] for shows saved before effect layers)."""
-    with open(path, encoding="utf-8") as source:
-        data = json.load(source)
+    data = read_file(path)
     layers = data.get("effects", []) if isinstance(data, dict) else []
     if not isinstance(layers, list):
         raise ValueError("Show effects must be a list")

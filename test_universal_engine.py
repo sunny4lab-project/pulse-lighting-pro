@@ -151,6 +151,59 @@ class KindTests(unittest.TestCase):
         self.assertNotIn(299, manager.assignments)
 
 
+class LargeShowTests(unittest.TestCase):
+    def show(self, lights=700, cues=3):
+        patch = EnterprisePatch()
+        mc.build(patch, lights)
+        return patch, {(1, n): {k: dict(v) for k, v in patch.levels.items()} for n in range(cues)}
+
+    def test_the_file_is_written_in_pieces_and_is_the_same_text(self):
+        import show_project as sp
+        for lights in (0, 1, 255, 256, 257, 700):
+            patch, cues = self.show(lights) if lights else (EnterprisePatch(), {})
+            data = {"version": 1, "fixtures": [vars(f) for f in patch.fixtures.values()], "levels": patch.levels,
+                    "cues": [{"bank": b, "slot": s, "levels": v, "name": "Ä “x”"} for (b, s), v in cues.items()], "positions": {}, "stage": {"a": [1, 2.5, None]}}
+            self.assertEqual("".join(sp.pieces(data)), json.dumps(data))
+        self.assertRaises(ValueError, lambda: "".join(sp.pieces({"stage": float("nan")})))
+
+    def test_the_output_hears_a_sign_of_life_all_along(self):
+        from show_project import save_show
+        patch, cues = self.show(4000, 20)
+        path, beats = os.path.join(tempfile.mkdtemp(), "x.json"), [time.monotonic()]
+        save_show(path, patch, cues, alive=lambda: beats.append(time.monotonic()))
+        self.assertGreater(len(beats), 10)
+        self.assertLess(max(b - a for a, b in zip(beats[1:], beats[2:])), .5)
+
+    def test_a_full_disk_or_lack_of_memory_leaves_the_old_file_whole(self):
+        from show_project import load_show, save_show
+        patch, cues = self.show(300, 1)
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "x.json")
+        save_show(path, patch, cues)
+        with open(path, "rb") as source:
+            before = source.read()
+        for trouble in (OSError(28, "No space left on device"), MemoryError()):
+            patch.levels[next(iter(patch.levels))]["Dimmer"] = 99
+            with unittest.mock.patch("show_project.os.fsync", side_effect=trouble), self.assertRaises(type(trouble)):
+                save_show(path, patch, cues)
+            with open(path, "rb") as source:
+                self.assertEqual(source.read(), before)
+            self.assertEqual(os.listdir(folder), ["x.json"])
+        load_show(path)
+
+    def test_opening_reads_the_file_once_and_never_an_old_copy(self):
+        import show_project as sp
+        patch, cues = self.show(50, 1)
+        path = os.path.join(tempfile.mkdtemp(), "x.json")
+        sp.save_show(path, patch, cues)
+        with unittest.mock.patch("show_project.json.load", wraps=json.load) as reads:
+            with sp.one_reading():
+                sp.load_show(path), sp.load_effect_layers(path), sp.load_timeline_settings(path)
+            self.assertEqual(reads.call_count, 1)
+            sp.load_show(path)
+            self.assertEqual(reads.call_count, 2)
+
+
 class GroupTests(unittest.TestCase):
     def setUp(self):
         self.patch = EnterprisePatch()
@@ -364,6 +417,54 @@ class EngineTests(unittest.TestCase):
         old = InstallationOutput(plan2)
         lines[f"P{universes[1]}"].away = True
         self.assertRaises(OSError, old._emit, plan2.plan.safe_frames())
+
+    def test_the_knobs_are_those_the_selected_lights_have(self):
+        app, panel = self.app, self.app.attribute_panel
+        strobe = {"Dimmer": 1, "Strobe": 2}
+        warm = {"Emitter Warm white": 1, "Amber": 2, "Dimmer": 0}
+        app.patch.add_many([Fixture("Head", 1, 1, 11, dict(mc.HEAD)), Fixture("Blinder", 1, 20, 2, strobe), Fixture("Panel", 1, 30, 2, warm), Fixture("Bar", 1, 40, 24, dict(mc.BAR))])
+
+        def knobs(names, category):
+            app.set_selection(names)
+            panel.select_category(category)
+            panel.refresh()
+            return tuple(panel.knobs)
+        self.assertEqual(knobs(["Head"], "Position"), ("Pan", "Tilt", "Dimmer", "Zoom"))
+        self.assertEqual(knobs(["Blinder"], "Position"), ("Dimmer",))
+        self.assertEqual(knobs(["Blinder"], "Color"), ())
+        self.assertEqual(knobs(["Panel"], "Color"), ("Amber", "Emitter Warm white"))
+        self.assertEqual(knobs(["Bar"], "Color"), ("Red", "Green", "Blue"))
+        self.assertEqual(knobs(["Head", "Panel"], "Color"), ("Red", "Green", "Blue", "White", "Amber", "Emitter Warm white"))
+        app.set_selection(["Blinder"])                      # the selection alone changes them
+        panel.refresh()
+        self.assertEqual(tuple(panel.knobs), ())
+        app.set_selection(["Panel"])
+        panel.refresh()
+        app.program_attributes({"Emitter Warm white": 77})
+        self.assertEqual(app.patch.levels["Panel"]["Emitter Warm white"], 77)
+
+    def test_every_line_has_its_own_figures_and_missing_hardware_does_not_stop_the_rest(self):
+        plan, out, lines, universes = self.output()
+        out._emit(plan.plan.safe_frames())
+        first = out.reports()[0]
+        self.assertEqual((first["state"], first["frames"], first["errors"], first["universes"]), ("Sending", 1, 0, (universes[0],)))
+        lines[f"P{universes[1]}"].away = True
+        out._emit(plan.plan.safe_frames())
+        second = out.reports()[1]
+        self.assertEqual((second["state"], second["frames"], second["errors"], second["why"]), ("Not sending", 1, 1, "USB device removed"))
+        self.assertEqual(out.reports()[0]["frames"], 2)
+        from installation_output import InstallationOutput
+        started = InstallationOutput(plan, independent=True)                    # one is away from the start
+        started._emit(plan.plan.safe_frames())
+        self.assertEqual([r["state"] for r in started.reports()][:3], ["Sending", "Not sending", "Sending"])
+        self.assertRaises(OSError, InstallationOutput, plan)                    # the old rule: all or nothing
+        lines[f"P{universes[1]}"].away = False
+        started.bring_back(started.lost_lines()[0], plan.routes[str(universes[1])])
+        started._emit(plan.plan.safe_frames())
+        self.assertEqual((started.reports()[1]["state"], started.reports()[1]["returns"]), ("Held dark", 1))
+        for line in lines.values():
+            line.away = True
+        self.assertRaises(OSError, InstallationOutput, plan, independent=True)
 
     def test_every_group_can_be_reached_on_the_live_page(self):
         app = self.app

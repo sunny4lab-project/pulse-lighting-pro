@@ -351,11 +351,21 @@ class LiveOutput:
                 records, catalog = self._sources()
                 reviewed = apply_holds(reviewed, self.app.patch, records, catalog)
                 return Installation(self.app.patch, reviewed), reviewed
+        if self.independent and routes and problems:
+            routes = {**self._routes_last_used(problems), **routes}
         if problems and not routes:
             raise ValueError("; ".join(f"Universe {u}: {p}" for u, p in sorted(problems.items())))
         records, catalog = self._sources()
         config = auto_config(self.app.patch, routes, records, catalog)
         return Installation(self.app.patch, config), config
+
+    @staticmethod
+    def _routes_last_used(problems):
+        """{universe: route} of assigned USB interfaces that are not plugged in now, as they were last used. Such a line starts as "not
+        sending" and joins, dark, when the same interface is back. Without an earlier use there is nothing to wait for."""
+        from installation_store import load_remembered
+        held = (load_remembered() or {}).get("routes", {})
+        return {str(u): dict(held[str(u)]) for u in problems if isinstance(held.get(str(u)), dict) and "port" in held[str(u)]}
 
     def start(self):
         app = self.app
@@ -413,6 +423,7 @@ class LiveOutput:
                         + (f" · UNVERIFIED hold on {len(unverified)} service slot(s)" if unverified else "")
                         + (f" · {len(zero)} head(s) stored at pan/tilt 0" if zero else ""))
         self.unverified = unverified
+        self._say_lines()
         settle_memory()
         self._tick()
         return True
@@ -473,8 +484,8 @@ class LiveOutput:
             if self._beats % 25 == 0:                  # about once a second: helper threads that started meanwhile
                 output_scheduling.steady_new_threads()
                 self._look_after_lines()
-        except (OSError, ValueError, KeyError, RuntimeError, tk.TclError) as exc:
-            self.fail(str(exc))
+        except (OSError, ValueError, KeyError, RuntimeError, MemoryError, tk.TclError) as exc:
+            self.fail(str(exc) or type(exc).__name__)
             return
         # The next values are due 40 ms after these began, not after they were ready; the window always gets its turn.
         used = (time.perf_counter() - began) * 1000

@@ -1195,7 +1195,12 @@ class EnterpriseConsole(FullStudio):
                   cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),
                   timeline_settings=dict(self.timeline_settings()),
                   service=getattr(self,"service_template",None),backup=backup,
-                  studio=getattr(self,"studio_layout",None))
+                  studio=getattr(self,"studio_layout",None),alive=self.output_alive)
+    def output_alive(self):
+        """Long work on this thread: the output keeps its last frame and is told that the program lives."""
+        live=getattr(self,"live_output",None)
+        if live is not None:
+            live.keepalive()
     def physical_session_active(self):
         return (self.armed or self.bench_connected or getattr(self, "installation_active", False)
                 or getattr(self, "commissioning_active", False))
@@ -1272,12 +1277,16 @@ class EnterpriseConsole(FullStudio):
                     self.autosave_due=now+interval
                     count=save_snapshot(self.autosave_project,self.write_project,retain)
                     self.recovery_status.configure(text=f"Recovery folder checked at {time.strftime('%H:%M:%S')} · {count} versions")
-        except (ValueError,OSError,tk.TclError) as exc:
-            self.recovery_status.configure(text=f"Autosave skipped: {exc}")
+        except (ValueError,OSError,MemoryError,tk.TclError) as exc:
+            self.recovery_status.configure(text=f"Autosave skipped: {exc or type(exc).__name__}")
         finally:
             self.r.after(1000,self.autosave_tick)
 
     def restore_project(self,path,*,recovery,confirm=True):
+        import show_project
+        with show_project.one_reading():
+            return self._restore_project(path,recovery=recovery,confirm=confirm)
+    def _restore_project(self,path,*,recovery,confirm=True):
         if self.physical_session_active():
             return
         empty=not self.patch.fixtures and not getattr(self,"cues",None)

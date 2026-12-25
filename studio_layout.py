@@ -211,9 +211,8 @@ def read(stage, dims, fixtures):
 
 
 def load(path, dims, fixtures):
-    import json
-    with open(path, encoding="utf-8") as source:
-        data = json.load(source)
+    from show_project import read_file
+    data = read_file(path)
     stage = data.get("stage") if isinstance(data, dict) else None
     return read(stage, dims, fixtures) if isinstance(stage, dict) else empty()
 

@@ -213,6 +213,29 @@ class Line:
         self.name, self.title, self.universes, self.writer, self.handle = name, title, tuple(universes), writer, handle
         self.lost = ""                                      # why it is not sending now
         self.dark = False                                   # back after a fault: the home frame until the operator releases it
+        self.frames = self.errors = self.returns = 0
+        self.last_error, self.last_error_at, self.last_sent = "", None, None
+        self.slowest = self.usual = 0.0                     # seconds one frame takes to hand over: the most, and lately
+
+    def sent(self, began, ended):
+        took = ended - began
+        self.frames += 1
+        self.last_sent = ended
+        self.usual = took if not self.usual else self.usual + (took - self.usual) * .05
+        if took > self.slowest:
+            self.slowest = took
+
+    def failed(self, words):
+        self.errors += 1
+        self.last_error, self.last_error_at = words, time.time()
+
+    def report(self, now=None):
+        """For the Hardware page: what this one line does, whatever the others do."""
+        now = time.perf_counter() if now is None else now
+        state = "Not sending" if self.lost else "Held dark" if self.dark else "Sending" if self.frames else "Starting"
+        return {"title": self.title, "universes": self.universes, "state": state, "why": self.lost, "frames": self.frames, "errors": self.errors, "returns": self.returns,
+                "last_error": self.last_error, "last_error_at": self.last_error_at, "usual_ms": round(self.usual * 1000, 2), "slowest_ms": round(self.slowest * 1000, 2),
+                "silent_s": None if self.last_sent is None else round(now - self.last_sent, 1)}
 
 
 class InstallationOutput(SimulatedOutput):
@@ -237,10 +260,19 @@ class InstallationOutput(SimulatedOutput):
             for universe,route in installation.routes.items():
                 driver = USB_DRIVERS.get(route["protocol"])
                 if driver:
-                    writer, handle = driver.open(route, int(universe))
+                    line = Line(f"U{universe}",f"{route['protocol']} (universe {universe})",(int(universe),),None)
+                    self.lines.append(line)
+                    try:
+                        writer, handle = driver.open(route, int(universe))
+                    except (OSError, ValueError) as exc:
+                        if not independent or len(installation.routes)<2:
+                            raise
+                        line.lost = str(exc) or type(exc).__name__          # the others can start; this one is tried again
+                        line.failed(line.lost)
+                        continue
                     self.ports.append(handle)
                     self.usb[int(universe)] = writer
-                    self.lines.append(Line(f"U{universe}",f"{route['protocol']} (universe {universe})",(int(universe),),writer,handle))
+                    line.writer, line.handle = writer, handle
                 else:
                     routes[int(universe)]=(route["protocol"],route["host"])
             if routes:
@@ -257,6 +289,8 @@ class InstallationOutput(SimulatedOutput):
                     writer.network=self.network.network         # one sender: one sequence for each universe
                     self.lines.append(Line("Network" if len(nodes)==1 else f"{protocol} {host}",
                                            f"{protocol} {host} ({len(mine)} universe{'s' if len(mine)!=1 else ''})",mine,writer))
+            if all(line.lost for line in self.lines):
+                raise OSError(" | ".join(line.lost for line in self.lines))
         except BaseException:
             try:
                 self.close()
@@ -272,16 +306,19 @@ class InstallationOutput(SimulatedOutput):
             if line.lost:
                 continue
             mine=self._home if line.dark else frames
+            began=time.perf_counter()
             try:
                 line.writer.send(mine)
             except OSError as exc:
                 errors.append(str(exc))
+                line.failed(str(exc) or type(exc).__name__)
                 timing=getattr(self,"timing",None)
                 if timing is not None:
                     timing.error(line.name,str(exc))
                 if self.independent:
                     line.lost=str(exc) or type(exc).__name__
                 continue
+            line.sent(began,time.perf_counter())
             for universe in line.universes:
                 sent[universe]=mine[universe]
         if errors and (not self.independent or not sent):
@@ -294,6 +331,9 @@ class InstallationOutput(SimulatedOutput):
     # ----- lines that failed (called from outside the output thread) -----
     def lost_lines(self):
         return [line for line in self.lines if line.lost]
+
+    def reports(self):
+        return [line.report() for line in self.lines]
 
     def dark_lines(self):
         return [line for line in self.lines if line.dark and not line.lost]
@@ -319,6 +359,7 @@ class InstallationOutput(SimulatedOutput):
                 self.ports.append(handle)
                 line.writer,line.handle=writer,handle
                 self.usb[line.universes[0]]=writer
+            line.returns+=1
             line.dark=True                                      # before it counts as present: never lit by itself
             line.lost=""
 

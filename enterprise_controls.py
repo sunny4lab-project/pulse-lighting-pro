@@ -19,6 +19,14 @@ CATEGORIES = {
     "Beam": ("Zoom", "Iris", "Frost", "Shutter"),
     "Focus": ("Focus", "Zoom", "Iris"),
 }
+ALL_KNOBS = frozenset(name for names in CATEGORIES.values() for name in names)
+
+
+def fixture_pixels_colour(name):
+    import fixture_pixels
+    return fixture_pixels.is_colour(name)
+
+
 COLOR_SWATCHES = ("#f1f4fb", "#fb6969", "#f8bf53", "#5ed39e", "#5189e8", "#ac87ee")
 
 
@@ -68,6 +76,11 @@ class FixturePool(ttk.Frame):
         for column in range(4):
             self.tiles.columnconfigure(column, weight=1, uniform="tile")
 
+    def more_groups(self):
+        self.group_page = getattr(self, "group_page", 0) + 1
+        self.signature = None
+        self.refresh()
+
     @staticmethod
     def _font(widget, style):
         name = ttk.Style(widget).lookup(style, "font") or "TkDefaultFont"
@@ -114,10 +127,16 @@ class FixturePool(ttk.Frame):
         if not self.signature or (groups, group, app.programmer_selected.get()) != self.signature[:3]:
             for child in self.groups.winfo_children():
                 child.destroy()
-            for i, value in enumerate(groups[:6]):
+            # Six groups at a time; the sixth place turns the page when there are more.
+            rows = 6 if len(groups) <= 6 else 5
+            self.group_page = getattr(self, "group_page", 0) % max(1, -(-len(groups) // rows))
+            if rows == 5:
+                more = ttk.Button(self.groups, text=f"More ({len(groups) - 1})", style="Compact.TButton", command=self.more_groups)
+                more.grid(row=1, column=2, sticky="ew", padx=2, pady=2)
+            for i, value in enumerate(groups[self.group_page * rows:(self.group_page + 1) * rows]):
                 label = value
                 style = "Active.Compact.TButton" if value == group and not app.programmer_selected.get() else "Compact.TButton"
-                button = ttk.Button(self.groups, text=label[:12], style=style, command=lambda g=value:self.group(g))
+                button = ttk.Button(self.groups, text=label[-12:] if " > " in label else label[:12], style=style, command=lambda g=value:self.group(g))
                 button.grid(row=i//3,column=i%3,sticky="ew",padx=2,pady=2)
                 self.groups.columnconfigure(i%3,weight=1,uniform="group")
         viewport=self.master.master
@@ -292,6 +311,34 @@ class AttributePanel(ttk.Frame):
         self.readout.pack(anchor="w")
         self.select_category(self.category)
 
+    def targets(self):
+        """The lights the knobs are for."""
+        return tuple(self.app.programmer_targets()) if hasattr(self.app,"programmer_selected") else ()
+
+    def offered(self,category):
+        """The knobs of a category, from what the selected lights can do: a new kind of light brings its own, and a knob that would do
+        nothing is not there. Without any light: the usual ones."""
+        patch,targets=self.app.patch,self.targets()
+        if not targets:
+            return CATEGORIES[category]
+        fixtures=[patch.fixtures[n] for n in targets if n in patch.fixtures]
+        if getattr(self,"_known",(None,))[0]!=fixtures:             # the same objects compare at once
+            from installation_output import transmittable
+            import fixture_pixels
+            maps={tuple(f.channels.items()):f.channels for f in fixtures}
+            can=set()
+            for channels in maps.values():
+                can.update(n for n in channels if channels[n]==0 or transmittable(n,channels) or n in ALL_KNOBS)
+            self._known=(fixtures,{n for n in can if not fixture_pixels.PIXEL.match(n)})
+        can=self._known[1]
+        names=[n for n in CATEGORIES[category] if n in can]
+        if category=="Color":
+            import fixture_pixels
+            names+=sorted(n for n in can if fixture_pixels.is_colour(n) and n not in names)
+        elif category=="Beam":                                      # driven, and in no other category
+            names+=sorted(n for n in can if n not in ALL_KNOBS and not fixture_pixels_colour(n) and not n.endswith("Fine"))
+        return tuple(names)
+
     def select_category(self,category):
         self.category=category
         for name,button in self.controls.items():
@@ -299,10 +346,11 @@ class AttributePanel(ttk.Frame):
         for child in self.dials.winfo_children():
             child.destroy()
         self.knobs.clear()
-        names=CATEGORIES[category]
-        if category=="Color":                                # lamp colours that only some profiles have
-            import fixture_pixels
-            names=(*names,*dict.fromkeys(n for f in self.app.patch.fixtures.values() for n in fixture_pixels.emitters(f.channels)))
+        names=self.offered(category)
+        self.shown=(category,names)
+        if not names:
+            words="lights in this show" if not self.targets() else "selected lights"
+            ttk.Label(self.dials,style="Muted.TLabel",text=f"None of the {words} has {category.lower()} functions.",wraplength=240,justify="left").grid(row=0,column=0,columnspan=4,sticky="w")
         for index,name in enumerate(names):
             dial=Dial(self.dials,name,lambda key,value:self.app.program_attributes({key:value}))
             self.knobs[name]=dial
@@ -313,6 +361,8 @@ class AttributePanel(ttk.Frame):
     def refresh(self):
         if not hasattr(self.app,"programmer_selected"):
             return
+        if getattr(self,"shown",None)!=(self.category,self.offered(self.category)):
+            return self.select_category(self.category)              # other lights, other knobs; it comes back here
         app=self.app
         names=app.programmer_targets()
         primary=app.patch.levels[names[0]] if len(names)==1 else {}
