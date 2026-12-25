@@ -23,6 +23,7 @@ LOCK = os.path.join(tempfile.gettempdir(), "pulse-qualification.lock")
 # The limits. They are part of the frozen revision: a run cannot be passed by changing them afterwards.
 MEMORY_GROWTH_MB = 32          # middle value of the last 15 minutes against minutes 15 to 30
 WINDOW_PAUSE_MS = 500          # the longest time the window did not answer
+READING_GAP_MINUTES = 1.5                                  # one reading a minute; a missing one means that part was not watched
 FRAMES_SHARE = .99             # of the frames due while the interface was plugged in
 OTHERS_MEAN = 15.0             # percent of the whole computer used by other programs, over the run
 OTHERS_MINUTE = 30.0           # and in its busiest minute
@@ -166,6 +167,38 @@ def source(folder):
     return {"revision": None, "clean": False}
 
 
+# ----- the readings of a run -----------------------------------------------------------------------------------------------
+def combine_sessions(parts):
+    """One total of FrameTiming.summary() of every output session. Each reopen after an unplug starts a new session.
+
+    Jitter needs two frames. A session that has sent none or one has no jitter yet (None): it is left out, and
+    when no session has one the total stays None, because "not known" is not 0."""
+    known = [p["jitter_ms"] for p in parts if p["jitter_ms"] is not None]
+    return {**{key: sum(p[key] for p in parts) for key in ("frames", "late", "dropped", "write_errors")},
+            "max_interval_ms": max(p["max_interval_ms"] for p in parts), "jitter_ms": max(known) if known else None,
+            "rate_hz": parts[-1]["rate_hz"], "sessions": len(parts)}
+
+
+def keep_reading(after, take, errors, running, every_ms=60000):
+    """A callback that takes a reading now and every ``every_ms`` while running(). A reading that fails is an error of
+    the run, and the next one still comes: in a run of 25 December one failure silently ended all later readings."""
+    def tick():
+        try:
+            take()
+        except Exception as exc:
+            errors.append(f"reading: {type(exc).__name__}: {exc}")
+        finally:
+            if running():
+                after(every_ms, tick)
+    return tick
+
+
+def longest_without_reading(r):
+    """Minutes, counted from the start of the run and to its end."""
+    times = [0, *(s["minute"] for s in r["samples"]), r["elapsed_minutes"]]
+    return round(max(b - a for a, b in zip(times, times[1:])), 1)
+
+
 # ----- the verdict ---------------------------------------------------------------------------------------------------------
 def rehearsal_limits(r):
     """[(name, value, limit in words, met)] about the program. ``r``: the record of verify_service_rehearsal.py."""
@@ -186,6 +219,8 @@ def rehearsal_limits(r):
         ("errors in actions", r["error_count"], "0", r["error_count"] == 0),
         ("network frames out of order", r["loopback_sequence_errors"], "0", r["loopback_sequence_errors"] == 0),
         ("longest window pause, ms", r["tk_longest_stall_ms"], f"at most {WINDOW_PAUSE_MS}", r["tk_longest_stall_ms"] <= WINDOW_PAUSE_MS),
+        ("longest time without a reading, minutes", longest_without_reading(r), f"at most {READING_GAP_MINUTES:g}",
+         bool(r["samples"]) and longest_without_reading(r) <= READING_GAP_MINUTES),
     ]
     early = [s["memory_mb"] for s in r["samples"] if 15 <= s["minute"] < 30]
     late = [s["memory_mb"] for s in r["samples"] if s["minute"] >= r["minutes"] - 15]

@@ -32,6 +32,7 @@ import struct
 import sys
 import tempfile
 import time
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -366,15 +367,9 @@ def rehearse(args, qualification):
 
     def combined():
         note_session()
-        parts = [item.timing.summary() for item in sessions]
-        total = {"frames": sum(p["frames"] for p in parts), "late": sum(p["late"] for p in parts),
-                 "dropped": sum(p["dropped"] for p in parts), "write_errors": sum(p["write_errors"] for p in parts),
-                 "max_interval_ms": max(p["max_interval_ms"] for p in parts),
-                 "jitter_ms": max(p["jitter_ms"] for p in parts), "rate_hz": parts[-1]["rate_hz"],
-                 "sessions": len(parts)}
-        return total
+        return qualification.combine_sessions([item.timing.summary() for item in sessions])
 
-    def sample():
+    def reading():
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), "sample", 0))
         timing = combined()
@@ -388,8 +383,13 @@ def rehearse(args, qualification):
                         "effects": len(app.effects.layers)})
         state["stall_minute"] = 0.0
         print(json.dumps(samples[-1]), flush=True)
-        if time.monotonic() < end:
-            root.after(60000, sample)
+
+    def callback_failed(kind, exc, trace_back):
+        """Anything that fails inside the window's own callbacks is an error of the run, not only a line in the log."""
+        state["errors"].append(f"callback: {kind.__name__}: {exc}")
+        traceback.print_exception(kind, exc, trace_back)
+    root.report_callback_exception = callback_failed
+    sample = qualification.keep_reading(root.after, reading, state["errors"], lambda: time.monotonic() < end)
 
     root.after(10, pulse)
     root.after(500, act)
@@ -398,7 +398,8 @@ def rehearse(args, qualification):
     cpu = rig.run(args.minutes * 60 + 2)
     elapsed = (time.monotonic() - began) / 60
     timing = combined()
-    first, last = samples[0], samples[-1]
+    nothing = {"memory_mb": None, "memory_kind": None, "widgets": None, "minute": None}
+    first, last = (samples[0], samples[-1]) if samples else (nothing, nothing)
     result = {
         "minutes": args.minutes, "fixtures": args.fixtures, "universes": len(rig.universes),
         "cpu_percent_mean": cpu, "frames": timing["frames"], "dmx_late": timing["late"],
@@ -409,7 +410,7 @@ def rehearse(args, qualification):
         "output_running_at_end": live.running, "tk_longest_stall_ms": round(state["stall"] * 1000, 1),
         "elapsed_minutes": round(elapsed, 2), "frames_due": int((elapsed * 60 - sum(f["window_s"] for f in fault_log)) / interval),
         "faults_requested": math.ceil(args.minutes / args.fault_every) - 1 if args.fault_every > 0 else 0,
-        "memory_mb_start": first["memory_mb"], "memory_mb_end": last["memory_mb"], "memory_kind": first["memory_kind"],
+        "memory_mb_start": first["memory_mb"], "memory_mb_end": last["memory_mb"], "last_reading_minute": last["minute"], "memory_kind": first["memory_kind"],
         "source": source, "source_at_end": qualification.source(HERE),
         "widgets_start": first["widgets"], "widgets_end": last["widgets"],
         "blackout_checks": state["blackout_checks"], "blackout_failures": state["blackout_failures"],

@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 import qualification as q
+from output_stats import FrameTiming
 
 GOOD = {
     "minutes": 180, "elapsed_minutes": 180.03, "frames": 269571, "frames_due": 270000, "dmx_late": 0, "dmx_dropped": 0, "write_errors": 22,
@@ -45,6 +46,15 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.changed(samples=growing), q.FAILED)
         self.assertEqual(self.changed(samples=growing[:20]), q.FAILED)
 
+    def test_a_run_that_stopped_taking_readings_fails(self):
+        """25 December, d724be7: the readings ended at minute 134 of 180 and the last one was reported as the end."""
+        for kept in (GOOD["samples"][:135], GOOD["samples"][:60] + GOOD["samples"][61:], GOOD["samples"][5:], GOOD["samples"][:1], []):
+            with self.subTest(readings=len(kept)):
+                self.assertEqual(self.changed(samples=kept), q.FAILED)
+        self.assertEqual(q.longest_without_reading({**GOOD, "samples": GOOD["samples"][:135]}), 46.0)
+        short = {"minutes": 1, "elapsed_minutes": 1.03, "samples": GOOD["samples"][:2]}
+        self.assertLessEqual(q.longest_without_reading(short), q.READING_GAP_MINUTES)
+
     def test_a_busy_computer_or_an_unknown_source_does_not_qualify(self):
         busy = copy.deepcopy(GOOD["samples"])
         busy[90]["others_percent"] = 31.0
@@ -61,6 +71,56 @@ class VerdictTests(unittest.TestCase):
     def test_only_passed_ends_with_zero(self):
         self.assertEqual([k for k, code in q.CODES.items() if code == 0], [q.PASSED])
         self.assertEqual(q.verdict([], []), q.FAILED)
+
+
+class ReadingTests(unittest.TestCase):
+    """The readings around a reconnect, where the new output session has sent no frame, one or two."""
+    @staticmethod
+    def session(frames, start=1.0, errors=0):
+        timing = FrameTiming(.04)
+        for n in range(frames):
+            timing.record(now=start + n * .04)
+        for _ in range(errors):
+            timing.error("mock", "unplugged", now=start)
+        return timing.summary(now=start + 1)
+
+    def test_a_new_session_without_an_interval_does_not_stop_the_total(self):
+        before = self.session(50, errors=2)
+        for frames in (0, 1, 2):
+            with self.subTest(frames=frames):
+                total = q.combine_sessions([before, self.session(frames, start=9.0)])
+                self.assertEqual((total["frames"], total["write_errors"], total["late"], total["dropped"], total["sessions"]), (50 + frames, 2, 0, 0, 2))
+                self.assertEqual(total["jitter_ms"], before["jitter_ms"])
+                self.assertEqual(total["rate_hz"], 25.0 if frames == 2 else None)
+
+    def test_jitter_that_nobody_knows_stays_unknown(self):
+        for counts in ((0,), (1,), (0, 1), (1, 1, 0)):
+            self.assertIsNone(q.combine_sessions([self.session(n) for n in counts])["jitter_ms"])
+
+    def test_late_frames_and_errors_of_every_session_are_kept(self):
+        late = FrameTiming(.04)
+        for now in (1.0, 1.04, 1.16):
+            late.record(now=now)
+        total = q.combine_sessions([late.summary(now=2), self.session(1, errors=1), self.session(2, errors=2)])
+        self.assertEqual((total["late"], total["dropped"], total["write_errors"], total["max_interval_ms"]), (1, 2, 3, 120.0))
+
+    def test_a_failed_reading_is_recorded_and_the_next_one_still_comes(self):
+        errors, taken, waiting, left = [], [], [], [4]
+
+        def take():
+            taken.append(1)
+            if len(taken) == 2:
+                raise TypeError("no jitter yet")
+
+        def running():
+            left[0] -= 1
+            return left[0] > 0
+        q.keep_reading(lambda ms, call: waiting.append((ms, call)), take, errors, running)()
+        while waiting:
+            ms, call = waiting.pop()
+            self.assertEqual(ms, 60000)
+            call()
+        self.assertEqual((len(taken), errors), (4, ["reading: TypeError: no jitter yet"]))
 
 
 class ReservationTests(unittest.TestCase):
