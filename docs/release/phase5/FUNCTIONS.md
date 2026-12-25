@@ -1,4 +1,4 @@
-# What was exercised, and how: candidate 0b2c9ab
+# What was exercised, and how: candidate 554a385
 
 **Simulated**: a stand-in for the USB interface inside the program. **Loopback**: real network messages, to this computer only.
 **Physical**: seen by the owner on the church's lights. Physical results are from **earlier versions, 17 to 19 December**;

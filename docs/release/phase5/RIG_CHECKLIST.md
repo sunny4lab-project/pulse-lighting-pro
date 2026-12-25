@@ -1,15 +1,15 @@
-# Checklist at the lights: candidate 0b2c9ab
+# Checklist at the lights: candidate 554a385
 
 **Nothing here has been done yet with this version.** Only the owner fills this in, at the church, with someone watching the
 heads. Until every "must" line passes, use Lightkey.
 
-Installer: `PulseLightingPro-0b2c9ab-RC-macOS-arm64.dmg`, SHA-256 `71040eb5…b7a3439`.
+Installer: `PulseLightingPro-554a385-RC-macOS-arm64.dmg`, SHA-256 `461bc831…e2574b7`.
 
 Name: ________________  Date and time: ________________
 
 | # | Must | Do this | It passes when | Pass / Fail | Notes |
 |---|---|---|---|---|---|
-| 1 | ✔ | Install the DMG, then run the command below | It prints `0b2c9ab…` | | |
+| 1 | ✔ | Install the DMG, then run the command below | It prints `554a385…` | | |
 | 2 | ✔ | Open **Hardware** | The ENTTEC DMX USB Pro is listed, on universe 1 | | |
 | 3 | ✔ | Open *RCN Houston Service 2026-12-27* | 8 lights at 1, 20, 39, 58, 77, 96, 115, 134 and 12 scenes | | |
 | 4 | ✔ | Output ON while in blackout | Lights stay dark. **No head moves or resets** | | |
@@ -28,7 +28,8 @@ Name: ________________  Date and time: ________________
 | 17 | ✔ | Aim and store Pulpit; update *Scripture reading* and *Sermon* | Both point at the pulpit | | |
 | 18 | | Aim and store Choir; update *Choir ministration* | It points at the choir | | |
 | 19 | ✔ | GO through the 12 scenes again, start to end | All correct, in order, no reset at any time | | |
-| 20 | ✔ | Quit Pulse, open Lightkey | Lightkey still controls the lights | | |
+| 20 | | If ProPresenter runs on this Mac on Sunday: play a video in it while you GO through three scenes | Lights and video both stay smooth | | |
+| 21 | ✔ | Quit Pulse, open Lightkey | Lightkey still controls the lights | | |
 
 ```bash
 /Applications/PulseLightingPro.app/Contents/MacOS/PulseLightingPro --version

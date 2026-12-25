@@ -1,6 +1,6 @@
 # Sunday lights: simple guide
 
-RCN Houston, Sunday 27 December 2026. For Pulse version **0b2c9ab** and the show **RCN Houston Service 2026-12-27**.
+RCN Houston, Sunday 27 December 2026. For Pulse version **554a385** and the show **RCN Houston Service 2026-12-27**.
 Use it only if the checklist at the lights has passed. Otherwise use Lightkey.
 
 **If anything looks wrong, press `Esc`.** The lights go dark. Nothing breaks, and you can take your time.

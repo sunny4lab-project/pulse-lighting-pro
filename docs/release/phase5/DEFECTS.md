@@ -1,4 +1,4 @@
-# Defect register: candidate CANDIDATE
+# Defect register: candidate 554a385
 
 ## Open
 | # | Weight | What | What to do |
@@ -11,7 +11,7 @@
 | 6 | Must do | Heads are not aimed. Every scene points straight ahead | Service guide, section 5 |
 | 7 | Not tested | ProPresenter itself: the copy on this Mac is incomplete and cannot start (its Info.plist and resources are missing). A stand-in was used | Reinstall ProPresenter, then run it beside Pulse in the supervised session |
 | 8 | Low | Hardware, Effects and Show Control need a little downward scrolling at 1536x1024 | Scroll |
-| 9 | Low | Opening a page or resizing a window can pause the window for up to about half a second. Output keeps its timing | None needed |
+| 9 | Low | Opening a page or resizing a window can pause the window for up to 0.7 s. Output keeps its timing | None needed |
 | 10 | Low | Several test windows in one Python process can hang on macOS | `python run_tests.py` |
 | 11 | Info | Not notarized (Mac) or code-signed (Windows) | Right-click, Open; More info, Run anyway |
 
