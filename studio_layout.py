@@ -7,6 +7,7 @@
      "structures": [...], "viewpoints": [{"name", "orbit", "zoom", "flat"}], "scenes": [kept recipes],
      "zones":  [{"name", "kind", "x", "y", "width", "depth", "height", "fixtures"}],   metres on the stage plan
      "angles": {fixture: [degrees at Zoom 0, degrees at Zoom full]},           from the fixture's manual, typed in
+     "lengths": {LED bar: metres},                                             typed in; a bar without one is drawn 1 m long
      "render": {"haze", "air", "room", "quality", "engine"}}
 
 It is stored under the show's "stage" section, which older versions read past, so a show stays usable everywhere. Damaged
@@ -29,11 +30,12 @@ ENGINES = ("Automatic", "Processor only")
 FLAT = (None, "Top", "Front")
 LINKS = ("assumed", "confirmed")            # how a light in a photo came to its fixture: a guess, or the operator identified it
 ITEMS = 80
+LENGTHS = (.1, 6)                          # metres an LED bar can be long
 DESIGNS = ("By hand", "Suggestions", "With Claude")      # what the studio offers; nothing already made depends on it
 
 
 def empty():
-    return {"photos": [], "zones": [], "angles": {}, "sizes": studio_structures.ESTIMATED, "places": {}, "structures": [],
+    return {"photos": [], "zones": [], "angles": {}, "lengths": {}, "sizes": studio_structures.ESTIMATED, "places": {}, "structures": [],
             "viewpoints": [], "scenes": [], "design": DESIGNS[1],
             "render": {"haze": .35, "air": AIRS[0], "room": .08, "quality": "Automatic", "engine": ENGINES[0]}}
 
@@ -158,6 +160,7 @@ def validate(data, dims, fixtures):
             if len(names) != len(set(names)):
                 raise ValueError(f"Two {key} have the same name")
         result["angles"] = {n: [_number(a, 1, 90, "Beam angle") for a in _pair(v)] for n, v in data.get("angles", {}).items() if n in fixtures}
+        result["lengths"] = {n: _number(v, *LENGTHS, "Length of a bar") for n, v in data.get("lengths", {}).items() if n in fixtures}
         render = {**result["render"], **data.get("render", {})}
         for key, words in (("quality", QUALITIES), ("air", AIRS), ("engine", ENGINES)):
             if render[key] not in words:
@@ -189,8 +192,8 @@ def for_saving(data, dims, fixtures):
 def rename(data, old, new):
     """Follow a fixture that got a new name."""
     if data:
-        for part in ("angles", "places"):
-            data[part] = {new if n == old else n: v for n, v in data[part].items()}
+        for part in ("angles", "lengths", "places"):
+            data[part] = {new if n == old else n: v for n, v in data.get(part, {}).items()}
         for photo in data["photos"]:
             for item in photo["items"]:
                 if item.get("fixture") == old:
@@ -216,7 +219,7 @@ def load(path, dims, fixtures):
 
 
 def is_empty(data):
-    return not data or not any(data.get(part) for part in ("photos", "zones", "angles", "structures", "viewpoints", "scenes", "places"))
+    return not data or not any(data.get(part) for part in ("photos", "zones", "angles", "lengths", "structures", "viewpoints", "scenes", "places"))
 
 
 def measured(photo, dims):

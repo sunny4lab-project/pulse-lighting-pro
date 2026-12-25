@@ -536,6 +536,17 @@ class LayoutTests(unittest.TestCase):
         studio_layout.rename(data, "Head 1", "Left")
         self.assertEqual((data["zones"][0]["fixtures"], data["angles"]), (["Left"], {"Left": [6.0, 40.0]}))
 
+    def test_the_length_of_a_bar_is_kept_renamed_and_checked(self):
+        import studio_layout
+        data = studio_layout.validate({**self.sample(), "lengths": {"Head 1": 2, "Gone": 1}}, DIMS, {"Head 1": 1})
+        self.assertEqual(data["lengths"], {"Head 1": 2.0})
+        self.assertEqual(studio_layout.validate(self.sample(), DIMS, {"Head 1": 1})["lengths"], {})      # a show from before
+        self.assertFalse(studio_layout.is_empty({"lengths": {"Head 1": 2.0}}))
+        studio_layout.rename(data, "Head 1", "Bar")
+        self.assertEqual(data["lengths"], {"Bar": 2.0})
+        for wrong in (0, 7, "2", float("nan"), True):
+            self.assertRaises(ValueError, studio_layout.validate, {"lengths": {"Head 1": wrong}}, DIMS, {"Head 1": 1})
+
 
 class TwoPhotoTests(unittest.TestCase):
     def test_two_photos_give_the_height_one_cannot(self):

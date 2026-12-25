@@ -514,6 +514,25 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(len(beams), 4)
         self.assertAlmostEqual(sum(at for at, _c, _l in beams), 0)
 
+    def test_a_bar_is_drawn_as_long_as_the_operator_says(self):
+        import types
+        from stage_studio import StageStudio
+        said, shown, undo = [], [], []
+        red = [((255, 0, 0), 1.0)] * 8
+        studio = types.SimpleNamespace(data={"lengths": {}, "angles": {}}, rig=lambda: {"Bar": ((5.0, 1.0, 4.0), True)}, tell=said.append, remember=lambda: undo.append(1),
+                                       redraw=lambda: None, show_step=shown.append, beam_angle=lambda n: 14.0, target=lambda *a: ((5.0, 0.0, 0.0), False))
+        pane = types.SimpleNamespace(player=types.SimpleNamespace(frame=lambda now: {"Bar": ((255, 0, 0), 1.0, 0, 0)}, bars={"Bar": red}, levels={}))
+
+        def width():
+            places = [b["from"][0] for b in StageStudio.beams(studio, pane, 0)]
+            return round(max(places) - min(places), 3)
+        self.assertEqual(width(), .875)                                            # eight beams over one metre, as before
+        StageStudio.set_length(studio, ["Bar"], "2,0")
+        self.assertEqual((width(), len(undo)), (1.75, 1))
+        for wrong in ("", "0", "9", "long", "nan"):
+            StageStudio.set_length(studio, ["Bar"], wrong)
+        self.assertEqual((studio.data["lengths"], len(said), len(undo)), ({"Bar": 2.0}, 5, 1))
+
     def test_amber_and_uv_have_knobs(self):
         from enterprise_controls import CATEGORIES
         from installation_output import TRANSMITTABLE_ATTRIBUTES

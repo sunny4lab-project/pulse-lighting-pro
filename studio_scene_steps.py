@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import colorchooser, simpledialog, ttk
 
+import fixture_pixels
 import scene_assistant
 import scene_review
 import scene_sequences
@@ -627,6 +628,19 @@ class SceneSteps:
         known = sum(n in self.data["angles"] for n in self.app.patch.fixtures)
         self.note(f"Known for {known} of {len(self.app.patch.fixtures)} lights; the others are drawn at {stage_render.NOMINAL:g}°. Lights "
                   "with a Zoom channel move between the two.")
+        bars = [n for n, f in self.app.patch.fixtures.items() if fixture_pixels.segments(f.channels)]
+        if bars:
+            self.heading("Length of the LED bars")
+            row = self.row()
+            bar = ttk.Combobox(row, values=("All bars", *bars), state="readonly", width=16)
+            bar.set("All bars")
+            bar.pack(side="left")
+            metres = ttk.Entry(row, width=5)
+            metres.pack(side="left", padx=(6, 2))
+            ttk.Label(row, text="m", style="Muted.TLabel").pack(side="left")
+            self.button(row, "Set length", lambda: self.set_length(bars if bar.get() == "All bars" else [bar.get()], metres.get()))
+            self.note(f"Typed in for {sum(n in self.data['lengths'] for n in bars)} of {len(bars)} bars; the others are drawn 1 m long. "
+                      "It changes the picture only.")
         self.rate_label = ttk.Label(self.panel, style="Muted.TLabel", wraplength=self.wrap, justify="left")
         self.rate_label.pack(anchor="w")
 
@@ -680,6 +694,20 @@ class SceneSteps:
         self.remember()
         for fixture in (self.app.patch.fixtures if name == "All lights" else [name]):
             self.data["angles"][fixture] = [narrow, wide]
+        self.redraw()
+        self.show_step("View")
+
+    def set_length(self, names, text):
+        low, high = studio_layout.LENGTHS
+        try:
+            metres = float(text.replace(",", "."))
+            if not low <= metres <= high:
+                raise ValueError
+        except ValueError:
+            self.tell(f"Type the length of the bar in metres, between {low:g} and {high:g}.")
+            return
+        self.remember()
+        self.data["lengths"].update(dict.fromkeys(names, metres))
         self.redraw()
         self.show_step("View")
 
