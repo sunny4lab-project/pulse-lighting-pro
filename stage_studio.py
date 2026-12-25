@@ -49,6 +49,17 @@ class Pane:
         self.player, self.scene, self.started, self.asked = player, scene, time.monotonic(), None
 
 
+def bar_beams(segments, count):
+    """[(metres from the middle, colour, brightness)]: neighbours share a beam when a bar has more segments than are drawn."""
+    result = []
+    for beam in range(count):
+        part = segments[beam * len(segments) // count:(beam + 1) * len(segments) // count]
+        light = [sum(c[i] * level for c, level in part) / len(part) for i in range(3)]
+        top = max(light)
+        result.append(((beam + .5) / count - .5, tuple(round(v * 255 / top) for v in light) if top else (0, 0, 0), top / 255))
+    return result
+
+
 class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
     def __init__(self, app):
         self.app = app
@@ -659,6 +670,16 @@ class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
         result = []
         for name, (origin, _placed) in self.rig().items():
             colour, level, sway_x, sway_y = looks.get(name, ((0, 0, 0), 0, 0, 0))
+            bar = getattr(pane.player, "bars", {}).get(name)
+            if bar and level > .005:
+                # A bar's own length is not in a profile: drawn one metre wide, straight across the stage, in at most twelve beams.
+                target, _known = self.target(name, origin, (0, 0), pane.player.levels)
+                for at, colour, share in bar_beams(bar, min(12, len(bar))):
+                    if share > .005 and max(colour) > 2:
+                        result.append({"from": [round(origin[0] + at, 3), *(round(v, 3) for v in origin[1:])],
+                                       "to": [round(target[0] + at * 1.6, 3), *(round(v, 3) for v in target[1:])],
+                                       "colour": colour, "level": round(share * .5, 3), "angle": round(self.beam_angle(name), 2)})
+                continue
             if level > .005:
                 target, _known = self.target(name, origin, (2.5 * sway_x, 2.5 * sway_y), pane.player.levels)
                 result.append({"from": [round(v, 3) for v in origin], "to": [round(v, 3) for v in target], "colour": colour,

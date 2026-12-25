@@ -88,9 +88,10 @@ def by_offset(profile):
 class FormatTests(unittest.TestCase):
     def test_open_fixture_library(self):
         profiles, skipped = ofl_profiles(OFL, "testco", MANUFACTURERS)
-        self.assertEqual(len(profiles), 1)
-        self.assertEqual(dict(skipped), {"No dimmer": "no intensity (dimmer) channel",
-                                         "Matrix": "matrix mode (pixel layout not supported)"})
+        # A light without a dimmer channel gets a calculated one; only a matrix whose segments are not described is left out.
+        self.assertEqual([p["meta"]["mode"] for p in profiles], ["Standard", "No dimmer"])
+        self.assertEqual(profiles[1]["profile"]["channels"]["Dimmer"], 0)
+        self.assertEqual([name for name, _why in skipped], ["Matrix"])
         item = profiles[0]
         self.assertEqual(by_offset(item["profile"]), {1: "Pan", 2: "PanFine", 3: "Tilt", 4: "TiltFine", 5: "Dimmer",
                                                       6: "Red", 7: "Shutter", 8: "Green (ch 8)", 9: "Macro",
@@ -103,7 +104,8 @@ class FormatTests(unittest.TestCase):
 
     def test_qlc_plus(self):
         profiles, skipped = qxf_profiles(QXF)
-        self.assertEqual([name for name, _ in skipped], ["3 Channel"])
+        self.assertEqual(skipped, [])
+        self.assertEqual(profiles[1]["profile"]["channels"], {"Red": 1, "Green": 2, "Blue": 3, "Dimmer": 0})
         self.assertEqual(by_offset(profiles[0]["profile"]), {1: "Dimmer", 2: "Red", 3: "Green", 4: "Blue",
                                                              5: "Strobe", 6: "Programs", 7: "Speed"})
         self.assertEqual(profiles[0]["meta"]["kind"], "static")

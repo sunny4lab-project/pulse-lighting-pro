@@ -15,7 +15,7 @@ from effect_layers import EffectLayer, KIND_OF
 
 # The fastest a suggested effect may run (cycles per second): photosensitive viewers, and heads over people.
 FASTEST = {"movement": .5, "colour": 1.0, "intensity": 1.0}
-ATTRIBUTES = {"Dimmer", "Red", "Green", "Blue", "White"}
+ATTRIBUTES = {"Dimmer", "Red", "Green", "Blue", "White", "Amber"}
 NEEDS = {"movement": ("Pan", "Tilt"), "colour": ("Red", "Green", "Blue"), "intensity": ("Dimmer",)}
 
 
@@ -72,7 +72,7 @@ class Scene:
         if len(self.effects) > 4:
             raise ProposalError("At most four effects in a suggested scene")
         for item in self.effects:
-            unknown = set(item) - {"shape", "rate", "depth", "spread", "colors", "direction", "grouping"}
+            unknown = set(item) - {"shape", "rate", "depth", "spread", "colors", "direction", "grouping", "pixels"}
             if unknown or item.get("shape") not in KIND_OF:
                 raise ProposalError(f"Unknown effect {item.get('shape')} {sorted(unknown)}")
             if item.get("rate", .1) > FASTEST[KIND_OF[item["shape"]]]:

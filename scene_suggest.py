@@ -13,6 +13,7 @@ import colorsys
 import copy
 import re
 
+import fixture_pixels
 from stage_proposals import ProposalError, Scene
 
 GROUPINGS = ("All together", "Every other light", "By group")
@@ -89,7 +90,7 @@ def rig_of(app):
     import position_presets
     heads = [n for n in order if {"Pan", "Tilt"} <= set(app.patch.fixtures[n].channels)]
     stored = getattr(app, "movement_limits", {}) or {}
-    return {"order": order, "groups": groups, "zones": zones, "placed": len(placed),
+    return {"order": order, "bars": [n for n in order if fixture_pixels.segments(app.patch.fixtures[n].channels)], "groups": groups, "zones": zones, "placed": len(placed),
             "positions": list(app.palettes.get("Position") or {}),
             "room": {n: room_to_move(app.patch.levels[n], position_presets.limits_for(app, n)) for n in heads},
             "unproven": [n for n in heads if n not in app.stage_calibrations and n not in stored]}
@@ -173,7 +174,8 @@ def cook(recipe, rig=None, reasons=(), source="rules"):
     if r["colour_motion"] and colours:
         rate, depth = COLOUR_MOTION[r["colour_motion"]]
         effects.append({"shape": "Color Wave", "rate": rate, "depth": depth, "spread": 360.0, "grouping": grouping,
-                        "colors": (rgb(first), rgb(second if second != first else shift(first, .08)))})
+                        "colors": (rgb(first), rgb(second if second != first else shift(first, .08))),
+                        **({"pixels": True} if rig.get("bars") else {})})
     if r["breathing"]:
         effects.append({"shape": "Pulse", "rate": .07, "depth": 20.0, "spread": 0.0})
     intensity = r["intensity"]

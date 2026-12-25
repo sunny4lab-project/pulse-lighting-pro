@@ -739,7 +739,7 @@ class FixtureControls(ttk.Frame):
             levels = self.app.patch.levels[names[0]]
             for attribute, offset in sorted(fixture.channels.items(), key=lambda item: item[1]):
                 value = levels[attribute]
-                rows.append((attribute, f"{fixture.universe}.{fixture.address + offset - 1:03}", value,
+                rows.append((attribute, f"{fixture.universe}.{fixture.address + offset - 1:03}" if offset else "calculated", value,
                              f"{round(value / 255 * 100)}%"))
         current = [(self.dmx.item(i, "text"), *self.dmx.item(i, "values")) for i in self.dmx.get_children()]
         if [tuple(map(str, row)) for row in rows] != [tuple(map(str, row)) for row in current]:

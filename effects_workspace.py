@@ -14,6 +14,7 @@ from tkinter import colorchooser, messagebox, simpledialog, ttk
 
 import design_system as ds
 import effect_layers as fx
+import fixture_pixels
 import ui_kit
 from enterprise_theme import PANEL, TEXT, workspace_header
 from fixture_console import card, fixture_ids
@@ -231,6 +232,9 @@ class EffectsWorkspace:
             button = LightSwatch(colours, None, lambda i=index: self.pick_colour(i), width=4, highlightthickness=0)
             button.pack(side="right", padx=(6, 0), fill="y")
             self.colour_buttons.insert(0, button)
+        # Only for shows with LED bars that have segments of their own; hidden otherwise.
+        through = self.vars["pixels"] = tk.BooleanVar()
+        self.pixels_box = ttk.Checkbutton(params, text="Through the segments of LED bars", variable=through, command=lambda: self.changed("pixels"))
         foot = self.params_foot = ttk.Frame(params)
         foot.pack(fill="x")
         self.apply_button = ttk.Button(foot, text="Apply effect", style="Active.Compact.TButton", width=0, command=self.apply)
@@ -277,7 +281,7 @@ class EffectsWorkspace:
         for index, button in enumerate(self.colour_buttons):
             colors = settings.get("colors", ((255, 0, 0), (0, 0, 255)))
             rgb = tuple(colors[index % len(colors)])
-            uses = settings["shape"] in ("Color Wave", "Alternate Colors") or (
+            uses = settings["shape"] in ("Color Wave", "Gradient", "Alternate Colors") or (
                 settings["shape"] == "Color Chase" and len(settings.get("colors", ())) > 2)
             button.paint("#%02x%02x%02x" % rgb if uses else None)
             set_options(button, state="normal" if uses else "disabled")
@@ -286,6 +290,11 @@ class EffectsWorkspace:
             self.colour_row.pack(fill="x", pady=(0, 10), before=self.params_foot)
         elif not uses and self.colour_row.winfo_manager():
             self.colour_row.pack_forget()
+        bars = kind != "movement" and any(fixture_pixels.segments(f.channels) for f in self.app.patch.fixtures.values())
+        if bars and not self.pixels_box.winfo_manager():
+            self.pixels_box.pack(anchor="w", pady=(0, 8), before=self.params_foot)
+        elif not bars and self.pixels_box.winfo_manager():
+            self.pixels_box.pack_forget()
         set_options(self.apply_button, text="Apply effect" if layer is None else "Apply as new layer")
         set_options(self.retarget_button, state="normal" if layer is not None else "disabled")
         set_options(self.param_note, text=(f"Editing FX {layer.id:02} live: changes glide in without a restart."
@@ -324,7 +333,7 @@ class EffectsWorkspace:
                     set_options(self.param_note, text=str(exc))
             self.load_editor()
             return
-        changes = {k: v for k, v in values.items() if settings.get(k) != v}
+        changes = {k: v for k, v in values.items() if settings.get(k, False if k == "pixels" else None) != v}
         if key == "target":
             target = self.target_var.get()
             if target.startswith("Group: "):

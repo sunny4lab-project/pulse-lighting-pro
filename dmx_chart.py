@@ -208,7 +208,7 @@ def check(rows, problems):
             row.update(function=None, certainty="unknown", why=why)
             if protected is not None:
                 row["protected"] = protected
-        if row.get("certainty") not in ("inferred", "unknown"):
+        if row.get("certainty") not in ("inferred", "unknown") and not (row.get("certainty") == "verified" and row.get("checked")):
             row["certainty"] = "inferred" if function else "unknown"          # nobody but a person at the light can say verified
         if SERVICE.search(words) and (function or not row["protected"]):
             refuse(f"“{SERVICE.search(words).group(0)}” in the chart: a service channel, protected and never driven", True)
@@ -299,3 +299,97 @@ def draft_of(item):
                      "ranges": [list(r) for r in item.get("ranges", {}).get(str(slot), [])],
                      **({"checked": item["checked"][str(slot)]} if str(slot) in item.get("checked", {}) else {})})
     return {"footprint": item["footprint"], "rows": rows, "problems": []}
+
+
+FRIENDLY = {"Dimmer": "Brightness (dimmer)", "DimmerFine": "Brightness, fine", "PanFine": "Pan, fine", "TiltFine": "Tilt, fine", "MovementSpeed": "Movement speed",
+            "ColorWheel": "Colour wheel", "GoboRotation": "Gobo rotation", "UV": "UV (violet)", "Strobe": "Strobe (flashing)"}
+NOT_USED = "Not known: never used"
+
+
+def friendly(function):
+    """A function in the operator's words."""
+    if not function:
+        return NOT_USED
+    mark = fixture_pixels.PIXEL.match(function)
+    if mark:
+        return f"Segment {mark.group(1)}: {'brightness' if mark.group(2) == 'Dimmer' else mark.group(2).lower()}"
+    return FRIENDLY.get(function, function)
+
+
+def choices():
+    """[(friendly words, function)] a person may choose from, for the whole light."""
+    from fixture_formats import STANDARD
+    return [(NOT_USED, None), *((friendly(f), f) for f in STANDARD)]
+
+
+def assign(draft, slot, function, protected=False):
+    """The operator says what a channel is. That is worth as much as a chart: inferred, until it is seen on the light."""
+    rows = [{**r} for r in draft["rows"]]
+    for row in rows:
+        if row["slot"] == slot:
+            row.pop("checked", None)
+            if protected:
+                row.update(function=None, certainty="unknown", protected=True, why="Protected by you: never driven")
+            else:
+                row.update(function=function, certainty="inferred" if function else "unknown", protected=False, words="" if function else row["words"],
+                           why="Chosen by you" if function else "Left open by you: never driven")
+        elif function and row["function"] == function:
+            row.update(function=None, certainty="unknown", why=f"You gave {friendly(function)} to channel {slot}")
+    problems = []
+    return {**draft, "rows": check(rows, problems), "problems": problems}
+
+
+def fill_segments(draft, first, order, count):
+    """"From channel 4: 8 segments of RGBW". Raises ChartError when it does not fit."""
+    order = [LETTERS[c] for c in re.findall(r"uv|[rgbwa]", order.casefold())]
+    last = first + len(order) * count - 1
+    if not order or len(set(order)) != len(order) or count < 2 or first < 1 or last > draft["footprint"]:
+        raise ChartError(f"{count} segments of {len(order)} channels from channel {first} would end at channel {last}; this light has {draft['footprint']}.")
+    rows = [{**r} for r in draft["rows"]]
+    for row in rows:
+        if fixture_pixels.is_segment(row["function"] or ""):
+            row.update(function=None, certainty="unknown", why="Not part of the segments you gave")
+    for index in range(len(order) * count):
+        rows[first - 1 + index].update(function=fixture_pixels.pixel_name(index // len(order) + 1, order[index % len(order)]), words="", certainty="inferred",
+                                       protected=False, why="Segments given by you")
+        rows[first - 1 + index].pop("checked", None)
+    problems = []
+    return {**draft, "rows": check(rows, problems), "problems": problems}
+
+
+def blank(footprint):
+    """A light without any chart: every channel is open and nothing is driven until somebody says what it is."""
+    if type(footprint) is not int or not 1 <= footprint <= MOST:
+        raise ChartError("A light uses 1 to 512 channels")
+    return {"footprint": footprint, "problems": [], "rows": [{"slot": s, "words": "", "function": None, "certainty": "unknown", "why": "Not filled in yet",
+                                                              "protected": False, "ranges": []} for s in range(1, footprint + 1)]}
+
+
+def from_model(mode, text=None):
+    """A draft from what an AI model read, after the same checks as any chart. ``text``: what this computer reads in the picture."""
+    lines = sorted((c for c in mode.get("channels", []) if type(c.get("first")) is int and type(c.get("last")) is int), key=lambda c: c["first"])
+    rows, expected = [], 1
+    for c in lines:
+        if not expected <= c["first"] <= c["last"] <= MOST:
+            continue                                             # out of order, repeated or impossible: left out
+        for slot in range(expected, c["first"]):
+            rows.append({"slot": slot, "words": "", "function": None, "certainty": "unknown", "why": "The model read nothing for this channel", "protected": False, "ranges": []})
+        whole = c["first"] == c["last"]
+        words = " ".join(str(c.get("words", "")).split())[:120]
+        for slot in range(c["first"], c["last"] + 1):
+            rows.append({"slot": slot, "words": words, "function": (c.get("function") or None) if whole else None, "certainty": "inferred", "protected": False,
+                         "why": "Read by the AI model: compare it with the chart", "ranges": [[r["low"], r["high"], str(r["words"])[:64] or words or "Range"] for r in c.get("ranges", [])
+                                                                                             if whole and type(r.get("low")) is int and type(r.get("high")) is int and 0 <= r["low"] <= r["high"] <= 255]})
+        if not whole:
+            _spread(rows, c["first"], c["last"], words)
+        expected = c["last"] + 1
+    if not rows:
+        raise ChartError("The model read no channel list in this picture.")
+    if text is not None:
+        from fixture_recognition import quoted
+        quoted([r for r in rows if not fixture_pixels.is_segment(r["function"] or "")], text)
+    for row in rows:
+        if any(SERVICE.search(w) for _lo, _hi, w in row["ranges"]):
+            row.update(function=None, certainty="unknown", protected=True, why="One of its values is a service command: protected and never driven")
+    problems = []
+    return {"footprint": rows[-1]["slot"], "rows": check(rows, problems), "problems": problems}

@@ -678,11 +678,15 @@ def install_chrome(app, tabs, programmer, collapse):
         if hasattr(app, "recover_project"):
             items.append(("Recover an autosave…", app.recover_project))
         items += [None, ("Service template…", lambda: open_service_template(app))]
+        items.append(("Add a fixture (experimental)…", lambda: open_builder(app)))
+        items.append(("LED bar segments (experimental)…", lambda: open_segments(app)))
         items.append(("Stage Studio (experimental)…", lambda: open_studio(app)))
         items.append(("Current look in Stage Studio…", lambda: open_studio(app, now=True)))
         items += [None, ("Show manager", lambda: app.select_workspace("Show Manager", "Shows"))]
         return items
     from service_editor import open_service_template
+    from fixture_builder import open_builder
+    from segment_colours import open_segments
     from stage_studio import open_studio
     show_pill = menu_button(header, "Current show", show_items)
     show_pill.pack(side="left")

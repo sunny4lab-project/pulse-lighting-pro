@@ -5,17 +5,22 @@ Each player gives frame(now) -> {fixture: (colour, brightness 0-1, sway x, sway 
 """
 from types import SimpleNamespace
 
+import fixture_pixels
 import lighting_state
 from effect_layers import EffectEngine
 
 
-def _frame(patch, moves, now, dimmers=None):
+def _frame(patch, moves, now, dimmers=None, bars=None):
+    """``bars``, when given, receives {fixture: [(colour, brightness) of each segment]}."""
     result = {}
     for name, levels in patch.levels.items():
         dimmer = levels.get("Dimmer", 255) if dimmers is None else dimmers[name]
         values, level, _changed = lighting_state.resolve(patch, {name: dimmer}, now, names=[name], layers=moves)[name]
-        white = values.get("White", 0)
-        colour = tuple(min(255, values.get(k, 0) + white) for k in ("Red", "Green", "Blue"))
+        channels = patch.fixtures[name].channels
+        if bars is not None and fixture_pixels.segments(channels):
+            bars[name] = fixture_pixels.segment_colours(values, level, channels)
+        white, amber = values.get("White", 0), values.get("Amber", 0)
+        colour = tuple(min(255, round(values.get(k, 0) + white + amber * share)) for k, share in (("Red", 1), ("Green", .6), ("Blue", 0)))
         if not {"Red", "Green", "Blue"} & set(levels):
             colour = (255, 244, 229)                             # a lamp without colour channels shines white
         sway = moves.get(name, {}).get("move", (0, 0))
@@ -40,7 +45,8 @@ class ScenePlayer:
 
     def frame(self, now):
         self.engine.step(now)
-        return _frame(self.patch, self.engine.contributions(self.patch), now)
+        self.bars = {}
+        return _frame(self.patch, self.engine.contributions(self.patch), now, bars=self.bars)
 
     def levels(self, name):
         return self.patch.levels.get(name, {})
@@ -72,13 +78,13 @@ class LivePlayer:
         self.app, self.moving = app, True
 
     def frame(self, now):
-        patch = self.app.patch
+        patch, self.bars = self.app.patch, {}
         if patch.blackout:
             return {}
         from playback_mix import mix_levels
         app = self.app
         mixed = mix_levels(patch, app.cues, app.faders, app.flashes, app.group_masters, app.master.get())
-        return _frame(patch, app.effects.contributions(patch), now, mixed)
+        return _frame(patch, app.effects.contributions(patch), now, mixed, self.bars)
 
     def levels(self, name):
         return self.app.patch.levels.get(name, {})

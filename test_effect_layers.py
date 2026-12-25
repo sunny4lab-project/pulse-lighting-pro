@@ -42,7 +42,7 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(set(LIBRARY), shapes)
         for shape, settings in LIBRARY.items():
             EffectLayer(id=1, shape=shape, **settings).validate()
-        self.assertEqual(len(shapes), 16)
+        self.assertEqual(len(shapes), 17)
 
     def test_movement_colour_and_intensity_run_together(self):
         app = rig()

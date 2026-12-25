@@ -17,6 +17,9 @@ MOST_PIXELS = 170                      # RGB segments in one universe
 _layouts = {}
 
 
+SEGMENTS = True             # False in the production candidate: there a bar is one light, and a "Pixel 3 Red" channel is only a name
+
+
 def pixel_name(number, part):
     return f"Pixel {number} {part}"
 
@@ -29,7 +32,7 @@ def layout(channels):
     if held is not None and held[0] is channels and held[1] == len(channels):
         return held[2]
     pixels = {}
-    for name in channels:
+    for name in channels if SEGMENTS else ():
         match = PIXEL.match(name)
         if match:
             pixels.setdefault(int(match.group(1)), {})[match.group(2)] = name
@@ -80,7 +83,7 @@ def check_channels(channels, footprint):
 def complete(channels):
     """The map with the calculated channels it needs: a dimmer, and whole-bar colours for a bar that has only segments."""
     result = dict(channels)
-    parts = {match.group(2) for match in map(PIXEL.match, channels) if match}
+    parts = {match.group(2) for match in map(PIXEL.match, channels) if match} if SEGMENTS else set()
     if "Dimmer" not in result and (parts or set(COLOURS) & set(result)):
         result["Dimmer"] = CALCULATED
     for colour in COLOURS:
@@ -103,7 +106,7 @@ def real_channels(channels):
 
 def is_segment(name):
     """Has this channel the name of a segment's colour or intensity?"""
-    return PIXEL.match(name) is not None
+    return SEGMENTS and PIXEL.match(name) is not None
 
 
 def may_send(name, channels):

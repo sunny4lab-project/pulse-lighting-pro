@@ -151,6 +151,8 @@ def look_values(look, levels):
         values["Dimmer"] = round(look["intensity"] * 255 / 100)
     if look["colour"] is not None and {"Red", "Green", "Blue"} <= set(levels):
         values.update(rgbw(look["colour"], "White" in levels))
+    elif look["intensity"] is not None and not {"Red", "Green", "Blue"} & set(levels):
+        values.update({lamp: 255 for lamp in ("White", "Amber") if lamp in levels})       # a white light: open, its dimmer sets how bright
     return values
 
 
