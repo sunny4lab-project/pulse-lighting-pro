@@ -1,0 +1,234 @@
+{
+ "items": [
+  {
+   "kind": "LED wall or screen",
+   "left": 608,
+   "top": 197,
+   "right": 1140,
+   "bottom": 594,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Blank projection screen behind the band"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 160,
+   "top": 0,
+   "right": 1490,
+   "bottom": 200,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Box truss across the top of the stage"
+  },
+  {
+   "kind": "moving head",
+   "left": 748,
+   "top": 118,
+   "right": 768,
+   "bottom": 180,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens with a beam under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 1240,
+   "top": 58,
+   "right": 1270,
+   "bottom": 122,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens on a dark unit under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 186,
+   "top": 196,
+   "right": 216,
+   "bottom": 236,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens under the left end of the truss"
+  },
+  {
+   "kind": "other light",
+   "left": 1454,
+   "top": 68,
+   "right": 1474,
+   "bottom": 90,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Lit lens at the upper right"
+  },
+  {
+   "kind": "other light",
+   "left": 938,
+   "top": 112,
+   "right": 960,
+   "bottom": 154,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "other light",
+   "left": 1083,
+   "top": 88,
+   "right": 1100,
+   "bottom": 108,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "other light",
+   "left": 583,
+   "top": 158,
+   "right": 598,
+   "bottom": 176,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small lit lens under the truss"
+  },
+  {
+   "kind": "other light",
+   "left": 306,
+   "top": 184,
+   "right": 320,
+   "bottom": 200,
+   "confidence": 25,
+   "model_guess": "",
+   "why": "Faint lit point under the truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 128,
+   "top": 504,
+   "right": 194,
+   "bottom": 560,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Very bright blue-white source behind the left singer"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 840,
+   "top": 736,
+   "right": 884,
+   "bottom": 784,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white source at floor level behind the band"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 174,
+   "top": 742,
+   "right": 202,
+   "bottom": 772,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Bright blue source near the drum riser"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 402,
+   "top": 754,
+   "right": 450,
+   "bottom": 788,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Bright small sources beside the amplifier"
+  },
+  {
+   "kind": "speaker",
+   "left": 562,
+   "top": 1006,
+   "right": 896,
+   "bottom": 1125,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Floor monitor at the front of the stage"
+  },
+  {
+   "kind": "speaker",
+   "left": 120,
+   "top": 976,
+   "right": 344,
+   "bottom": 1125,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Floor monitor, front left"
+  },
+  {
+   "kind": "speaker",
+   "left": 1408,
+   "top": 950,
+   "right": 1500,
+   "bottom": 1125,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Loudspeaker or monitor, front right"
+  },
+  {
+   "kind": "speaker",
+   "left": 448,
+   "top": 746,
+   "right": 526,
+   "bottom": 870,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Amplifier cabinet"
+  },
+  {
+   "kind": "curtain",
+   "left": 188,
+   "top": 70,
+   "right": 1500,
+   "bottom": 840,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Dark drapes behind the stage"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 60,
+   "top": 780,
+   "right": 450,
+   "bottom": 880,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Drum riser"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 1310,
+   "top": 795,
+   "right": 1500,
+   "bottom": 905,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Keyboard riser at the right"
+  },
+  {
+   "kind": "musicians area",
+   "left": 80,
+   "top": 480,
+   "right": 1500,
+   "bottom": 1000,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Band on the stage"
+  },
+  {
+   "kind": "stage edge",
+   "left": 490,
+   "top": 1060,
+   "right": 1400,
+   "bottom": 1125,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Front edge of the stage, partly hidden"
+  }
+ ]
+}

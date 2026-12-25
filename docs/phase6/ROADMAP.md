@@ -1,7 +1,7 @@
 # Phase 6: Stage Studio, what works and what is open
 
 Branch `phase6/ai-stage-studio`. It contains service candidate `554a385` and never goes the other way: nothing here is in the
-Sunday version. Experimental. **Simulated tests only: no real stage photo, no real light, no real Claude account was used.**
+Sunday version. Experimental. **No real light and no Claude account was used. Real photos: 20 from Wikimedia Commons, none of RCN.**
 
 ## Rules that do not change
 1. A suggestion changes nothing by being made. It can be edited, played here, or thrown away.
@@ -14,10 +14,10 @@ Sunday version. Experimental. **Simulated tests only: no real stage photo, no re
 ## What is AI and what is not
 | Function | How it works | AI? | Checked with |
 |---|---|---|---|
-| Finding people, naming what a photo shows | Apple's Vision models, on this Mac | **Yes** | They run and answer; not tried on real people or a real stage |
-| Ask Claude: lights, trusses, LED walls, stage edges, areas | `claude-opus-5-6`, online, needs a key | **Yes** | See "Recognition"; the app's own online connection only against a local stand-in |
+| Finding people, naming what a photo shows | Apple's Vision models, on this Mac | **Yes** | 20 real photos, below |
+| Ask Claude: lights, trusses, LED walls, stage edges, areas | `claude-opus-5-6`, online, needs a key | **Yes** | 20 real photos, below; the app's own online connection only against a local stand-in |
 | Ask Claude: scenes, versions of one scene, one side of it | Same | **Yes** | Same |
-| Bright spots, edges and panels | Picture arithmetic | No | Drawn stages |
+| Bright spots, edges and panels | Picture arithmetic | No | 20 real photos, below |
 | Stage measuring, lens correction, two photos, stage parts, photos on the 3D stage | Geometry | No | Cameras whose truth is known |
 | Suggest, sequences, "only new colours", "a bit warmer" | Fixed rules and word lists; works offline | No | Unit tests |
 | Check: faces, cameras, colour harmony, movement limits | Arithmetic; compares, does not measure | No | Unit tests |
@@ -68,31 +68,42 @@ GitHub runs the studio tests on Windows, Mac and Linux after every push; no inst
 `verify_stage_studio.py` repeats the check beside a live show. Windows graphics (Intel, AMD): written for OpenGL 3.3 and falls back to the processor, but
 **never run on such a computer**.
 
-## Recognition, on drawn stages only
-| Finder | Stages | Right of what it named | Found of what is there |
-|---|---|---|---|
-| Bright spots, lamps that are on | 24 new | 91 % | 94 % |
-| Bright spots, all lights | 24 new | 91 % | 64 % (dark lamps cannot be found this way) |
-| Truss | 24 new | 52 % | 100 % |
-| LED wall | 24 new | 80 % | 100 % |
-| Stage edge | 24 new | 62 % | 100 % |
-| Claude Opus 5.6, 55 lights, 8 trusses, 4 walls, 8 edges | 8 of them | 100 % | 100 % |
+## Recognition on 20 real photos
+Freely licensed photos from Wikimedia Commons: 11 of churches and worship events, 9 of halls, theatres and concerts. Marked in them:
+427 lights (97 of them dark), 39 trusses, 37 screens, 16 stage edges.
 
-- Claude was asked the app's exact question through this development session, not through the app's own connection and key.
+| Finder | Right of what it named | Found of what is there |
+|---|---|---|
+| **Claude Opus 5.6:** lights | 94 % | 82 % (church photos 92 % and 82 %) |
+| Claude: lamps that are off | - | 63 % |
+| Claude: trusses / screens / stage edges | 97 / 100 / 94 % | 80 / 86 / 100 % |
+| **Bright spots, fixed arithmetic:** all lights | 48 % | 22 % |
+| Bright spots: lamps that are on | 47 % | 28 % |
+| Edges and panels: trusses / screens / stage edges | 32 / 26 / 29 % | 18 / 19 / 88 % |
+| Apple's people finder | - | People in 4 of the 17 photos that show some, before; in 16 after looking at enlarged pieces. **Crowds are still missed** |
+
+- **Claude is a real help; the arithmetic is only a first try.** On drawn stages the arithmetic had looked good (91 %, 94 %). The window now
+  says what was measured.
+- The first arithmetic was 28 % right on these photos. The new one was tuned on ten of them; on the other ten it went from 30 to 46 % right
+  and found no more. Two other ideas (lamps in rows, "find more like this one") did no better and were left out.
+- **How far to trust this:** the marks were made with enlarged pictures by the same model that was tested, in a separate run that did
+  not see its answers. No second person checked them, so mistakes both make are not counted. Areas where lights cannot be counted are
+  left out. Claude was asked through the development session, with the whole photo, not through the app's own connection.
+- In the upper half alone, which is what the app shows Claude unless the operator moves the line, Claude found 85 % of the lights.
 - It named nothing in a black picture and in a page of text, and did not follow an instruction written in that page.
-- **Drawn stages are far easier than real ones. These numbers say nothing about a real church.** `measure_recognition.py --show`
-  measures real photos against what the operator corrected.
+
+Marks, answers and credits: `results/real-photos/`. The photos are not in the repository; `credits.json` names each author, licence and page.
 
 ## Decisions for the owner
-1. **Real photos.** Which stage photos may be used for testing?
-2. **Claude.** Needs an account with a key, paid per use, and agreement that photos leave this computer. Asked for each photo; people
-   are blurred first on a Mac, which can miss someone. Suggested: decide after the real-photo test.
+1. **Photos of the RCN stage.** They decide whether this works there.
+2. **Claude.** Needs an account with a key, paid per use, and agreement that photos leave this computer. The operator
+   sees the exact picture first and hides people below a line. Suggested: worth it, because it finds four lights in five.
 3. **The look of the window.** It follows the approved Visualizer frame. There is no Figma frame of the studio itself.
 
 ## Next
 | Step | Done when |
 |---|---|
-| 20 real stage photos | 8 of 10 heads found, wrong ones easy to remove; same for Claude if a key is added |
+| Photos of the RCN stage; Claude through the app's own key | 8 of 10 heads found, as on the 20 photos |
 | Tying heads to addresses with the RDM identify flash | Supervised session; no guesswork |
 | Calibration, then aim help | One head at a time, watched, stored on the operator's word |
 | Windows graphics | Speed and picture checked on a real PC |

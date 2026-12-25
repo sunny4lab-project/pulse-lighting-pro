@@ -2,20 +2,20 @@
  {
   "finder": "Bright spots (arithmetic)",
   "kind": "light",
-  "right": 108,
-  "wrong": 11,
-  "missed": 62,
-  "precision": 0.908,
-  "recall": 0.635
+  "right": 99,
+  "wrong": 0,
+  "missed": 71,
+  "precision": 1.0,
+  "recall": 0.582
  },
  {
   "finder": "  only lamps that are on",
   "kind": "light",
-  "right": 108,
-  "wrong": 11,
-  "missed": 7,
-  "precision": 0.908,
-  "recall": 0.939
+  "right": 99,
+  "wrong": 0,
+  "missed": 16,
+  "precision": 1.0,
+  "recall": 0.861
  },
  {
   "finder": "Edges and panels (arithmetic)",

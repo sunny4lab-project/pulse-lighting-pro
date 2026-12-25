@@ -1,0 +1,92 @@
+[
+ {
+  "finder": "AI model",
+  "kind": "light",
+  "right": 352,
+  "wrong": 23,
+  "missed": 75,
+  "precision": 0.939,
+  "recall": 0.824
+ },
+ {
+  "finder": "AI model",
+  "kind": "truss or pipe",
+  "right": 31,
+  "wrong": 1,
+  "missed": 8,
+  "precision": 0.969,
+  "recall": 0.795
+ },
+ {
+  "finder": "AI model",
+  "kind": "LED wall or screen",
+  "right": 32,
+  "wrong": 0,
+  "missed": 5,
+  "precision": 1.0,
+  "recall": 0.865
+ },
+ {
+  "finder": "AI model",
+  "kind": "stage edge",
+  "right": 16,
+  "wrong": 1,
+  "missed": 0,
+  "precision": 0.941,
+  "recall": 1.0
+ },
+ {
+  "finder": "AI model, lamps that are off",
+  "kind": "light",
+  "right": 61,
+  "wrong": 0,
+  "missed": 36,
+  "precision": null,
+  "recall": 0.629
+ },
+ {
+  "finder": "Bright spots (arithmetic)",
+  "kind": "light",
+  "right": 96,
+  "wrong": 105,
+  "missed": 331,
+  "precision": 0.478,
+  "recall": 0.225
+ },
+ {
+  "finder": "  only lamps that are on",
+  "kind": "light",
+  "right": 92,
+  "wrong": 105,
+  "missed": 238,
+  "precision": 0.467,
+  "recall": 0.279
+ },
+ {
+  "finder": "Edges and panels (arithmetic)",
+  "kind": "truss or pipe",
+  "right": 7,
+  "wrong": 15,
+  "missed": 32,
+  "precision": 0.318,
+  "recall": 0.179
+ },
+ {
+  "finder": "Edges and panels (arithmetic)",
+  "kind": "LED wall or screen",
+  "right": 7,
+  "wrong": 20,
+  "missed": 30,
+  "precision": 0.259,
+  "recall": 0.189
+ },
+ {
+  "finder": "Edges and panels (arithmetic)",
+  "kind": "stage edge",
+  "right": 14,
+  "wrong": 35,
+  "missed": 2,
+  "precision": 0.286,
+  "recall": 0.875
+ }
+]

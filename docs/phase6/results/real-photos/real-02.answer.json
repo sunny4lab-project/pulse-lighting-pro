@@ -1,0 +1,434 @@
+{
+ "items": [
+  {
+   "kind": "PAR or wash light",
+   "left": 225,
+   "top": 306,
+   "right": 244,
+   "bottom": 324,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Round multi-LED face, red"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 310,
+   "top": 308,
+   "right": 328,
+   "bottom": 325,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Round multi-LED face, red and amber"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 397,
+   "top": 307,
+   "right": 415,
+   "bottom": 325,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 461,
+   "top": 308,
+   "right": 479,
+   "bottom": 325,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 561,
+   "top": 307,
+   "right": 579,
+   "bottom": 325,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 648,
+   "top": 309,
+   "right": 666,
+   "bottom": 326,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Round multi-LED face, washed out by glare"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 732,
+   "top": 307,
+   "right": 750,
+   "bottom": 325,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 819,
+   "top": 309,
+   "right": 837,
+   "bottom": 326,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 897,
+   "top": 307,
+   "right": 915,
+   "bottom": 325,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 997,
+   "top": 309,
+   "right": 1015,
+   "bottom": 326,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1058,
+   "top": 306,
+   "right": 1076,
+   "bottom": 324,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1147,
+   "top": 310,
+   "right": 1165,
+   "bottom": 327,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1232,
+   "top": 308,
+   "right": 1251,
+   "bottom": 326,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Round multi-LED face"
+  },
+  {
+   "kind": "moving head",
+   "left": 272,
+   "top": 304,
+   "right": 291,
+   "bottom": 324,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Blue narrow beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 354,
+   "top": 304,
+   "right": 373,
+   "bottom": 324,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Blue narrow beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 436,
+   "top": 304,
+   "right": 455,
+   "bottom": 324,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Blue beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 521,
+   "top": 304,
+   "right": 540,
+   "bottom": 324,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 606,
+   "top": 304,
+   "right": 625,
+   "bottom": 324,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Beam source under the truss, in glare"
+  },
+  {
+   "kind": "moving head",
+   "left": 692,
+   "top": 304,
+   "right": 711,
+   "bottom": 324,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Beam source under the truss, in glare"
+  },
+  {
+   "kind": "moving head",
+   "left": 773,
+   "top": 304,
+   "right": 792,
+   "bottom": 324,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Violet beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 851,
+   "top": 306,
+   "right": 870,
+   "bottom": 325,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Violet beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 938,
+   "top": 307,
+   "right": 957,
+   "bottom": 326,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Violet beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 1021,
+   "top": 306,
+   "right": 1040,
+   "bottom": 325,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Violet beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 1106,
+   "top": 308,
+   "right": 1125,
+   "bottom": 326,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Pink beam source under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 1189,
+   "top": 308,
+   "right": 1208,
+   "bottom": 326,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Red beam source under the truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 405,
+   "top": 262,
+   "right": 1095,
+   "bottom": 281,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Continuous row of bright LED points along the truss, probably several bars end to end"
+  },
+  {
+   "kind": "LED bar",
+   "left": 264,
+   "top": 524,
+   "right": 279,
+   "bottom": 622,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Vertical lit LED bar on stage"
+  },
+  {
+   "kind": "LED bar",
+   "left": 525,
+   "top": 487,
+   "right": 538,
+   "bottom": 583,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Vertical lit LED bar on stage"
+  },
+  {
+   "kind": "LED bar",
+   "left": 994,
+   "top": 486,
+   "right": 1007,
+   "bottom": 582,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Vertical lit LED bar on stage"
+  },
+  {
+   "kind": "LED bar",
+   "left": 1103,
+   "top": 484,
+   "right": 1116,
+   "bottom": 580,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Vertical lit LED bar on stage"
+  },
+  {
+   "kind": "LED bar",
+   "left": 1160,
+   "top": 525,
+   "right": 1172,
+   "bottom": 572,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Vertical lit LED bar, partly behind a musician"
+  },
+  {
+   "kind": "LED bar",
+   "left": 1267,
+   "top": 525,
+   "right": 1280,
+   "bottom": 620,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Vertical lit LED bar on stage"
+  },
+  {
+   "kind": "LED bar",
+   "left": 410,
+   "top": 480,
+   "right": 442,
+   "bottom": 565,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Very bright vertical source, overexposed"
+  },
+  {
+   "kind": "LED bar",
+   "left": 365,
+   "top": 515,
+   "right": 398,
+   "bottom": 588,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Very bright vertical source, overexposed"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 82,
+   "top": 268,
+   "right": 1415,
+   "bottom": 304,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Horizontal truss carrying the lights"
+  },
+  {
+   "kind": "speaker",
+   "left": 0,
+   "top": 222,
+   "right": 83,
+   "bottom": 314,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Dark hanging cabinet at the left edge"
+  },
+  {
+   "kind": "speaker",
+   "left": 0,
+   "top": 314,
+   "right": 32,
+   "bottom": 380,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lower hanging cabinet at the left edge"
+  },
+  {
+   "kind": "other light",
+   "left": 176,
+   "top": 230,
+   "right": 216,
+   "bottom": 262,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small dark unit above the truss, left"
+  },
+  {
+   "kind": "other light",
+   "left": 1280,
+   "top": 234,
+   "right": 1322,
+   "bottom": 262,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small dark unit above the truss, right"
+  },
+  {
+   "kind": "other light",
+   "left": 571,
+   "top": 0,
+   "right": 595,
+   "bottom": 7,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Bottom of a hanging unit cut by the top edge"
+  },
+  {
+   "kind": "other light",
+   "left": 1110,
+   "top": 0,
+   "right": 1138,
+   "bottom": 9,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Bottom of a hanging unit cut by the top edge"
+  },
+  {
+   "kind": "curtain",
+   "left": 85,
+   "top": 300,
+   "right": 1415,
+   "bottom": 690,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Dark backdrop behind the band"
+  },
+  {
+   "kind": "musicians area",
+   "left": 200,
+   "top": 565,
+   "right": 1290,
+   "bottom": 690,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Band across the stage"
+  }
+ ]
+}

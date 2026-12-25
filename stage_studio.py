@@ -780,7 +780,8 @@ class StageStudio(PhotoSteps, SceneSteps):
                 c.create_rectangle(box[2] - 4, box[3] - 4, box[2] + 4, box[3] + 4, fill=shade, outline="")
             if item.get("line"):
                 c.create_line(*spot(*item["line"][:2]), *spot(*item["line"][2:]), fill=shade, dash=(5, 3))
-            label = str(number) if item["kind"] == "light" and not chosen else f"{number} {short(item['fixture']) if item.get('fixture') else item['kind']}"
+            crowded = len(self.found) > 12                       # then the list on the right says what each number is
+            label = str(number) if (crowded or item["kind"] == "light") and not chosen else f"{number} {short(item['fixture']) if item.get('fixture') else item['kind']}"
             c.create_text(box[0], box[1] - 8, anchor="w", fill=shade, text=label)
 
     def mark(self, x, y, text, colour):

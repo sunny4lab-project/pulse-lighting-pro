@@ -1,0 +1,324 @@
+{
+ "items": [
+  {
+   "kind": "LED wall or screen",
+   "left": 628,
+   "top": 197,
+   "right": 888,
+   "bottom": 382,
+   "confidence": 95,
+   "model_guess": "",
+   "why": "Large screen with song lyrics"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 1144,
+   "top": 312,
+   "right": 1194,
+   "bottom": 388,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Side screen at the right"
+  },
+  {
+   "kind": "moving head",
+   "left": 722,
+   "top": 66,
+   "right": 746,
+   "bottom": 92,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit beam source at the truss apex, left"
+  },
+  {
+   "kind": "moving head",
+   "left": 781,
+   "top": 66,
+   "right": 804,
+   "bottom": 92,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit beam source at the truss apex, right"
+  },
+  {
+   "kind": "moving head",
+   "left": 598,
+   "top": 117,
+   "right": 622,
+   "bottom": 141,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit beam source on the sloping truss, left"
+  },
+  {
+   "kind": "moving head",
+   "left": 901,
+   "top": 123,
+   "right": 926,
+   "bottom": 148,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit beam source on the sloping truss, right"
+  },
+  {
+   "kind": "moving head",
+   "left": 595,
+   "top": 220,
+   "right": 620,
+   "bottom": 245,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white source on the left tower"
+  },
+  {
+   "kind": "moving head",
+   "left": 894,
+   "top": 228,
+   "right": 919,
+   "bottom": 252,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white source on the right tower"
+  },
+  {
+   "kind": "moving head",
+   "left": 514,
+   "top": 276,
+   "right": 541,
+   "bottom": 301,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white source, lower left tower"
+  },
+  {
+   "kind": "moving head",
+   "left": 974,
+   "top": 288,
+   "right": 996,
+   "bottom": 308,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white source, lower right tower"
+  },
+  {
+   "kind": "moving head",
+   "left": 180,
+   "top": 458,
+   "right": 204,
+   "bottom": 480,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Orange-red beam source in the left aisle"
+  },
+  {
+   "kind": "moving head",
+   "left": 1362,
+   "top": 478,
+   "right": 1388,
+   "bottom": 528,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Red beam source on a stand in the right aisle"
+  },
+  {
+   "kind": "other light",
+   "left": 468,
+   "top": 334,
+   "right": 491,
+   "bottom": 364,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small dark unit with a blue beam at the left column"
+  },
+  {
+   "kind": "other light",
+   "left": 310,
+   "top": 460,
+   "right": 342,
+   "bottom": 508,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark hanging or standing unit in the left aisle"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 498,
+   "top": 28,
+   "right": 1028,
+   "bottom": 140,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Gabled roof truss"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 505,
+   "top": 172,
+   "right": 1010,
+   "bottom": 198,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Horizontal truss above the screen"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 384,
+   "top": 188,
+   "right": 512,
+   "bottom": 212,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Side truss arm, left"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 1015,
+   "top": 206,
+   "right": 1118,
+   "bottom": 226,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Side truss arm, right"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 600,
+   "top": 185,
+   "right": 622,
+   "bottom": 395,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Vertical truss tower left of the screen"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 893,
+   "top": 185,
+   "right": 913,
+   "bottom": 395,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Vertical truss tower right of the screen"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 521,
+   "top": 200,
+   "right": 542,
+   "bottom": 385,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Outer vertical truss tower, left"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 970,
+   "top": 200,
+   "right": 992,
+   "bottom": 385,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Outer vertical truss tower, right"
+  },
+  {
+   "kind": "speaker",
+   "left": 418,
+   "top": 248,
+   "right": 448,
+   "bottom": 309,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Hanging loudspeaker, left"
+  },
+  {
+   "kind": "speaker",
+   "left": 1076,
+   "top": 268,
+   "right": 1106,
+   "bottom": 328,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Hanging loudspeaker, right"
+  },
+  {
+   "kind": "altar",
+   "left": 706,
+   "top": 398,
+   "right": 805,
+   "bottom": 448,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "White covered table at the centre of the stage"
+  },
+  {
+   "kind": "musicians area",
+   "left": 498,
+   "top": 358,
+   "right": 670,
+   "bottom": 450,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Band with guitars at stage left of the picture"
+  },
+  {
+   "kind": "stage edge",
+   "left": 490,
+   "top": 440,
+   "right": 1030,
+   "bottom": 468,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Front of the stage, mostly hidden by the audience"
+  },
+  {
+   "kind": "column",
+   "left": 350,
+   "top": 0,
+   "right": 500,
+   "bottom": 590,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Tall church pillar, left"
+  },
+  {
+   "kind": "column",
+   "left": 1040,
+   "top": 0,
+   "right": 1235,
+   "bottom": 580,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Tall church pillar, right"
+  },
+  {
+   "kind": "column",
+   "left": 55,
+   "top": 0,
+   "right": 165,
+   "bottom": 860,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Pillar in the left foreground"
+  },
+  {
+   "kind": "column",
+   "left": 1410,
+   "top": 170,
+   "right": 1500,
+   "bottom": 690,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Pillar in the right foreground"
+  },
+  {
+   "kind": "door or window",
+   "left": 1028,
+   "top": 92,
+   "right": 1107,
+   "bottom": 244,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Tall bright arched shape, a window or lit wall"
+  }
+ ]
+}

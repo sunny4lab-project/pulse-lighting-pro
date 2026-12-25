@@ -5,12 +5,12 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 ## Open
 | # | Weight | What | What to do |
 |---|---|---|---|
-| 1 | **Gate** | No photo of a real stage was tried | Real photos, with the owner's yes |
-| 2 | **Gate** | The app never asked Claude for real: there is no key. The same model answered the app's question through the development session, on drawn stages | The owner decides about a key and about sending photos |
-| 3 | **Gate** | Apple's people finder was not tried on real people. It may miss someone, who would then be sent unblurred | Look at "Find people" before every "Ask Claude" |
+| 1 | **Gate** | No photo of the RCN stage was tried. On 20 other real photos: `ROADMAP.md`, Recognition | Photos of the stage, with the owner's yes |
+| 2 | **Gate** | The app never asked Claude for real: there is no key. The same model answered the app's question on 20 real photos through the development session | The owner decides about a key and about sending photos |
+| 3 | High | Apple's people finder misses most of a crowd and people in the dark (measured). It no longer decides alone: the operator sees the exact picture and hides everything below a line | Look at every picture before "Send this picture" |
 | 4 | **Gate** | No scene was seen on real lights | Supervised session, after calibration |
-| 5 | Medium | "Edges and panels" names about as many false trusses as real ones | Remove them; or Claude |
-| 6 | Medium | Bright spots cannot find lamps that are off | Take the photo with the lamps on, or add them by hand |
+| 5 | Medium | On real photos the fixed arithmetic is weak: about one lamp in four, half of the marks wrong; trusses and screens about one in five | Add by hand, or Claude. The window says so |
+| 6 | Medium | Lamps that are off: the arithmetic cannot find them, Claude found 63 % | Take the photo with the lamps on, or add them by hand |
 | 7 | Medium | Where a head points is unknown until it is calibrated or its zone is chosen. The picture says so | Zones, then calibration |
 | 8 | Medium | On Windows the 62 window tests run on GitHub's machine, which has no graphics chip, so the processor drew. Nobody saw it on a real PC. People cannot be blurred there, so the photo question says so | Test before use |
 | 9 | Medium | The console works harder while moving scenes play (18 % to 48 % of one core here). No DMX frame was late | Close the studio during a service |
@@ -25,6 +25,9 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 ## Found and fixed
 | What | Proof |
 |---|---|
+| **People would have been sent to Claude unblurred:** the finder saw people in only 4 of 17 photos that show some | the check before sending; `test_only_the_picture_the_operator_has_seen_is_sent`, `test_nothing_can_be_recognised_below_the_line` |
+| Bright spots took faces, sleeves, screens and beams for lamps in real photos (28 % right, now 48 %) | `measure_recognition.py --answers` |
+| An outdoor stage was called "not a stage"; labels piled up when many things were found | real photo 19 |
 | Suggested movement ignored each head's stored limits | `test_movement_stays_inside_what_each_head_may_do` |
 | Things found in a photo were forgotten when the photo was changed or the show closed | `test_everything_found_can_be_corrected...` |
 | Corners of LED walls were taken for lamps (70 % right, now 91 %); slanted LED walls were missed | `measure_recognition.py` |

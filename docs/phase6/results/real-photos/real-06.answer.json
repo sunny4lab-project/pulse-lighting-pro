@@ -1,0 +1,224 @@
+{
+ "items": [
+  {
+   "kind": "LED wall or screen",
+   "left": 0,
+   "top": 216,
+   "right": 281,
+   "bottom": 387,
+   "confidence": 95,
+   "model_guess": "",
+   "why": "Left side screen showing the speaker"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 1232,
+   "top": 232,
+   "right": 1500,
+   "bottom": 388,
+   "confidence": 95,
+   "model_guess": "",
+   "why": "Right side screen showing the speaker"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 837,
+   "top": 413,
+   "right": 890,
+   "bottom": 449,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Small monitor on a stand on stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 687,
+   "top": 69,
+   "right": 700,
+   "bottom": 82,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright round light above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 779,
+   "top": 71,
+   "right": 792,
+   "bottom": 84,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright round light above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 855,
+   "top": 73,
+   "right": 868,
+   "bottom": 86,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright round light above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 902,
+   "top": 74,
+   "right": 914,
+   "bottom": 87,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright round light above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 779,
+   "top": 163,
+   "right": 791,
+   "bottom": 175,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright round light, lower row"
+  },
+  {
+   "kind": "spotlight",
+   "left": 809,
+   "top": 163,
+   "right": 821,
+   "bottom": 175,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright round light, lower row"
+  },
+  {
+   "kind": "other light",
+   "left": 968,
+   "top": 174,
+   "right": 980,
+   "bottom": 185,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small lit point"
+  },
+  {
+   "kind": "other light",
+   "left": 999,
+   "top": 232,
+   "right": 1010,
+   "bottom": 244,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small lit point at the right of the drapes"
+  },
+  {
+   "kind": "other light",
+   "left": 472,
+   "top": 229,
+   "right": 482,
+   "bottom": 240,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small lit point at the left of the drapes"
+  },
+  {
+   "kind": "other light",
+   "left": 365,
+   "top": 110,
+   "right": 377,
+   "bottom": 121,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small lit point upper left"
+  },
+  {
+   "kind": "other light",
+   "left": 1155,
+   "top": 125,
+   "right": 1166,
+   "bottom": 136,
+   "confidence": 25,
+   "model_guess": "",
+   "why": "Small lit point upper right"
+  },
+  {
+   "kind": "curtain",
+   "left": 400,
+   "top": 194,
+   "right": 520,
+   "bottom": 484,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Gold draped fabric, left"
+  },
+  {
+   "kind": "curtain",
+   "left": 520,
+   "top": 194,
+   "right": 694,
+   "bottom": 482,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Gold draped fabric, left of centre"
+  },
+  {
+   "kind": "curtain",
+   "left": 720,
+   "top": 200,
+   "right": 1025,
+   "bottom": 482,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Gold draped fabric, centre and right"
+  },
+  {
+   "kind": "curtain",
+   "left": 1005,
+   "top": 204,
+   "right": 1110,
+   "bottom": 482,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Gold draped fabric, right"
+  },
+  {
+   "kind": "pulpit",
+   "left": 718,
+   "top": 462,
+   "right": 743,
+   "bottom": 504,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Small white stand beside the speaker"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 548,
+   "top": 463,
+   "right": 661,
+   "bottom": 498,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Drum riser"
+  },
+  {
+   "kind": "musicians area",
+   "left": 550,
+   "top": 395,
+   "right": 672,
+   "bottom": 498,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Drum kit and guitars"
+  },
+  {
+   "kind": "stage edge",
+   "left": 395,
+   "top": 485,
+   "right": 1130,
+   "bottom": 520,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Front edge of the stage"
+  }
+ ]
+}

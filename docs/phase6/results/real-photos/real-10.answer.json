@@ -1,0 +1,214 @@
+{
+ "items": [
+  {
+   "kind": "LED wall or screen",
+   "left": 594,
+   "top": 207,
+   "right": 1108,
+   "bottom": 592,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Projection screen with song text"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 130,
+   "top": 0,
+   "right": 1500,
+   "bottom": 150,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Box truss across the top of the stage"
+  },
+  {
+   "kind": "moving head",
+   "left": 1246,
+   "top": 118,
+   "right": 1270,
+   "bottom": 142,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 1072,
+   "top": 108,
+   "right": 1092,
+   "bottom": 127,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 915,
+   "top": 140,
+   "right": 934,
+   "bottom": 158,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 732,
+   "top": 150,
+   "right": 750,
+   "bottom": 168,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 578,
+   "top": 139,
+   "right": 596,
+   "bottom": 156,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 441,
+   "top": 172,
+   "right": 458,
+   "bottom": 188,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 284,
+   "top": 166,
+   "right": 300,
+   "bottom": 182,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens under the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 168,
+   "top": 193,
+   "right": 183,
+   "bottom": 208,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Lit lens at the left end"
+  },
+  {
+   "kind": "moving head",
+   "left": 1446,
+   "top": 90,
+   "right": 1464,
+   "bottom": 108,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens at the upper right"
+  },
+  {
+   "kind": "moving head",
+   "left": 604,
+   "top": 620,
+   "right": 662,
+   "bottom": 672,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "White beams fan out from floor level behind the singer"
+  },
+  {
+   "kind": "moving head",
+   "left": 992,
+   "top": 620,
+   "right": 1036,
+   "bottom": 684,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "White beams rise from floor level behind the guitarist"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 816,
+   "top": 738,
+   "right": 854,
+   "bottom": 780,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright amber source at floor level"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1224,
+   "top": 748,
+   "right": 1260,
+   "bottom": 788,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright amber source at floor level, right"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 402,
+   "top": 732,
+   "right": 428,
+   "bottom": 766,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Bright amber source beside the amplifier"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 92,
+   "top": 474,
+   "right": 142,
+   "bottom": 510,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Very bright amber source behind the left singer"
+  },
+  {
+   "kind": "speaker",
+   "left": 572,
+   "top": 994,
+   "right": 830,
+   "bottom": 1125,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Floor monitor at the front of the stage"
+  },
+  {
+   "kind": "musicians area",
+   "left": 0,
+   "top": 465,
+   "right": 1500,
+   "bottom": 1030,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Band on the stage"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 330,
+   "top": 755,
+   "right": 500,
+   "bottom": 860,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Drum riser, mostly in shadow"
+  },
+  {
+   "kind": "stage edge",
+   "left": 500,
+   "top": 1060,
+   "right": 1340,
+   "bottom": 1125,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Front edge of the stage, partly hidden"
+  }
+ ]
+}

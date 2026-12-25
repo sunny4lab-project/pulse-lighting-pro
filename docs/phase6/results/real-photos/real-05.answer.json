@@ -1,0 +1,354 @@
+{
+ "items": [
+  {
+   "kind": "other light",
+   "left": 272,
+   "top": 364,
+   "right": 294,
+   "bottom": 467,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Hanging decorative cylinder lamp, lit"
+  },
+  {
+   "kind": "other light",
+   "left": 538,
+   "top": 366,
+   "right": 559,
+   "bottom": 467,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Hanging decorative cylinder lamp, lit"
+  },
+  {
+   "kind": "other light",
+   "left": 790,
+   "top": 366,
+   "right": 811,
+   "bottom": 467,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Hanging decorative cylinder lamp, lit"
+  },
+  {
+   "kind": "other light",
+   "left": 1032,
+   "top": 408,
+   "right": 1053,
+   "bottom": 504,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Hanging decorative cylinder lamp, lit"
+  },
+  {
+   "kind": "other light",
+   "left": 1198,
+   "top": 400,
+   "right": 1219,
+   "bottom": 496,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Hanging decorative cylinder lamp, lit"
+  },
+  {
+   "kind": "spotlight",
+   "left": 231,
+   "top": 241,
+   "right": 250,
+   "bottom": 261,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Lit round lens high above the set"
+  },
+  {
+   "kind": "spotlight",
+   "left": 537,
+   "top": 249,
+   "right": 555,
+   "bottom": 268,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Lit round lens high above the set"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1118,
+   "top": 240,
+   "right": 1140,
+   "bottom": 280,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Lit round lens high above the set"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1240,
+   "top": 358,
+   "right": 1257,
+   "bottom": 376,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit round lens at the right"
+  },
+  {
+   "kind": "other light",
+   "left": 76,
+   "top": 352,
+   "right": 90,
+   "bottom": 363,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small lit point at the left"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 55,
+   "top": 758,
+   "right": 78,
+   "bottom": 781,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Multi-lamp cluster unit on the floor, left"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 219,
+   "top": 756,
+   "right": 245,
+   "bottom": 780,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Multi-lamp cluster unit on the floor"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 444,
+   "top": 752,
+   "right": 466,
+   "bottom": 778,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Multi-lamp cluster unit behind the pianist"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 685,
+   "top": 751,
+   "right": 709,
+   "bottom": 775,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Multi-lamp cluster unit on the floor"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1281,
+   "top": 751,
+   "right": 1304,
+   "bottom": 773,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Multi-lamp cluster unit on the floor, right"
+  },
+  {
+   "kind": "moving head",
+   "left": 1216,
+   "top": 749,
+   "right": 1245,
+   "bottom": 776,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Dark fixture on the floor in front of the panel"
+  },
+  {
+   "kind": "moving head",
+   "left": 1384,
+   "top": 750,
+   "right": 1406,
+   "bottom": 776,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark fixture on the floor, right"
+  },
+  {
+   "kind": "moving head",
+   "left": 256,
+   "top": 752,
+   "right": 279,
+   "bottom": 780,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark fixture on the floor, left"
+  },
+  {
+   "kind": "moving head",
+   "left": 149,
+   "top": 753,
+   "right": 170,
+   "bottom": 780,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Dark fixture on the floor, far left"
+  },
+  {
+   "kind": "moving head",
+   "left": 362,
+   "top": 128,
+   "right": 390,
+   "bottom": 172,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark hanging unit in the overhead area"
+  },
+  {
+   "kind": "moving head",
+   "left": 692,
+   "top": 122,
+   "right": 720,
+   "bottom": 172,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark hanging unit in the overhead area"
+  },
+  {
+   "kind": "moving head",
+   "left": 1016,
+   "top": 138,
+   "right": 1044,
+   "bottom": 180,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark hanging unit in the overhead area"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 315,
+   "top": 203,
+   "right": 1110,
+   "bottom": 226,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Horizontal lighting pipe above the set"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 321,
+   "top": 567,
+   "right": 573,
+   "bottom": 710,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Screen with floral pattern"
+  },
+  {
+   "kind": "curtain",
+   "left": 204,
+   "top": 380,
+   "right": 338,
+   "bottom": 760,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Draped fabric, left"
+  },
+  {
+   "kind": "curtain",
+   "left": 402,
+   "top": 390,
+   "right": 544,
+   "bottom": 502,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Draped fabric above the panel wall"
+  },
+  {
+   "kind": "curtain",
+   "left": 590,
+   "top": 395,
+   "right": 706,
+   "bottom": 760,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Draped fabric, centre"
+  },
+  {
+   "kind": "curtain",
+   "left": 876,
+   "top": 405,
+   "right": 940,
+   "bottom": 750,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Draped fabric, right of centre"
+  },
+  {
+   "kind": "curtain",
+   "left": 1005,
+   "top": 425,
+   "right": 1102,
+   "bottom": 650,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Draped fabric behind the drums"
+  },
+  {
+   "kind": "stage edge",
+   "left": 0,
+   "top": 780,
+   "right": 1390,
+   "bottom": 850,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Curved front edge of the stage"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 765,
+   "top": 765,
+   "right": 930,
+   "bottom": 795,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Low step platform behind the singers"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 945,
+   "top": 726,
+   "right": 1090,
+   "bottom": 796,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Drum riser"
+  },
+  {
+   "kind": "musicians area",
+   "left": 445,
+   "top": 610,
+   "right": 1180,
+   "bottom": 805,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Piano, singers, guitars and drums"
+  },
+  {
+   "kind": "speaker",
+   "left": 768,
+   "top": 746,
+   "right": 812,
+   "bottom": 771,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Floor monitor on the step"
+  },
+  {
+   "kind": "speaker",
+   "left": 864,
+   "top": 747,
+   "right": 904,
+   "bottom": 771,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Floor monitor on the step"
+  }
+ ]
+}

@@ -1,0 +1,114 @@
+{
+ "items": [
+  {
+   "kind": "stage edge",
+   "left": 184,
+   "top": 446,
+   "right": 1326,
+   "bottom": 594,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Front edge of the empty stage"
+  },
+  {
+   "kind": "curtain",
+   "left": 415,
+   "top": 92,
+   "right": 1102,
+   "bottom": 358,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Back curtain"
+  },
+  {
+   "kind": "curtain",
+   "left": 172,
+   "top": 82,
+   "right": 238,
+   "bottom": 440,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Side curtain, front left"
+  },
+  {
+   "kind": "curtain",
+   "left": 236,
+   "top": 98,
+   "right": 424,
+   "bottom": 402,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Side curtains further back, left"
+  },
+  {
+   "kind": "curtain",
+   "left": 1274,
+   "top": 78,
+   "right": 1340,
+   "bottom": 436,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Side curtain, front right"
+  },
+  {
+   "kind": "curtain",
+   "left": 1096,
+   "top": 94,
+   "right": 1276,
+   "bottom": 390,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Side curtains further back, right"
+  },
+  {
+   "kind": "curtain",
+   "left": 100,
+   "top": 155,
+   "right": 190,
+   "bottom": 600,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark drape at the far left"
+  },
+  {
+   "kind": "curtain",
+   "left": 1330,
+   "top": 80,
+   "right": 1400,
+   "bottom": 598,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Dark drape at the far right"
+  },
+  {
+   "kind": "other light",
+   "left": 594,
+   "top": 30,
+   "right": 660,
+   "bottom": 74,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark unit in the ceiling slot, may be a fixture"
+  },
+  {
+   "kind": "other light",
+   "left": 868,
+   "top": 30,
+   "right": 944,
+   "bottom": 74,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark unit in the ceiling slot, may be a fixture"
+  },
+  {
+   "kind": "other light",
+   "left": 1386,
+   "top": 134,
+   "right": 1442,
+   "bottom": 156,
+   "confidence": 20,
+   "model_guess": "",
+   "why": "Faint object on the right wall"
+  }
+ ]
+}

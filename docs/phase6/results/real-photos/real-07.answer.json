@@ -1,0 +1,214 @@
+{
+ "items": [
+  {
+   "kind": "spotlight",
+   "left": 94,
+   "top": 250,
+   "right": 112,
+   "bottom": 269,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 428,
+   "top": 227,
+   "right": 447,
+   "bottom": 246,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 582,
+   "top": 260,
+   "right": 600,
+   "bottom": 278,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 638,
+   "top": 227,
+   "right": 657,
+   "bottom": 246,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 890,
+   "top": 227,
+   "right": 910,
+   "bottom": 247,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 938,
+   "top": 260,
+   "right": 957,
+   "bottom": 279,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1100,
+   "top": 226,
+   "right": 1121,
+   "bottom": 247,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1420,
+   "top": 260,
+   "right": 1437,
+   "bottom": 277,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright blue-white lens above the stage"
+  },
+  {
+   "kind": "other light",
+   "left": 279,
+   "top": 249,
+   "right": 294,
+   "bottom": 261,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small white glow, partly seen fixture"
+  },
+  {
+   "kind": "other light",
+   "left": 401,
+   "top": 245,
+   "right": 416,
+   "bottom": 267,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small white glow, partly seen fixture"
+  },
+  {
+   "kind": "other light",
+   "left": 766,
+   "top": 246,
+   "right": 782,
+   "bottom": 270,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small white glow, partly seen fixture"
+  },
+  {
+   "kind": "other light",
+   "left": 1117,
+   "top": 259,
+   "right": 1133,
+   "bottom": 271,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small white glow, partly seen fixture"
+  },
+  {
+   "kind": "other light",
+   "left": 1241,
+   "top": 255,
+   "right": 1256,
+   "bottom": 267,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small white glow, partly seen fixture"
+  },
+  {
+   "kind": "moving head",
+   "left": 218,
+   "top": 735,
+   "right": 253,
+   "bottom": 792,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Moving head silhouette on the floor, left"
+  },
+  {
+   "kind": "moving head",
+   "left": 1347,
+   "top": 732,
+   "right": 1382,
+   "bottom": 792,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Moving head silhouette on the floor, right"
+  },
+  {
+   "kind": "moving head",
+   "left": 808,
+   "top": 727,
+   "right": 834,
+   "bottom": 778,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Dark silhouette on the floor behind the singer"
+  },
+  {
+   "kind": "other light",
+   "left": 676,
+   "top": 750,
+   "right": 692,
+   "bottom": 774,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small dark unit on the floor"
+  },
+  {
+   "kind": "other light",
+   "left": 1257,
+   "top": 753,
+   "right": 1274,
+   "bottom": 780,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small dark unit on the floor"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 350,
+   "top": 774,
+   "right": 562,
+   "bottom": 820,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Drum riser"
+  },
+  {
+   "kind": "musicians area",
+   "left": 365,
+   "top": 672,
+   "right": 1180,
+   "bottom": 822,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Band across the stage"
+  },
+  {
+   "kind": "stage edge",
+   "left": 180,
+   "top": 800,
+   "right": 1300,
+   "bottom": 836,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Front of the stage, partly hidden by the audience"
+  }
+ ]
+}

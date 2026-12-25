@@ -1,0 +1,194 @@
+{
+ "items": [
+  {
+   "kind": "spotlight",
+   "left": 662,
+   "top": 394,
+   "right": 681,
+   "bottom": 414,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit round lamp on the truss"
+  },
+  {
+   "kind": "spotlight",
+   "left": 827,
+   "top": 399,
+   "right": 846,
+   "bottom": 419,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit round lamp on the truss"
+  },
+  {
+   "kind": "spotlight",
+   "left": 976,
+   "top": 393,
+   "right": 994,
+   "bottom": 414,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit round lamp on the truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 1302,
+   "top": 730,
+   "right": 1346,
+   "bottom": 762,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Dark unit on the floor with a blue lit lens, right"
+  },
+  {
+   "kind": "moving head",
+   "left": 192,
+   "top": 728,
+   "right": 236,
+   "bottom": 768,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark unit on the floor, left"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 545,
+   "top": 396,
+   "right": 1060,
+   "bottom": 430,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Horizontal truss above the backdrop"
+  },
+  {
+   "kind": "pulpit",
+   "left": 747,
+   "top": 656,
+   "right": 820,
+   "bottom": 768,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Clear lectern at the centre"
+  },
+  {
+   "kind": "curtain",
+   "left": 0,
+   "top": 428,
+   "right": 1500,
+   "bottom": 775,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "White drapes lit purple and pink"
+  },
+  {
+   "kind": "other light",
+   "left": 524,
+   "top": 558,
+   "right": 622,
+   "bottom": 660,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Back-lit decorative panel"
+  },
+  {
+   "kind": "other light",
+   "left": 711,
+   "top": 558,
+   "right": 810,
+   "bottom": 650,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Back-lit decorative panel"
+  },
+  {
+   "kind": "other light",
+   "left": 895,
+   "top": 561,
+   "right": 997,
+   "bottom": 660,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Back-lit decorative panel"
+  },
+  {
+   "kind": "stage edge",
+   "left": 380,
+   "top": 768,
+   "right": 1200,
+   "bottom": 800,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Front of the stage, mostly hidden by the audience"
+  },
+  {
+   "kind": "speaker",
+   "left": 1390,
+   "top": 733,
+   "right": 1448,
+   "bottom": 760,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Dark box at the right of the stage"
+  },
+  {
+   "kind": "speaker",
+   "left": 97,
+   "top": 729,
+   "right": 148,
+   "bottom": 760,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Dark box at the left of the stage"
+  },
+  {
+   "kind": "speaker",
+   "left": 548,
+   "top": 766,
+   "right": 580,
+   "bottom": 786,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small monitor at the stage front"
+  },
+  {
+   "kind": "other light",
+   "left": 540,
+   "top": 67,
+   "right": 573,
+   "bottom": 81,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Recessed ceiling downlight"
+  },
+  {
+   "kind": "other light",
+   "left": 1056,
+   "top": 98,
+   "right": 1088,
+   "bottom": 112,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Recessed ceiling downlight"
+  },
+  {
+   "kind": "other light",
+   "left": 552,
+   "top": 110,
+   "right": 579,
+   "bottom": 121,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Lit recessed ceiling downlight"
+  },
+  {
+   "kind": "other light",
+   "left": 976,
+   "top": 119,
+   "right": 1001,
+   "bottom": 130,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Lit recessed ceiling downlight"
+  }
+ ]
+}

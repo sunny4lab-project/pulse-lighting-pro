@@ -1,0 +1,324 @@
+{
+ "items": [
+  {
+   "kind": "spotlight",
+   "left": 28,
+   "top": 204,
+   "right": 56,
+   "bottom": 232,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 166,
+   "top": 402,
+   "right": 188,
+   "bottom": 422,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 283,
+   "top": 309,
+   "right": 305,
+   "bottom": 331,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 420,
+   "top": 518,
+   "right": 452,
+   "bottom": 552,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit fixture with a white beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 570,
+   "top": 532,
+   "right": 589,
+   "bottom": 548,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 710,
+   "top": 488,
+   "right": 730,
+   "bottom": 507,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 918,
+   "top": 420,
+   "right": 940,
+   "bottom": 438,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 768,
+   "top": 335,
+   "right": 792,
+   "bottom": 362,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lens end of a dark fixture with a warm beam"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1424,
+   "top": 258,
+   "right": 1446,
+   "bottom": 280,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam, right"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1168,
+   "top": 416,
+   "right": 1188,
+   "bottom": 434,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens with a warm beam, right"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1300,
+   "top": 172,
+   "right": 1340,
+   "bottom": 214,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Two bright blue-white lenses side by side"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1018,
+   "top": 486,
+   "right": 1044,
+   "bottom": 510,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Cyan lit lens"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 170,
+   "top": 662,
+   "right": 194,
+   "bottom": 686,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Blue lit lens"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 470,
+   "top": 678,
+   "right": 494,
+   "bottom": 700,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Pale blue lit lens"
+  },
+  {
+   "kind": "spotlight",
+   "left": 258,
+   "top": 128,
+   "right": 364,
+   "bottom": 194,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "spotlight",
+   "left": 832,
+   "top": 186,
+   "right": 902,
+   "bottom": 274,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "spotlight",
+   "left": 900,
+   "top": 172,
+   "right": 962,
+   "bottom": 260,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "spotlight",
+   "left": 680,
+   "top": 80,
+   "right": 724,
+   "bottom": 192,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1034,
+   "top": 110,
+   "right": 1100,
+   "bottom": 190,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1126,
+   "top": 90,
+   "right": 1166,
+   "bottom": 160,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "spotlight",
+   "left": 740,
+   "top": 0,
+   "right": 808,
+   "bottom": 62,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Dark unlit fixture at the top"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1200,
+   "top": 12,
+   "right": 1262,
+   "bottom": 70,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Dark unlit fixture at the upper right"
+  },
+  {
+   "kind": "spotlight",
+   "left": 466,
+   "top": 176,
+   "right": 516,
+   "bottom": 244,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "spotlight",
+   "left": 672,
+   "top": 288,
+   "right": 714,
+   "bottom": 356,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Dark unlit fixture hanging from the grid"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 0,
+   "top": 0,
+   "right": 1450,
+   "bottom": 500,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Grid of lighting pipes under the ceiling"
+  },
+  {
+   "kind": "stage edge",
+   "left": 0,
+   "top": 1130,
+   "right": 1500,
+   "bottom": 1260,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Front edge of the raised stage"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 648,
+   "top": 672,
+   "right": 1160,
+   "bottom": 1070,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "High platform with stairs"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 1036,
+   "top": 846,
+   "right": 1450,
+   "bottom": 1085,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lower ramped platform, right"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 160,
+   "top": 896,
+   "right": 670,
+   "bottom": 1050,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Lower ramp and platform, left"
+  },
+  {
+   "kind": "curtain",
+   "left": 1010,
+   "top": 460,
+   "right": 1500,
+   "bottom": 1005,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Dark drapes at the back, right"
+  },
+  {
+   "kind": "other light",
+   "left": 176,
+   "top": 892,
+   "right": 206,
+   "bottom": 916,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Red lit exit sign"
+  },
+  {
+   "kind": "other light",
+   "left": 56,
+   "top": 894,
+   "right": 104,
+   "bottom": 914,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small wall unit, probably an emergency light"
+  }
+ ]
+}

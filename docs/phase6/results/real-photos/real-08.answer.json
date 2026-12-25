@@ -1,0 +1,384 @@
+{
+ "items": [
+  {
+   "kind": "moving head",
+   "left": 180,
+   "top": 250,
+   "right": 198,
+   "bottom": 267,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit blue-white lens at the left end"
+  },
+  {
+   "kind": "moving head",
+   "left": 375,
+   "top": 212,
+   "right": 394,
+   "bottom": 250,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Hanging head with lit lens"
+  },
+  {
+   "kind": "moving head",
+   "left": 406,
+   "top": 196,
+   "right": 427,
+   "bottom": 236,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Hanging head body"
+  },
+  {
+   "kind": "moving head",
+   "left": 512,
+   "top": 190,
+   "right": 536,
+   "bottom": 238,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Hanging head with lit lens"
+  },
+  {
+   "kind": "moving head",
+   "left": 478,
+   "top": 202,
+   "right": 496,
+   "bottom": 218,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens on the overhead truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 600,
+   "top": 178,
+   "right": 620,
+   "bottom": 218,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Hanging head body"
+  },
+  {
+   "kind": "moving head",
+   "left": 678,
+   "top": 176,
+   "right": 700,
+   "bottom": 226,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Hanging head with lit lens"
+  },
+  {
+   "kind": "moving head",
+   "left": 660,
+   "top": 186,
+   "right": 678,
+   "bottom": 204,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Lit lens on the overhead truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 750,
+   "top": 168,
+   "right": 768,
+   "bottom": 210,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Hanging head body"
+  },
+  {
+   "kind": "moving head",
+   "left": 867,
+   "top": 196,
+   "right": 884,
+   "bottom": 213,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens on the overhead truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 986,
+   "top": 142,
+   "right": 1012,
+   "bottom": 194,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Hanging head body"
+  },
+  {
+   "kind": "moving head",
+   "left": 1054,
+   "top": 146,
+   "right": 1084,
+   "bottom": 202,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Hanging head with lit lens"
+  },
+  {
+   "kind": "moving head",
+   "left": 1207,
+   "top": 143,
+   "right": 1225,
+   "bottom": 160,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Lit lens on the overhead truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 1395,
+   "top": 118,
+   "right": 1420,
+   "bottom": 180,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright lit lens with a beam at the right"
+  },
+  {
+   "kind": "moving head",
+   "left": 1148,
+   "top": 118,
+   "right": 1172,
+   "bottom": 140,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Origin of a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 232,
+   "top": 234,
+   "right": 247,
+   "bottom": 250,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small blue source at the left"
+  },
+  {
+   "kind": "other light",
+   "left": 322,
+   "top": 178,
+   "right": 340,
+   "bottom": 216,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small dark unit with a blue glow"
+  },
+  {
+   "kind": "other light",
+   "left": 1274,
+   "top": 160,
+   "right": 1290,
+   "bottom": 176,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small blue source"
+  },
+  {
+   "kind": "other light",
+   "left": 1176,
+   "top": 675,
+   "right": 1194,
+   "bottom": 692,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Blue light at floor level under the scaffold"
+  },
+  {
+   "kind": "other light",
+   "left": 1313,
+   "top": 683,
+   "right": 1330,
+   "bottom": 699,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Blue light at floor level under the scaffold"
+  },
+  {
+   "kind": "other light",
+   "left": 822,
+   "top": 654,
+   "right": 836,
+   "bottom": 668,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small blue light behind the choir"
+  },
+  {
+   "kind": "other light",
+   "left": 722,
+   "top": 648,
+   "right": 736,
+   "bottom": 662,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small blue light behind the drums"
+  },
+  {
+   "kind": "other light",
+   "left": 168,
+   "top": 534,
+   "right": 190,
+   "bottom": 556,
+   "confidence": 25,
+   "model_guess": "",
+   "why": "Round object on a stand at the left"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 180,
+   "top": 120,
+   "right": 770,
+   "bottom": 215,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Overhead lighting truss, left section"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 970,
+   "top": 120,
+   "right": 1230,
+   "bottom": 165,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Overhead lighting truss, right section"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 484,
+   "top": 228,
+   "right": 1428,
+   "bottom": 712,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Four-level scaffold holding guitarists"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 524,
+   "top": 704,
+   "right": 732,
+   "bottom": 746,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Drum riser"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 95,
+   "top": 700,
+   "right": 1220,
+   "bottom": 825,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Raised step across the stage"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 0,
+   "top": 306,
+   "right": 96,
+   "bottom": 531,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Left side screen, cut by the picture edge"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 1480,
+   "top": 226,
+   "right": 1500,
+   "bottom": 566,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Right side screen, cut by the picture edge"
+  },
+  {
+   "kind": "stage edge",
+   "left": 0,
+   "top": 750,
+   "right": 1200,
+   "bottom": 852,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Curved front edge of the stage"
+  },
+  {
+   "kind": "speaker",
+   "left": 866,
+   "top": 801,
+   "right": 912,
+   "bottom": 830,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Floor monitor"
+  },
+  {
+   "kind": "speaker",
+   "left": 1066,
+   "top": 740,
+   "right": 1108,
+   "bottom": 769,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Floor monitor"
+  },
+  {
+   "kind": "speaker",
+   "left": 812,
+   "top": 708,
+   "right": 846,
+   "bottom": 734,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Floor monitor"
+  },
+  {
+   "kind": "speaker",
+   "left": 1248,
+   "top": 742,
+   "right": 1294,
+   "bottom": 770,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Floor monitor"
+  },
+  {
+   "kind": "choir area",
+   "left": 484,
+   "top": 225,
+   "right": 1400,
+   "bottom": 580,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Rows of guitarists on the scaffold"
+  },
+  {
+   "kind": "musicians area",
+   "left": 350,
+   "top": 567,
+   "right": 720,
+   "bottom": 712,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Guitarists and drummer, left"
+  },
+  {
+   "kind": "musicians area",
+   "left": 868,
+   "top": 583,
+   "right": 1160,
+   "bottom": 765,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Guitarists, right"
+  }
+ ]
+}

@@ -1,0 +1,414 @@
+{
+ "items": [
+  {
+   "kind": "moving head",
+   "left": 236,
+   "top": 102,
+   "right": 253,
+   "bottom": 120,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam, front left"
+  },
+  {
+   "kind": "moving head",
+   "left": 347,
+   "top": 82,
+   "right": 364,
+   "bottom": 98,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam, front left"
+  },
+  {
+   "kind": "moving head",
+   "left": 465,
+   "top": 57,
+   "right": 483,
+   "bottom": 73,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam on the front truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 728,
+   "top": 4,
+   "right": 745,
+   "bottom": 19,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam on the front truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 468,
+   "top": 204,
+   "right": 485,
+   "bottom": 222,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 561,
+   "top": 194,
+   "right": 575,
+   "bottom": 208,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 497,
+   "top": 291,
+   "right": 511,
+   "bottom": 305,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 555,
+   "top": 286,
+   "right": 568,
+   "bottom": 300,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 670,
+   "top": 175,
+   "right": 687,
+   "bottom": 191,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 746,
+   "top": 166,
+   "right": 760,
+   "bottom": 180,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 679,
+   "top": 273,
+   "right": 693,
+   "bottom": 288,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 853,
+   "top": 251,
+   "right": 867,
+   "bottom": 265,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 855,
+   "top": 146,
+   "right": 872,
+   "bottom": 163,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 997,
+   "top": 123,
+   "right": 1013,
+   "bottom": 139,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 1005,
+   "top": 229,
+   "right": 1019,
+   "bottom": 243,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 1101,
+   "top": 217,
+   "right": 1115,
+   "bottom": 231,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit lens with a blue beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 1224,
+   "top": 518,
+   "right": 1262,
+   "bottom": 574,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Unit at the right stage side near a blue beam"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 188,
+   "top": 86,
+   "right": 213,
+   "bottom": 106,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Pinkish lit lens, front left"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 296,
+   "top": 65,
+   "right": 317,
+   "bottom": 82,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Pinkish lit lens, front left"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 413,
+   "top": 41,
+   "right": 434,
+   "bottom": 56,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Pinkish lit lens, front left"
+  },
+  {
+   "kind": "other light",
+   "left": 577,
+   "top": 9,
+   "right": 599,
+   "bottom": 22,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small pale lit unit on the front truss"
+  },
+  {
+   "kind": "other light",
+   "left": 908,
+   "top": 84,
+   "right": 932,
+   "bottom": 98,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 786,
+   "top": 108,
+   "right": 806,
+   "bottom": 121,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 1077,
+   "top": 51,
+   "right": 1101,
+   "bottom": 64,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 832,
+   "top": 208,
+   "right": 852,
+   "bottom": 221,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 995,
+   "top": 183,
+   "right": 1016,
+   "bottom": 195,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 1133,
+   "top": 163,
+   "right": 1156,
+   "bottom": 175,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 634,
+   "top": 134,
+   "right": 654,
+   "bottom": 146,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 534,
+   "top": 151,
+   "right": 552,
+   "bottom": 162,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small white lit unit in the overhead rig"
+  },
+  {
+   "kind": "other light",
+   "left": 82,
+   "top": 441,
+   "right": 100,
+   "bottom": 456,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Small orange work light in the scaffold"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 386,
+   "top": 0,
+   "right": 895,
+   "bottom": 98,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Front truss crossing the top"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 0,
+   "top": 0,
+   "right": 230,
+   "bottom": 570,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Scaffold tower at the left"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 1370,
+   "top": 0,
+   "right": 1500,
+   "bottom": 560,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Scaffold tower at the right"
+  },
+  {
+   "kind": "stage edge",
+   "left": 100,
+   "top": 572,
+   "right": 1270,
+   "bottom": 640,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Front edge of the stage with dark skirt"
+  },
+  {
+   "kind": "speaker",
+   "left": 626,
+   "top": 508,
+   "right": 697,
+   "bottom": 553,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "White amplifier cabinets on stage"
+  },
+  {
+   "kind": "speaker",
+   "left": 860,
+   "top": 529,
+   "right": 943,
+   "bottom": 553,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "White amplifier cabinets on stage"
+  },
+  {
+   "kind": "speaker",
+   "left": 918,
+   "top": 554,
+   "right": 982,
+   "bottom": 610,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Dark loudspeaker at the stage front"
+  },
+  {
+   "kind": "speaker",
+   "left": 612,
+   "top": 575,
+   "right": 664,
+   "bottom": 602,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Dark loudspeaker at the stage front"
+  },
+  {
+   "kind": "speaker",
+   "left": 88,
+   "top": 568,
+   "right": 124,
+   "bottom": 612,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Loudspeaker at the front left"
+  },
+  {
+   "kind": "speaker",
+   "left": 274,
+   "top": 544,
+   "right": 310,
+   "bottom": 612,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Loudspeaker stack at the front left"
+  },
+  {
+   "kind": "musicians area",
+   "left": 535,
+   "top": 460,
+   "right": 945,
+   "bottom": 556,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Two guitarists and a drummer"
+  }
+ ]
+}

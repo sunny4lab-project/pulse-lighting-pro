@@ -1,0 +1,154 @@
+{
+ "items": [
+  {
+   "kind": "other light",
+   "left": 710,
+   "top": 252,
+   "right": 786,
+   "bottom": 414,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Large hanging chandelier"
+  },
+  {
+   "kind": "spotlight",
+   "left": 190,
+   "top": 50,
+   "right": 209,
+   "bottom": 100,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Small lit spotlights on the left wall edge"
+  },
+  {
+   "kind": "spotlight",
+   "left": 1306,
+   "top": 20,
+   "right": 1330,
+   "bottom": 75,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Small lit spotlights on the right wall edge"
+  },
+  {
+   "kind": "other light",
+   "left": 606,
+   "top": 530,
+   "right": 652,
+   "bottom": 585,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Candle stand, left of the altar"
+  },
+  {
+   "kind": "other light",
+   "left": 860,
+   "top": 541,
+   "right": 894,
+   "bottom": 588,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Candle stand, right of the altar"
+  },
+  {
+   "kind": "other light",
+   "left": 492,
+   "top": 444,
+   "right": 510,
+   "bottom": 472,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Candles on the pulpit"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 893,
+   "top": 332,
+   "right": 1050,
+   "bottom": 465,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Projection screen with hymn text"
+  },
+  {
+   "kind": "altar",
+   "left": 694,
+   "top": 534,
+   "right": 804,
+   "bottom": 568,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Altar table with candles below the altarpiece"
+  },
+  {
+   "kind": "pulpit",
+   "left": 476,
+   "top": 346,
+   "right": 580,
+   "bottom": 566,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Raised wooden pulpit with canopy"
+  },
+  {
+   "kind": "door or window",
+   "left": 1062,
+   "top": 0,
+   "right": 1328,
+   "bottom": 460,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Large latticed window"
+  },
+  {
+   "kind": "door or window",
+   "left": 341,
+   "top": 508,
+   "right": 405,
+   "bottom": 600,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Arched door on the left wall"
+  },
+  {
+   "kind": "door or window",
+   "left": 443,
+   "top": 522,
+   "right": 467,
+   "bottom": 595,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Narrow arched opening on the left wall"
+  },
+  {
+   "kind": "door or window",
+   "left": 1050,
+   "top": 430,
+   "right": 1325,
+   "bottom": 625,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Latticed wooden doors or screen below the window"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 665,
+   "top": 602,
+   "right": 826,
+   "bottom": 660,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Brick steps up to the chancel"
+  },
+  {
+   "kind": "stage edge",
+   "left": 640,
+   "top": 564,
+   "right": 880,
+   "bottom": 602,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Curved altar rail at the front of the chancel"
+  }
+ ]
+}

@@ -1,0 +1,384 @@
+{
+ "items": [
+  {
+   "kind": "moving head",
+   "left": 68,
+   "top": 190,
+   "right": 101,
+   "bottom": 222,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens with a beam, upper left"
+  },
+  {
+   "kind": "moving head",
+   "left": 195,
+   "top": 152,
+   "right": 233,
+   "bottom": 190,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens with a beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 444,
+   "top": 131,
+   "right": 476,
+   "bottom": 162,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens with a beam under the arched truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 530,
+   "top": 140,
+   "right": 560,
+   "bottom": 170,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens under the arched truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 608,
+   "top": 148,
+   "right": 637,
+   "bottom": 178,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens under the arched truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 687,
+   "top": 168,
+   "right": 714,
+   "bottom": 195,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens under the arched truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 860,
+   "top": 218,
+   "right": 887,
+   "bottom": 246,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens under the arched truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 962,
+   "top": 285,
+   "right": 986,
+   "bottom": 304,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Lit amber lens, right end"
+  },
+  {
+   "kind": "moving head",
+   "left": 374,
+   "top": 278,
+   "right": 418,
+   "bottom": 358,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Moving head under the middle truss, lit"
+  },
+  {
+   "kind": "moving head",
+   "left": 488,
+   "top": 280,
+   "right": 532,
+   "bottom": 344,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Moving head under the middle truss, mostly dark"
+  },
+  {
+   "kind": "moving head",
+   "left": 636,
+   "top": 294,
+   "right": 676,
+   "bottom": 356,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Moving head under the middle truss, mostly dark"
+  },
+  {
+   "kind": "moving head",
+   "left": 742,
+   "top": 349,
+   "right": 772,
+   "bottom": 380,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit amber lens under the middle truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 326,
+   "top": 226,
+   "right": 362,
+   "bottom": 264,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Round LED PAR face on the middle truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 494,
+   "top": 232,
+   "right": 528,
+   "bottom": 270,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Round LED PAR face on the middle truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 646,
+   "top": 247,
+   "right": 680,
+   "bottom": 282,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Round LED PAR face on the middle truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 788,
+   "top": 272,
+   "right": 822,
+   "bottom": 307,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Round LED PAR face on the middle truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1144,
+   "top": 292,
+   "right": 1178,
+   "bottom": 324,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Round LED PAR on the right truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1184,
+   "top": 388,
+   "right": 1217,
+   "bottom": 418,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Round LED PAR on the right truss"
+  },
+  {
+   "kind": "other light",
+   "left": 203,
+   "top": 470,
+   "right": 268,
+   "bottom": 502,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Rectangular flood-like unit behind the keyboard player"
+  },
+  {
+   "kind": "other light",
+   "left": 1072,
+   "top": 364,
+   "right": 1092,
+   "bottom": 380,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small lit point near the right truss"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 8,
+   "top": 26,
+   "right": 1012,
+   "bottom": 236,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Large arched truss"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 298,
+   "top": 220,
+   "right": 818,
+   "bottom": 328,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Smaller arched truss below"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 1048,
+   "top": 182,
+   "right": 1212,
+   "bottom": 550,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Curved truss at the right"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 0,
+   "top": 366,
+   "right": 1060,
+   "bottom": 430,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Horizontal scaffold pipe behind the band"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 390,
+   "top": 0,
+   "right": 412,
+   "bottom": 440,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Vertical scaffold pipe"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 704,
+   "top": 0,
+   "right": 724,
+   "bottom": 445,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Vertical scaffold pipe"
+  },
+  {
+   "kind": "speaker",
+   "left": 206,
+   "top": 750,
+   "right": 460,
+   "bottom": 876,
+   "confidence": 88,
+   "model_guess": "EAW",
+   "why": "Floor monitor with an EAW logo"
+  },
+  {
+   "kind": "speaker",
+   "left": 492,
+   "top": 740,
+   "right": 728,
+   "bottom": 848,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Floor monitor behind another box"
+  },
+  {
+   "kind": "speaker",
+   "left": 436,
+   "top": 780,
+   "right": 698,
+   "bottom": 908,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Black loudspeaker at the front"
+  },
+  {
+   "kind": "speaker",
+   "left": 778,
+   "top": 728,
+   "right": 1006,
+   "bottom": 838,
+   "confidence": 90,
+   "model_guess": "EAW",
+   "why": "Floor monitor with a readable EAW logo"
+  },
+  {
+   "kind": "speaker",
+   "left": 1022,
+   "top": 712,
+   "right": 1220,
+   "bottom": 818,
+   "confidence": 88,
+   "model_guess": "EAW",
+   "why": "Floor monitor with an EAW logo"
+  },
+  {
+   "kind": "speaker",
+   "left": 1296,
+   "top": 704,
+   "right": 1486,
+   "bottom": 796,
+   "confidence": 85,
+   "model_guess": "EAW",
+   "why": "Floor monitor at the right"
+  },
+  {
+   "kind": "speaker",
+   "left": 1154,
+   "top": 612,
+   "right": 1248,
+   "bottom": 710,
+   "confidence": 80,
+   "model_guess": "Marshall cabinet",
+   "why": "Guitar cabinet with a readable Marshall name"
+  },
+  {
+   "kind": "speaker",
+   "left": 0,
+   "top": 640,
+   "right": 66,
+   "bottom": 794,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark cabinet at the left edge"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 456,
+   "top": 712,
+   "right": 940,
+   "bottom": 750,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Low drum riser"
+  },
+  {
+   "kind": "stage edge",
+   "left": 0,
+   "top": 796,
+   "right": 1500,
+   "bottom": 1000,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Front edge of the stage with printed banner"
+  },
+  {
+   "kind": "musicians area",
+   "left": 32,
+   "top": 358,
+   "right": 1450,
+   "bottom": 850,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Band on the stage"
+  },
+  {
+   "kind": "curtain",
+   "left": 300,
+   "top": 438,
+   "right": 860,
+   "bottom": 720,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Dark backdrop behind the drums"
+  }
+ ]
+}

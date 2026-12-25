@@ -21,7 +21,7 @@ PART_KINDS = tuple(studio_structures.FROM_PHOTO)
 ALL_KINDS = tuple(dict.fromkeys((*LIGHT_KINDS, *PART_KINDS, *AREA_KINDS, "stage edge", "speaker", "person")))
 KEY_ACCOUNT = "stage-studio-claude"
 NO_LIGHT = "not chosen"
-ODD = {"document", "screenshot", "chart", "food", "animal", "vehicle", "outdoor", "sky", "sports", "map"}
+ODD = {"document", "screenshot", "chart", "food", "animal", "vehicle", "sports", "map"}
 
 
 def short(name, most=14):
@@ -152,7 +152,7 @@ class PhotoSteps:
         for label, value in zip(("Width", "Depth", "Height"), self.app.stage_dims):
             var = tk.StringVar(self.window, value=f"{value:g}")
             ttk.Label(row, text=label, style="Muted.TLabel").pack(side="left")
-            ttk.Entry(row, textvariable=var, width=5).pack(side="left", padx=(2, 6))
+            ttk.Entry(row, textvariable=var, width=4).pack(side="left", padx=(2, 4))
             self.sizes.append(var)
         self.button(self.row(), "Set stage size", self.set_size)
         self.check(self.panel, "I measured these sizes at the stage", self.data["sizes"] == studio_structures.MEASURED, self.set_sizes_basis)
@@ -292,15 +292,16 @@ class PhotoSteps:
         row = self.row()
         self.button(row, "Bright spots", self.find_spots, primary=True)
         self.button(row, "Edges and panels", self.find_shapes)
-        self.note("Fixed arithmetic, not AI. Finds lamps that are on, long straight edges and bright walls; windows and rails can fool it.")
+        self.note("Fixed arithmetic, not AI. A first help only: on 20 real stage photos it found about one lamp in four, and half of what it "
+                  "marked was wrong. Adding by hand is often quicker.")
         row = self.row()
         self.button(row, "Ask Claude…", self.find_with_claude)
         self.button(row, "Claude key…", self.enter_key)
-        self.note("AI model, online: lights, trusses, LED walls, stage edges, areas. You see the exact picture before it is sent. "
+        self.note("AI model, online: lights, trusses, LED walls, stage edges, areas. On the same photos it found about four lights in five. You see the exact picture before it is sent. "
                   + self.service_words())
         row = self.row()
         self.button(row, "Find people", self.find_people)
-        self.note("AI model of macOS, on this Mac. Shows who would be hidden before a photo is sent.")
+        self.note("AI model of macOS, on this Mac. It misses many people, above all in a crowd.")
         self.heading("Add by hand")
         row = self.row()
         ttk.Combobox(row, textvariable=self.item_kind, values=ALL_KINDS, state="readonly", width=17).pack(side="left", padx=(0, 6))

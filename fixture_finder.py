@@ -30,54 +30,52 @@ def _blur(picture, radius):
     return picture
 
 
-def bright_spots(picture, floor_line=None, most=24):
-    """[{"x", "y", "size", "confidence", "why"}] in the picture's pixels, best first. ``floor_line``: ignore below this row."""
-    data = np.asarray(picture, "f4")[..., :3]
-    height, width = data.shape[:2]
-    light = data.max(-1)
-    small, wide = max(1, width // 500), max(6, width // 40)
-    core = _blur(light, small)
-    around = _blur(light, wide)
-    contrast = core - around
-    limit = max(45.0, float(contrast.mean() + 4 * contrast.std()))
-    mask = (contrast > limit) & (core > 180)
-    if floor_line is not None:
-        mask[int(max(0, min(height, floor_line))):] = False
-    found, seen = [], np.zeros_like(mask)
-    ys, xs = np.nonzero(mask)
-    for y, x in zip(ys.tolist(), xs.tolist()):
-        if seen[y, x]:
-            continue
-        stack, cells = [(y, x)], []
-        seen[y, x] = True
-        while stack:
-            cy, cx = stack.pop()
-            cells.append((cy, cx))
-            for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)):
-                if 0 <= ny < height and 0 <= nx < width and mask[ny, nx] and not seen[ny, nx]:
-                    seen[ny, nx] = True
-                    stack.append((ny, nx))
-        area = len(cells)
-        if area < 4 or area > width * height * .01:
-            continue
-        cy, cx = (sum(c[i] for c in cells) / area for i in (0, 1))
-        tall = max(c[0] for c in cells) - min(c[0] for c in cells) + 1
-        broad = max(c[1] for c in cells) - min(c[1] for c in cells) + 1
-        round_ = min(tall, broad) / max(tall, broad) * min(1, area / (tall * broad * .6))
-        strength = min(1, float(contrast[int(cy), int(cx)]) / 160)
-        above = 1 - cy / height
-        score = max(.05, min(.9, .15 + .35 * strength + .3 * round_ + .2 * above))
-        found.append({"x": cx, "y": cy, "size": math.sqrt(area), "confidence": round(score, 2),
-                      "why": f"bright and {'round' if round_ > .6 else 'long'}, {'high' if above > .5 else 'low'} in the picture"})
-    found.sort(key=lambda s: -s["confidence"])
-    kept = []
-    walls, edge = _panels(light), .015 * width
-    for spot in found:                                       # rings and flares round one lamp count once
-        if spot["confidence"] < .7 and any(l - edge < spot["x"] < r + edge and t - edge < spot["y"] < b + edge for l, t, r, b, _f in walls):
-            continue                                         # a corner or a bright part of an LED wall
-        if all(math.dist((spot["x"], spot["y"]), (k["x"], k["y"])) > 1.5 * wide for k in kept):
-            kept.append(spot)
-    return kept[:most]
+def _around(picture, distance):
+    """The brightest of the eight places at ``distance`` round each pixel."""
+    height, width = picture.shape
+    result = np.zeros_like(picture)
+    for k in range(8):
+        dy, dx = round(distance * math.sin(k * math.pi / 4)), round(distance * math.cos(k * math.pi / 4))
+        ys, xs = np.clip(np.arange(height) + dy, 0, height - 1), np.clip(np.arange(width) + dx, 0, width - 1)
+        result = np.maximum(result, picture[ys][:, xs])
+    return result
+
+
+def bright_spots(picture, floor_line=None, most=40):
+    """[{"x", "y", "size", "confidence", "why"}] in the picture's pixels, best first. ``floor_line``: ignore below this row.
+
+    A spot counts when it is much brighter than all eight places round it, at one of three sizes: a lamp is, the edge of a
+    screen, a sleeve or a beam is not."""
+    light = np.asarray(picture, "f4")[..., :3].max(-1)
+    height, width = light.shape
+    found = []
+    for size in (4, 8, 14):
+        r = max(1, round(size * width / 1500))
+        core = _blur(light, max(1, r // 2)).astype("f4")
+        contrast = core - _around(core, 2.2 * r)
+        peak = contrast
+        for axis in (0, 1):                                      # the highest place within r
+            padded = np.pad(peak, [(r, r) if i == axis else (0, 0) for i in (0, 1)], mode="edge")
+            peak = np.max([padded.take(np.arange(i, i + light.shape[axis]), axis) for i in range(2 * r + 1)], 0)
+        mask = (contrast > 70) & (core > 235) & (contrast >= peak)
+        if floor_line is not None:
+            mask[int(max(0, min(height, floor_line))):] = False
+        for y, x in zip(*np.nonzero(mask)):
+            above = 1 - y / height
+            score = .15 + .45 * min(1, float(contrast[y, x]) / 200) + .25 * above
+            top, left = max(0, y - r), max(0, x - r)              # a wide lamp has a flat top: take its middle, not its first pixel
+            near = core[top:y + r + 1, left:x + r + 1]
+            ys, xs = np.nonzero(near >= .9 * near.max())
+            found.append({"x": float(left + xs.mean()), "y": float(top + ys.mean()), "size": float(2 * r), "confidence": round(min(.85, score), 2),
+                          "why": f"much brighter than all round it, {'high' if above > .5 else 'low'} in the picture", "_c": float(contrast[y, x])})
+    found.sort(key=lambda s: -s["_c"])
+    walls, edge, kept = _panels(light), .015 * width, []
+    for spot in found:
+        inside = any(l - edge < spot["x"] < r + edge and t - edge < spot["y"] < b + edge for l, t, r, b, _f in walls)
+        if (inside and spot["_c"] < 120) or any(math.dist((spot["x"], spot["y"]), (k["x"], k["y"])) < 1.1 * max(spot["size"], k["size"]) for k in kept):
+            continue                                             # part of an LED wall, or one lamp found at two sizes
+        kept.append(spot)
+    return [{k: v for k, v in s.items() if k != "_c"} for s in kept[:most]]
 
 
 def _level_lines(light, most=8):
@@ -199,10 +197,11 @@ def overlap(a, b):
     return both / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both)
 
 
-def score(found, truth, reach):
+def score(found, truth, reach, uncounted=()):
     """How good a finder was: {"right", "wrong", "missed", "precision", "recall"}. Both lists: [{"kind", "x", "y"}] in pixels.
 
-    One truth can be found once; the kinds must be the same kind of thing (``family``)."""
+    One truth can be found once; the kinds must be the same kind of thing (``family``). ``uncounted``: areas (left, top, right,
+    bottom) where fixtures cannot be counted one by one; what is found there and matches nothing is neither right nor wrong."""
     pairs = sorted((math.dist((f["x"], f["y"]), (t["x"], t["y"])), i, j) for i, f in enumerate(found) for j, t in enumerate(truth)
                    if family(f["kind"]) == family(t["kind"]))
     used_f, used_t = set(), set()
@@ -211,6 +210,8 @@ def score(found, truth, reach):
         if distance <= limit and i not in used_f and j not in used_t:
             used_f.add(i), used_t.add(j)
     right = len(used_f)
+    aside = sum(i not in used_f and any(b[0] <= f["x"] <= b[2] and b[1] <= f["y"] <= b[3] for b in uncounted) for i, f in enumerate(found))
+    found = found[:len(found) - aside]
     return {"right": right, "wrong": len(found) - right, "missed": len(truth) - right,
             "precision": right / len(found) if found else None, "recall": right / len(truth) if truth else None}
 

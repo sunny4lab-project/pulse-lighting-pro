@@ -94,18 +94,9 @@ def centred(item):
     return item
 
 
-def countable(found, truth):
-    """Finds without those in an "ignore" area (fixtures that cannot be counted there) unless they hit something marked."""
-    areas = [t["box"] for t in truth if t["kind"] == "ignore"]
-    real = [t for t in truth if t["kind"] != "ignore"]
-    inside = lambda f, b, more=0: b[0] - more <= f["x"] <= b[2] + more and b[1] - more <= f["y"] <= b[3] + more
-    return [f for f in found if not any(inside(f, b) for b in areas)
-            or any(family(t["kind"]) == family(f["kind"]) and inside(f, t["box"], 6) for t in real)]
-
-
 def add(table, finder, kind, found, truth, width):
-    found = countable([centred(f) for f in found], truth)
-    result = score([centred(f) for f in found if family(f["kind"]) == kind], [t for t in truth if family(t["kind"]) == kind], .015 * width)
+    result = score([centred(f) for f in found if family(f["kind"]) == kind], [t for t in truth if family(t["kind"]) == kind], .015 * width,
+                   [t["box"] for t in truth if t["kind"] == "ignore"])
     row = table.setdefault((finder, kind), {"right": 0, "wrong": 0, "missed": 0})
     for key in row:
         row[key] += result[key]
@@ -115,7 +106,7 @@ def show(table):
     rows = []
     for (finder, kind), r in table.items():
         found, real = r["right"] + r["wrong"], r["right"] + r["missed"]
-        rows.append({"finder": finder, "kind": kind, **r, "precision": round(r["right"] / found, 3) if found else None,
+        rows.append({"finder": finder, "kind": kind, **r, "precision": round(r["right"] / found, 3) if found and "are off" not in finder else None,
                      "recall": round(r["right"] / real, 3) if real else None})
         percent = lambda v: "   -" if v is None else f"{v * 100:3.0f} %"
         print(f"{finder:34} {kind:20} right {r['right']:4}  wrong {r['wrong']:4}  missed {r['missed']:4}  of what it named {percent(rows[-1]['precision'])}"
@@ -159,9 +150,10 @@ def main():
             picture = Image.open(base + ".png")
             for kind in GROUPS:
                 add(table, "AI model", kind, answer["items"], truth, picture.width)
-            add(table, "AI model, lamps that are off", "light", [f for f in answer["items"] if not any(
-                t.get("on") and abs(centred(f)["x"] - t["x"]) < max(18, t["w"]) and abs(centred(f)["y"] - t["y"]) < max(18, t["h"]) for t in truth)],
-                [t for t in truth if t["kind"] == "light" and not t["on"]], picture.width)
+            dark = [t for t in truth if t["kind"] == "light" and not t["on"]]
+            seen = score([centred(f) for f in answer["items"] if family(f["kind"]) == "light"], dark, .015 * picture.width)
+            row = table.setdefault(("AI model, lamps that are off", "light"), {"right": 0, "wrong": 0, "missed": 0})
+            row["right"], row["missed"] = row["right"] + seen["right"], row["missed"] + seen["missed"]      # wrong: does not apply
             arithmetic(table, picture, truth)
     if args.drawn:
         for seed in range(args.first, args.first + args.drawn):

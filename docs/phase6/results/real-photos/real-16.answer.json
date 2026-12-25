@@ -1,0 +1,684 @@
+{
+ "items": [
+  {
+   "kind": "LED bar",
+   "left": 160,
+   "top": 71,
+   "right": 281,
+   "bottom": 88,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the top truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 604,
+   "top": 103,
+   "right": 714,
+   "bottom": 122,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the top truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 802,
+   "top": 119,
+   "right": 906,
+   "bottom": 137,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the top truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 1180,
+   "top": 149,
+   "right": 1275,
+   "bottom": 166,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the top truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 0,
+   "top": 264,
+   "right": 105,
+   "bottom": 280,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the middle truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 420,
+   "top": 286,
+   "right": 525,
+   "bottom": 302,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the middle truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 950,
+   "top": 309,
+   "right": 1046,
+   "bottom": 324,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the middle truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 1283,
+   "top": 321,
+   "right": 1364,
+   "bottom": 335,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the middle truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 232,
+   "top": 428,
+   "right": 330,
+   "bottom": 441,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the lower truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 595,
+   "top": 437,
+   "right": 690,
+   "bottom": 452,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the lower truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 762,
+   "top": 443,
+   "right": 850,
+   "bottom": 457,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the lower truss"
+  },
+  {
+   "kind": "LED bar",
+   "left": 1080,
+   "top": 453,
+   "right": 1163,
+   "bottom": 466,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Row of amber LED points on the lower truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 278,
+   "top": 190,
+   "right": 310,
+   "bottom": 224,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit LED wash head with round multi-lens face"
+  },
+  {
+   "kind": "moving head",
+   "left": 745,
+   "top": 215,
+   "right": 780,
+   "bottom": 251,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit LED wash head with round multi-lens face"
+  },
+  {
+   "kind": "moving head",
+   "left": 1155,
+   "top": 236,
+   "right": 1184,
+   "bottom": 278,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit LED wash head with round multi-lens face"
+  },
+  {
+   "kind": "moving head",
+   "left": 306,
+   "top": 380,
+   "right": 336,
+   "bottom": 412,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit LED wash head with round multi-lens face"
+  },
+  {
+   "kind": "moving head",
+   "left": 722,
+   "top": 390,
+   "right": 758,
+   "bottom": 426,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Bright lit wash head"
+  },
+  {
+   "kind": "moving head",
+   "left": 1106,
+   "top": 408,
+   "right": 1134,
+   "bottom": 436,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Lit LED wash head with round multi-lens face"
+  },
+  {
+   "kind": "moving head",
+   "left": 328,
+   "top": 524,
+   "right": 358,
+   "bottom": 554,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Lit LED wash head with round multi-lens face"
+  },
+  {
+   "kind": "moving head",
+   "left": 1057,
+   "top": 542,
+   "right": 1080,
+   "bottom": 566,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Lit wash head with a beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 768,
+   "top": 0,
+   "right": 802,
+   "bottom": 28,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Round lit LED face at the top"
+  },
+  {
+   "kind": "moving head",
+   "left": 1221,
+   "top": 42,
+   "right": 1250,
+   "bottom": 76,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Round lit LED face at the top right"
+  },
+  {
+   "kind": "moving head",
+   "left": 610,
+   "top": 512,
+   "right": 640,
+   "bottom": 562,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Unlit multi-lens head below the lower truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 372,
+   "top": 520,
+   "right": 402,
+   "bottom": 560,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Unlit multi-lens head below the lower truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 716,
+   "top": 524,
+   "right": 746,
+   "bottom": 550,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Partly hidden lit head behind the bass player"
+  },
+  {
+   "kind": "moving head",
+   "left": 556,
+   "top": 180,
+   "right": 586,
+   "bottom": 254,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Head with a narrow white beam pointing up"
+  },
+  {
+   "kind": "moving head",
+   "left": 910,
+   "top": 212,
+   "right": 940,
+   "bottom": 268,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Head with a white beam"
+  },
+  {
+   "kind": "moving head",
+   "left": 1160,
+   "top": 536,
+   "right": 1186,
+   "bottom": 562,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Source of a white beam at the right"
+  },
+  {
+   "kind": "moving head",
+   "left": 945,
+   "top": 16,
+   "right": 985,
+   "bottom": 78,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Dark hanging head at the top"
+  },
+  {
+   "kind": "moving head",
+   "left": 1338,
+   "top": 60,
+   "right": 1376,
+   "bottom": 108,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark hanging head at the top right"
+  },
+  {
+   "kind": "moving head",
+   "left": 555,
+   "top": 372,
+   "right": 588,
+   "bottom": 432,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Dark hanging head under the middle truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 880,
+   "top": 394,
+   "right": 910,
+   "bottom": 444,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Dark hanging head under the middle truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 372,
+   "top": 8,
+   "right": 412,
+   "bottom": 38,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Rectangular LED wash panel at the top"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 590,
+   "top": 26,
+   "right": 630,
+   "bottom": 55,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Rectangular LED wash panel at the top"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 804,
+   "top": 46,
+   "right": 840,
+   "bottom": 78,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Rectangular LED wash panel at the top"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1010,
+   "top": 66,
+   "right": 1048,
+   "bottom": 96,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Rectangular LED wash panel at the top"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1198,
+   "top": 80,
+   "right": 1234,
+   "bottom": 106,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Rectangular LED wash panel at the top"
+  },
+  {
+   "kind": "other light",
+   "left": 1004,
+   "top": 210,
+   "right": 1044,
+   "bottom": 252,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Very bright white source under the top truss"
+  },
+  {
+   "kind": "other light",
+   "left": 1368,
+   "top": 244,
+   "right": 1402,
+   "bottom": 270,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Bright white flood under the right truss end"
+  },
+  {
+   "kind": "other light",
+   "left": 282,
+   "top": 266,
+   "right": 338,
+   "bottom": 320,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 604,
+   "top": 240,
+   "right": 656,
+   "bottom": 292,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 846,
+   "top": 254,
+   "right": 896,
+   "bottom": 306,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 1125,
+   "top": 312,
+   "right": 1170,
+   "bottom": 360,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 380,
+   "top": 391,
+   "right": 430,
+   "bottom": 440,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 488,
+   "top": 430,
+   "right": 538,
+   "bottom": 480,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 222,
+   "top": 473,
+   "right": 274,
+   "bottom": 522,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 165,
+   "top": 452,
+   "right": 212,
+   "bottom": 498,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 664,
+   "top": 450,
+   "right": 712,
+   "bottom": 492,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 760,
+   "top": 455,
+   "right": 808,
+   "bottom": 502,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 1018,
+   "top": 410,
+   "right": 1060,
+   "bottom": 455,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 924,
+   "top": 445,
+   "right": 966,
+   "bottom": 486,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "other light",
+   "left": 1154,
+   "top": 484,
+   "right": 1208,
+   "bottom": 538,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Large round decorative lamp, perhaps two overlapping"
+  },
+  {
+   "kind": "other light",
+   "left": 500,
+   "top": 526,
+   "right": 546,
+   "bottom": 572,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Large round decorative lamp"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 0,
+   "top": 78,
+   "right": 1435,
+   "bottom": 242,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Top horizontal box truss"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 0,
+   "top": 284,
+   "right": 1366,
+   "bottom": 400,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Middle horizontal box truss"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 42,
+   "top": 436,
+   "right": 1304,
+   "bottom": 522,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Lower horizontal box truss"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 860,
+   "top": 0,
+   "right": 1500,
+   "bottom": 65,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Roof truss structure at the top right"
+  },
+  {
+   "kind": "speaker",
+   "left": 38,
+   "top": 746,
+   "right": 250,
+   "bottom": 858,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Floor monitor, left"
+  },
+  {
+   "kind": "speaker",
+   "left": 716,
+   "top": 748,
+   "right": 904,
+   "bottom": 858,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Floor monitor, centre"
+  },
+  {
+   "kind": "speaker",
+   "left": 1108,
+   "top": 746,
+   "right": 1304,
+   "bottom": 848,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Floor monitor, right"
+  },
+  {
+   "kind": "speaker",
+   "left": 902,
+   "top": 732,
+   "right": 1092,
+   "bottom": 838,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Large box at the front, possibly a subwoofer"
+  },
+  {
+   "kind": "speaker",
+   "left": 372,
+   "top": 638,
+   "right": 488,
+   "bottom": 774,
+   "confidence": 75,
+   "model_guess": "Mesa cabinet",
+   "why": "Guitar cabinet with a readable MESA badge"
+  },
+  {
+   "kind": "speaker",
+   "left": 1186,
+   "top": 644,
+   "right": 1300,
+   "bottom": 754,
+   "confidence": 75,
+   "model_guess": "Mesa cabinet",
+   "why": "Guitar cabinet with a readable MESA badge"
+  },
+  {
+   "kind": "speaker",
+   "left": 1054,
+   "top": 630,
+   "right": 1150,
+   "bottom": 768,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Bass or guitar cabinet"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 594,
+   "top": 706,
+   "right": 975,
+   "bottom": 774,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Drum riser with black skirt"
+  },
+  {
+   "kind": "stage edge",
+   "left": 0,
+   "top": 850,
+   "right": 1500,
+   "bottom": 965,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Front edge of the stage with printed banner"
+  },
+  {
+   "kind": "musicians area",
+   "left": 600,
+   "top": 545,
+   "right": 960,
+   "bottom": 715,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Drum kit area"
+  },
+  {
+   "kind": "curtain",
+   "left": 0,
+   "top": 20,
+   "right": 1310,
+   "bottom": 745,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Printed backdrop cloth"
+  }
+ ]
+}

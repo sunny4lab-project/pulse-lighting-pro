@@ -1,0 +1,294 @@
+{
+ "items": [
+  {
+   "kind": "moving head",
+   "left": 457,
+   "top": 194,
+   "right": 489,
+   "bottom": 242,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the front truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 606,
+   "top": 204,
+   "right": 636,
+   "bottom": 250,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the front truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 790,
+   "top": 214,
+   "right": 820,
+   "bottom": 262,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the front truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 927,
+   "top": 224,
+   "right": 954,
+   "bottom": 270,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the front truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 539,
+   "top": 400,
+   "right": 562,
+   "bottom": 434,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the rear truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 625,
+   "top": 402,
+   "right": 648,
+   "bottom": 437,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the rear truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 708,
+   "top": 406,
+   "right": 731,
+   "bottom": 440,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the rear truss"
+  },
+  {
+   "kind": "moving head",
+   "left": 791,
+   "top": 408,
+   "right": 813,
+   "bottom": 442,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Dark head hanging from the rear truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 391,
+   "top": 400,
+   "right": 412,
+   "bottom": 431,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 466,
+   "top": 403,
+   "right": 485,
+   "bottom": 433,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 858,
+   "top": 418,
+   "right": 876,
+   "bottom": 446,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 927,
+   "top": 420,
+   "right": 944,
+   "bottom": 447,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 391,
+   "top": 505,
+   "right": 411,
+   "bottom": 536,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 464,
+   "top": 506,
+   "right": 483,
+   "bottom": 536,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 858,
+   "top": 517,
+   "right": 876,
+   "bottom": 545,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 926,
+   "top": 518,
+   "right": 943,
+   "bottom": 545,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Two-lamp blinder type unit on a vertical pipe"
+  },
+  {
+   "kind": "LED bar",
+   "left": 374,
+   "top": 430,
+   "right": 385,
+   "bottom": 612,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Vertical strip with a row of small lenses"
+  },
+  {
+   "kind": "LED bar",
+   "left": 452,
+   "top": 430,
+   "right": 463,
+   "bottom": 606,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Vertical strip with a row of small lenses"
+  },
+  {
+   "kind": "LED bar",
+   "left": 878,
+   "top": 440,
+   "right": 889,
+   "bottom": 612,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Vertical strip with a row of small lenses"
+  },
+  {
+   "kind": "LED bar",
+   "left": 947,
+   "top": 445,
+   "right": 958,
+   "bottom": 602,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Vertical strip with a row of small lenses"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 108,
+   "top": 168,
+   "right": 176,
+   "bottom": 716,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Vertical truss tower, left front"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 1186,
+   "top": 230,
+   "right": 1226,
+   "bottom": 714,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Vertical truss tower, right front"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 140,
+   "top": 150,
+   "right": 1215,
+   "bottom": 245,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Front horizontal truss under the roof"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 205,
+   "top": 225,
+   "right": 1145,
+   "bottom": 305,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Roof truss, second row"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 320,
+   "top": 376,
+   "right": 1010,
+   "bottom": 414,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Rear horizontal truss"
+  },
+  {
+   "kind": "stage edge",
+   "left": 72,
+   "top": 714,
+   "right": 1248,
+   "bottom": 872,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Front edge of the stage with printed poppy banner"
+  },
+  {
+   "kind": "curtain",
+   "left": 462,
+   "top": 408,
+   "right": 878,
+   "bottom": 686,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Printed landscape backdrop"
+  },
+  {
+   "kind": "curtain",
+   "left": 1000,
+   "top": 330,
+   "right": 1145,
+   "bottom": 690,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Black side drape, right"
+  },
+  {
+   "kind": "curtain",
+   "left": 200,
+   "top": 290,
+   "right": 330,
+   "bottom": 690,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Black side drape, left"
+  }
+ ]
+}

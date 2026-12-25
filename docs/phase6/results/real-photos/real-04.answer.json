@@ -1,0 +1,214 @@
+{
+ "items": [
+  {
+   "kind": "LED wall or screen",
+   "left": 588,
+   "top": 246,
+   "right": 921,
+   "bottom": 400,
+   "confidence": 95,
+   "model_guess": "",
+   "why": "Centre screen with scripture text"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 26,
+   "top": 241,
+   "right": 284,
+   "bottom": 383,
+   "confidence": 95,
+   "model_guess": "",
+   "why": "Left side screen"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 1190,
+   "top": 226,
+   "right": 1470,
+   "bottom": 382,
+   "confidence": 95,
+   "model_guess": "",
+   "why": "Right side screen"
+  },
+  {
+   "kind": "moving head",
+   "left": 481,
+   "top": 213,
+   "right": 496,
+   "bottom": 227,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Lit point with a blue beam above the stage"
+  },
+  {
+   "kind": "moving head",
+   "left": 545,
+   "top": 201,
+   "right": 560,
+   "bottom": 214,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Lit point with a blue beam above the stage"
+  },
+  {
+   "kind": "moving head",
+   "left": 665,
+   "top": 219,
+   "right": 680,
+   "bottom": 232,
+   "confidence": 55,
+   "model_guess": "",
+   "why": "Lit blue point above the screen"
+  },
+  {
+   "kind": "moving head",
+   "left": 718,
+   "top": 209,
+   "right": 735,
+   "bottom": 225,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white point with a beam above the screen"
+  },
+  {
+   "kind": "moving head",
+   "left": 933,
+   "top": 214,
+   "right": 950,
+   "bottom": 230,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Bright blue-white point with a beam above the stage"
+  },
+  {
+   "kind": "other light",
+   "left": 768,
+   "top": 200,
+   "right": 780,
+   "bottom": 211,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small lit point with a faint beam"
+  },
+  {
+   "kind": "other light",
+   "left": 876,
+   "top": 200,
+   "right": 888,
+   "bottom": 210,
+   "confidence": 40,
+   "model_guess": "",
+   "why": "Small lit point with a faint beam"
+  },
+  {
+   "kind": "other light",
+   "left": 651,
+   "top": 202,
+   "right": 662,
+   "bottom": 211,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small lit point above the screen"
+  },
+  {
+   "kind": "other light",
+   "left": 449,
+   "top": 216,
+   "right": 462,
+   "bottom": 227,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Origin of a faint beam at the left"
+  },
+  {
+   "kind": "other light",
+   "left": 968,
+   "top": 209,
+   "right": 984,
+   "bottom": 220,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small purple lit point at the right"
+  },
+  {
+   "kind": "other light",
+   "left": 228,
+   "top": 99,
+   "right": 241,
+   "bottom": 110,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Small lit point upper left"
+  },
+  {
+   "kind": "other light",
+   "left": 299,
+   "top": 206,
+   "right": 312,
+   "bottom": 216,
+   "confidence": 25,
+   "model_guess": "",
+   "why": "Small lit point at the left"
+  },
+  {
+   "kind": "other light",
+   "left": 1150,
+   "top": 192,
+   "right": 1162,
+   "bottom": 202,
+   "confidence": 25,
+   "model_guess": "",
+   "why": "Small lit point at the right"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 458,
+   "top": 425,
+   "right": 476,
+   "bottom": 440,
+   "confidence": 45,
+   "model_guess": "",
+   "why": "Cluster of warm lamps at stage level, left"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1008,
+   "top": 427,
+   "right": 1024,
+   "bottom": 440,
+   "confidence": 35,
+   "model_guess": "",
+   "why": "Small cluster of warm lamps at stage level, right"
+  },
+  {
+   "kind": "moving head",
+   "left": 418,
+   "top": 415,
+   "right": 440,
+   "bottom": 474,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Dark shape on the floor at the left of the set"
+  },
+  {
+   "kind": "stage edge",
+   "left": 375,
+   "top": 495,
+   "right": 1060,
+   "bottom": 536,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Curved front edge of the stage"
+  },
+  {
+   "kind": "musicians area",
+   "left": 445,
+   "top": 425,
+   "right": 975,
+   "bottom": 515,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Band and singers on the stage"
+  }
+ ]
+}

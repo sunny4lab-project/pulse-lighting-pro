@@ -1,0 +1,264 @@
+{
+ "items": [
+  {
+   "kind": "PAR or wash light",
+   "left": 668,
+   "top": 400,
+   "right": 702,
+   "bottom": 436,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "PAR can with gel frame on the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 752,
+   "top": 386,
+   "right": 780,
+   "bottom": 430,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "PAR can on the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 807,
+   "top": 378,
+   "right": 832,
+   "bottom": 420,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "PAR can on the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 862,
+   "top": 367,
+   "right": 892,
+   "bottom": 410,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "PAR can on the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 925,
+   "top": 350,
+   "right": 956,
+   "bottom": 396,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "PAR can on the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 990,
+   "top": 336,
+   "right": 1020,
+   "bottom": 384,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "PAR can on the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1062,
+   "top": 323,
+   "right": 1094,
+   "bottom": 372,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "PAR can on the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1148,
+   "top": 288,
+   "right": 1182,
+   "bottom": 330,
+   "confidence": 70,
+   "model_guess": "",
+   "why": "Fixture at the right end of the draped pipe"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 1190,
+   "top": 277,
+   "right": 1236,
+   "bottom": 322,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Fixture with lit lens at the right end of the draped pipe"
+  },
+  {
+   "kind": "spotlight",
+   "left": 326,
+   "top": 36,
+   "right": 414,
+   "bottom": 138,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Long black profile-type fixture hanging from the truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 154,
+   "top": 122,
+   "right": 246,
+   "bottom": 200,
+   "confidence": 65,
+   "model_guess": "",
+   "why": "Black fixture with barn doors on the truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 108,
+   "top": 178,
+   "right": 172,
+   "bottom": 254,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Black fixture with barn doors on the truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 68,
+   "top": 194,
+   "right": 130,
+   "bottom": 272,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Black fixture on the truss"
+  },
+  {
+   "kind": "PAR or wash light",
+   "left": 0,
+   "top": 206,
+   "right": 78,
+   "bottom": 308,
+   "confidence": 50,
+   "model_guess": "",
+   "why": "Black fixtures with barn doors at the left edge"
+  },
+  {
+   "kind": "other light",
+   "left": 576,
+   "top": 0,
+   "right": 634,
+   "bottom": 16,
+   "confidence": 30,
+   "model_guess": "",
+   "why": "Part of a black unit cut by the top edge"
+  },
+  {
+   "kind": "other light",
+   "left": 34,
+   "top": 0,
+   "right": 836,
+   "bottom": 324,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Very large crystal chandelier"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 0,
+   "top": 0,
+   "right": 410,
+   "bottom": 215,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Black truss at the upper left"
+  },
+  {
+   "kind": "truss or pipe",
+   "left": 654,
+   "top": 300,
+   "right": 1320,
+   "bottom": 464,
+   "confidence": 75,
+   "model_guess": "",
+   "why": "Black draped pipe or truss above the backdrop"
+  },
+  {
+   "kind": "speaker",
+   "left": 160,
+   "top": 402,
+   "right": 232,
+   "bottom": 504,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Hanging loudspeaker"
+  },
+  {
+   "kind": "speaker",
+   "left": 736,
+   "top": 836,
+   "right": 850,
+   "bottom": 936,
+   "confidence": 80,
+   "model_guess": "",
+   "why": "Floor loudspeaker in front of the stage"
+  },
+  {
+   "kind": "LED wall or screen",
+   "left": 98,
+   "top": 515,
+   "right": 383,
+   "bottom": 745,
+   "confidence": 93,
+   "model_guess": "",
+   "why": "Projection screen with conference title"
+  },
+  {
+   "kind": "pulpit",
+   "left": 864,
+   "top": 682,
+   "right": 986,
+   "bottom": 850,
+   "confidence": 92,
+   "model_guess": "",
+   "why": "Lectern with award logo at the centre"
+  },
+  {
+   "kind": "pulpit",
+   "left": 350,
+   "top": 712,
+   "right": 438,
+   "bottom": 804,
+   "confidence": 88,
+   "model_guess": "",
+   "why": "Second lectern at the left"
+  },
+  {
+   "kind": "curtain",
+   "left": 0,
+   "top": 265,
+   "right": 1500,
+   "bottom": 940,
+   "confidence": 90,
+   "model_guess": "",
+   "why": "Blue drapes behind the stage"
+  },
+  {
+   "kind": "stage edge",
+   "left": 510,
+   "top": 828,
+   "right": 1418,
+   "bottom": 944,
+   "confidence": 85,
+   "model_guess": "",
+   "why": "Front edge of the stage with black skirt"
+  },
+  {
+   "kind": "riser or platform",
+   "left": 1160,
+   "top": 745,
+   "right": 1280,
+   "bottom": 958,
+   "confidence": 60,
+   "model_guess": "",
+   "why": "Steps with handrails up to the stage"
+  }
+ ]
+}
