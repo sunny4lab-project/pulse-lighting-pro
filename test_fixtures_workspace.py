@@ -562,6 +562,8 @@ class ConsoleTests(unittest.TestCase):
         controls.fader_commit()
         controls.program(controls.rgb("#f05561"))
         app.patch.blackout = False
+        import mock_ports
+        mock_ports.hold(self)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
             receiver.bind(("127.0.0.1", 6454))
             receiver.settimeout(1)
@@ -1202,6 +1204,8 @@ class ConsoleTests(unittest.TestCase):
         import socket
         import threading
         app = self.app
+        import mock_ports
+        mock_ports.hold(self)
         receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             receiver.bind(("127.0.0.1", 6454))
@@ -1288,6 +1292,8 @@ class ConsoleTests(unittest.TestCase):
         import threading
         import design_system as ds
         app = self.app
+        import mock_ports
+        mock_ports.hold(self)
         receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             receiver.bind(("127.0.0.1", 6454))

@@ -83,6 +83,8 @@ def main(show, profiles):
     app.hardware = LoopbackHardware(universes)
 
 
+    import mock_ports
+    mock_ports.acquire("verify_live_show.py")               # until this process ends
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     receiver.bind(("127.0.0.1", 6454))

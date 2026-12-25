@@ -8,6 +8,8 @@ from patch_engine import Fixture, Patch
 
 class InstallationTests(unittest.TestCase):
     def setUp(self):
+        import mock_ports
+        mock_ports.hold(self)
         self.patch=Patch()
         records=[]
         for name,u in (("One",1),("Two",2)):

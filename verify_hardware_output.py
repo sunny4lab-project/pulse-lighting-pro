@@ -88,6 +88,8 @@ class LoopbackReceivers:
     """Art-Net (6454) and sACN (5568) receivers on 127.0.0.1, checking per-universe sequences."""
 
     def __init__(self):
+        import mock_ports
+        mock_ports.acquire(os.path.basename(sys.argv[0]) or "a check")
         self.sockets = []
         for port in (6454, 5568):
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -126,6 +128,8 @@ class LoopbackReceivers:
             thread.join(1)
         for sock in self.sockets:
             sock.close()
+        import mock_ports
+        mock_ports.release()
 
 
 class FakeHardware:

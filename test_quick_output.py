@@ -96,6 +96,8 @@ class AssignTests(unittest.TestCase):
 
 class LiveOutputTests(unittest.TestCase):
     def setUp(self):
+        import mock_ports
+        mock_ports.hold(self)
         import tkinter as tk
         try:
             self.root = tk.Tk()

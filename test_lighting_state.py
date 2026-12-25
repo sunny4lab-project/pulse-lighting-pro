@@ -159,6 +159,11 @@ class ResolvedStateTests(Rig):
 
 
 class TransportTests(Rig):
+    def setUp(self):
+        import mock_ports
+        mock_ports.hold(self)
+        super().setUp()
+
     def test_art_net_and_sacn_carry_effects_and_blackout_wins(self):
         self.app.preview_effect_name = "Color Fade"
         self.app.pattern.set("Circle")
