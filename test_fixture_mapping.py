@@ -455,6 +455,11 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(len(beams), 4)
         self.assertAlmostEqual(sum(at for at, _c, _l in beams), 0)
 
+    def test_amber_and_uv_have_knobs(self):
+        from enterprise_controls import CATEGORIES
+        from installation_output import TRANSMITTABLE_ATTRIBUTES
+        self.assertLessEqual({"Amber", "UV"}, set(CATEGORIES["Color"]) & TRANSMITTABLE_ATTRIBUTES)
+
     def test_claude_is_optional_and_its_failure_changes_nothing(self):
         self.b.take_model({"manufacturer": "Acme", "model": "Zap", "modes": [{"name": "2CH", "channels": [
             {"first": 1, "last": 1, "words": "Dimmer", "function": "Dimmer", "ranges": []},

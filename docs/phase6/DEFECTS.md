@@ -23,11 +23,18 @@ Software tests only. Nothing here was used on a real stage, and nothing is in th
 | 15 | Low | On the 3D stage dressed with photos, what stands in front of a wall is painted on it | Use it for orientation only |
 | 17 | Low | Costs are Pulse's own account at the prices of December 2026. A price change, or use of the same key elsewhere, is not seen | Set a limit on the company's pages too |
 | 18 | Low | The first real question will show whether the estimates (9 and 4 cents) fit | Compare with the bill once |
+| 19 | **Gate** | Fixture recognition, chart reading, the guided check and LED bar segments were never used with a real light, label or manual | One unknown light at the stage, supervised |
+| 20 | Medium | Reading photos of labels and charts was tried on drawn charts only. Claude's reading was never tried | Photos from the owner |
+| 21 | Low | Colour wheels and gobos are plain values; no suggested scene uses them | Open work |
+| 22 | Low | Drawn bars are always one metre wide | Open work |
 | 16 | Low | No Figma frame exists for this window | The owner or designer decides |
 
 ## Found and fixed
 | What | Proof |
 |---|---|
+| The chart reader took "Dimmer curve", "Red fine" and "Prism 2" for the dimmer, red and the prism, and a sister model for the light itself | `measure_fixture_recognition.py`; `test_a_word_beside_the_function_makes_it_another_channel` |
+| Five library profiles with irregular segments stopped the whole library from opening | they are named, not driven; `test_an_irregular_set_is_named_but_never_sent` |
+| The rehearsal check read a light without a dimmer from its neighbour's channel | `verify_service_rehearsal.py` |
 | While Claude was thinking, no pictures were drawn: both waited in one queue | the outage check, "pictures go on" |
 | The key could be read by other programs for a moment while it was saved, and fell back to a file when the Keychain refused | `test_the_key_never_stands_in_a_command_or_a_file` |
 | A question whose line broke could be asked, and paid for, twice without notice | one try each, counted; `test_a_request_counts_in_full_until_its_cost_is_known` |

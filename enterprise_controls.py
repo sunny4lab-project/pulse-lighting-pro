@@ -14,7 +14,7 @@ RING = "#30485f"
 CATEGORIES = {
     "Dimmer": ("Dimmer", "Shutter", "Strobe"),
     "Position": ("Pan", "Tilt", "Dimmer", "Zoom"),
-    "Color": ("Red", "Green", "Blue", "White", "ColorWheel"),
+    "Color": ("Red", "Green", "Blue", "White", "Amber", "UV", "ColorWheel"),
     "Gobo": ("Gobo", "GoboRotation", "Prism"),
     "Beam": ("Zoom", "Iris", "Frost", "Shutter"),
     "Focus": ("Focus", "Zoom", "Iris"),

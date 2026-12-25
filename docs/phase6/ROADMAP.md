@@ -1,6 +1,6 @@
 # Phase 6: Stage Studio, what works and what is open
 
-Branch `phase6/ai-stage-studio`. It contains service candidate `554a385` and never goes the other way: nothing here is in the
+Branch `phase6/ai-stage-studio`. It contains service candidate `d724be7` and never goes the other way: nothing here is in the
 Sunday version. Experimental. **No real light was used, and the app has not yet asked Claude for real. Real photos: 20 from Wikimedia Commons, none of RCN.**
 
 ## Rules that do not change
@@ -10,6 +10,8 @@ Sunday version. Experimental. **No real light was used, and the app has not yet 
 4. No suggestion sets reset, macro, strobe or other service channels, and none invents an aim.
 5. **A photo never shows where a head points.** Aim needs calibration and somebody watching at the stage.
 6. Every size says how it is known: *estimated* (from a photo) or *measured* (the operator ticked it). Only the operator can tick.
+
+**Recognising lights, DMX charts and LED bars (6F, 6G): `FIXTURES.md`.**
 
 ## Three ways to work
 | The operator chooses | What it does | Internet | Costs |
