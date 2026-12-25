@@ -29,7 +29,7 @@ def slot_labels(patch, universe):
     for fixture in sorted(patch.fixtures.values(), key=lambda f: (f.address, f.name)):
         if fixture.universe != universe:
             continue
-        names = {offset: attribute for attribute, offset in fixture.channels.items()}
+        names = {offset: attribute for attribute, offset in fixture.channels.items() if offset}
         for index in range(1, fixture.footprint + 1):
             slot = fixture.address + index - 1
             if not 1 <= slot <= 512:

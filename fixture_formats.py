@@ -10,6 +10,7 @@ Each reader returns (profiles, skipped): one profile per DMX mode it can represe
 and (mode, reason) for modes it cannot (for example a mode without an intensity
 channel, or a matrix mode whose layout needs the upstream model).
 """
+import fixture_pixels
 import io
 import json
 import re
@@ -96,7 +97,9 @@ def build_profile(manufacturer, model, mode, slots, *, documentation, source, li
             offset = channels.pop(fine)
             channels[f"{_clean(slots[offset - 1][1], fine)[:52]} (ch {offset})"] = offset
     if "Dimmer" not in channels:
-        return None, "no intensity (dimmer) channel"
+        channels = fixture_pixels.complete(channels)         # an RGB bar or PAR without a dimmer: Pulse dims its colours
+        if "Dimmer" not in channels:
+            return None, "no intensity (dimmer) channel"
     profile = {"manufacturer": _clean(manufacturer, "Unknown"), "model": _clean(model, "Fixture")[:120],
                "footprint": len(slots), "channels": channels,
                "documentation": _clean(f"{source}: {manufacturer} {model}, mode {mode}", source)[:256]}

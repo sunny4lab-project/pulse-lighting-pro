@@ -41,8 +41,11 @@ def diagnostics_snapshot(app, universe, bench=None, devices=(), cpu=None, scan_e
             if slot in names:
                 conflicts.append({"slot":slot,"fixtures":[names[slot],f.name]})
             names[slot]=f.name
-        for attribute, offset in f.channels.items():
-            slots[f.address+offset-2]=mixed[f.name] if attribute=="Dimmer" else app.patch.levels[f.name][attribute]
+        from fixture_pixels import real_channels
+        from network_preview import _final
+        values=_final(app.patch.levels[f.name],mixed[f.name],f.channels)
+        for attribute, offset in real_channels(f.channels).items():
+            slots[f.address+offset-2]=mixed[f.name] if attribute=="Dimmer" else values[attribute]
     ram,kind=memory_sample()
     return {
         "timestamp_utc":datetime.now(timezone.utc).isoformat(timespec="seconds"),

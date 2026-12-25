@@ -25,6 +25,8 @@ is safe; the citation is kept in the review and checked again before arming.
 """
 import re
 
+from fixture_pixels import is_segment
+
 ACCEPTED = ("rule", "documented", "confirmed", "auto")
 EVIDENCE_KEYS = ("ranges", "defaults", "protected", "intensity", "defaults_checked")
 CLASS_TEXT = {"rule": "Verified", "documented": "Verified", "unverified": "Suggested", "missing": "Missing",
@@ -146,7 +148,7 @@ def propose(fixture, profile=None, source=""):
     status: rule | documented | unverified | missing. `profile` is the definition the fixture
     was patched from (its channels must match the fixture's), `source` names it.
     """
-    names = {offset: name for name, offset in fixture.channels.items()}
+    names = {offset: name for name, offset in fixture.channels.items() if offset}
     usable = isinstance(profile, dict) and profile.get("channels") == fixture.channels \
         and profile.get("footprint") == fixture.footprint
     profile = profile if usable else {}
@@ -171,7 +173,7 @@ def propose(fixture, profile=None, source=""):
             value, text, verified = inactive
             row.update(value=value, status="documented" if verified else "unverified",
                        evidence=text + origin)
-        elif function in COLOUR_INTENSITY or slot in intensity:
+        elif function in COLOUR_INTENSITY or slot in intensity or (function and is_segment(function)):
             row.update(value=0, status="unverified",
                        evidence=f"Declared {'colour ' if function not in INTENSITY_ZERO else ''}intensity"
                                 f"{origin}: 0 is no output; confirm against the chart")

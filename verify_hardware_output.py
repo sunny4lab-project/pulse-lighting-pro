@@ -389,12 +389,15 @@ def main():
     parser.add_argument("--seconds", type=float, default=20)
     parser.add_argument("--fixtures", type=int, default=32)
     args = parser.parse_args()
+    import qualification
+    qualification.stand_aside("The hardware output check")
     if args.mode == "bench":
         results = bench(args.sizes or [8, 32, 128, 512], args.seconds)
-        failed = [r for r in results if r["problems"] or r["write_errors"] or r["loopback_sequence_errors"]]
+        failed = [r for r in results if r["problems"] or r["write_errors"] or r["loopback_sequence_errors"] or r["late"] or r["dropped"]]
     elif args.mode == "soak":
         result = soak(args.seconds, args.fixtures)
-        failed = [result] if (not result["still_running"] or result["problems"] or result["write_errors"]) else []
+        failed = [result] if (not result["still_running"] or result["problems"] or result["write_errors"]
+                              or result["loopback_sequence_errors"] or result["late"] or result["dropped"]) else []
     else:
         failed = [] if recover()["ok"] else ["recover"]
     print("Hardware output check " + ("FAILED" if failed else "passed")

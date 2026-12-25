@@ -24,6 +24,8 @@ this state (they stay a preview aid and are removed by Manual override).
 import colorsys
 import math
 
+import fixture_pixels
+
 from show_engine import movement_positions
 
 COLOR_EFFECTS = ("Color Fade", "Rainbow", "Random", "Color Chase")
@@ -112,7 +114,7 @@ def color_effect(effect, rate, index, elapsed):
                     (round(channel * 255) for channel in colorsys.hsv_to_rgb(hue % 1, .91, 1))))
 
 
-HIGHLIGHT = {"Red": 255, "Green": 255, "Blue": 255, "White": 255}
+HIGHLIGHT = {"Red": 255, "Green": 255, "Blue": 255, "White": 255, "Amber": 255}
 
 
 def apply_layers(values, level, entry, offset_axis):
@@ -181,6 +183,11 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
             values.update({key: value for key, value in HIGHLIGHT.items() if key in values})
             level = 255
             changed |= {"Dimmer", *(HIGHLIGHT.keys() & values.keys())}
+        special = fixture_pixels.layout(patch.fixtures[name].channels) if name in patch.fixtures else None
+        if special is not None and special["pixels"]:
+            entry = layers.get(name) if layers and not patch.blackout and name not in highlight else None
+            changed |= fixture_pixels.merge(values, special, entry.get("pixels") if entry else None)
+            changed |= {key for _n, parts in special["pixels"] for key in parts.values()} if changed else set()
         resolved[name] = (values, max(0, min(255, int(level))), changed)
     return resolved
 

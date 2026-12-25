@@ -77,6 +77,8 @@ def _connect_output(entry,device,case_serial,authorize,refresh_hz,firmware):
     channels=entry.profile["channels"]
     if entry.profile.get("preview_only") or entry.profile.get("manufacturer") in (None,"Unknown","Simulation only"):
         raise ValueError("A documented manufacturer personality is required")
+    if not channels["Dimmer"]:
+        raise ValueError("This test needs a fixture with a dimmer channel of its own")
     if entry.safe_slots[channels["Dimmer"]-1]!=0 or (
             "DimmerFine" in channels and entry.safe_slots[channels["DimmerFine"]-1]!=0):
         raise ValueError("The fixture-safe dimmer must be zero")

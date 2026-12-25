@@ -1,4 +1,5 @@
 from itertools import islice
+from fixture_pixels import start_levels
 from patch_engine import Patch, Fixture
 
 class EnterprisePatch(Patch):
@@ -42,7 +43,7 @@ class EnterprisePatch(Patch):
         validator.add(staged[0])
         for f in staged:
             self.fixtures[f.name] = f
-            self.levels[f.name] = {k:(128 if k in ("Pan","Tilt") else 0) for k in f.channels}   # dark, centred
+            self.levels[f.name] = start_levels(f.channels)   # dark, centred
         return [f.name for f in staged]
 
     def remove(self, names):

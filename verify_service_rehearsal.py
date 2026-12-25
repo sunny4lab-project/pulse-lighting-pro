@@ -18,9 +18,14 @@ counted separately; it is not mixed into the normal-operation figures.
 Every minute it records DMX timing (late, dropped, longest interval, jitter, write errors), CPU,
 memory, the longest Tk stall and the number of Tk widgets, so growth over time is visible.
 The watchdog keeps its normal setting; nothing is relaxed. A fault is reported, never hidden.
+
+The verdict (qualification.py) is strict: any late or dropped frame, a write error while the interface is plugged in, an
+unplug test that is missing or did not recover, growing memory, a long pause or an error means FAILED (exit 1). The run
+reserves the computer; when other programs were busy, or the source is not a clean commit, it is NOT QUALIFYING (exit 2).
 """
 import argparse
 import json
+import math
 import os
 import socket
 import struct
@@ -110,6 +115,14 @@ def main():
                         help="log each late frame and each operator action with its time, to find what lines up")
     args = parser.parse_args()
 
+    import qualification
+    with qualification.Reserved(f"a {args.minutes:g}-minute service rehearsal"):
+        return rehearse(args, qualification)
+
+
+def rehearse(args, qualification):
+    source = qualification.source(HERE)
+    print(json.dumps({"source": source}), flush=True)
     import verify_hardware_output as vho
     import service_template as st
     from show_recovery import save_snapshot
@@ -148,6 +161,8 @@ def main():
     live = app.live_output
     session = live.session
     session.timing = type(session.timing)(session.interval)
+    interval = session.interval
+    watch = qualification.HostWatch()
     looks = template["looks"]
     trace = []
     if args.trace:
@@ -283,6 +298,7 @@ def main():
             return
         widget = rig.hardware.widgets["mock-enttec"]
         timing = live.session.timing if live.session is not None else session.timing
+        errors_before, unplugged_at = combined()["write_errors"], time.monotonic()
         record = {"at_min": round((time.monotonic() - began) / 60, 1), "late_before": timing.late}
         state["in_fault"] = True
         widget.unplugged = True
@@ -316,6 +332,8 @@ def main():
             record["late_in_fault_window"] = now_timing.late - record["late_before"] \
                 if now_timing is timing else None
             state["in_fault"] = False
+            record["write_errors_in_window"] = combined()["write_errors"] - errors_before
+            record["window_s"] = round(time.monotonic() - unplugged_at, 1)
             fault_log.append(record)
             if args.trace:
                 trace.append((round(time.monotonic() - began, 3), "fault", record["ok"]))
@@ -360,8 +378,9 @@ def main():
         if args.trace:
             trace.append((round(time.monotonic() - began, 3), "sample", 0))
         timing = combined()
-        samples.append({"minute": round((time.monotonic() - began) / 60, 1), "rss_mb": round(vho.rss_mb(), 1),
-                        "cpu_percent": None, "widgets": widget_count(root),
+        memory, memory_kind = qualification.memory_mb()
+        samples.append({"minute": round((time.monotonic() - began) / 60, 1), "memory_mb": memory, "memory_kind": memory_kind,
+                        "others_percent": watch.others(), "widgets": widget_count(root),
                         "late": timing["late"], "dropped": timing["dropped"],
                         "max_interval_ms": timing["max_interval_ms"], "jitter_ms": timing["jitter_ms"],
                         "write_errors": timing["write_errors"], "rate_hz": timing["rate_hz"],
@@ -377,6 +396,7 @@ def main():
     root.after(60000, save)
     root.after(1000, sample)
     cpu = rig.run(args.minutes * 60 + 2)
+    elapsed = (time.monotonic() - began) / 60
     timing = combined()
     first, last = samples[0], samples[-1]
     result = {
@@ -387,8 +407,10 @@ def main():
         "output_sessions": timing["sessions"],
         "write_errors": timing["write_errors"], "output_faults": state["faults"],
         "output_running_at_end": live.running, "tk_longest_stall_ms": round(state["stall"] * 1000, 1),
-        "rss_mb_start": first["rss_mb"], "rss_mb_end": last["rss_mb"],
-        "rss_growth_mb": round(last["rss_mb"] - first["rss_mb"], 1),
+        "elapsed_minutes": round(elapsed, 2), "frames_due": int((elapsed * 60 - sum(f["window_s"] for f in fault_log)) / interval),
+        "faults_requested": math.ceil(args.minutes / args.fault_every) - 1 if args.fault_every > 0 else 0,
+        "memory_mb_start": first["memory_mb"], "memory_mb_end": last["memory_mb"], "memory_kind": first["memory_kind"],
+        "source": source, "source_at_end": qualification.source(HERE),
         "widgets_start": first["widgets"], "widgets_end": last["widgets"],
         "blackout_checks": state["blackout_checks"], "blackout_failures": state["blackout_failures"],
         "actions": state["counts"], "errors": state["errors"][:50], "error_count": len(state["errors"]),
@@ -399,20 +421,18 @@ def main():
         "isolation": "mock USB widgets in-process and Art-Net/sACN to 127.0.0.1; no physical output",
     }
     rig.close()
+    program, host = qualification.rehearsal_limits(result), qualification.host_limits(result)
+    verdict = result["verdict"] = qualification.verdict(program, host)
+    result["limits"] = [{"what": n, "value": v, "limit": l, "met": m is True} for n, v, l, m in [*program, *host]]
     if args.json:
         with open(args.json, "w", encoding="utf-8") as out:
             json.dump(result, out, indent=1)
-    summary = {k: v for k, v in result.items() if k != "samples"}
+    summary = {k: v for k, v in result.items() if k not in ("samples", "limits")}
     print(json.dumps(summary, indent=1))
-    ok = (not state["faults"] and state["blackout_failures"] == 0 and not state["errors"]
-          and all(f.get("ok") for f in fault_log)
-          and (timing["write_errors"] == 0 or bool(fault_log)))     # injected unplugs are write errors
-    clean = timing["late"] == 0 and timing["dropped"] == 0
-    print("Service rehearsal " + ("passed" if ok else "FAILED")
-          + ("" if clean else f" with {timing['late']} late / {timing['dropped']} dropped frames "
-                             f"(longest interval {timing['max_interval_ms']} ms)")
-          + " (simulated; mock USB and loopback only)")
-    return 0 if ok else 1
+    print("The program:\n" + qualification.table(program))
+    print("The computer and the source:\n" + qualification.table(host))
+    print(f"Service rehearsal {verdict} (simulated; mock USB and loopback only)")
+    return qualification.CODES[verdict]
 
 
 if __name__ == "__main__":

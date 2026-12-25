@@ -517,7 +517,7 @@ def open_mapping_review(app, focus=()):
         for function, offset in sorted(fixture.channels.items(), key=lambda item: item[1]):
             output, tag = channel_output(function)
             chart.insert("", "end", text=function, tags=(tag,),
-                         values=(offset, fixture.address + offset - 1, output,
+                         values=(offset or "–", fixture.address + offset - 1 if offset else "calculated", output,
                                  range_text((record.get("ranges") or {}).get(str(offset)))))
         reference = record.get("profile", {}).get("documentation", "")
         chart_note.configure(text=f"{names[0]} · {fixture.footprint} channels from slot {fixture.address}, "

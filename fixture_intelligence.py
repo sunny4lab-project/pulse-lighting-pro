@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 import json
 
+import fixture_pixels
+
 @dataclass(frozen=True)
 class Device:
     uid: int
@@ -40,8 +42,7 @@ def validate_profile(profile):
         raise ValueError("Channel names must be 1–64 printable characters without surrounding spaces")
     if len({key.casefold() for key in channels})!=len(channels):
         raise ValueError("Channel names must be unique regardless of case")
-    if any(type(v) is not int or not 1<=v<=footprint for v in channels.values()) or len(set(channels.values()))!=len(channels):
-        raise ValueError("Invalid channel offsets")
+    fixture_pixels.check_channels(channels,footprint)
     for axis in ("Dimmer","Pan","Tilt"):
         if axis+"Fine" in channels and axis not in channels:
             raise ValueError(f"{axis} fine requires its coarse channel")

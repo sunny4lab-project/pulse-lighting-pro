@@ -75,7 +75,7 @@ def light(fixture, allowed, fraction=.5):
 
 def held_channels(fixture, allowed, protected=()):
     """[(slot, channel, reason)] for every slot the plan never drives."""
-    names = {offset: name for name, offset in fixture.channels.items()}
+    names = {offset: name for name, offset in fixture.channels.items() if offset}
     driven = {fixture.channels[a] for a in allowed if a in fixture.channels}
     driven |= {fixture.channels[a + "Fine"] for a in MOVES if a in allowed and a + "Fine" in fixture.channels}
     rows = []
