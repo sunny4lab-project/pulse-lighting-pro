@@ -53,7 +53,7 @@ def main():
     failed, total, skipped = [], 0, 0
     for path in files:
         code, text, count, left_out, seconds = run(path)
-        if code != 0 and os.environ.get("GITHUB_ACTIONS"):
+        if code not in (0, "timeout") and os.environ.get("GITHUB_ACTIONS"):      # a window that hangs is a fault, not a stall
             # Shared machines stall now and then, and some tests measure milliseconds: one more try, and it is said.
             first = reasons(text, 900)
             code, text, count, left_out, seconds = run(path)
