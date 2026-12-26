@@ -21,7 +21,7 @@ import tempfile
 import threading
 import time
 
-SIZES = (8, 32, 128, 512, 1024, 2048, 4096, 8192)
+SIZES = (8, 32, 128, 512, 1024, 2048, 4096, 8192, 16384)
 HEAD = {"Dimmer": 1, "Pan": 2, "PanFine": 3, "Tilt": 4, "TiltFine": 5, "Red": 6, "Green": 7, "Blue": 8, "White": 9, "Zoom": 10, "Shutter": 11}
 RGBW = {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4, "White": 5, "Strobe": 6}
 RGB = {"Dimmer": 0, "Red": 1, "Green": 2, "Blue": 3}

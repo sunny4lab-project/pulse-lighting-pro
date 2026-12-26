@@ -2002,7 +2002,7 @@ class EnterpriseConsole(FullStudio):
             room,beams=self.stage_show_room.get(),self.stage_show_beams.get()
         gpu=self.gpu_renderer() if view=="3D" else None
         count=len(self.patch.fixtures)
-        if gpu is not None and large_stage.wanted(self,count):
+        if view=="3D" and large_stage.wanted(self,count):
             large=self.large_stages.get(c)
             if large is None:
                 large=self.large_stages[c]=large_stage.LargeStage(self)

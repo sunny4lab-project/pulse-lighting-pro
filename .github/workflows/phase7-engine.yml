@@ -25,7 +25,7 @@ jobs:
         run: python -m pip install pyobjc-framework-Vision
       - name: A screen for Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb && echo "RUN=xvfb-run -a -s '-screen 0 1920x1080x24'" >> "$GITHUB_ENV"
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libegl1 libgl1-mesa-dri && echo "RUN=xvfb-run -a -s '-screen 0 1920x1080x24'" >> "$GITHUB_ENV"
       - name: Give the window tests a full-size screen
         if: runner.os == 'Windows'
         continue-on-error: true
@@ -41,14 +41,15 @@ jobs:
         shell: bash
         run: |
           git worktree add -q ../before 3254b84
-          eval "$RUN python measure_capacity.py --seconds 10 --json now.json" || true
+          eval "$RUN python measure_capacity.py --seconds 10 --sizes 8 128 1024 4096 8192 16384 --json now.json" || true
           eval "$RUN python measure_capacity.py --seconds 10 --sizes 1024 4096 --code ../before --json before.json" || true
           python - <<'PY'
           import json, os
-          KEYS = ("lights", "late", "longest_gap_ms", "new_values_a_second", "fade_late", "window_pause_ms", "output_on_ms", "cpu_percent", "memory_mb", "network_missing", "failed")
+          KEYS = ("lights", "late", "longest_gap_ms", "new_values_a_second", "fade_late", "window_pause_ms", "output_on_ms", "cpu_percent", "memory_mb", "network_missing", "start_late", "stage_lights", "stage_pictures_a_second", "stage_ms", "stage_late", "stage_longest_gap_ms", "stage_values_a_second", "stage_card", "stage_failed", "failed")
           for name in ("now", "before"):
               if os.path.exists(name + ".json"):
                   rows = json.load(open(name + ".json"))["results"]
+                  rows = [dict(r, stage_card=str(r.get("stage_card", ""))[:24] or None) for r in rows]
                   words = "%0A".join(", ".join(f"{k} {str(r[k])[-300:]}" for k in KEYS if r.get(k) is not None) for r in rows).replace("\n", " ").replace("\r", "")
                   print(f"::notice title=capacity {name} on {os.environ['RUNNER_OS']}::{words}")
           PY

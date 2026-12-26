@@ -234,6 +234,31 @@ class LargeStageTests(unittest.TestCase):
         self.assertIsNone(app.large_stage())
         self.assertEqual(len([h for h in app.stage_hits if h]), 60)
 
+    def test_without_a_graphics_card_every_light_is_still_drawn(self):
+        app, np = self.app, large_stage.np
+        app.stage_renderer.set("Vector")
+        self.addCleanup(app.stage_renderer.set, "Auto")
+        app.stage_view.set("3D")
+        self.assertTrue(app.render_stage())
+        large = app.large_stage()
+        self.assertIsNotNone(large)
+        self.assertLess(len(app.stage.find_all()), 8)
+        for name, values in app.patch.levels.items():
+            values.update({k: 0 for k in values if k not in ("Pan", "Tilt", "PanFine", "TiltFine")})
+        camera = stage3d.Camera(app.stage_dims, 640, 360)
+        level = large_stage.Detail("High", 1, 0, 1e9, False)
+
+        def image():
+            p = large.picture(camera, level, 0.0, False, False, True, np.empty(0, np.int64), 1.0)
+            data = large.plain(camera, 640, 360, p, True)
+            return np.frombuffer(data, np.uint8, offset=len(data) - 640 * 360 * 3).reshape(360, 640, 3).astype(int)
+        dark = image()
+        app.patch.levels["Wash 0005"].update(Dimmer=255, Red=255)
+        changed = np.argwhere((image() - dark).max(2) > 60)
+        x, y, _depth = camera.project(tuple(large.at[list(app.patch.fixtures).index("Wash 0005")]))
+        self.assertGreater(len(changed), 1)
+        self.assertLess(np.abs(changed - (y, x)).max(1).min(), 4)        # its lens is among what lit up
+
     def test_stage_design_with_many_lights_is_one_picture(self):
         import stage_design
         app = self.app

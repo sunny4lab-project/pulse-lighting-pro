@@ -1,7 +1,8 @@
 """The 3D stage for rigs of any size: every light, at once, without paging.
 
-Up to 64 lights the stage is drawn as it always was. Above that this module takes over when there is a graphics card: colours,
-aim and beams of all lights are worked out together with numpy and drawn by gpu_crowd. While output is on, the picture shows the DMX
+Up to 64 lights the stage is drawn as it always was. Above that this module takes over: colours, aim and beams of all lights are
+worked out together with numpy and drawn by gpu_crowd. Without a graphics card the picture is plainer (``plain``): every light, the
+spot each one throws and the outline of the room, no beams. While output is on, the picture shows the DMX
 that was sent; reading it costs the show nothing. Every light is always drawn, whatever the detail: detail decides how.
 
 DMX comes first. The picture is drawn right after a set of values was handed over, takes one fifth of the time at the most, and
@@ -375,16 +376,19 @@ class LargeStage:
         self._view = c, orbit, zoom, offset, w, h
         # While the camera moves the picture is plainer; when it rests one sharp picture follows.
         level = LEVELS[max(0, LEVELS.index(detail) - 1)] if moving else detail
-        key = None if still is None else (still, app.patch.blackout, self.static, orbit, zoom, offset, w, h, room, beams, chosen.tobytes(), level.name, app.stage_screen_image, c)
+        key = None if still is None else (still, gpu is None, app.patch.blackout, self.static, orbit, zoom, offset, w, h, room, beams, chosen.tobytes(), level.name, app.stage_screen_image, c)
         if key is not None and key == getattr(self, "_drawn", None):
             return False
+        if gpu is None:
+            level = Detail(level.name, min(.75, level.sharp), 0, 1e9, False)        # every light a dot, every beam its spot
         sharp = level.sharp
         sw, sh = max(100, round(w * sharp)), max(60, round(h * sharp))
         cam = stage3d.Camera(app.stage_dims, sw, sh, orbit, zoom, (offset[0] * sw / w, offset[1] * sh / h))
         picture = self.picture(cam, level, time.monotonic() - app.effect_start, strobe, beams, room, chosen, sw / w)
-        app.sync_screen_image(gpu)
+        if gpu is not None:
+            app.sync_screen_image(gpu)
         try:
-            frame = gpu.render(cam, sw, sh, app.stage_dims, self.rig, picture.lights, [], [], room=room, static_key=self.static, crowd=picture)
+            frame = self.plain(cam, sw, sh, picture, room) if gpu is None else gpu.render(cam, sw, sh, app.stage_dims, self.rig, picture.lights, [], [], room=room, static_key=self.static, crowd=picture)
         except Exception as exc:
             gpu_stage.disable(f"GPU rendering failed: {exc}")
             app.stage_geometry_key = app.stage_render_key = None
@@ -435,6 +439,52 @@ class LargeStage:
             if words:
                 c.create_text(w - 10, 8, anchor="ne", justify="right", text=words, fill="#8ba5bc", font=("Segoe UI", 8), tags="preview-layout")
             self._said = words
+
+    # ----- without a graphics card -----
+    def plain(self, camera, w, h, picture, room):
+        image = np.empty((h, w, 3), np.float32)
+        image[:] = 6, 12, 24
+
+        def project(points):
+            away = np.asarray(points, float) - np.array(camera.eye)
+            depth = away @ np.array(camera.forward)
+            ahead = np.maximum(depth, 1e-6)
+            x, y = camera.cx + camera.focal * (away @ np.array(camera.right)) / ahead, camera.cy - camera.focal * (away @ np.array(camera.up)) / ahead
+            return np.clip(x, -9e6, 9e6), np.clip(y, -9e6, 9e6), depth
+
+        def spots(points, colours, metres, flat, least):
+            """Soft round spots, added up; ``flat`` presses them down as they lie on the floor."""
+            if not len(points):
+                return
+            x, y, depth = project(points)
+            size = np.clip(np.rint(camera.focal * metres / np.maximum(depth, .1)), least, 5).astype(int)
+            for reach in np.unique(size):
+                mine = (size == reach) & (depth > camera.near) & (x >= reach) & (x < w - reach) & (y >= reach) & (y < h - reach)
+                at_x, at_y, light = x[mine].astype(int), y[mine].astype(int), colours[mine]
+                for dy in range(-reach, reach + 1):
+                    for dx in range(-reach, reach + 1):
+                        away = (dx * dx + (dy / flat) ** 2) / (reach + .5) ** 2
+                        if away < 1:
+                            np.add.at(image, (at_y + dy, at_x + dx), light * (255 * (1 - away)))
+        W, D, H = self.app.stage_dims
+        corners = [(x, y, z) for x in (0, W) for y in (0, D) for z in ((0, H) if room else (0,))]
+        for a in corners:
+            for b in corners:
+                if a < b and sum(p != q for p, q in zip(a, b)) == 1:
+                    x, y, depth = project(np.linspace(a, b, 700))
+                    on = (depth > camera.near) & (x >= 0) & (x < w) & (y >= 0) & (y < h)
+                    image[y[on].astype(int), x[on].astype(int)] = 54, 72, 100
+        if len(picture.pools):
+            spots(picture.pools[:, :3], picture.pools[:, 9:] * .55, np.linalg.norm(picture.pools[:, 6:9], axis=1), .5, 1)
+        dots = picture.dots
+        spots(dots[:, :3], dots[:, 3:6], dots[:, 6] * .7, 1, 1)
+        if len(picture.rings):
+            x, y, depth = project(picture.rings[:, :3])
+            turn = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+            at_x, at_y = (x[:, None] + 6 * np.cos(turn)).ravel(), (y[:, None] + 6 * np.sin(turn)).ravel()
+            on = (np.repeat(depth, 24) > camera.near) & (at_x >= 0) & (at_x < w) & (at_y >= 0) & (at_y < h)
+            image[at_y[on].astype(int), at_x[on].astype(int)] = 85, 235, 240
+        return b"P6 %d %d 255\n" % (w, h) + np.minimum(image, 255).astype(np.uint8).tobytes()
 
     # ----- clicks -----
     def _on_screen(self):
