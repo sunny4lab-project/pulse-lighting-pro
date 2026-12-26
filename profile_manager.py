@@ -39,7 +39,7 @@ def in_use(patch, entries=()):
     found = []
     for key, names in kinds.items():
         model = ((records.get(names[0]) or {}).get("profile") or {}).get("model")
-        found.append(Use(model or titles.get(key) or f"{key[0]} channels, not in the library", key[0], patch.fixtures[names[0]].channels, tuple(names), key in titles))
+        found.append(Use(model or titles.get(key) or f"{key[0]} channel{'' if key[0] == 1 else 's'}, not in the library", key[0], patch.fixtures[names[0]].channels, tuple(names), key in titles))
     return sorted(found, key=lambda u: (-len(u.names), u.title.casefold()))
 
 

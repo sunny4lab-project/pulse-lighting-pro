@@ -69,6 +69,7 @@ class LargeStage:
         self.arranged = 0
         self.item = None
         self._picked = None, np.empty(0, np.int64)
+        self.bright = None                                  # of every light, 0 to 1, as in the last picture
 
     # ----- what rarely changes: where the lights are and how they are mounted -----
     def _signature(self, hidden):
@@ -222,6 +223,7 @@ class LargeStage:
         pan, tilt, tilts = np.full(count, 128 / 255), np.full(count, 128 / 255), np.zeros(count, bool)
         values, sent = self._values(elapsed)
         cells = []
+        self.bright = np.zeros(count)
         dark = self.app.patch.blackout
         for number, (kind, table, level) in enumerate(values):
             order = kind.order
@@ -236,6 +238,7 @@ class LargeStage:
             width[order] = (.025 + .12 * share("Zoom", 80 / 255)) * (.2 + .8 * share("Iris", 1.0)) * (1 + .6 * frost)
             softness[order] = np.maximum(frost, 1 - share("Focus", 1.0))
             bright = np.zeros(len(order)) if dark else level / 255
+            self.bright[order] = bright
             if strobe and "Strobe" in kind.at:
                 rate = table[:, kind.at["Strobe"]] / 255 * 2
                 bright = np.where((rate > 0) & ((elapsed * rate) % 1 >= .5), 0, bright)
@@ -432,17 +435,23 @@ class LargeStage:
 
     def _words(self, c, w, level):
         app, count = self.app, len(self.at)
-        if w < 320 * app.design.scale:
+        under = getattr(app, "stage_words", None) if c is app.stage else None       # the Visualizer says it under the picture
+        if under is not None and not under.winfo_manager():
+            under = None
+        if w < 320 * app.design.scale and under is None:
             words = ""
         else:
             words = f"{int(self.shown.sum()):,} lights · {self.lit:,} lit · {'as sent' if self.sent else 'from the show'} · detail {level.name.lower()}"
             if count > self.placed:
                 words += f"\n{count - self.placed:,} not placed yet: shown in rows"
-        if words != getattr(self, "_said", None):
+        if under is not None:
+            from widget_updates import set_options
+            set_options(under, text=words.replace("\n", " · "))
+        if (words, under) != getattr(self, "_said", None):
             c.delete("preview-layout")
-            if words:
+            if words and under is None:
                 c.create_text(w - 10, 8, anchor="ne", justify="right", text=words, fill="#8ba5bc", font=("Segoe UI", 8), tags="preview-layout")
-            self._said = words
+            self._said = words, under
 
     # ----- without a graphics card -----
     def plain(self, camera, w, h, picture, room):

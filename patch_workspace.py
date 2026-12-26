@@ -67,6 +67,8 @@ class PatchWorkspace:
                    command=import_patch).pack(side="right", padx=(8, 0))
         ttk.Button(actions, text="+ Add lights", style="Primary.Compact.TButton",
                    command=self.add_lights).pack(side="right")
+        ttk.Button(actions, text="Bulk patch", style="Compact.TButton",
+                   command=lambda: app.select_workspace("Bulk Patch", "Patch")).pack(side="right", padx=(0, 8))
 
         figures = ui_kit.metric_row(page, ("Selected universe", "Assigned addresses", "Patched fixtures", "Address conflicts"))
         self.cards = {name: (box.value, box.detail) for name, box in figures.items()}

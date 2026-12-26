@@ -19,7 +19,8 @@ import qualification as q
 
 ACTIONS = ("page", "go", "camera", "master", "select", "page", "go", "effect", "camera", "blackout")
 PAGES = (("Dashboard", "Dashboard"), ("Enterprise programmer", "Programmer"), ("Enterprise programmer", "Visualizer"), ("Fixtures", "Fixtures"), ("Patch Manager", "Patch"),
-         ("Effects Engine", "Effects"), ("Timeline", "Timeline"), ("Show Control", "Show Control"), ("Network Center", "Hardware"), ("Enterprise programmer", "Visualizer"), ("Live Console", "Live"))
+         ("Effects Engine", "Effects"), ("Timeline", "Timeline"), ("Show Control", "Show Control"), ("Network Center", "Hardware"), ("Enterprise programmer", "Visualizer"), ("Live Console", "Live"),
+         ("Fixture Inventory", "Fixtures: inventory"), ("Bulk Patch", "Patch: bulk"), ("Pixel Mapping", "Effects: pixels"), ("Network Routing", "Hardware: routing"))
 
 
 def run(lights, minutes):
@@ -83,7 +84,7 @@ def run(lights, minutes):
                 if what == "page":
                     caption, label = PAGES[state["page"] % len(PAGES)]
                     state["page"] += 1
-                    app.select_workspace(caption, label)
+                    app.select_workspace(caption, label.partition(":")[0])
                 elif what == "go":
                     app.go_cue((1, state["step"] // 5 % 2))
                 elif what == "camera":

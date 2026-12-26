@@ -157,14 +157,16 @@ def child(size, scale, theme, out):
     report = {"size": size, "scale": scale, "theme": theme, "pages": {}}
     targets = ([("mode", "Live"), ("mode", "Setup")]
                + [("step", name) for name in ("Fixture patch", "DMX monitor", "Advanced")]
-               + [("ws", lab) for lab in app.nav_buttons] + [("page", "Stage Design")])
+               + [("ws", lab) for lab in app.nav_buttons] + [("page", "Stage Design"), ("page", "Fixture Inventory"), ("page", "Bulk Patch"), ("page", "Pixel Mapping"),
+                  ("page", "Network Routing")])
     for kind, lab in targets:
         if kind == "mode":
             app.select_mode(lab)
         elif kind == "step":
             app.select_setup_step(lab)
         elif kind == "page":
-            app.select_workspace(lab, "Visualizer")
+            app.select_workspace(lab, {"Fixture Inventory": "Fixtures", "Bulk Patch": "Patch", "Pixel Mapping": "Effects",
+                                       "Network Routing": "Hardware"}.get(lab, "Visualizer"))
         else:
             app.nav_buttons[lab].invoke()
         pump(2.5)

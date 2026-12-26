@@ -170,7 +170,13 @@ class Look:
                 moved, blends, factor, cells = self._effects(engine)
         if not dark:
             source = getattr(app, "pixel_layer", None)
-            if source is not None:
+            straight = getattr(getattr(source, "__self__", None), "into", None)       # pixel_looks.Player: no table for each light
+            if straight is not None:
+                try:
+                    straight(self)
+                except Exception:
+                    pass
+            elif source is not None:
                 try:
                     pixels = source() or {}
                 except Exception:

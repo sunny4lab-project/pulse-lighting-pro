@@ -82,6 +82,8 @@ def build_hardware_manager(page, app, *, manager=None):
     discover_button = ttk.Button(actions, text="Discover network", style="Compact.TButton",
                                  command=lambda: discover_nodes())
     discover_button.pack(side="right", padx=(0, 12))
+    ttk.Button(actions, text="Network routing", style="Compact.TButton",
+               command=lambda: app.select_workspace("Network Routing", "Hardware")).pack(side="right", padx=(0, 12))
 
     # route summary: Interfaces, Universes, Output, Fixtures
     cards_row = tk.Frame(page, background=M.panel)

@@ -14,12 +14,18 @@ from patch_engine import Fixture
 GOOD, WARN = "#3ddc97", "#f5b84b"
 
 
-def plan(patch, profile, name, count, universe, address, group):
-    """The fixtures asked for, one after another; a line that is full goes on at the next universe. ValueError says what is in the way."""
+def plan(patch, profile, name, count, universe, address, group, gap=0):
+    """The fixtures asked for, one after another; a line that is full goes on at the next universe. ValueError says what is in the way.
+
+    ``gap``: channels left free between two lights."""
     name, group, size = " ".join(name.split()), " ".join(group.split()), profile["footprint"]
     if not name or not group or type(count) is not int or count < 1:
         raise ValueError("Give a name, a group and how many lights")
     group = group_paths.tidy(group)
+    if type(gap) is not int or not 0 <= gap < capacity.SLOTS:
+        raise ValueError(f"The gap is 0 to {capacity.SLOTS - 1} channels")
+    if count > (capacity.UNIVERSES + 1 - max(1, universe)) * per_universe(size, gap):
+        raise ValueError(f"There are not enough universes for {count:,} lights")
     taken, made, number = set(patch.fixtures), [], 1
     used = capacity.occupancy(patch.fixtures.values())
     for _ in range(count):
@@ -37,8 +43,13 @@ def plan(patch, profile, name, count, universe, address, group):
             label, number = f"{name} {number}", number + 1
         taken.add(label)
         made.append(Fixture(label, universe, address, size, dict(profile["channels"]), group))
-        address += size
+        address += size + gap
     return made
+
+
+def per_universe(size, gap=0):
+    """How many lights of this size fit in one universe; a light never crosses into the next."""
+    return (capacity.SLOTS + gap) // (size + gap)
 
 
 def corrected(profile, yours):

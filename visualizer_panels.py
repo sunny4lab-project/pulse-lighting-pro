@@ -81,6 +81,7 @@ class VisualizerPanels:
         # A narrow page keeps the stage usable: the inspector column gives way first.
         responsive.on_room(self.tools, lambda width: self.tools.configure(
             width=round((300 if width >= 900 else 236) * ds.SYSTEM.scale)))
+        self.large = False                       # more than 64 lights: Figma 90:2305
         # Layers and the inspector scroll together when the window is short (1280 x 720): the
         # inspector rows were cut off below the window before.
         from enterprise_theme import scroll_column
@@ -122,7 +123,16 @@ class VisualizerPanels:
                     widget.configure(wraplength=width)
         inspector.bind("<Configure>", wrap_inspector, add="+")
 
-        layers = ui_kit.Panel(column, text="Stage layers")
+        # Many lights at once: what they have in common (Figma 90:2305 "Selected · 184 lights").
+        self.inspector = inspector
+        self.selected = ui_kit.Panel(column, text="Selected")
+        self.selected_facts = {name: ui_kit.fact_row(self.selected, name) for name in ("Groups", "Universes", "Mean intensity", "Placed on the stage")}
+        ttk.Button(self.selected, text="Open fixture controls", style="Primary.Compact.TButton",
+                   command=lambda: app.select_workspace("Enterprise programmer", "Programmer")).pack(fill="x", pady=(8, 8))
+        ttk.Button(self.selected, text="Show in the inventory", style="Compact.TButton",
+                   command=lambda: app.inventory.show(app.programmer_targets())).pack(fill="x")
+
+        layers = self.layers = ui_kit.Panel(column, text="Stage layers")
         layers.pack(fill="x")
         self.layer_rows = ttk.Frame(layers)
         self.layer_rows.pack(fill="x")
@@ -137,6 +147,10 @@ class VisualizerPanels:
                                   command=self.choose_screen)
         image_button.pack(side="right", padx=(0, 4))
         fluid_text.short_texts(screen, {image_button: "Image…", default_button: "Default"})
+        self.promise = ttk.Label(layers, style="Muted.TLabel", justify="left",
+                                 text="DMX comes first: when the picture takes too long it loses sharpness, never the lights their timing.")
+        layers.bind("<Configure>", lambda e: str(self.promise.cget("wraplength")) != str(max(80, e.width - 26))
+                    and self.promise.configure(wraplength=max(80, e.width - 26)), add="+")
 
         # Heading and saved views span the page, above and below the stage and the inspector.
         page = body.master
@@ -152,9 +166,19 @@ class VisualizerPanels:
             elif not low and not crumb.winfo_manager():
                 crumb.pack(anchor="w", before=_title)
         page.master.bind("<Configure>", room_for_crumb, add="+")
-        ttk.Button(actions, text="Save view", style="Compact.TButton", command=self.save_view).pack(side="right")
-        ttk.Button(actions, text="Edit stage", style="Primary.Compact.TButton",
-                   command=lambda: app.select_workspace("Stage Design", "Visualizer")).pack(side="right", padx=(0, 8))
+        self.save_key = ttk.Button(actions, text="Save view", style="Compact.TButton", command=self.save_view)
+        self.save_key.pack(side="right")
+        self.design_key = ttk.Button(actions, text="Edit stage", style="Primary.Compact.TButton",
+                                     command=lambda: app.select_workspace("Stage Design", "Visualizer"))
+        self.design_key.pack(side="right", padx=(0, 8))
+        from stage_overview import open_overview
+        self.above_key = ttk.Button(actions, text="Whole rig from above", style="Compact.TButton", command=lambda: open_overview(app))
+        toolbar = app.stage_toolbar_parts["toolbar"]
+        self.detail_name = ttk.Label(toolbar, text="Detail", style="Muted.TLabel")
+        self.detail_keys = {name: ttk.Button(toolbar, text=name, style="Compact.TButton", width=0, command=lambda n=name: app.stage_detail.set(n))
+                            for name in ("Automatic", "Low", "Medium", "High")}
+        app.stage_detail.trace_add("write", lambda *_: self.show_detail())
+        self.show_detail()
         self.view_zoom = [ttk.Button(app.stage_toolbar_parts["toolbar"], text=text, width=2, style="Compact.TButton",
                                      command=lambda f=factor: app.zoom_stage(f))
                           for text, factor in (("−", 1 / 1.25), ("+", 1.25))]
@@ -197,6 +221,8 @@ class VisualizerPanels:
     # ----- visibility -------------------------------------------------
     def show(self, enabled):
         self.visible = enabled
+        if not enabled:
+            self.arrange_size()
         if enabled:
             if not self.tools.winfo_manager():
                 self.tools.pack(side="right", fill="y", padx=4, before=self.stage_panel)
@@ -220,6 +246,8 @@ class VisualizerPanels:
             parts[part].pack_forget()
         for part in ("zoom_out", "zoom_in", "design"):
             parts[part].pack_forget()
+        for widget in (self.detail_name, *self.detail_keys.values()):
+            widget.pack_forget()
         if not visualizer:
             parts["design"].pack(side="right")
         for button in self.view_zoom:
@@ -237,6 +265,76 @@ class VisualizerPanels:
         parts["fit"].pack(side="left", padx=(0, 6))
         for button in self.view_zoom:
             button.pack(side="left", padx=(0, 6))
+        if visualizer and self.large and not self.tiny:
+            self.detail_name.pack(side="left", padx=(6, 6))
+            for button in self.detail_keys.values():
+                button.pack(side="left", padx=(0, 6))
+
+    def show_detail(self):
+        for name, key in self.detail_keys.items():
+            style = "Active.Compact.TButton" if name == self.app.stage_detail.get() else "Compact.TButton"
+            if str(key.cget("style")) != style:
+                key.configure(style=style)
+
+    def arrange_size(self):
+        """A rig of more than 64 lights has its own page around the stage: what many lights have in common, and the detail."""
+        import large_stage
+        app = self.app
+        large = large_stage.wanted(app, len(app.patch.fixtures))
+        words = large and self.visible
+        if words != bool(app.stage_words.winfo_manager()):
+            if words:
+                app.stage_words.pack(side="left", before=app.stage_toolbar_parts["zoom_label"])
+            else:
+                app.stage_words.pack_forget()
+            for stage in app.large_stages.values():
+                stage._drawn = None                     # once more, with its words in the other place
+            app.stage_render_key = None
+            app.fit_stage_caption()
+        if large == self.large:
+            return
+        self.large = large
+        self.design_key.configure(text="Stage design…" if large else "Edit stage", style="Compact.TButton" if large else "Primary.Compact.TButton")
+        self.layers.title.configure(text="Shown groups" if large else "Stage layers")
+        if large:
+            self.above_key.pack(side="right", padx=(8, 0), before=self.save_key)
+            self.promise.pack(anchor="w", pady=(8, 0))
+        else:
+            self.above_key.pack_forget()
+            self.promise.pack_forget()
+        self.arrange_toolbar(self.visible)
+
+    def refresh_selected(self):
+        """The card for many lights stands in the inspector's place while more than one is selected."""
+        app = self.app
+        chosen = app.programmer_targets() if self.large and app.programmer_selected.get() else ()
+        many = len(chosen) > 1
+        if many != bool(self.selected.winfo_manager()):
+            if many:
+                self.inspector.pack_forget()
+                self.selected.pack(fill="x", pady=(0, 12), before=self.layers)
+            else:
+                self.selected.pack_forget()
+                self.inspector.pack(fill="x", pady=(0, 12), before=self.layers)
+        if not many:
+            return
+        import capacity
+        fixtures = app.patch.fixtures
+        groups = sorted({fixtures[n].group for n in chosen})
+        facts = {"Groups": ", ".join(groups) if len(", ".join(groups)) <= 20 else f"{len(groups)} groups" if len(groups) > 1 else tile_name(groups[0], 20),
+                 "Universes": capacity.universe_spans({fixtures[n].universe for n in chosen}), "Mean intensity": "—",
+                 "Placed on the stage": f"{sum(n in app.positions for n in chosen):,} of {len(chosen):,}"}
+        if len(facts["Universes"]) > 20:
+            facts["Universes"] = f"{len({fixtures[n].universe for n in chosen})} universes"
+        picture = app.large_stage()
+        if picture is not None and picture.bright is not None and len(picture.bright) == len(fixtures):
+            facts["Mean intensity"] = f"{sum(float(picture.bright[picture.look.number[n]]) for n in chosen if n in picture.look.number) / len(chosen):.0%}".replace("%", " %")
+        title = f"Selected · {len(chosen):,} lights"
+        if self.selected.title.cget("text") != title:
+            self.selected.title.configure(text=title)
+        for name, value in facts.items():
+            if self.selected_facts[name].cget("text") != value:
+                self.selected_facts[name].configure(text=value)
 
     def tick(self):
         try:
@@ -247,7 +345,9 @@ class VisualizerPanels:
         self.tools.after(REFRESH_MS, self.tick)
 
     def refresh(self):
+        self.arrange_size()
         self.refresh_layers()
+        self.refresh_selected()
         self.refresh_inspector()
         self.refresh_views()
 
@@ -258,7 +358,7 @@ class VisualizerPanels:
         for fixture in app.patch.fixtures.values():
             counts[fixture.group] = counts.get(fixture.group, 0) + 1
         signature = (tuple(sorted(counts.items())), frozenset(app.stage_hidden_groups),
-                     app.stage_show_room.get(), app.stage_show_beams.get())
+                     app.stage_show_room.get(), app.stage_show_beams.get(), self.large)
         if signature == self.layer_signature:
             return
         self.layer_signature = signature
@@ -273,7 +373,7 @@ class VisualizerPanels:
                          lambda g=group: self.toggle_group(g)))
         # Tick boxes as in the frame, two to a line when the names are short. The dot is the colour
         # of the group's markers on the stage.
-        columns = 2 if all(len(row[0]) <= 15 for row in rows) else 1
+        columns = 2 if not self.large and all(len(row[0]) <= 15 for row in rows) else 1
         self.layer_vars = []
         for index, (label, color, on, command) in enumerate(rows):
             row = ttk.Frame(self.layer_rows)
@@ -328,6 +428,9 @@ class VisualizerPanels:
             title, subtitle, rows = tile_name(facts["title"], 22), "", facts["rows"]
         show = app.show_name.get() or "Unsaved show"
         page = f"{show} · preview · " + (f"{title} selected" if facts else "no fixture selected")
+        if self.large:
+            sent = getattr(app, "installation_session", None) is not None
+            page = f"Large stage · {len(app.patch.fixtures):,} lights, all of them drawn · the picture shows the DMX that " + ("was sent" if sent else "the show would send")
         for widget, text in ((self.inspector_title, title), (self.inspector_subtitle, subtitle),
                              (self.step_name, tile_name(title) if facts else "—"), (self.subtitle, page)):
             if widget.cget("text") != text:

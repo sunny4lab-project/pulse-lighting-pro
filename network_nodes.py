@@ -178,3 +178,37 @@ def discover_sacn(timeout=3.0, sock_factory=None, clock=time.monotonic, own_cid=
         return sorted(sources.values(), key=lambda n: n.host), note
     finally:
         sock.close()
+
+
+def hear_priorities(universes, seconds=1.5, sock_factory=None, clock=time.monotonic, interface="0.0.0.0"):
+    """{(cid hex, universe): priority} of the sACN sources heard on these universes. Only listens; nothing is sent.
+
+    A source does not say its priority in its announcement, only in the DMX it sends. Twenty universes at the most are joined."""
+    import network_route
+    universes = sorted(set(universes))[:20]
+    found = {}
+    if not universes:
+        return found
+    sock = sock_factory() if sock_factory else socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("", SACN_PORT))
+            for universe in universes:
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(network_route.group(universe)) + socket.inet_aton(interface))
+        except OSError:
+            return found
+        sock.settimeout(.2)
+        deadline = clock() + seconds
+        while clock() < deadline and len(found) < len(universes):
+            try:
+                data, _sender = sock.recvfrom(1500)
+            except (socket.timeout, TimeoutError):
+                continue
+            if len(data) >= 126 and data[4:16] == ACN_ID and struct.unpack_from(">I", data, 18)[0] == 4 and struct.unpack_from(">I", data, 40)[0] == 2:
+                universe = struct.unpack_from(">H", data, 113)[0]
+                if universe in universes:
+                    found[data[22:38].hex(), universe] = data[108]
+        return found
+    finally:
+        sock.close()

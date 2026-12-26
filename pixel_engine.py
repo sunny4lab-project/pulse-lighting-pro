@@ -40,8 +40,10 @@ class PixelMap:
             if not parts:
                 self.cells.append((name, 0, RGB, "White" if "White" in channels else None))
                 self.points.append((left + .5 / columns, y))
+        self.size = 1.0                                       # how wide the pattern is: 1 is once over the whole map
+        self.rows_as_made = list(self.points)
         self._ends = {name: end for name, end in zip(self.names, [*(self.first[n] for n in self.names[1:]), len(self.cells)])}
-        self._xy = self._picture = None
+        self._xy = self._picture = self._plan = None
 
     def __len__(self):
         return len(self.cells)
@@ -49,6 +51,35 @@ class PixelMap:
     def of(self, name):
         """The dots of one light: a range of numbers."""
         return range(self.first[name], self._ends[name]) if name in self.first else range(0)
+
+    def in_rows(self):
+        """The first arrangement: a block, in the order of the patch."""
+        self.points, self._xy = list(self.rows_as_made), None
+
+    def as_on_stage(self, positions, stretch=.94):
+        """Every light where the stage plan has it, the whole filling the map; a bar lies along the stage front. Lights without a
+        position stay in their row. Returns how many had one."""
+        there = [n for n in self.names if n in positions]
+        self.in_rows()
+        if not there:
+            return 0
+        xs, ys = [positions[n][0] for n in there], [positions[n][1] for n in there]
+        (left, right), (top, bottom) = (min(xs), max(xs)), (min(ys), max(ys))
+        fit = lambda v, low, high: .5 if high - low < 1e-9 else (1 - stretch) / 2 + stretch * (v - low) / (high - low)
+        across = max(1, len({round(x, 4) for x in xs}))
+        for name in there:
+            x, y = fit(positions[name][0], left, right), fit(positions[name][1], top, bottom)
+            mine = self.of(name)
+            for k, i in enumerate(mine):
+                self.points[i] = max(0.0, min(1.0, x + ((k + .5) / len(mine) - .5) * .9 / across)), y
+        self._xy = None
+        return len(there)
+
+    def inside(self, x0, y0, x1, y1):
+        """The lights with a dot in this part of the map, in order."""
+        (left, right), (top, bottom) = sorted((x0, x1)), sorted((y0, y1))
+        found = dict.fromkeys(self.cells[i][0] for i, (x, y) in enumerate(self.points) if left <= x <= right and top <= y <= bottom)
+        return list(found)
 
     def move(self, name, x, y):
         """Put a light somewhere else; a bar keeps its shape."""
@@ -70,13 +101,30 @@ class PixelMap:
 
     def colours(self, effect, phase, energy=0.0, gain=1.0):
         """[(red, green, blue)] 0-255 for every dot, without taking the white out."""
+        if np is not None:
+            return self.table(effect, phase, energy, gain).tolist()
         if effect == PICTURE:
             return self._sampled(phase, gain)
+        wide = max(.05, self.size)
         if np is None:
-            return [tuple(round(pixel_values(effect, x, y, phase, energy)[c] * gain) for c in RGB) for x, y in self.points]
+            points = self.points if wide == 1 else [(.5 + (x - .5) / wide, .5 + (y - .5) / wide) for x, y in self.points]
+            return [tuple(round(pixel_values(effect, x, y, phase, energy)[c] * gain) for c in RGB) for x, y in points]
+
+    def table(self, effect, phase, energy=0.0, gain=1.0):
+        """The same numbers as a numpy table, one row for every dot."""
+        wide = max(.05, self.size)
         if self._xy is None:
             self._xy = np.array(self.points, dtype=float).reshape(-1, 2)
+        if effect == PICTURE:
+            if self._picture is None:
+                return np.zeros((len(self.cells), 3), int)
+            (w, h), pixels = self._picture.size, np.asarray(self._picture)
+            down = np.minimum(h - 1, (self._xy[:, 1] * h).astype(int))
+            across = (np.mod(self._xy[:, 0] + phase, 1) * w).astype(int) % w
+            return np.rint(pixels[down, across] * gain).astype(int)
         x, y = self._xy[:, 0], self._xy[:, 1]
+        if wide != 1:
+            x, y = .5 + (x - .5) / wide, .5 + (y - .5) / wide
         if effect == "Rainbow":
             hue = (x + y * .25 - phase) % 1
             sector = (hue * 6.0).astype(int)
@@ -94,7 +142,7 @@ class PixelMap:
             if effect == "Audio pulse":
                 bright = np.full_like(x, max(0, min(1, energy)))
             rgb = bright[:, None] * np.array((.35, .8, 1))
-        return np.rint(np.rint(255 * rgb) * gain).astype(int).tolist()
+        return np.rint(np.rint(255 * rgb) * gain).astype(int)
 
     def _sampled(self, phase, gain):
         if self._picture is None:
@@ -106,6 +154,33 @@ class PixelMap:
             at = 3 * (min(h - 1, int(y * h)) * w + int((x + phase) % 1 * w) % w)
             result.append(tuple(round(v * gain) for v in data[at:at + 3]))
         return result
+
+    def into(self, look, effect, phase, energy=0.0, gain=1.0):
+        """Write the colours straight into a vector_look.Look: ``values`` for thousands of lights at once, the same numbers."""
+        if self._plan is None or self._plan[0] is not look:
+            alike = {}
+            for i, (name, _number, rgb, white) in enumerate(self.cells):
+                number = look.number.get(name)
+                if number is not None:
+                    alike.setdefault((look.kind_of[number], rgb, white), []).append((i, look.row[number]))
+            plan = []
+            for (kind, rgb, white), found in alike.items():
+                kind = look.kinds[kind]
+                if all(c in kind.at for c in rgb):
+                    dots, rows = np.array(found, np.int64).T
+                    plan.append((kind, dots, rows, [kind.at[c] for c in rgb], kind.at.get(white) if white else None, bool(white)))
+            self._plan = look, plan
+        colours = self.table(effect, phase, energy, 1.0)
+        for kind, dots, rows, columns, lamp, white in self._plan[1]:
+            mine = colours[dots]
+            if white:
+                neutral = mine.min(1)
+                mine = mine - neutral[:, None]
+                if lamp is not None:
+                    kind.values[rows, lamp] = np.rint(neutral * gain)
+            mine = np.rint(mine * gain)
+            for i, column in enumerate(columns):
+                kind.values[rows, column] = mine[:, i]
 
     def values(self, effect, phase, energy=0.0, gain=1.0, only=None):
         """{light: {channel: value}} for the lighting engine. ``only``: these lights."""

@@ -191,15 +191,20 @@ def for_saving(data, dims, fixtures):
 
 def rename(data, old, new):
     """Follow a fixture that got a new name."""
+    rename_all(data, {old: new})
+
+
+def rename_all(data, names):
+    """Follow fixtures that got new names: {old: new}."""
     if data:
         for part in ("angles", "lengths", "places"):
-            data[part] = {new if n == old else n: v for n, v in data.get(part, {}).items()}
+            data[part] = {names.get(n, n): v for n, v in data.get(part, {}).items()}
         for photo in data["photos"]:
             for item in photo["items"]:
-                if item.get("fixture") == old:
-                    item["fixture"] = new
+                if item.get("fixture") in names:
+                    item["fixture"] = names[item["fixture"]]
         for zone in data["zones"]:
-            zone["fixtures"] = [new if n == old else n for n in zone["fixtures"]]
+            zone["fixtures"] = [names.get(n, n) for n in zone["fixtures"]]
 
 
 def read(stage, dims, fixtures):

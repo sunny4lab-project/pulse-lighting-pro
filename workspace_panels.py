@@ -288,10 +288,10 @@ def install_workspaces(app,tabs):
                             "This profile is preview-only and applies no physical settings.",parent=app.r)
     ttk.Button(profile,text="Enter a documented channel chart",command=enter_documented_profile).pack(anchor="w")
     effects=scroll_workspace(tabs,"Effects Engine")
-    from advanced_preview import open_curve_editor, open_favorites, open_pixel_map
+    from advanced_preview import open_curve_editor, open_favorites
     from effects_workspace import EffectsWorkspace
     app.effects_workspace=EffectsWorkspace(effects,app,(("Movement curve",open_curve_editor),
-                                                        ("Pixel Map",open_pixel_map),
+                                                        ("Pixel Map",lambda app:app.select_workspace("Pixel Mapping","Effects")),
                                                         ("Favorite looks",open_favorites)))
 
     network=scroll_workspace(tabs,"Network Center")

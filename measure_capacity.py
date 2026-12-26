@@ -28,6 +28,7 @@ RGB = {"Dimmer": 0, "Red": 1, "Green": 2, "Blue": 3}
 BAR = {**{f"Pixel {n + 1} {c}": 3 * n + i + 1 for n in range(8) for i, c in enumerate(("Red", "Green", "Blue"))}, "Dimmer": 0, "Red": 0, "Green": 0, "Blue": 0}
 FRONT = {"Dimmer": 1}
 BLINDER = {"Dimmer": 1, "Strobe": 2}
+LARGE_RIG_PAGES = ("Fixture Inventory", "Fixtures"), ("Bulk Patch", "Patch"), ("Pixel Mapping", "Effects"), ("Network Routing", "Hardware")
 KINDS = (("Head", HEAD, 11, 3), ("Wash", RGBW, 6, 2), ("PAR", RGB, 3, 1), ("Bar", BAR, 24, 1), ("Front", FRONT, 1, 1))      # name, channels, size, how many of 8
 
 
@@ -152,9 +153,10 @@ def one(count, seconds):
         result["universes"], result["channels"] = len(rig.universes), sum(f.footprint for f in app.patch.fixtures.values())
         slow = {}
         for label, caption in (("Dashboard", "Dashboard"), ("Programmer", "Enterprise programmer"), ("Patch", "Patch Manager"), ("Fixtures", "Fixtures"),
-                               ("Effects", "Effects Engine"), ("Timeline", "Timeline"), ("Show Control", "Show Control"), ("Hardware", "Network Center"), ("Live", "Live Console")):
+                               ("Effects", "Effects Engine"), ("Timeline", "Timeline"), ("Show Control", "Show Control"), ("Hardware", "Network Center"), ("Live", "Live Console"),
+                               *((label + ": " + caption, caption) for caption, label in LARGE_RIG_PAGES)):
             began = time.perf_counter()
-            app.select_workspace(caption, label)
+            app.select_workspace(caption, label.partition(":")[0])
             root.update()
             slow[label] = ms(began)
         result["pages_ms"] = slow

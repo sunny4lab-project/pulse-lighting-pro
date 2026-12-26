@@ -113,6 +113,8 @@ def child(kind, value, step, show, out):
 
     pages = [("Setup " + name, lambda n=name: app.select_setup_step(n)) for name in app.setup_step_buttons]
     pages += [(label, button.invoke) for label, button in app.nav_buttons.items()]
+    pages += [(caption, lambda c=caption, l=label: app.select_workspace(c, l)) for caption, label in
+              (("Fixture Inventory", "Fixtures"), ("Bulk Patch", "Patch"), ("Pixel Mapping", "Effects"), ("Network Routing", "Hardware"))]
     if kind.startswith("resize"):
         ds.SYSTEM.set_scale(int(value))
         widths = list(range(1920, 1149, -step))

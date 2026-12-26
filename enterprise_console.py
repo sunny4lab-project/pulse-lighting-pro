@@ -215,6 +215,8 @@ class EnterpriseConsole(FullStudio):
         self.gpu_images=weakref.WeakKeyDictionary()
         self.gpu_frames=weakref.WeakKeyDictionary()
         self.stage_views=[]
+        self.pixel_looks={"looks":[],"cues":{}}      # pixel_looks.py: saved looks, and which cue begins which
+        self.pixel_player=self.pixel_layer=None
         self.stage_layers={}           # fixture -> stage layer (Fixtures inspector); unset = "Main stage"
         self.stage_targets={}          # position preset targets: name -> (plan x, plan y, height m)
         self.reviewed_ranges=None      # Installation Output review: name -> attribute -> [low, high]
@@ -1060,6 +1062,8 @@ class EnterpriseConsole(FullStudio):
         # The recorded look is now the cue on stage: nothing is an override any more.
         self.active_cue,self.cue_baseline=key,{n:dict(v) for n,v in self.cues[key].items()}
         self.stack_positions[self.stack_of(key)]=key
+        import pixel_looks
+        pixel_looks.recorded(self,key)
         self.manual_overrides={}
         self.refresh_executor_labels()
     def store_dynamic(self,slot,config):
@@ -1204,7 +1208,7 @@ class EnterpriseConsole(FullStudio):
                   cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),
                   timeline_settings=dict(self.timeline_settings()),
                   service=getattr(self,"service_template",None),backup=backup,
-                  studio=getattr(self,"studio_layout",None),alive=self.output_alive)
+                  studio=getattr(self,"studio_layout",None),alive=self.output_alive,pixel_looks=self.pixel_looks)
     def output_alive(self):
         """Long work on this thread: the output keeps its last frame and is told that the program lives."""
         live=getattr(self,"live_output",None)
@@ -1315,6 +1319,9 @@ class EnterpriseConsole(FullStudio):
                 timeline_settings=load_timeline_settings(path)
                 import studio_layout
                 studio_data=studio_layout.load(path,dims,patch.fixtures)
+                import pixel_looks
+                looks=pixel_looks.load(path,patch.fixtures,cues)
+                pixel_looks.stop(self)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.stage_views=views
@@ -1322,6 +1329,7 @@ class EnterpriseConsole(FullStudio):
                 self.stage_targets=targets
                 self.stage_layers=layers
                 self.studio_layout=studio_data
+                self.pixel_looks=looks
                 if getattr(self,"stage_studio",None) is not None:
                     self.stage_studio.close()              # its photos and zones belong to the show before
                 self.stage_hidden_groups=set()
@@ -1422,6 +1430,7 @@ class EnterpriseConsole(FullStudio):
             self.cues.pop(key,None)
             for store in (self.cue_effects,self.cue_timing,self.cue_names,self.faders):
                 store.pop(key,None)
+            self.pixel_looks["cues"].pop(f"{key[0]}:{key[1]}",None)
             self.patch.dynamic_cues.pop(key,None)
             self.cue_stack=[entry for entry in self.cue_stack if entry[:2]!=key]
             if self.active_cue==key:
@@ -1482,6 +1491,8 @@ class EnterpriseConsole(FullStudio):
             self.dynamic_playback=None
             self.transition=self.hold_started=None
             self.pending_effects=self.follow_at=None
+            import pixel_looks
+            pixel_looks.stop(self)
             self.flashes.clear()
             self.pattern.set("Static")
             # Stop: running effects fade out (levels stay as they are, like the cue fade).
@@ -1533,6 +1544,8 @@ class EnterpriseConsole(FullStudio):
         self.refresh_executor_labels()
         self.transition=(start,fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
         self.pending_effects=(start,key,fade_in,fade_out) if key in self.cue_effects else None
+        import pixel_looks
+        pixel_looks.cue_started(self,key)
         self.advance_transition()
     def hold_cue(self):
         self.timeline_hold()
@@ -1747,6 +1760,7 @@ class EnterpriseConsole(FullStudio):
         design=ttk.Button(toolbar,text="Stage design…",style="Compact.TButton",width=0,
                           command=lambda:self.select_workspace("Stage Design","Visualizer"))
         design.pack(side="right")
+        self.stage_words=ttk.Label(camera_bar,style="Accent.TLabel")     # what the picture of a large rig shows (Visualizer only)
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
         caption.pack(side="left",padx=8)
         # The Visualizer page (Figma 86:2165) puts these in one row: visualizer_panels.arrange_toolbar
@@ -1766,12 +1780,15 @@ class EnterpriseConsole(FullStudio):
                 room=camera_bar.winfo_width()-others-16
             except tk.TclError:
                 return
-            caption.configure(text=captions.get(view,""))
+            large=bool(self.stage_words.winfo_manager())
+            caption.configure(text="Drag to orbit · Shift-drag to pan · Ctrl-drag selects a box" if large and view=="3D" else captions.get(view,""))
             if camera_bar.winfo_width()>1 and caption.winfo_reqwidth()>room:
                 caption.configure(text=brief.get(view,""))
                 if caption.winfo_reqwidth()>room:
                     caption.configure(text="")
         camera_bar.bind("<Configure>",fit_caption,add="+")
+        self.stage_words.bind("<Configure>",fit_caption,add="+")
+        self.fit_stage_caption=fit_caption
         def refresh(*_):
             view=self.stage_view.get()
             for value,button in buttons.items():

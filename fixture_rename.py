@@ -51,30 +51,30 @@ def rename_blockers(app):
     return reasons
 
 
-def _rekey(mapping, old, new):
-    """A copy of mapping with old replaced by new at the same position (show order is kept)."""
-    return {new if key == old else key: value for key, value in mapping.items()}
+def _rekey(mapping, names):
+    """A copy of mapping with every key that has a new name replaced at the same position (show order is kept)."""
+    return {names.get(key, key): value for key, value in mapping.items()}
 
 
-def _levels(levels, old, new):
-    return {(new if name == old else name): dict(values) for name, values in levels.items()}
+def _levels(levels, names):
+    return {names.get(name, name): dict(values) for name, values in levels.items()}
 
 
-def _snapshot(snapshot, old, new):
+def _snapshot(snapshot, names):
     """An undo snapshot: (levels, group masters[, effect layers])."""
     levels, masters, *rest = snapshot
-    rename_layers = lambda layers: [dict(item, targets=[new if n == old else n for n in item.get("targets", ())])
+    rename_layers = lambda layers: [dict(item, targets=[names.get(n, n) for n in item.get("targets", ())])
                                     for item in layers]
-    renamed = (_levels(levels, old, new), dict(masters))
+    renamed = (_levels(levels, names), dict(masters))
     if rest:
         renamed += (rename_layers(rest[0]),)
     if len(rest) > 1:
-        renamed += (rest[1].renamed(lambda values: _levels(values, old, new), rename_layers),)
+        renamed += (rest[1].renamed(lambda values: _levels(values, names), rename_layers),)
     return renamed
 
 
-def _installation(config, old, new):
-    """The reviewed Installation Output configuration with the fixture's entries renamed."""
+def _installation(config, names):
+    """The reviewed Installation Output configuration with the fixtures' entries renamed."""
     if not isinstance(config, dict) or not isinstance(config.get("fixtures"), list):
         return config
     changed = False
@@ -82,10 +82,10 @@ def _installation(config, old, new):
     for item in config["fixtures"]:
         if isinstance(item, dict):
             item = dict(item)
-            if item.get("name") == old:
-                item["name"], changed = new, True
-            if isinstance(item.get("entry"), dict) and item["entry"].get("name") == old:
-                item["entry"], changed = dict(item["entry"], name=new), True
+            if item.get("name") in names:
+                item["name"], changed = names[item["name"]], True
+            if isinstance(item.get("entry"), dict) and item["entry"].get("name") in names:
+                item["entry"], changed = dict(item["entry"], name=names[item["entry"]["name"]]), True
         fixtures.append(item)
     return dict(config, fixtures=fixtures) if changed else config
 
@@ -95,44 +95,73 @@ def rename_fixture(app, old, new, *, installation_path=None):
     reasons = rename_blockers(app)
     if reasons:
         raise ValueError(" ".join(reasons))
+    new = validate_name(new, app.patch, old)
+    if new != old:
+        rename_fixtures(app, {old: new}, installation_path=installation_path)
+    return new
+
+
+def checked_names(patch, names):
+    """{old: cleaned new} without those that stay as they are; ValueError when a name is not possible. Two lights may trade names."""
+    cleaned = {}
+    for old, new in names.items():
+        if old not in patch.fixtures:
+            raise ValueError(f"{old} is no longer patched.")
+        new = " ".join(new.split()) if isinstance(new, str) else ""
+        if not new or len(new) > MAX_NAME or not new.isprintable():
+            raise ValueError(f"Fixture names are 1–{MAX_NAME} printable characters.")
+        cleaned[old] = new
+    seen = {name.casefold() for name in patch.fixtures if name not in cleaned}
+    for new in cleaned.values():
+        if new.casefold() in seen:
+            raise ValueError(f"Another fixture is already called {new}.")
+        seen.add(new.casefold())
+    return {old: new for old, new in cleaned.items() if new != old}
+
+
+def rename_fixtures(app, names, *, installation_path=None):
+    """Rename many fixtures as one step: {old: new}. All or none. Returns {old: new} of those that changed."""
+    reasons = rename_blockers(app)
+    if reasons:
+        raise ValueError(" ".join(reasons))
+    names = checked_names(app.patch, names)
+    if not names:
+        return names
     patch = app.patch
-    new = validate_name(new, patch, old)
-    if new == old:
-        return new
 
     # Stage every replacement first.
-    fixtures = {(new if name == old else name): (replace(fixture, name=new) if name == old else fixture)
+    fixtures = {names.get(name, name): (replace(fixture, name=names[name]) if name in names else fixture)
                 for name, fixture in patch.fixtures.items()}
-    levels = _levels(patch.levels, old, new)
-    rdm = _rekey(patch.rdm_fixtures, old, new)
-    dynamic = {key: dict(config, targets=_rekey(config["targets"], old, new))
+    levels = _levels(patch.levels, names)
+    rdm = _rekey(patch.rdm_fixtures, names)
+    dynamic = {key: dict(config, targets=_rekey(config["targets"], names))
                for key, config in patch.dynamic_cues.items()}
-    cues = {key: _levels(values, old, new) for key, values in app.cues.items()}
-    palettes = {kind: {title: _rekey(members, old, new) for title, members in bank.items()}
+    cues = {key: _levels(values, names) for key, values in app.cues.items()}
+    palettes = {kind: {title: _rekey(members, names) for title, members in bank.items()}
                 for kind, bank in getattr(app, "palettes", {}).items()}
-    stage = {attribute: _rekey(getattr(app, attribute), old, new)
+    stage = {attribute: _rekey(getattr(app, attribute), names)
              for attribute in ("positions", "mounts", "stage_calibrations", "stage_optics",
                                "movement_limits", "reviewed_ranges", "stage_layers")
              if isinstance(getattr(app, attribute, None), dict)}
-    rename_targets = lambda layers: [dict(item, targets=[new if n == old else n for n in item.get("targets", ())])
+    rename_targets = lambda layers: [dict(item, targets=[names.get(n, n) for n in item.get("targets", ())])
                                      for item in layers]
     cue_effects = {key: rename_targets(layers) for key, layers in getattr(app, "cue_effects", {}).items()}
     engine = getattr(app, "effects", None)
-    selection_order = [new if n == old else n for n in getattr(app, "selection_order", ())]
+    selection_order = [names.get(n, n) for n in getattr(app, "selection_order", ())]
     selection = getattr(app, "group_selection", None)
     if selection is not None:
-        selection = {new if name == old else name for name in selection}
+        selection = {names.get(name, name) for name in selection}
     history = getattr(app, "history", None)
     undo = redo = None
     if history is not None:
-        undo = [_snapshot(item, old, new) for item in history.undo_stack]
-        redo = [_snapshot(item, old, new) for item in history.redo_stack]
+        undo = [_snapshot(item, names) for item in history.undo_stack]
+        redo = [_snapshot(item, names) for item in history.redo_stack]
     remembered = None
     if installation_path is not False:
         import installation_store
         stored = installation_store.load_remembered(installation_path)
         if stored is not None:
-            renamed = _installation(stored, old, new)
+            renamed = _installation(stored, names)
             if renamed is not stored:
                 remembered = renamed
 
@@ -149,22 +178,27 @@ def rename_fixture(app, old, new, *, installation_path=None):
         app.palettes = palettes
     for attribute, value in stage.items():
         setattr(app, attribute, value)
+    if getattr(app, "pixel_looks", None):
+        import pixel_looks
+        pixel_looks.follow(app, names)
     if getattr(app, "studio_layout", None):
         import studio_layout
-        studio_layout.rename(app.studio_layout, old, new)
+        studio_layout.rename_all(app.studio_layout, names)
     if hasattr(app, "group_selection"):
         app.group_selection = selection
     if hasattr(app, "cue_effects"):
         app.cue_effects = cue_effects
     if getattr(app, "cue_baseline", None) is not None:
-        app.cue_baseline = _levels(app.cue_baseline, old, new)
+        app.cue_baseline = _levels(app.cue_baseline, names)
+    if isinstance(getattr(app, "manual_overrides", None), dict):
+        app.manual_overrides = _rekey(app.manual_overrides, names)
     if engine is not None:                       # running layers keep phase; only names change
         for layer in engine.layers:
-            layer.targets = tuple(new if n == old else n for n in layer.targets)
+            layer.targets = tuple(names.get(n, n) for n in layer.targets)
     if hasattr(app, "selection_order"):
         app.selection_order = selection_order
-    if getattr(app, "inspected_fixture", None) == old:
-        app.inspected_fixture = new
+    if getattr(app, "inspected_fixture", None) in names:
+        app.inspected_fixture = names[app.inspected_fixture]
     if history is not None:
         history.undo_stack.clear()
         history.undo_stack.extend(undo)
@@ -174,4 +208,4 @@ def rename_fixture(app, old, new, *, installation_path=None):
         app.stage_markers = {}
     if hasattr(app, "stage_render_key"):
         app.stage_render_key = None
-    return new
+    return names

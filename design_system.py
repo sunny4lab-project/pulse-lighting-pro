@@ -94,6 +94,13 @@ THEMES = {
                       muted="#b0c1d0", text="#f1f8fe", accent="#57e3ec", accent_text="#05202b",
                       accent_soft="#153541", accent_soft_text="#55ebf0", good="#49e8a3", warn="#f0bd76",
                       bad="#ff8a9a", bad_soft="#3d1620", blackout="#b82f4a"),
+    # The Studio Workbench frames (Figma 85 to 90): slate blue with a soft blue accent.
+    # (The page colour comes out as #111b2a: pages draw it a step above the darkest one.)
+    "Workbench": Theme("Workbench", "Slate and soft blue",
+                       bg="#01060d", panel="#19263a", raised="#24334b", control="#0b1323", border="#364864",
+                       muted="#c2cfe3", text="#f4f7ff", accent="#a7c6ff", accent_text="#101827",
+                       accent_soft="#2f4669", accent_soft_text="#dbe7ff", good="#78e9af", warn="#ffd28a",
+                       bad="#ff8395", bad_soft="#43202f", blackout="#b82f4a"),
     # Figma 80:1036 Studio Workbench.
     "Graphite": Theme("Graphite", "Charcoal and lime",
                       bg="#181a1d", panel="#1e2125", raised="#2b3036", control="#22262b", border="#49525b",

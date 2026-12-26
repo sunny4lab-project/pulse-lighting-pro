@@ -122,6 +122,8 @@ def configure_console_styles(root):
     # An active key has the size of its neighbours (Figma 88:1411), so choosing one moves nothing.
     for name in ("Compact.TButton", "Active.Compact.TButton"):
         style.configure(name, font=str(ds.font("button")), padding=(10, 5))
+    for name in ("Tight.Compact.TButton", "Tight.Active.Compact.TButton"):       # a long row of keys above a table
+        style.configure(name, padding=(3, 5))
     style.configure("Now.Compact.TButton", font=str(ds.font("button")), padding=(10, 5), foreground=ACCENT, width=0)
     style.configure("Active.Blackout.TButton", font=str(ds.font("label.bold")), padding=(16, 7), foreground="#ffffff")
     for name, colour in (("On.Bar.TButton", "#5de1a0"), ("Wait.Bar.TButton", "#e9ba73")):
@@ -1006,6 +1008,9 @@ def install_chrome(app, tabs, programmer, collapse):
         app.fixture_test_window = open_fixture_commissioning(app, source, parent=root)
     test_button = ttk.Button(fixture_header["header_actions"], text="Test fixtures…", command=test_fixtures)
     test_button.pack(side="right", padx=(0, 6), after=rdm_button)
+    inventory_button = ttk.Button(fixture_header["header_actions"], text="Inventory", style="Compact.TButton",
+                                  command=lambda: app.select_workspace("Fixture Inventory", "Fixtures"))
+    inventory_button.pack(side="right", padx=(0, 6), after=test_button)
     app.open_fixture_test = test_fixtures
     app.open_profile_library, app.import_rdm_fixtures = open_library, import_rdm_fixtures
     app.identify_selection = fixture_header["identify"]
@@ -1050,6 +1055,16 @@ def install_chrome(app, tabs, programmer, collapse):
     from integration_center import build_integration_center
     build_integration_center(scroll_workspace(tabs, "Integration Center"), app,
                              lambda caption: app.select_workspace(caption, "Integrations"))
+
+    # The large-rig pages (Figma 90:1209 to 90:2031): each is reached from the workspace it belongs to.
+    from bulk_patch import build_bulk_patch
+    from inventory_workspace import build_inventory
+    from network_workspace import build_network_routing
+    from pixel_workspace import build_pixel_mapping
+    build_inventory(tabs, app)
+    build_bulk_patch(tabs, app)
+    build_pixel_mapping(tabs, app)
+    build_network_routing(tabs, app)
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     # Program sidebar (Figma 80:1036 "Workspaces"): every workspace, grouped. "Live" opens the Live
