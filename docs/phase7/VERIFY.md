@@ -13,7 +13,7 @@ interface, sends DMX to a light or asks a fixture anything (RDM). Phase 7 is a t
 ## What to run
 | # | Command | Time | Passed when |
 |---|---|---|---|
-| 1 | `python run_tests.py` | 4 min | "0 files failed" |
+| 1 | `python run_tests.py` | 5 min | "0 files failed" |
 | 2 | `python measure_capacity.py --seconds 15 --json capacity.json` | 8 min | `late`, `fade_late`, `start_late`, `stage_late`, `network_missing` are 0 at each size |
 | 3 | `python measure_endurance.py --lights 8192 --json hour.json` | 1 h | "PASSED" and exit code 0. Also with 1024, 4096 and 16384 |
 | 4 | `python observe_rehearsal.py run church.json -- python verify_service_rehearsal.py --minutes 60 --fault-every 10 --window-work --show SHOW --profiles FOLDER --json church.json` | 1 h | "PASSED" and "The figures agree" |
@@ -30,6 +30,9 @@ and compares each page with itself; the worst page counts. `test_endurance_limit
 | `network_route.py`: `universe >> 8` to `0` in `group` | `test_network_routes.py`, the group addresses and the receiver of universe 300 |
 | `installation_output.py`: remove `line.dark=True` in `bring_back` | `test_network_routes.py`, a returned line is lit |
 | `enterprise_console.py`: `if self.live_output.running and not gpu_stage.opened():` to `if False:` | `test_large_stage.py`, the card is opened during output |
+| `pixel_engine.py`: `neutral = mine.min(1)` to `mine.max(1)` | `test_large_rig_pages.py`, all at once and light by light differ |
+| `network_workspace.py`: `if taken:` to `if False:` | `test_large_rig_pages.py`, a universe on two lines |
+| `light_changes.py`: `app.cues, app.palettes, app.cue_effects = cues, palettes, effects` to `app.palettes, app.cue_effects = palettes, effects` | `test_large_rig_pages.py`, a removed light is left in a cue |
 | `large_stage.py`: `here = np.nonzero(shown)[0]` to `here = np.nonzero(shown)[0][1:]` | `test_large_stage.py`, every light is in the picture |
 
 ## What this cannot show

@@ -8,6 +8,8 @@ real network, real nodes and another computer will differ. No real light was use
 The rig is mixed: 3 of 8 are heads, 2 RGBW washes, 1 PAR without a dimmer, 1 bar of 8 segments, 1 front light. Movement and colour run on every light that
 has them. DMX goes out 25 times a second (40 ms); a frame counts as late above 60 ms.
 
+**With the five new pages (`0ea5619`)** only a short run was made: `results/capacity-0ea5619.json`, and `REPORT.md`. The tables below are older code.
+
 ## Every size, 15 seconds each
 "Start" are the first two seconds after output is switched on. "3D" is the time for one picture with every light in it, output running.
 

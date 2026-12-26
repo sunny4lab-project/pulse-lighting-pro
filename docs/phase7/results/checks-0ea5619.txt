@@ -1,0 +1,30 @@
+Code 0ea5619, 26 December 2026, this Mac. Simulated and loopback.
+100 files, 916 tests, 6 skipped, 0 files failed
+
+Check scripts, at fd397bb (0ea5619 differs in two lines of text and form, and was tested again with all tests):
+live_show exit 0
+service_show exit 0
+rdm exit 0
+compat exit 0
+config exit 0
+restart exit 0
+crash_recovery exit 0
+priority exit 0
+offline exit 0
+workspaces exit 0
+church exit 0
+saturday exit 0
+refdash exit 0
+ws exit 0
+integrations exit 0
+recover exit 0
+small_screens exit 0
+studio exit 0
+same exit 0
+layout_settles exit 0
+
+Church show, bytes: 
+rcn 8 lights 12 cues 2600 frames 0e938474afa86e2053ecd67ec6c3dcd1
+sunday 8 lights 12 cues 2600 frames a3164fb449521109883e435f00a57938
+positions 8 lights 12 cues 2600 frames a3164fb449521109883e435f00a57938
+frames with light 7800

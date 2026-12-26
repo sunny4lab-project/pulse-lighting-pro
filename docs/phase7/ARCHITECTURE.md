@@ -59,6 +59,25 @@ Without numpy, or below 256 lights, the old way is used. The church's 8 lights a
 - Lights that nobody placed stand in rows, and the picture says so. No position is invented in the show.
 - "Whole rig from above" and the Stage design page also draw thousands as one picture.
 
+## The pages for large rigs (Figma 90:1209 to 90:2305)
+| Page | Opened from | Files |
+|---|---|---|
+| Fixture inventory | Fixtures, "Inventory" | `inventory_workspace.py`, `light_changes.py` |
+| Bulk patch | Patch, "Bulk patch" | `bulk_patch.py`, on the rules of `add_lights.py` |
+| Pixel mapping | Effects, "Pixel Map" | `pixel_workspace.py`, `pixel_looks.py`, `pixel_engine.py` |
+| Network routing | Hardware, "Network routing" | `network_workspace.py`, `network_watch.py` |
+| Large stage | The Visualizer itself, from 65 lights on | `visualizer_panels.py`; up to 64 lights it is as it was |
+
+`workbench.py` holds what they share. Its table draws only the lines that are seen. The workspace in the list on the left leads back to the page they belong to.
+
+- **Changes of many lights** (names, group, profile, removal) are worked out first and then done whole, in blackout and with Output off, everywhere the show
+  mentions a light: cues, palettes, effects, stage, pixel looks. `fixture_rename.rename_fixtures` does one step for any number; two lights may trade names.
+- **A network line** is replaced whole or not at all, and only while Output is off. What happens to lines is asked once a second and kept for the session.
+- **Pixel looks** stand in the show file under `pixel_looks`: the looks, and which cue begins which. A show without looks is written exactly as before; an older
+  Pulse reads past them. A look gives colours only. GO on a cue with a look begins it, GO on one without ends it; one begun by hand goes on until it is stopped.
+- **From 256 lights on the colours of the map are written straight into the tables of `vector_look`**, all dots at once, the same bytes as light by light.
+- Other consoles are found by listening. An announcement does not say a priority, so the first universes of each console are joined for 1.5 s and read there.
+
 ## Files
 | File | What for |
 |---|---|

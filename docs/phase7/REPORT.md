@@ -1,6 +1,6 @@
 # Phase 7: Universal Lighting Engine, what is done and what is left
 
-Branch `phase7/universal-engine`, 26 December 2026, code `d0c3343`, started from Phase 6 `3254b84`. **Not for Sunday, and not released.** The
+Branch `phase7/universal-engine`, 26 December 2026, code `0ea5619`, started from Phase 6 `3254b84`. **Not for Sunday, and not released.** The
 candidate `d724be7` is unchanged and gets nothing from here. **Everything below is simulated or loopback:** pretended USB interfaces, network output
 to receivers on the same computer. **Physically verified: nothing.** No light was used and no RDM was sent. Causes and limits: `AUDIT.md`. How it is
 built: `ARCHITECTURE.md`. All measurements, also those that failed: `CAPACITY.md`. How to check it independently: `VERIFY.md`.
@@ -19,8 +19,30 @@ built: `ARCHITECTURE.md`. All measurements, also those that failed: `CAPACITY.md
 | Hour-long runs in steps | See `CAPACITY.md`, with the runs that failed and why | results |
 | Windows and Linux | All tests, the ladder up to 16,384 and three minutes through all pages, on GitHub's shared computers. No hour there, no computer of one's own | `CAPACITY.md` |
 | More than 8,192 | 16,384 measured. 32,768 ran for seconds only: late 0, but fades slow to 12 a second. Not a supported size | `CAPACITY.md` |
-| Figma designs | Fixture inventory, Bulk patch, Pixel mapping, Network routing, Large stage. **Look approved by the owner on 26 December 2026**; the program has not been changed to match them yet | Figma, "Phase 7 - review" |
+| Figma designs | Fixture inventory, Bulk patch, Pixel mapping, Network routing, Large stage. Look approved by the owner on 26 December 2026, and **built into the program the same day**, see below | Figma, "Phase 7 - review"; `test_large_rig_pages.py` |
 | Installers | Trial 7 for macOS, Windows and Ubuntu: a name and settings of their own beside the Sunday version, no automatic RDM | `INSTALLERS.md` |
+
+## The five approved screens in the program
+| Screen | Where | What is new |
+|---|---|---|
+| Fixture inventory | Fixtures, "Inventory" | 200 lights a page, groups as a tree, "Not placed", "No profile", "Overlaps"; rename in order, another group, another profile and removal for many lights at once |
+| Bulk patch | Patch, "Bulk patch" | Plans while one types: universes used, a map of 60 universes, the first and last light. Nothing changes before "Patch ... lights" |
+| Pixel mapping | Effects, "Pixel Map" | Preview until "Run on the lights". Speed, brightness, size, direction; as on the stage or in rows; looks kept with the show; a cue can begin a look |
+| Network routing | Hardware, "Network routing" | Every line with its traffic; add, change and remove network lines; what happened in this session; other sACN consoles and their priority, only by listening |
+| Large stage | Visualizer, from 65 lights on | What the selected lights have in common, detail on the page, words under the picture. With 64 lights or fewer the page is as it was |
+
+Pictures: `pictures/page-*.png`, 2,048 pretended lights; the events and the other console in the network picture are examples.
+
+**Different from the drawings, on purpose**
+- The program's own colours (Midnight) stay the default. The blue of the drawings is the new theme "Workbench" in Settings (`pictures/page-inventory-blue.png`).
+- Icons in the list on the left, card titles with a line, and a small path above each title, as on every page of the program.
+- "Wave" is an eighth pattern, because the old Pixel Map had it. That window is still there under "More". "Remove look", "Queue full" and "With a position" were added.
+- "Snake" and "Columns" only change how new lights are drawn on the stage plan. Where they really hang is set in Stage design.
+- Adding, changing or removing a network line needs Output off and somebody signed in who may change hardware, as on Hardware.
+
+**Measured with the new pages** (10 seconds each, this Mac, simulated): 0 late frames at 1,024, 8,192 and 16,384 lights; the new pages open in 0.02 to 0.22 s. Fades at
+16,384 renewed 22 times a second (24 in the morning). Opening, searching, a plan for 4,000 lights and a running pixel map with 16,384 lights: 0 late, longest gap 45 ms.
+The hour-long runs were **not** repeated with this code; they stand for `fa0f2fe`.
 
 ## What the engine does
 | Asked for | What there is now | Proof |
@@ -43,6 +65,9 @@ built: `ARCHITECTURE.md`. All measurements, also those that failed: `CAPACITY.md
 | Full disk, no memory | The old show file stays whole; autosave says what went wrong and goes on | same, by simulated faults |
 
 ## Found on the way
+- **A running pixel map at 16,384 lights left the window no time at all.** Colours were worked out dot by dot. Now all at once, with the same bytes.
+- After a change of the page around it the large stage could show a picture that did not answer clicks. Found by a new test and fixed.
+- Renaming a light did not take along that its values had been set by hand. It does now.
 - **Opening the graphics card held the output up for 52 to 59 ms**, one second after output was switched on with 16,384 lights: the one late frame of a
   whole hour. It is now opened before the first frame. The Sunday version also opens the card, about 1.5 s after the program starts; with the church's
   8 lights this never made a late frame in its qualification. Waiting a few seconds before switching Output on avoids it altogether.
@@ -72,11 +97,13 @@ built: `ARCHITECTURE.md`. All measurements, also those that failed: `CAPACITY.md
 | A lost line that never was used before | Output still refuses to start until it was plugged in once |
 | Each line in a thread of its own | A stuck interface can hold up the others for up to 0.1 s, once, when it fails |
 | Light on surfaces in 3D | From 64 lamps at most; all others are drawn with their own beam and colour |
-| Pictures as animated cues; pixel maps with named colours; video | Not built. A still frame can be stored in a cue |
+| Pixel maps with named colours; video | Not built |
+| Fading from one pixel look to the next | A look begins and ends at once, not over the time of the cue |
+| Hour-long runs with the new pages | Only short runs so far |
 | Colour mixing for named emitters | They have knobs; a colour picker does not mix them in |
 | Memory of the whole computer running out | Only failures of saving were tried. Pulse does not yet warn before it happens |
 | The undo list | Each undo step of a rig this size takes about 0.1 s to store |
-| The look | The owner approved the five new Figma frames on 26 December 2026. The pages in the program do not match them yet, and their look is not approved |
+| The look | The owner approved the five Figma frames on 26 December 2026. The pages built from them wait for the owner to look at them in the program |
 | Intel Macs | The Trial for the Mac is for Apple processors. The universal build has no fast way for large rigs |
 
 ## Going back
