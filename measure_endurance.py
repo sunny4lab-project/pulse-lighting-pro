@@ -33,7 +33,7 @@ def run(lights, minutes):
         return found
     v.build_patch, v.LoopbackReceivers = patch, mc.Nodes
     here = os.path.dirname(os.path.abspath(__file__))
-    r = {"lights": lights, "minutes": minutes, "source": q.source(here), "errors": [], "samples": [], "actions": {}, "blackout_checks": 0, "blackout_failures": 0}
+    r = {"lights": lights, "minutes": minutes, "source": q.source(here), "errors": [], "samples": [], "memory": [], "actions": {}, "blackout_checks": 0, "blackout_failures": 0}
     rig = v.Rig(lights)
     app, root = rig.app, rig.root
     try:
@@ -113,7 +113,12 @@ def run(lights, minutes):
                                  "window_pause_ms": round(state["stall"] * 1000, 1), "stage_ms": round(large.took * 1000, 1) if large else None, "stage_detail": large._detail().name if large else None, "output_running": live.running})
             state.update(sets=submitted[0], cpu=time.process_time(), at=now, worst=max(state["worst"], state["stall"]), stall=0.0)
             print(json.dumps(r["samples"][-1]), flush=True)
+        def memory():
+            if state["page"]:
+                r["memory"].append([round((time.monotonic() - began) / 60, 2), PAGES[(state["page"] - 1) % len(PAGES)][1], q.memory_mb()[0]])
+            root.after(5000, memory)
         take = q.keep_reading(root.after, reading, r["errors"], minutes)
+        memory()
         take()
         pulse()
         root.after(1000, act)
@@ -133,6 +138,23 @@ def math_columns(count):
     return max(1, round((count * 1.7) ** .5))
 
 
+def memory_growth(r):
+    """(page, MB): the last quarter of an hour against minutes 15 to 30, every page with itself, and of those the worst.
+
+    Memory follows the page on the screen: with 16,384 lights 780 MB while the 3D stage shows and 505 MB on the others, given back each
+    time. One reading a minute met other pages in one quarter than in the other: 38.9 MB of "growth" in a run whose mean rose by 3.4."""
+    worst = None, None
+    for page in sorted({p for _at, p, _mb in r["memory"]}):
+        early = [mb for at, p, mb in r["memory"] if p == page and 15 <= at < 30]
+        late = [mb for at, p, mb in r["memory"] if p == page and at >= r["minutes"] - 15]
+        if not early or not late:
+            return page, None                                  # a page without readings proves nothing
+        more = round(statistics.median(late) - statistics.median(early), 1)
+        if worst[1] is None or more > worst[1]:
+            worst = page, more
+    return worst
+
+
 def limits(r):
     due = int(r["elapsed_minutes"] * 60 * 25)
     lines = [("length, minutes", r["elapsed_minutes"], f"at least {r['minutes']:g}", r["elapsed_minutes"] >= r["minutes"]),
@@ -143,10 +165,8 @@ def limits(r):
              ("longest window pause, ms", r["window_pause_ms"], f"at most {q.WINDOW_PAUSE_MS}", r["window_pause_ms"] <= q.WINDOW_PAUSE_MS),
              ("longest time without a reading, minutes", q.longest_without_reading(r), f"at most {q.READING_GAP_MINUTES:g}", q.longest_without_reading(r) <= q.READING_GAP_MINUTES)]
     if r["minutes"] >= 60:
-        early = [s["memory_mb"] for s in r["samples"] if 15 <= s["minute"] < 30]
-        late = [s["memory_mb"] for s in r["samples"] if s["minute"] >= r["minutes"] - 15]
-        growth = round(statistics.median(late) - statistics.median(early), 1) if early and late else None
-        lines.append(("memory growth, MB", growth, f"at most {q.MEMORY_GROWTH_MB}", growth is not None and growth <= q.MEMORY_GROWTH_MB))
+        page, growth = memory_growth(r)
+        lines.append((f"memory growth, MB (the worst page: {page})", growth, f"at most {q.MEMORY_GROWTH_MB}", growth is not None and growth <= q.MEMORY_GROWTH_MB))
     return lines
 
 
