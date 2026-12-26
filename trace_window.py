@@ -16,6 +16,8 @@ import tkinter as tk
 import traceback
 import unittest
 
+# Taken now: some tests set time.monotonic by hand, and read through the module it once "found" a hang of 663 s in a job of 11 minutes.
+clock, fine_clock, pause = time.monotonic, time.perf_counter, time.sleep
 GAP = .15           # seconds between two sets of values that are worth a line
 
 
@@ -45,20 +47,20 @@ def main():
     ask.add_argument("tests", nargs="+")
     options = ask.parse_args()
     import quick_output
-    calls, recent, gaps, last, began = [], collections.deque(maxlen=4000), [], [None], [time.monotonic()]
+    calls, recent, gaps, last, began = [], collections.deque(maxlen=4000), [], [None], [clock()]
     call, tick, start = tk.CallWrapper.__call__, quick_output.LiveOutput._tick, quick_output.LiveOutput.start
 
     def timed(self, *args):
-        at = time.perf_counter()
+        at = fine_clock()
         try:
             return call(self, *args)
         finally:
-            entry = at, time.perf_counter() - at, name_of(self.func), str(self.widget)
+            entry = at, fine_clock() - at, name_of(self.func), str(self.widget)
             calls.append(entry)
             recent.append(entry)
 
     def beat(self):
-        now = time.perf_counter()
+        now = fine_clock()
         if last[0] and now - last[0] > GAP:
             gaps.append((now - last[0], list(calls)))
         last[0] = now
@@ -76,7 +78,7 @@ def main():
         if os.environ.get("GITHUB_ACTIONS"):
             print(f"::{kind} title=window on {sys.platform}::" + "%0A".join(x.replace("%", "%25") for x in lines)[:3800], flush=True)
 
-    samples, silent, quiet_from = collections.Counter(), [0.0, ""], [time.monotonic()]
+    samples, silent, quiet_from = collections.Counter(), [0.0, ""], [clock()]
 
     def where():
         frames = traceback.extract_stack(sys._current_frames()[window])[-5:]
@@ -84,15 +86,15 @@ def main():
 
     def guard():
         while True:
-            time.sleep(.25)
-            now = time.monotonic()
+            pause(.25)
+            now = clock()
             here = where()
             samples[here] += 1
             if now - quiet_from[0] > silent[0]:
                 silent[:] = [now - quiet_from[0], here]                        # nobody but the window ran: it kept Python's lock
             quiet_from[0] = now
-            if time.monotonic() - began[0] > options.limit:
-                since = time.perf_counter() - 5
+            if clock() - began[0] > options.limit:
+                since = fine_clock() - 5
                 stack = traceback.format_stack(sys._current_frames()[window])[-9:]
                 say([f"no end after {options.limit:.0f} s; the last five seconds:"] + summary([c for c in list(recent) if c[0] > since], 14)
                     + ["one after the other:"] + [f"  {c[2]} at {c[3][-70:]}" for c in list(recent)[-14:]] + [x.strip().replace("\n", " | ") for x in stack], "error")
@@ -116,15 +118,15 @@ def main():
     from run_tests import Witness
     witness = Witness().__enter__()
     for number in range(options.times):
-        began[0] = time.monotonic()
+        began[0] = clock()
         faulthandler.dump_traceback_later(options.limit + 20, exit=True)       # also when Python's lock never comes free
         result = unittest.main(module=None, argv=["trace_window", "-v"] + options.tests, exit=False).result
         fine = fine and result.wasSuccessful()
-        words = [f"round {number + 1}: {result.testsRun} tests in {time.monotonic() - began[0]:.0f} s, {len(result.failures) + len(result.errors)} failed, {len(gaps)} waits over {GAP * 1000:.0f} ms"]
+        words = [f"round {number + 1}: {result.testsRun} tests in {clock() - began[0]:.0f} s, {len(result.failures) + len(result.errors)} failed, {len(gaps)} waits over {GAP * 1000:.0f} ms"]
         for seconds, during in sorted(gaps, key=lambda g: -g[0])[:3]:
             words += [f"wait of {seconds * 1000:.0f} ms, {len(during)} callbacks"] + summary(during)
         if not options.quiet:
-            say(words + (whole_run() if time.monotonic() - began[0] > 30 else []))
+            say(words + (whole_run() if clock() - began[0] > 30 else []))
         gaps.clear()
     witness.__exit__()
     return 0 if fine else 1
