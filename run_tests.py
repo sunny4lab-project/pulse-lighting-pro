@@ -17,8 +17,11 @@ LIMIT = 900         # seconds for one file
 
 def run(path):
     began = time.time()
+    command = [sys.executable, "-X", "faulthandler", "-m", "unittest", "-v", path[:-3]]
+    if os.environ.get("GITHUB_ACTIONS") and sys.platform == "win32" and "EnterpriseConsole(" in open(path, encoding="utf-8").read():
+        command = [sys.executable, "trace_window.py", "--quiet", "--limit", "240", path[:-3]]      # a hang there names its cause
     try:
-        done = subprocess.run([sys.executable, "-X", "faulthandler", "-m", "unittest", "-v", path[:-3]],
+        done = subprocess.run(command,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=LIMIT)
         code, output = done.returncode, done.stdout
     except subprocess.TimeoutExpired as late:

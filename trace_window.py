@@ -7,6 +7,7 @@ without any the watchdog darkens the rig. This says which callbacks ran meanwhil
 stopped with the same report. Pretended interfaces only, as in the tests themselves."""
 import argparse
 import collections
+import faulthandler
 import os
 import sys
 import threading
@@ -30,7 +31,7 @@ def name_of(func):
 
 def summary(calls, lines=8):
     spent, count = collections.Counter(), collections.Counter()
-    for _at, seconds, name in calls:
+    for _at, seconds, name, _widget in calls:
         spent[name] += seconds
         count[name] += 1
     return [f"  {round(s * 1000)} ms in {count[n]} x {n}" for n, s in spent.most_common(lines)]
@@ -40,6 +41,7 @@ def main():
     ask = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ask.add_argument("--times", type=int, default=1)
     ask.add_argument("--limit", type=float, default=120)
+    ask.add_argument("--quiet", action="store_true", help="report only a test that does not end")
     ask.add_argument("tests", nargs="+")
     options = ask.parse_args()
     import quick_output
@@ -51,7 +53,7 @@ def main():
         try:
             return call(self, *args)
         finally:
-            entry = at, time.perf_counter() - at, name_of(self.func)
+            entry = at, time.perf_counter() - at, name_of(self.func), str(self.widget)
             calls.append(entry)
             recent.append(entry)
 
@@ -79,20 +81,24 @@ def main():
             time.sleep(1)
             if time.monotonic() - began[0] > options.limit:
                 since = time.perf_counter() - 5
-                stack = traceback.format_stack(sys._current_frames()[window])[-7:]
+                stack = traceback.format_stack(sys._current_frames()[window])[-9:]
                 say([f"no end after {options.limit:.0f} s; the last five seconds:"] + summary([c for c in list(recent) if c[0] > since], 14)
-                    + [x.strip().replace("\n", " | ") for x in stack], "error")
+                    + ["one after the other:"] + [f"  {c[2]} at {c[3][-70:]}" for c in list(recent)[-14:]] + [x.strip().replace("\n", " | ") for x in stack], "error")
                 os._exit(3)
     threading.Thread(target=guard, daemon=True).start()
+    from macos_startup import skip_reopen_question
+    skip_reopen_question()
     fine = True
     for number in range(options.times):
         began[0] = time.monotonic()
-        result = unittest.main(module=None, argv=["trace_window"] + options.tests, exit=False).result
+        faulthandler.dump_traceback_later(options.limit + 20, exit=True)       # also when Python's lock never comes free
+        result = unittest.main(module=None, argv=["trace_window", "-v"] + options.tests, exit=False).result
         fine = fine and result.wasSuccessful()
         words = [f"round {number + 1}: {result.testsRun} tests in {time.monotonic() - began[0]:.0f} s, {len(result.failures) + len(result.errors)} failed, {len(gaps)} waits over {GAP * 1000:.0f} ms"]
         for seconds, during in sorted(gaps, key=lambda g: -g[0])[:3]:
             words += [f"wait of {seconds * 1000:.0f} ms, {len(during)} callbacks"] + summary(during)
-        say(words)
+        if not options.quiet:
+            say(words)
         gaps.clear()
     return 0 if fine else 1
 
