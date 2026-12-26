@@ -283,6 +283,11 @@ class OutputMemoryTests(unittest.TestCase):
             self.assertGreater(gc.get_freeze_count(), 0)
             self.assertEqual(gc.get_threshold()[2], 100)
             quick_output.settle_memory()                 # a restart while live keeps the saved values
+            made = [{"n": n} for n in range(5000)]
+            held = gc.get_freeze_count()
+            quick_output.tidy_memory()                   # what a show gathers is set aside, so no later clean-up looks through it
+            self.assertGreater(gc.get_freeze_count(), held)
+            self.assertLess(len(gc.get_objects(generation=2)), 2000)
         finally:
             quick_output.release_memory()
         self.assertEqual(gc.get_freeze_count(), 0)

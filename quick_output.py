@@ -507,6 +507,8 @@ class LiveOutput:
             if self._beats % 25 == 0:                  # about once a second: helper threads that started meanwhile
                 output_scheduling.steady_new_threads()
                 self._look_after_lines()
+            if self._beats % 125 == 60:                # every five seconds, away from the second's other work
+                tidy_memory()
         except (OSError, ValueError, KeyError, RuntimeError, MemoryError, tk.TclError) as exc:
             self.fail(str(exc) or type(exc).__name__)
             return
@@ -727,6 +729,14 @@ def settle_memory():
         _THRESHOLDS = gc.get_threshold()
         first, second, _third = _THRESHOLDS
         gc.set_threshold(first, second, 100)    # full collections ten times less often while live
+
+
+def tidy_memory():
+    """Look through what was made since the last time, and set the rest aside. Without this Python looks through everything that a
+    show has gathered since output started, all at once and with the lock held: 64 ms with 16,384 lights and a few GOs, a late frame.
+    What is set aside is still freed when nobody uses it any more; only rings of objects wait until output stops."""
+    gc.collect()
+    gc.freeze()
 
 
 def release_memory():
