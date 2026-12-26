@@ -85,7 +85,8 @@ class EnterpriseConsole(FullStudio):
         except (OSError,sqlite3.Error):
             pass
         super().__init__(root)
-        root.title("Pulse Lighting Pro | Enterprise")
+        edition=os.environ.get("PULSE_EDITION","")            # a trial package says what it is (packaging/trial_settings.py)
+        root.title("Pulse Lighting Pro | Enterprise"+(f" | {edition}" if edition else ""))
         self.cues={}
         self.cue_names={}
         self.show_name=tk.StringVar(value="Unsaved show")

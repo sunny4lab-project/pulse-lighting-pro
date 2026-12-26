@@ -8,6 +8,7 @@
 # PREVIEW=1 makes a separate "Pulse Lighting Pro Preview" app instead: its own name, bundle identifier and settings
 # folder, so it installs beside the console and leaves it alone. GUARD=<command> runs the self-tests through it.
 # STUDIO=1 makes the Phase 6 trial app "Pulse Stage Studio" the same way, with the picture engine and the AI connections.
+# ENGINE=1 makes the Phase 7 trial app "Pulse Lighting Pro Trial 7" the same way, with the 3D stage for large rigs and Stage Studio.
 # UNIVERSAL=1 builds one app for Apple Silicon and Intel. DMG=<file name> names the installer; QUICK=1 skips the timing test.
 set -euo pipefail
 name=PulseLightingPro; identifier=com.sunny4lab.pulselightingpro; volume="Pulse Lighting Pro"; extra=()
@@ -17,12 +18,17 @@ if [ -n "${PREVIEW:-}" ]; then
   extra=(--runtime-hook packaging/preview_settings.py)
   dmg=installers/PulseLightingPro-macOS-PREVIEW.dmg
 fi
+if [ -n "${ENGINE:-}" ]; then STUDIO=1; fi
 if [ -n "${STUDIO:-}" ]; then
-  name="Pulse Stage Studio"; identifier=com.sunny4lab.pulselightingpro.studio; volume=$name
-  extra=(--runtime-hook packaging/preview_settings.py --hidden-import studio_worker --hidden-import stage_render
+  name="Pulse Stage Studio"; identifier=com.sunny4lab.pulselightingpro.studio; volume=$name; hook=packaging/preview_settings.py
+  dmg=installers/PulseStageStudio-macOS-TRIAL.dmg
+  if [ -n "${ENGINE:-}" ]; then
+    name="Pulse Lighting Pro Trial 7"; identifier=com.sunny4lab.pulselightingpro.trial7; volume=$name; hook=packaging/trial_settings.py
+    dmg=installers/PulseLightingPro-Trial7-macOS-arm64.dmg
+  fi
+  extra=(--runtime-hook "$hook" --hidden-import studio_worker --hidden-import stage_render
          --hidden-import fixture_finder --hidden-import studio_ai --hidden-import Vision
          --hidden-import stage_gpu --hidden-import photo_lens --hidden-import reference_review --hidden-import ai_answers --hidden-import moderngl --hidden-import pypdf --collect-submodules glcontext)
-  dmg=installers/PulseStageStudio-macOS-TRIAL.dmg
 fi
 if [ -n "${UNIVERSAL:-}" ]; then extra+=(--target-architecture universal2); fi
 if [ -n "${DMG:-}" ]; then dmg="installers/$DMG"; fi

@@ -61,3 +61,54 @@ jobs:
             now.json
             before.json
           if-no-files-found: ignore
+  # Trial packages: a name, a folder and settings of their own, so that they install beside the version used in services. Not a release:
+  # they stay with this run and expire.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller numpy pillow moderngl anthropic pypdf pyserial cryptography "websockets>=15,<18" mido python-rtmidi sounddevice
+      - run: python build_info.py write "${{ github.sha }}" "${{ github.ref_name }}" "GitHub Actions ${{ runner.os }}, trial"
+      - run: python -m PyInstaller --noconfirm --windowed --name PulseLightingPro --runtime-hook packaging/trial_settings.py --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --hidden-import mido.backends.rtmidi --hidden-import PIL._tkinter_finder --collect-submodules glcontext --hidden-import moderngl --hidden-import studio_worker --hidden-import stage_render --hidden-import fixture_finder --hidden-import studio_ai --hidden-import stage_gpu --hidden-import photo_lens --hidden-import reference_review --hidden-import ai_answers --hidden-import pypdf enterprise_console.py
+      - name: Package, install and start on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) { choco install innosetup --yes --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          & $compiler /DTrialEdition 'packaging\windows.iss'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $target = Join-Path $env:RUNNER_TEMP 'Pulse Trial Test'
+          $install = Start-Process -FilePath (Resolve-Path 'installers\PulseLightingPro-Trial7-Windows-x64.exe').Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
+          if ($install.ExitCode) { exit $install.ExitCode }
+          $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -WorkingDirectory $target -PassThru
+          if (-not $app.WaitForExit(60000)) { $app.Kill(); throw 'The installed trial did not finish its start-up test' }
+          if ($app.ExitCode) { exit $app.ExitCode }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'PulseLightingPro')) { throw 'The trial wrote into the settings of the installed console' }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'PulseLightingPro-Trial7'))) { throw 'The trial has no settings folder of its own' }
+          Get-ChildItem installers -File | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Tee-Object -FilePath installers/SHA256SUMS-Windows.txt
+          "::notice title=trial package Windows::$((Get-Content installers/SHA256SUMS-Windows.txt) -join ' ')"
+      - name: Package, install and start on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          TRIAL=1 bash packaging/linux.sh
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ./installers/PulseLightingPro-Trial7-Ubuntu-x64.deb xvfb xauth
+          timeout 60s xvfb-run -a pulse-lighting-pro-trial7 --smoke-test
+          test ! -e "$HOME/.config/PulseLightingPro" && test -d "${XDG_CONFIG_HOME:-$HOME/.config}/PulseLightingPro-Trial7"
+          cd installers && sha256sum ./*.deb | tee SHA256SUMS-Ubuntu.txt
+          echo "::notice title=trial package Ubuntu::$(cat SHA256SUMS-Ubuntu.txt)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trial7-${{ runner.os }}
+          path: installers/*Trial7*
+          retention-days: 30
