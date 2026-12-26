@@ -211,7 +211,7 @@ class EnterpriseConsole(FullStudio):
         self.stage_box_start=None
         self.stage_screen_image=None
         # Check for a graphics card once the console has settled, off the UI thread.
-        self.r.after(3000,gpu_stage.probe_async)
+        self.r.after(200,gpu_stage.probe_async)         # known before anybody can start output
         self.gpu_images=weakref.WeakKeyDictionary()
         self.gpu_frames=weakref.WeakKeyDictionary()
         self.stage_views=[]
@@ -2285,10 +2285,19 @@ class EnterpriseConsole(FullStudio):
             if facts.get("software"):
                 return (f"Vector renderer: only software OpenGL found ({facts['renderer']}). "
                         "Choose GPU to force real 3D (uses more CPU).")
+            if self.live_output.running and not gpu_stage.opened():      # opening the card holds everything up for 30 ms: not for a line of text
+                return f"Real 3D on {facts['renderer']}."
         gpu=gpu_stage.shared(require_hardware=mode=="Auto")
         if gpu is None:
             return f"Vector renderer: {gpu_stage.failure()}."
         return f"Real 3D on {gpu.renderer}."
+    def open_graphics(self):
+        """Just before output starts: open the graphics card now, if it will be used, so that this does not happen between two frames.
+        Output started within a second of opening the program waits for the check of the card, at most 1.5 s; nothing is sent yet.
+        A computer that needs longer opens the card at the first 3D picture."""
+        mode=self.stage_renderer.get()
+        if mode=="GPU" or mode=="Auto" and gpu_stage.wait_for_probe(1.5):
+            gpu_stage.shared(require_hardware=mode=="Auto")
     def gpu_needs_settle(self,c):
         """After motion stops, draw one full-resolution frame over the half-resolution ones."""
         frame=self.gpu_frames.get(c)

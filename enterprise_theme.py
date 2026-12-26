@@ -369,9 +369,15 @@ def redraw_scrolled(page, nudge=None):
     On macOS (Tk Aqua) the content embedded in a canvas on a newly selected tab could stay blank
     until the mouse moved over it (Shows and Fixtures on the Mac Mini). Scrolling to the same
     position is a no-op there, so each embedded window is also widened by one pixel and restored
-    30 ms later: a real geometry change, which makes Tk lay out and repaint the page."""
+    30 ms later: a real geometry change, which makes Tk lay out and repaint the page.
+
+    Elsewhere the page is left to Tk's own turn. Laying it out from here, canvas inside canvas, kept the window for 1.9 s when a page
+    was first shown on a slow Windows computer; at 2 s without new values the output goes dark. The page is no hang: the output is told
+    so between two canvases, of which there are a fixed number."""
     if nudge is None:
         nudge = sys.platform == "darwin"
+    from design_system import SYSTEM
+    alive=SYSTEM.alive
     try:
         stack=[page]
         while stack:
@@ -380,7 +386,8 @@ def redraw_scrolled(page, nudge=None):
                 widget.yview_moveto(widget.yview()[0])
                 if nudge:
                     _nudge(widget)
-                widget.update_idletasks()
+                    widget.update_idletasks()
+                    alive()
             stack.extend(widget.winfo_children())
     except tk.TclError:
         pass

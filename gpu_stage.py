@@ -615,6 +615,14 @@ def probe_ready():
     return _probe is not None or not available()
 
 
+def wait_for_probe(seconds):
+    """True when the check of the card is done, after waiting for it no longer than ``seconds``."""
+    probe_async()
+    if not probe_ready() and _asking is not None:
+        _asking.join(seconds)
+    return probe_ready()
+
+
 def shared(require_hardware=False):
     """The process-wide renderer, or None if the GPU path is unavailable (reason in ``failure()``).
 
@@ -638,6 +646,11 @@ def shared(require_hardware=False):
         except Exception as exc:  # driver, context or shader failure: keep the vector renderer
             _failed = f"OpenGL unavailable: {exc}"
     return _shared
+
+
+def opened():
+    """The renderer exists already, or was tried and failed: asking for it costs nothing."""
+    return _shared is not None or _failed is not None
 
 
 def failure():

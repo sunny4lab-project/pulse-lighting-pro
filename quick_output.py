@@ -389,6 +389,8 @@ class LiveOutput:
             if hardware is not None and hasattr(hardware, "release_for_output"):
                 # Hardware Manager lets go of the interface ports this output is about to own.
                 hardware.release_for_output({r["port"] for r in installation.routes.values() if "port" in r})
+            if hasattr(app, "open_graphics"):
+                app.open_graphics()
             # The one full look through memory (75 ms with 8,192 lights, nothing else runs meanwhile) comes before the first frame,
             # not after it: that was a late frame at every start of a large rig. settle_memory then finds almost nothing to do.
             gc.collect()

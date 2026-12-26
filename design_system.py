@@ -664,11 +664,15 @@ class DesignSystem:
         self._walked += amount
         if self._walked >= 150:
             self._walked = 0
-            for keepalive in list(self.keepalives):
-                try:
-                    keepalive()
-                except (RuntimeError, tk.TclError, AttributeError):
-                    pass
+            self.alive()
+
+    def alive(self):
+        """The window is at work, not stuck: the output's watchdog hears of it."""
+        for keepalive in list(self.keepalives):
+            try:
+                keepalive()
+            except (RuntimeError, tk.TclError, AttributeError):
+                pass
 
     def _recolour(self, widget, old):
         if widget is None:

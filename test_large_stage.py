@@ -255,6 +255,25 @@ class LargeStageTests(unittest.TestCase):
             self.assertLess(time.perf_counter() - began, .3)
             self.assertTrue(asked.wait(2))
 
+    def test_the_card_is_opened_before_output_and_never_for_a_line_of_text(self):
+        """Opening it held the output up for 55 to 60 ms, one second after the start, with 16,384 lights."""
+        app, opened = self.app, []
+        self.assertTrue(gpu_stage.wait_for_probe(10))                    # the real check, begun when the program opened, is over
+        app.stage_renderer.set("Auto")
+        with unittest.mock.patch.object(gpu_stage, "_probe", {"renderer": "Card", "software": False}), unittest.mock.patch.object(gpu_stage, "_shared", None), \
+                unittest.mock.patch.object(gpu_stage, "_failed", None), unittest.mock.patch.object(gpu_stage, "shared", lambda require_hardware=False: opened.append(1)):
+            with unittest.mock.patch.object(type(app.live_output), "running", True):
+                self.assertEqual(app.gpu_status(), "Real 3D on Card.")
+                self.assertEqual(opened, [])
+            app.open_graphics()
+            self.assertEqual(opened, [1])
+            with unittest.mock.patch.object(gpu_stage, "_probe", None), unittest.mock.patch.object(gpu_stage, "_asking", None), \
+                    unittest.mock.patch.object(gpu_stage, "available", lambda: True), unittest.mock.patch.object(gpu_stage, "probe", lambda: time.sleep(4)):
+                began = time.perf_counter()
+                app.open_graphics()                                      # a slow computer: output does not wait longer than this
+                self.assertLess(time.perf_counter() - began, 2.5)
+            self.assertEqual(opened, [1])
+
     def test_software_drawing_is_not_used_for_a_large_rig(self):
         app = self.app
         card = types.SimpleNamespace(software=True, render=lambda *_a, **_k: self.fail("drawn by the processor"))
