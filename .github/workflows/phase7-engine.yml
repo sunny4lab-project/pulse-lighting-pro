@@ -91,7 +91,7 @@ jobs:
         if: matrix.what == 'trace'
         shell: bash
         run: |
-          for n in 1 2 3; do
+          for n in 1 2 3 4 5; do
             python trace_window.py --limit 60 test_universal_engine || true
             python trace_window.py --limit 60 test_timeline_settings_ui || true
           done

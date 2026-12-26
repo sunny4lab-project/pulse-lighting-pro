@@ -7,8 +7,10 @@ rest. On GitHub each failing file also becomes an annotation, so its error can b
 import glob
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 SMALL_SCREEN = "this screen does not fit"      # a window test that could not get its size skips with these words
@@ -20,12 +22,15 @@ def run(path):
     command = [sys.executable, "-X", "faulthandler", "-m", "unittest", "-v", path[:-3]]
     if os.environ.get("GITHUB_ACTIONS") and sys.platform == "win32" and "EnterpriseConsole(" in open(path, encoding="utf-8").read():
         command = [sys.executable, "trace_window.py", "--quiet", "--limit", "240", path[:-3]]      # a hang there names its cause
+    settings = tempfile.mkdtemp(prefix="pulse-tests-")           # never the settings of this computer, nor those another test file left
     try:
-        done = subprocess.run(command,
+        done = subprocess.run(command, env={**os.environ, "XDG_CONFIG_HOME": settings, "LOCALAPPDATA": settings},
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=LIMIT)
         code, output = done.returncode, done.stdout
     except subprocess.TimeoutExpired as late:
         code, output = "timeout", late.stdout or b""
+    finally:
+        shutil.rmtree(settings, ignore_errors=True)
     text = output.decode("utf-8", "replace")
     count = re.search(r"^Ran (\d+) test", text, re.M)
     skipped = re.search(r"skipped=(\d+)", text)

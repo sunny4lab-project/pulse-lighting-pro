@@ -76,15 +76,37 @@ def main():
         if os.environ.get("GITHUB_ACTIONS"):
             print(f"::{kind} title=window on {sys.platform}::" + "%0A".join(x.replace("%", "%25") for x in lines)[:3800], flush=True)
 
+    samples, silent, quiet_from = collections.Counter(), [0.0, ""], [time.monotonic()]
+
+    def where():
+        frames = traceback.extract_stack(sys._current_frames()[window])[-5:]
+        return " < ".join(f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in reversed(frames))
+
     def guard():
         while True:
-            time.sleep(1)
+            time.sleep(.25)
+            now = time.monotonic()
+            here = where()
+            samples[here] += 1
+            if now - quiet_from[0] > silent[0]:
+                silent[:] = [now - quiet_from[0], here]                        # nobody but the window ran: it kept Python's lock
+            quiet_from[0] = now
             if time.monotonic() - began[0] > options.limit:
                 since = time.perf_counter() - 5
                 stack = traceback.format_stack(sys._current_frames()[window])[-9:]
                 say([f"no end after {options.limit:.0f} s; the last five seconds:"] + summary([c for c in list(recent) if c[0] > since], 14)
                     + ["one after the other:"] + [f"  {c[2]} at {c[3][-70:]}" for c in list(recent)[-14:]] + [x.strip().replace("\n", " | ") for x in stack], "error")
+                say(whole_run(), "error")
                 os._exit(3)
+    def whole_run():
+        words = [f"the whole run, {sum(samples.values())} samples, longest silence {silent[0]:.1f} s before {silent[1]}"]
+        words += [f"  {n / 4:.1f} s in {place}" for place, n in samples.most_common(12)]
+        if sys.platform == "win32":
+            import subprocess
+            found = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace").stdout
+            names = collections.Counter(line.split('","')[0].strip('"') for line in found.splitlines())
+            words.append("programs: " + ", ".join(f"{k} {n}" for k, n in names.most_common(14)))
+        return words
     threading.Thread(target=guard, daemon=True).start()
     from macos_startup import skip_reopen_question
     skip_reopen_question()
@@ -98,7 +120,7 @@ def main():
         for seconds, during in sorted(gaps, key=lambda g: -g[0])[:3]:
             words += [f"wait of {seconds * 1000:.0f} ms, {len(during)} callbacks"] + summary(during)
         if not options.quiet:
-            say(words)
+            say(words + (whole_run() if time.monotonic() - began[0] > 30 else []))
         gaps.clear()
     return 0 if fine else 1
 

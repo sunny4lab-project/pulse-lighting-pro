@@ -421,7 +421,9 @@ class EngineTests(unittest.TestCase):
     """The console with a mixed patch; interfaces are pretended."""
     @classmethod
     def setUpClass(cls):
-        os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="pulse-engine-")
+        # Both names: Windows reads LOCALAPPDATA. With the computer's own folder a killed test left an "unsaved show" behind, and the next
+        # console waited for ever for somebody to answer its question.
+        os.environ["XDG_CONFIG_HOME"] = os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="pulse-engine-")
         from enterprise_console import EnterpriseConsole
         cls.root = tk.Tk()
         cls.app = EnterpriseConsole(cls.root)

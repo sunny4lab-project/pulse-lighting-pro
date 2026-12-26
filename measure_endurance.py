@@ -47,6 +47,8 @@ def run(lights, minutes):
             app.cue_names[1, slot], app.cue_timing[1, slot] = f"Cue {slot}", {"fade_in": 3.0, "fade_out": 3.0}
         rig.heads = [n for n in app.patch.fixtures if n.startswith("Head")]
         app.stage_view.set("3D")
+        for _ in range(3):
+            root.update()                                                # the window is drawn before anybody can switch Output on
         rig.start()
         live, session = app.live_output, app.live_output.session
         names, path = list(app.patch.fixtures), os.path.join(tempfile.mkdtemp(), "endurance.json")
