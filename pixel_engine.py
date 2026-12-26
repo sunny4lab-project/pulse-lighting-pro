@@ -102,7 +102,8 @@ class PixelMap:
     def colours(self, effect, phase, energy=0.0, gain=1.0):
         """[(red, green, blue)] 0-255 for every dot, without taking the white out."""
         if np is not None:
-            return self.table(effect, phase, energy, gain).tolist()
+            found = self.table(effect, phase, energy, gain).tolist()
+            return [tuple(rgb) for rgb in found] if effect == PICTURE else found
         if effect == PICTURE:
             return self._sampled(phase, gain)
         wide = max(.05, self.size)

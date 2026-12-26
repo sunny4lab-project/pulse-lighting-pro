@@ -217,7 +217,7 @@ class ProfileManagerTests(unittest.TestCase):
         patch = self.patch()
         entry = types.SimpleNamespace(profile={"channels": dict(RGB)}, footprint=3, title="Acme Bar 3")
         uses = pm.in_use(patch, [entry])
-        self.assertEqual([(u.title, len(u.names), u.known) for u in uses], [("Acme Bar 3", 5, True), ("1 channels, not in the library", 1, False)])
+        self.assertEqual([(u.title, len(u.names), u.known) for u in uses], [("Acme Bar 3", 5, True), ("1 channel, not in the library", 1, False)])
         entry.origin = "library"                                                  # the same channels are not proof of the same light
         self.assertEqual(pm.in_use(patch, [entry])[0].title, "3 channels, like Acme Bar 3")
         planned = pm.plan(patch, {(1, 0): {"Bar 1": {"Red": 1, "Gobo": 3}}}, uses[0].names, self.FOUR)
