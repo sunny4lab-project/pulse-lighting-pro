@@ -35,7 +35,7 @@ from here. Everything was tested with pretended interfaces and receivers on this
 ## What did not grow well
 | Found at 4,096 lights | Cause | Now |
 |---|---|---|
-| Late DMX frames from 2,048 lights | Python hands its lock over for every network packet, and the output waited behind the window each time | Packets of a frame go out in one go (`fast_udp.py`; macOS and Linux) |
+| Late DMX frames from 2,048 lights | Python hands its lock over for every network packet, and the output waited behind the window each time | Packets of a frame go out in one go (`fast_udp.py`) |
 | Output needed 2.9 s to start, 10.9 s with 8,192 | Every limit of every channel was checked by building all lines anew: 68,609 times | Checked directly |
 | Values renewed 12 times a second | Sorting all lights, reading the whole patch and three copies of every value for every frame | Worked out once and kept; one step from values to bytes. A test compares the bytes with the old way |
 | Adding lights one by one compared each with all others | | A batch is checked once, and goes in whole or not at all |
