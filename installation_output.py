@@ -16,6 +16,7 @@ def transmittable(name,channels):
     return channels.get(name,0)!=0 and (name in TRANSMITTABLE_ATTRIBUTES or fixture_pixels.is_colour(name) or fixture_pixels.may_send(name,channels))
 from hardware_drivers import USB_DRIVERS
 import network_route
+import vector_look
 from network_lines import NetworkLine
 from playback_mix import mix_levels
 from production_preview import OutputPlan, PatchEntry, SimulatedOutput
@@ -88,6 +89,7 @@ class Installation:
         self.signature=self.patch_signature(patch)
         self._held=(list(patch.fixtures),list(patch.fixtures.values()))
         self._writers=self._compile()
+        self._many=None
         self.routes=config["routes"]
         universes=set(self.plan.safe_frames())
         if set(self.routes)!={str(universe) for universe in universes}:
@@ -131,9 +133,17 @@ class Installation:
         """plan.encode(self.snapshot(app, clamp=True)) without the steps between: the same bytes, several times faster.
 
         Every value is kept inside the reviewed range, and channels without one keep their home value."""
+        elapsed=time.monotonic()-getattr(app,"effect_start",time.monotonic())
+        if vector_look.usable(app,len(self.allowed)):        # a large rig: all lights of a kind at once, the same bytes
+            if self._many is None:
+                self._many=vector_look.Writer(vector_look.Look(self.patch),self.entries,self.allowed,self.plan.safe_frames())
+            self._many.look.work_out(app,elapsed)
+            return self._many.frames()
+        return self.frames_one_by_one(app,elapsed)
+
+    def frames_one_by_one(self,app,elapsed):
         from lighting_state import resolve_app
         intensities=mix_levels(app.patch,app.cues,app.faders,app.flashes,app.group_masters,app.master.get())
-        elapsed=time.monotonic()-getattr(app,"effect_start",time.monotonic())
         resolved=resolve_app(app,intensities,elapsed,names=self.allowed)
         frames={u:bytearray(f) for u,f in self.plan.safe_frames().items()}
         for name,universe,first,end,values_of,dims,rest,composed,channels in self._writers:

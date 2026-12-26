@@ -497,9 +497,18 @@ class LiveOutput:
         except (OSError, ValueError, KeyError, RuntimeError, MemoryError, tk.TclError) as exc:
             self.fail(str(exc) or type(exc).__name__)
             return
-        # The next values are due 40 ms after these began, not after they were ready; the window always gets its turn.
-        used = (time.perf_counter() - began) * 1000
-        self._job = app.r.after(max(self.interval_ms // 4, round(self.interval_ms - used)), self._tick)
+        self._job = app.r.after(self._until_next(began, time.perf_counter()), self._tick)
+
+    LEAST_PAUSE_MS = 4                                 # the window gets its turn between two sets of values, however large the rig
+
+    def _until_next(self, began, now):
+        """Milliseconds until the next values. They keep a timetable: a timer that rang 2 ms late does not move all later ones (that
+        made 23 of 25 sets a second, with any number of lights). More than one set behind, the timetable starts anew: nothing is made up."""
+        interval = self.interval_ms / 1000
+        due = getattr(self, "_due", None)
+        due = began + interval if due is None or not -interval < due - began < interval else due + interval
+        self._due = due
+        return max(self.LEAST_PAUSE_MS, int((due - now) * 1000))
 
     def release_lines(self):
         """The operator lets lines that came back follow the show again. Blackout itself is not touched."""
