@@ -21,6 +21,8 @@ def validate_preferences(values):
     quality=values.get("stage_quality")
     if quality in ("2D","Performance","Realistic","Off"):
         result["stage_quality"]=quality
+    if values.get("stage_detail") in ("Low","Medium","High"):       # "Automatic" is what an older file without it means
+        result["stage_detail"]=values["stage_detail"]
     device=values.get("audio_device")
     if isinstance(device,str) and 0<len(device)<=256 and device.isprintable():
         result["audio_device"]=device

@@ -363,6 +363,7 @@ class GpuStage:
         self.static = {}
         self.screen_texture = None
         self.screen_source = None
+        self.crowd = None
         self.renderer = self.ctx.info.get("GL_RENDERER", "OpenGL")
         self.software = is_software(self.renderer)
 
@@ -414,10 +415,11 @@ class GpuStage:
         return self.static[key][1]
 
     def render(self, camera, width, height, dims, rig, lights, beams, heads, room=True, haze=.35, static_key=None,
-               fill=.022, haze_density=.03):
+               fill=.022, haze_density=.03, crowd=None):
         """Render one frame; returns binary PPM bytes (top row first).
 
         rig: fixture world positions for truss placement.
+        crowd: rows for thousands of lights (large_stage.Picture), drawn by gpu_crowd.
         lights: (position, direction, colour*intensity, cos_outer, cos_inner) for the spotlight pass.
         beams: see beam_geometry. heads: see head_geometry.
         """
@@ -453,6 +455,14 @@ class GpuStage:
         key = static_key if static_key is not None else (dims, tuple(rig), room)
         self._static_vao(key, lambda: static_scene(dims, rig, room)).render()
 
+        if crowd is not None:
+            many = self.crowd
+            if many is None:
+                from gpu_crowd import Crowd
+                many = self.crowd = Crowd(self)
+            many.draw_heads(view_proj, camera, crowd.heads, crowd.dots, camera.focal, crowd.least)
+            many.draw_light(view_proj, camera, crowd.pools, crowd.beams, haze * crowd.haze)
+            many.draw_rings(view_proj, crowd.rings, camera.focal, crowd.least + 8)
         heads_data = head_geometry(heads)
         if heads_data is not None:
             vbo = ctx.buffer(heads_data.tobytes())

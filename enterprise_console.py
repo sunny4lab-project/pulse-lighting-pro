@@ -32,6 +32,7 @@ from virtual_beams import DEFAULT_CALIBRATION, aim_angles, beam_color, beam_stat
 import stage3d
 import stage_glyphs
 import gpu_stage
+import large_stage
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting, viewport
 
 class EnterpriseConsole(FullStudio):
@@ -204,6 +205,9 @@ class EnterpriseConsole(FullStudio):
             if kind!="scale": self.stage_geometry_key=self.stage_render_key=None
         design_system.SYSTEM.listeners.append(redraw_stage)
         self.stage_renderer=tk.StringVar(value="Auto")
+        self.stage_detail=tk.StringVar(value=load_preferences().get("stage_detail","Automatic"))
+        self.large_stages=weakref.WeakKeyDictionary()     # canvas -> large_stage.LargeStage, for more than 64 lights
+        self.stage_box_start=None
         self.stage_screen_image=None
         # Check for a graphics card once the console has settled, off the UI thread.
         self.r.after(3000,gpu_stage.probe_async)
@@ -225,6 +229,10 @@ class EnterpriseConsole(FullStudio):
         self.stage.bind('<Shift-ButtonPress-1>',self.start_stage_pan)
         self.stage.bind('<Shift-B1-Motion>',self.pan_stage)
         ttk.Button(left,text='Stage configuration',command=self.configure_stage).pack(anchor='w')
+        for key in ("Control","Command") if self.r.tk.call("tk","windowingsystem")=="aqua" else ("Control",):
+            self.stage.bind(f'<{key}-ButtonPress-1>',self.start_stage_box)
+            self.stage.bind(f'<{key}-B1-Motion>',self.drag_stage_box)
+            self.stage.bind(f'<{key}-ButtonRelease-1>',self.end_stage_box)
         self.stage.bind('<Double-Button-1>',self.configure_mount)
         self.fixture_menu=tk.Menu(self.stage,tearoff=False)
         self.stage.bind('<Button-3>',self.stage_fixture_menu)
@@ -462,7 +470,7 @@ class EnterpriseConsole(FullStudio):
         try:
             quality=getattr(getattr(self,"reference_dashboard",None),"quality",
                             self.operator_preferences["stage_quality"])
-            values={**self.operator_preferences,"stage_quality":quality,"autosave_seconds":self.autosave_seconds.get(),
+            values={**self.operator_preferences,"stage_quality":quality,"stage_detail":self.stage_detail.get(),"autosave_seconds":self.autosave_seconds.get(),
                     "autosave_versions":self.autosave_versions.get(),"audio_device":self.audio_device.get()}
             if self.r.state()=="normal" and not self.r.attributes("-fullscreen"):
                 values["window"]=(self.r.winfo_width(),self.r.winfo_height(),self.r.winfo_x(),self.r.winfo_y())
@@ -1644,8 +1652,41 @@ class EnterpriseConsole(FullStudio):
         if raw is None:return
         try:self.mounts[name]=mounting(*raw.split(","),self.stage_dims[2])
         except (ValueError,TypeError) as exc:messagebox.showerror("Mounting",str(exc))
+    def large_stage(self,canvas=None):
+        """The picture of a large rig on this canvas, when that is what it shows now; else None."""
+        canvas=self.stage if canvas is None else canvas
+        found=self.large_stages.get(canvas)
+        return found if found is not None and self.stage_geometry_key==("large",str(canvas)) else None
+    def start_stage_box(self,event):
+        """Ctrl-drag (or Command-drag on a Mac) over the stage selects every light in the box."""
+        self.drag_fixture=self.stage_orbit_start=None
+        self.stage_box_start=event.x,event.y
+        return "break"
+    def drag_stage_box(self,event):
+        if self.stage_box_start is not None:
+            self.stage.delete("preview-box")
+            self.stage.create_rectangle(*self.stage_box_start,event.x,event.y,outline="#55ebf0",dash=(4,3),tags="preview-box")
+        return "break"
+    def end_stage_box(self,event):
+        start,self.stage_box_start=self.stage_box_start,None
+        self.stage.delete("preview-box")
+        if start is None: return "break"
+        if abs(event.x-start[0])<4 and abs(event.y-start[1])<4:
+            return "break"
+        large=self.large_stage()
+        if large is not None:
+            names=large.inside(*start,event.x,event.y)
+        else:
+            (left,right),(top,bottom)=sorted((start[0],event.x)),sorted((start[1],event.y))
+            names=[hit[0] for hit in self.stage_hits if hit and left<=hit[1]<=right and top<=hit[2]<=bottom]
+        if names: self.set_selection(names)
+        return "break"
     def pick_fixture(self,event):
         self.drag_fixture=None
+        large=self.large_stage()
+        if large is not None:
+            self.drag_fixture=large.pick(event.x,event.y)
+            return
         if self.stage_hits:
             name,x,y=min(self.stage_hits,key=lambda p:(p[1]-event.x)**2+(p[2]-event.y)**2)
             if (x-event.x)**2+(y-event.y)**2<=144:self.drag_fixture=name
@@ -1803,6 +1844,11 @@ class EnterpriseConsole(FullStudio):
         visible=window_shown and not dashboard_visible and target.winfo_viewable()
         cap=self.preview_fps_cap()
         drew=False
+        large=self.large_stage(target)
+        wait=large.wait_for_values() if large is not None and visible and started>=self.next_stage_frame else 0
+        if wait:                                 # DMX first: the picture is drawn just after the next values, not before
+            self.r.after(wait,self.preview_tick)
+            return
         if visible and started>=self.next_stage_frame:
             drew=bool(self.render_stage(target))
             if drew:
@@ -1811,6 +1857,9 @@ class EnterpriseConsole(FullStudio):
             else:
                 self.stage_idle_frames+=1
             self.next_stage_frame=started+1/cap-.002
+            large=self.large_stage(target)
+            if large is not None and drew:
+                self.next_stage_frame=max(self.next_stage_frame,time.perf_counter()+large.pause())
         if started>=self.next_readout:
             if not dashboard_visible and self.attribute_panel.winfo_ismapped():
                 self.refresh_programmer_widgets()
@@ -1952,6 +2001,16 @@ class EnterpriseConsole(FullStudio):
             hidden=frozenset(self.stage_hidden_groups)
             room,beams=self.stage_show_room.get(),self.stage_show_beams.get()
         gpu=self.gpu_renderer() if view=="3D" else None
+        count=len(self.patch.fixtures)
+        if gpu is not None and large_stage.wanted(self,count):
+            large=self.large_stages.get(c)
+            if large is None:
+                large=self.large_stages[c]=large_stage.LargeStage(self)
+            drew=large.draw(c,gpu,w,h,camera,room,beams,hidden)
+            monitor=f"{count} fixtures | {len(large.universes)} universes"
+            if self.monitor.cget("text")!=monitor:
+                self.monitor.configure(text=monitor)
+            return drew
         try: page=max(0,self.stage_page.get()-1)
         except tk.TclError: page=0
         total, fixtures=self.patch.search(page=page,size=64)

@@ -25,6 +25,17 @@ MOUNTS = ("Truss", "Ceiling", "Floor", "Wall")
 SNAPS = (0.0, 0.25, 0.5, 1.0)
 
 
+try:
+    import numpy as np
+except ImportError:
+    np = None
+MANY = 400                                  # placed lights drawn as one picture
+
+
+def _rgb(colour):
+    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+
+
 def metres(app, name):
     """(x, y) of a fixture in metres on the plan, or None when it has no position yet."""
     point = app.positions.get(name)
@@ -237,11 +248,13 @@ class StageDesign:
 
     def draw(self, force=False):
         app, c = self.app, self.canvas
-        signature = (tuple(sorted(app.positions.items())), tuple(app.stage_dims),
-                     tuple(sorted((k, tuple(v)) for k, v in app.stage_targets.items())), self.selected, self.zoom,
-                     tuple(sorted(app.mounts.items())),
-                     self.snap.get(), c.winfo_width(), c.winfo_height(),
-                     tuple(sorted((n, f.universe, f.address) for n, f in app.patch.fixtures.items())))
+        many = len(app.positions) > MANY and np is not None
+        if many and not c.winfo_viewable():
+            self.signature = None                      # drawn when the page is shown (<Map>)
+            return
+        # Copies that compare quickly: the same objects are equal at once, also with thousands of lights.
+        signature = (dict(app.positions), tuple(app.stage_dims), {k: tuple(v) for k, v in app.stage_targets.items()}, self.selected, self.zoom,
+                     dict(app.mounts), self.snap.get(), c.winfo_width(), c.winfo_height(), list(app.patch.fixtures.values()), M.raised)
         if signature == self.signature and not force:
             return
         self.signature = signature
@@ -249,6 +262,8 @@ class StageDesign:
         width, depth, _height = app.stage_dims
         left, top, scale = self.geometry()
         right, bottom = left + width * scale, top + depth * scale
+        if many:
+            self.draw_many(left, top, scale)
         step = self.snap.get() or 1.0
         x = 0.0
         while x <= width + 1e-6:
@@ -261,10 +276,11 @@ class StageDesign:
         c.create_rectangle(left, top, right, bottom, outline=M.muted)
         c.create_text((left + right) / 2, top - px(12), text="UPSTAGE", fill=M.muted)
         c.create_text((left + right) / 2, bottom + px(12), text="AUDIENCE / DOWNSTAGE", fill=M.muted)
-        self.hits = []
+        if not many:
+            self.hits = []
         from stage3d import place_label, short_label
         import stage_glyphs
-        placed_at = [(name, app.patch.fixtures[name], left + fx * width * scale, top + fy * depth * scale)
+        placed_at = [] if many else [(name, app.patch.fixtures[name], left + fx * width * scale, top + fy * depth * scale)
                      for name, (fx, fy) in sorted(app.positions.items()) if name in app.patch.fixtures]
         # Trusses first: two chords with their lattice, from above.
         bars = stage_glyphs.trusses([(*app.positions[name], app.mounts.get(name)) for name, *_ in placed_at], app.stage_dims)
@@ -315,7 +331,7 @@ class StageDesign:
             self.hits.append((name, cx, cy))
         # labels after every marker, beside it and only where they do not overlap another label
         placed = []
-        for name, cx, cy in () if roomy else self.hits:
+        for name, cx, cy in () if roomy or many else self.hits:
             if stage_glyphs.hangs(app.mounts.get(name), app.stage_dims[2]) and bars:
                 place_label(c, placed, cx - radius * 1.25, cy + radius + px(12), short_label(name))     # clear of the truss
             else:
@@ -328,14 +344,44 @@ class StageDesign:
             c.create_line(px_ - reach - 4, py_, px_ + reach + 4, py_, fill=M.good)
             c.create_line(px_, py_ - reach - 4, px_, py_ + reach + 4, fill=M.good)
             c.create_text(px_ + reach + 8, py_, text=f"{name} · {tz:g} m high", anchor="w", fill=M.good, font=font("label.bold"))
-        placed = sum(1 for name in app.patch.fixtures if name in app.positions)
+        placed = len(app.patch.fixtures.keys() & app.positions.keys())
         set_text(self.status, f"{placed} / {len(app.patch.fixtures)} placed  •  "
                               f"{self.mode.get()}  •  Top view / "
                               f"{'no snap' if not self.snap.get() else f'{self.snap.get():g} m snap'}")
         set_text(self.zoom_label, f"{round(self.zoom * 100)}%")
 
+    def draw_many(self, left, top, scale):
+        """Thousands of placed lights as one picture, a square for each; the selected one with its name. One by one they held the
+        window for more than two seconds, which stops the output."""
+        app, c = self.app, self.canvas
+        names = [name for name in app.positions if name in app.patch.fixtures]
+        width, depth, _height = app.stage_dims
+        w, h = c.winfo_width(), c.winfo_height()
+        at = np.array([app.positions[name] for name in names], float).reshape(-1, 2) * (width * scale, depth * scale) + (left, top)
+        self.hits = names, at
+        size = max(1, min(px(7), int(.4 * scale * (width * depth / max(1, len(names))) ** .5)))
+        image = np.empty((h, w, 3), np.uint8)
+        image[:] = _rgb(M.bg)
+        spots = np.rint(at).astype(int)
+        on = (spots[:, 0] >= size) & (spots[:, 0] < w - size) & (spots[:, 1] >= size) & (spots[:, 1] < h - size)
+        for reach, colour in ((size, M.accent), (max(0, size - 1), M.raised) if size > 2 else (0, M.accent)):
+            for dy in range(-reach, reach + 1):
+                for dx in range(-reach, reach + 1):
+                    image[spots[on, 1] + dy, spots[on, 0] + dx] = _rgb(colour)
+        self.photo = tk.PhotoImage(master=c, data=b"P6 %d %d 255\n" % (w, h) + image.tobytes(), format="PPM")
+        c.create_image(0, 0, anchor="nw", image=self.photo)
+        if self.selected in app.positions and self.selected in app.patch.fixtures:
+            fixture = app.patch.fixtures[self.selected]
+            (x, y), reach = at[names.index(self.selected)], px(9)
+            c.create_oval(x - reach, y - reach, x + reach, y + reach, outline=M.accent, width=2, tags="chosen")
+            c.create_text(x, y - reach - px(9), text=f"{self.selected} · U{fixture.universe} / {fixture.address:03}", fill=M.accent, tags="chosen")
+
     def fixture_at(self, x, y):
         reach = px(24) ** 2
+        if isinstance(self.hits, tuple):
+            names, at = self.hits
+            away = ((at - (x, y)) ** 2).sum(1)
+            return names[int(away.argmin())] if len(names) and away.min() <= reach else None
         best = min(self.hits, key=lambda hit: (hit[1] - x) ** 2 + (hit[2] - y) ** 2, default=None)
         if best is not None and (best[1] - x) ** 2 + (best[2] - y) ** 2 <= reach:
             return best[0]

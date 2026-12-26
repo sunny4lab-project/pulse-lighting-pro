@@ -907,6 +907,8 @@ def install_chrome(app, tabs, programmer, collapse):
     renderer_status = hint(renderer_side, share=.5)
     app.stage_renderer.trace_add("write", lambda *_: renderer_status.configure(text=app.gpu_status()))
     settings.after(1500, lambda: renderer_status.configure(text=app.gpu_status()))
+    field(settings, "3D detail for more than 64 lights", textvariable=app.stage_detail, values=["Automatic", "Low", "Medium", "High"])
+    hint(settings, "Every light is always drawn. Automatic gives up sharpness before the picture may take time from the DMX output.", share=1)
     grid_row = ttk.Frame(settings)
     grid_row.pack(anchor="w")
     app.settings_checks = {

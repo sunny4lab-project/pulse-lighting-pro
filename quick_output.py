@@ -384,30 +384,30 @@ class LiveOutput:
             return False
         try:
             installation, config = self.build()
+            installation.prepare(app)
             hardware = getattr(app, "hardware", None)
             if hardware is not None and hasattr(hardware, "release_for_output"):
                 # Hardware Manager lets go of the interface ports this output is about to own.
                 hardware.release_for_output({r["port"] for r in installation.routes.values() if "port" in r})
+            # The one full look through memory (75 ms with 8,192 lights, nothing else runs meanwhile) comes before the first frame,
+            # not after it: that was a late frame at every start of a large rig. settle_memory then finds almost nothing to do.
+            gc.collect()
+            gc.freeze()
             session = InstallationOutput(installation, watchdog=self.watchdog, independent=self.independent)
+            self._keep(config)                         # before the first frame: writing the set-up of a large rig takes a second
             session.arm(confirm_simulated=True)        # arms in blackout: the home frame
         except ServiceHoldNeeded as exc:
+            gc.unfreeze()
             self.pending_holds = exc.needed
             self.message = f"Output not started: {exc}"
             return False
         except (OSError, ValueError, KeyError, RuntimeError) as exc:
+            gc.unfreeze()
             self.message = f"Output not started: {exc}"
             return False
         self.pending_holds = []
         self._normal_message = ""
         self.installation, self.config, self.session = installation, config, session
-        if config.get("automatic"):
-            from installation_store import load_remembered, remember
-            existing = load_remembered()
-            if existing is None or existing.get("automatic"):
-                try:
-                    remember(config)                   # kept between sessions; a reviewed one is never replaced
-                except (OSError, ValueError):
-                    pass
         zero = self.zero_positioned()
         app.live_output_active = True
         # Same ownership flags as Installation Output: Hardware Manager shows the ports as in
@@ -428,6 +428,19 @@ class LiveOutput:
         settle_memory()
         self._tick()
         return True
+
+    @staticmethod
+    def _keep(config):
+        """The automatic set-up is kept between sessions; a reviewed one is never replaced."""
+        if not config.get("automatic"):
+            return
+        from installation_store import load_remembered, remember
+        existing = load_remembered()
+        if existing is None or existing.get("automatic"):
+            try:
+                remember(config)
+            except (OSError, ValueError):
+                pass
 
     def zero_positioned(self):
         """Heads whose stored pan and tilt are exactly 0: they are kept there (a programmed

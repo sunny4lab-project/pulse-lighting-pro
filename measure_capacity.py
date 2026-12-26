@@ -188,6 +188,9 @@ def one(count, seconds):
         rig.start()
         live = app.live_output
         result["output_on_ms"] = ms(began) - 2000
+        if live.running:
+            begun = live.session.timing.summary()                        # from the very first frame: starting is part of the show
+            result["start_late"], result["start_longest_gap_ms"] = begun["late"], begun["max_interval_ms"]
         if not live.running:
             raise RuntimeError(live.message)
         # How long one new set of values takes, and how many reach the output in a second.
@@ -241,9 +244,43 @@ def one(count, seconds):
         timing = session.timing.summary()
         result.update({"fade_values_a_second": round(submitted[0] / 3, 1), "fade_late": timing["late"], "fade_longest_gap_ms": timing["max_interval_ms"], "fade_window_pause_ms": round(stall[0] * 1000, 1),
                        "memory_mb": qualification.memory_mb()[0], "ends_running": live.running})
+        stage(rig, result, submitted, seconds)
     finally:
         rig.close()
     return result
+
+
+def stage(rig, result, submitted, seconds):
+    """The 3D stage open and its camera turning, while output runs. Versions before the large stage draw 64 lights a page."""
+    app = rig.app
+    try:
+        import gpu_stage
+        app.stage_renderer.set("GPU")
+        if app.gpu_renderer() is None:
+            return
+        app.select_workspace("Enterprise programmer", "Visualizer")
+        app.stage_view.set("3D")
+        rig.run(1)
+        drawn, once = [], app.render_stage
+
+        def counted(*a, **k):
+            began = time.perf_counter()
+            if once(*a, **k):
+                drawn.append(ms(began))
+        app.render_stage = counted
+        session = app.live_output.session
+        session.timing, submitted[0] = type(session.timing)(session.interval), 0
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end:
+            app.stage_orbit = app.stage_orbit[0] + 2, app.stage_orbit[1]
+            rig.run(.1)
+        timing, large = session.timing.summary(), getattr(app, "large_stages", {}).get(app.stage)
+        result.update({"stage_pictures_a_second": round(len(drawn) / seconds, 1), "stage_ms": round(statistics.median(drawn), 1) if drawn else None,
+                       "stage_lights": len(large.at) if large is not None and large.item else min(64, len(app.patch.fixtures)), "stage_detail": large._detail().name if large is not None else None,
+                       "stage_late": timing["late"], "stage_longest_gap_ms": timing["max_interval_ms"], "stage_values_a_second": round(submitted[0] / seconds, 1),
+                       "stage_card": gpu_stage.shared().renderer, "stage_canvas": [app.stage.winfo_width(), app.stage.winfo_height()]})
+    except Exception as exc:                                             # an older version, or no graphics card: the figures before stand
+        result["stage_failed"] = f"{type(exc).__name__}: {exc}"[:200]
 
 
 def free_mb():

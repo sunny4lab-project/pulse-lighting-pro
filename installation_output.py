@@ -135,11 +135,15 @@ class Installation:
         Every value is kept inside the reviewed range, and channels without one keep their home value."""
         elapsed=time.monotonic()-getattr(app,"effect_start",time.monotonic())
         if vector_look.usable(app,len(self.allowed)):        # a large rig: all lights of a kind at once, the same bytes
-            if self._many is None:
-                self._many=vector_look.Writer(vector_look.Look(self.patch),self.entries,self.allowed,self.plan.safe_frames())
+            self.prepare(app)
             self._many.look.work_out(app,elapsed)
             return self._many.frames()
         return self.frames_one_by_one(app,elapsed)
+
+    def prepare(self,app):
+        """The tables for a large rig (50 ms with 8,192 lights). Output asks for them before it starts, so that no frame waits for them."""
+        if self._many is None and vector_look.usable(app,len(self.allowed)):
+            self._many=vector_look.Writer(vector_look.Look(self.patch),self.entries,self.allowed,self.plan.safe_frames())
 
     def frames_one_by_one(self,app,elapsed):
         from lighting_state import resolve_app
