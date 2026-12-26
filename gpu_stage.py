@@ -529,6 +529,7 @@ SOFTWARE_WORDS = ("llvmpipe", "softpipe", "swiftshader", "software", "basic rend
 _shared = None
 _failed = None
 _probe = None
+_asking = None                  # the thread that finds out, one at a time
 
 
 def is_software(renderer):
@@ -604,8 +605,10 @@ def probe(timeout=8):
 def probe_async():
     """Start ``probe`` on a background thread so the console never waits for it."""
     import threading
-    if _probe is None and available():
-        threading.Thread(target=probe, name="gpu-probe", daemon=True).start()
+    global _asking
+    if _probe is None and available() and not (_asking and _asking.is_alive()):
+        _asking = threading.Thread(target=probe, name="gpu-probe", daemon=True)
+        _asking.start()
 
 
 def probe_ready():

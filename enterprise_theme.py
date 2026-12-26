@@ -905,8 +905,14 @@ def install_chrome(app, tabs, programmer, collapse):
                        "still, and stops drawing while the window is minimised.", share=.5)
     field(renderer_side, "3D renderer", textvariable=app.stage_renderer, values=["Auto", "GPU", "Vector"])
     renderer_status = hint(renderer_side, share=.5)
-    app.stage_renderer.trace_add("write", lambda *_: renderer_status.configure(text=app.gpu_status()))
-    settings.after(1500, lambda: renderer_status.configure(text=app.gpu_status()))
+
+    def show_renderer(*_):
+        words = app.gpu_status()
+        renderer_status.configure(text=words)
+        if words.startswith("Checking"):
+            settings.after(500, show_renderer)
+    app.stage_renderer.trace_add("write", show_renderer)
+    settings.after(1500, show_renderer)
     field(settings, "3D detail for more than 64 lights", textvariable=app.stage_detail, values=["Automatic", "Low", "Medium", "High"])
     hint(settings, "Every light is always drawn. Automatic gives up sharpness before the picture may take time from the DMX output.", share=1)
     grid_row = ttk.Frame(settings)

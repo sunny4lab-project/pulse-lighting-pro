@@ -2275,6 +2275,9 @@ class EnterpriseConsole(FullStudio):
         if mode=="Vector":
             return "Vector renderer: outlines only, lowest CPU."
         if mode=="Auto":
+            if not gpu_stage.probe_ready():             # it may take seconds: never in the window's own thread, which feeds the output
+                gpu_stage.probe_async()
+                return CHECKING_CARD
             facts=gpu_stage.probe()
             if "error" in facts:
                 return f"Vector renderer: OpenGL unavailable ({facts['error']})."
@@ -2405,6 +2408,7 @@ class EnterpriseConsole(FullStudio):
                                  stipple=stipple if BEAM_STIPPLE else "")
 
 
+CHECKING_CARD="Checking the graphics card…"
 GROUP_COLORS=("#5de1cb","#ab8afa","#e9ba73","#76a9fa")
 BEAM_STIPPLE=__import__("sys").platform!="darwin"
 

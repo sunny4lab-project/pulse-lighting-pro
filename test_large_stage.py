@@ -3,6 +3,7 @@ import math
 import os
 import random
 import tempfile
+import time
 import tkinter as tk
 import types
 import unittest
@@ -236,6 +237,30 @@ class LargeStageTests(unittest.TestCase):
         app.render_stage()
         self.assertIsNone(app.large_stage())
         self.assertEqual(len([h for h in app.stage_hits if h]), 60)
+
+    def test_asking_about_the_card_never_holds_the_window(self):
+        """It took over two seconds on a slow Windows computer: the output saw no sign of life and went dark."""
+        import threading
+        asked = threading.Event()
+
+        def slow(timeout=8):
+            asked.set()
+            threading.Event().wait(1.0)
+        with unittest.mock.patch.object(gpu_stage, "_probe", None), unittest.mock.patch.object(gpu_stage, "_asking", None), \
+                unittest.mock.patch.object(gpu_stage, "probe", slow), unittest.mock.patch.object(gpu_stage, "available", lambda: True):
+            self.app.stage_renderer.set("Auto")
+            began = time.perf_counter()
+            self.assertTrue(self.app.gpu_status().startswith("Checking"))
+            self.assertIsNone(self.app.gpu_renderer())
+            self.assertLess(time.perf_counter() - began, .3)
+            self.assertTrue(asked.wait(2))
+
+    def test_software_drawing_is_not_used_for_a_large_rig(self):
+        app = self.app
+        card = types.SimpleNamespace(software=True, render=lambda *_a, **_k: self.fail("drawn by the processor"))
+        app.stage_view.set("3D")
+        with unittest.mock.patch.object(app, "gpu_renderer", lambda: card):
+            self.assertTrue(app.render_stage())
 
     def test_without_a_graphics_card_every_light_is_still_drawn(self):
         app, np = self.app, large_stage.np
