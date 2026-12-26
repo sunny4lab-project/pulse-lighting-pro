@@ -19,7 +19,7 @@ built: `ARCHITECTURE.md`. All measurements, also those that failed: `CAPACITY.md
 | Hour-long runs in steps | See `CAPACITY.md`, with the runs that failed and why | results |
 | Windows and Linux | All tests, the ladder up to 16,384 and three minutes through all pages, on GitHub's shared computers. No hour there, no computer of one's own | `CAPACITY.md` |
 | More than 8,192 | 16,384 measured. 32,768 ran for seconds only: late 0, but fades slow to 12 a second. Not a supported size | `CAPACITY.md` |
-| Figma designs | Fixture inventory, Bulk patch, Pixel mapping, Network routing, Large stage. **Waiting for the owner's approval**; the program was not changed to match them | Figma, "Phase 7 - review" |
+| Figma designs | Fixture inventory, Bulk patch, Pixel mapping, Network routing, Large stage. **Look approved by the owner on 26 December 2026**; the program has not been changed to match them yet | Figma, "Phase 7 - review" |
 | Installers | Trial 7 for macOS, Windows and Ubuntu: a name and settings of their own beside the Sunday version, no automatic RDM | `INSTALLERS.md` |
 
 ## What the engine does
@@ -76,7 +76,7 @@ built: `ARCHITECTURE.md`. All measurements, also those that failed: `CAPACITY.md
 | Colour mixing for named emitters | They have knobs; a colour picker does not mix them in |
 | Memory of the whole computer running out | Only failures of saving were tried. Pulse does not yet warn before it happens |
 | The undo list | Each undo step of a rig this size takes about 0.1 s to store |
-| The look | The owner has approved neither the pages of Phase 7 nor the five new Figma frames |
+| The look | The owner approved the five new Figma frames on 26 December 2026. The pages in the program do not match them yet, and their look is not approved |
 | Intel Macs | The Trial for the Mac is for Apple processors. The universal build has no fast way for large rigs |
 
 ## Going back
