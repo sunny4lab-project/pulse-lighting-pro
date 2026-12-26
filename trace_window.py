@@ -97,9 +97,11 @@ def main():
                 say([f"no end after {options.limit:.0f} s; the last five seconds:"] + summary([c for c in list(recent) if c[0] > since], 14)
                     + ["one after the other:"] + [f"  {c[2]} at {c[3][-70:]}" for c in list(recent)[-14:]] + [x.strip().replace("\n", " | ") for x in stack], "error")
                 say(whole_run(), "error")
+                witness.process.kill()
                 os._exit(3)
     def whole_run():
         words = [f"the whole run, {sum(samples.values())} samples, longest silence {silent[0]:.1f} s before {silent[1]}"]
+        words.append(f"longest silence of a second process that only looks at the clock: {witness.longest():.1f} s")
         words += [f"  {n / 4:.1f} s in {place}" for place, n in samples.most_common(12)]
         if sys.platform == "win32":
             import subprocess
@@ -111,6 +113,8 @@ def main():
     from macos_startup import skip_reopen_question
     skip_reopen_question()
     fine = True
+    from run_tests import Witness
+    witness = Witness().__enter__()
     for number in range(options.times):
         began[0] = time.monotonic()
         faulthandler.dump_traceback_later(options.limit + 20, exit=True)       # also when Python's lock never comes free
@@ -122,6 +126,7 @@ def main():
         if not options.quiet:
             say(words + (whole_run() if time.monotonic() - began[0] > 30 else []))
         gaps.clear()
+    witness.__exit__()
     return 0 if fine else 1
 
 

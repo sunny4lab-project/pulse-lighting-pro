@@ -611,7 +611,7 @@ def short_texts(container, pairs, *more):
     return fit
 
 
-MOVES = 8             # of a flow() row, one after the other, before it stays as it is
+MOVES = 6             # of a flow() row at one width, one after the other, before it stays as it is
 
 
 def flow(row, shown=None):
@@ -621,20 +621,28 @@ def flow(row, shown=None):
     ``shown``: for a row inside a ttk pane, whether its page is on screen. A hidden pane takes the width its
     content asks for, so the row's one-line and two-line widths moved the divider and the divider re-wrapped
     the row, for ever. The page calls ``row._fluid_refit()`` when it is shown again."""
-    state = {"need": 0, "job": None, "watched": set(), "moves": 0, "moved": 0.0}
+    state = {"need": 0, "job": None, "watched": set(), "moves": {}, "moved": 0.0, "again": False}
     row._fluid_flow = True
 
-    def may_move():
+    def may_move(width):
         """The page may answer each arrangement with another width, and then neither comes to rest: the Settings page on Windows did so
-        for ever, inside one update of the window. After MOVES moves with no second of quiet between them the row stays wrapped,
-        where every control can be reached. The next change after a quiet moment is followed again."""
+        for ever, inside one update of the window. After MOVES moves at one width with no second of quiet between them the row stays
+        wrapped, where every control can be reached. It looks once more a moment later, and then only at the next change."""
         now = time.monotonic()
         if now - state["moved"] > 1.0:
-            state["moves"] = 0
-        if state["moves"] >= MOVES:
-            state["moved"] = now
+            state["moves"].clear()
+        if now - state["moved"] > 5.0:
+            state["again"] = False
+        state["moved"] = now
+        if state["moves"].get(width, 0) >= MOVES:
+            if not state["again"]:
+                state["again"] = True
+                try:
+                    row.after(1300, later)
+                except tk.TclError:
+                    pass
             return False
-        state["moves"], state["moved"] = state["moves"] + 1, now
+        state["moves"][width] = state["moves"].get(width, 0) + 1
         return True
 
     def content():
@@ -650,13 +658,13 @@ def flow(row, shown=None):
                 state["need"] = need
                 _wrap_lines(row, width)
         elif width >= state["need"] + 8:
-            if may_move():
+            if may_move(width):
                 _unwrap_row(row)
         elif (any(h.winfo_reqwidth() > width + 1 and len(h.pack_slaves()) > 1
                   for h in row.pack_slaves() if getattr(h, "_fluid_holder", False))
               or [len(line) for line in _line_split(row._fluid_pack, width)]
               != [len(h.pack_slaves()) for h in row.pack_slaves() if getattr(h, "_fluid_holder", False)]) \
-                and state.get("rewrapped") != (width, content()) and may_move():
+                and state.get("rewrapped") != (width, content()) and may_move(width):
             # Also when the row became wider: lines chosen while the page was still narrow left one button
             # on each line (Effects at 150 %).
             # A control grew after the wrap (a count, a longer caption): lay the lines out again, once

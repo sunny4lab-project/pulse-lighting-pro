@@ -56,9 +56,9 @@ class RestTests(unittest.TestCase):
 
     def comes_to_rest(self, answer):
         _row, moves, _page = self.row(answer)
-        self.spin(1.2)
+        self.spin(3.5)                                                  # it looks once more after its first rest
         before = len(moves)
-        self.spin(.8)
+        self.spin(1.5)
         self.assertGreater(before, 1, "the page never answered: this proves nothing")
         self.assertEqual(len(moves), before, "the row still moves")
         self.assertGreater(self.lines(), 1, "it rests in more than one line, where every button can be reached")
@@ -72,7 +72,7 @@ class RestTests(unittest.TestCase):
     def test_a_window_pulled_back_and_forth_is_still_followed(self):
         _row, _moves, page = self.row(lambda _lines: None)
         for _ in range(3):
-            for _ in range(2):
+            for _ in range(4):
                 page.configure(width=320)
                 self.spin(.15)
                 self.assertEqual(self.lines(), 2)
@@ -80,6 +80,15 @@ class RestTests(unittest.TestCase):
                 self.spin(.15)
                 self.assertEqual(self.lines(), 1)
             self.spin(1.1)
+
+    def test_a_row_held_back_by_mistake_finds_its_one_line_again(self):
+        """A busy page can move a row many times before it is wide at last (Timeline on Linux)."""
+        wide = [False]
+        _row, _moves, page = self.row(lambda lines: 900 if wide[0] else 300 if lines == 1 else 900)
+        self.spin(.8)
+        wide[0] = True
+        self.spin(2.5)
+        self.assertEqual(self.lines(), 1)
 
 
 if __name__ == "__main__":

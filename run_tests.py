@@ -17,6 +17,34 @@ SMALL_SCREEN = "this screen does not fit"      # a window test that could not ge
 LIMIT = 900         # seconds for one file
 
 
+class Witness:
+    """A process of its own that only looks at the clock. When it stands still too, the machine did, and not the program under test."""
+    CODE = """import sys,time
+last,worst=time.monotonic(),0.0
+while True:
+    time.sleep(.25); now=time.monotonic()
+    if now-last-.25>worst+.5:
+        worst=now-last-.25; open(sys.argv[1],'w').write(f'{worst:.1f}')
+    last=now
+"""
+
+    def __enter__(self):
+        handle, self.path = tempfile.mkstemp(prefix="pulse-witness-")
+        os.close(handle)
+        self.process = subprocess.Popen([sys.executable, "-c", self.CODE, self.path], stdin=subprocess.DEVNULL)
+        return self
+
+    def longest(self):
+        time.sleep(.6)
+        with open(self.path) as text:
+            return float(text.read() or 0)
+
+    def __exit__(self, *_error):
+        self.process.kill()
+        self.process.wait()
+        os.remove(self.path)
+
+
 def run(path):
     began = time.time()
     command = [sys.executable, "-X", "faulthandler", "-m", "unittest", "-v", path[:-3]]
@@ -60,8 +88,12 @@ def main():
     qualification.stand_aside("The test suite")
     failed, total, skipped = [], 0, 0
     for path in files:
-        code, text, count, left_out, seconds = run(path)
-        if code not in (0, "timeout") and os.environ.get("GITHUB_ACTIONS"):      # a window that hangs is a fault, not a stall
+        with Witness() as witness:
+            code, text, count, left_out, seconds = run(path)
+            still = witness.longest() if code != 0 or seconds > 120 else 0
+        if still > 20:
+            print(f"::warning title={path} on {sys.platform}::the machine itself stood still for {still:.0f} s, seen by a second process", flush=True)
+        if (code not in (0, "timeout") or still > 20) and code != 0 and os.environ.get("GITHUB_ACTIONS"):      # a window that hangs is a fault, not a stall
             # Shared machines stall now and then, and some tests measure milliseconds: one more try, and it is said.
             first = reasons(text, 900)
             code, text, count, left_out, seconds = run(path)
