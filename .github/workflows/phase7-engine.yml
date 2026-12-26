@@ -40,7 +40,23 @@ jobs:
             python trace_window.py test_universal_engine || true
             python trace_window.py --limit 90 test_timeline_settings_ui || true
           done
+      # Every page is opened for the first time, and again, while output runs with fades, effects and blackouts.
+      - name: Three minutes through all pages with output on
+        shell: bash
+        run: |
+          eval "$RUN python measure_endurance.py --lights 128 --minutes 3 --json pages.json" > pages.txt 2>&1 || true
+          tail -20 pages.txt
+          python - <<'PY'
+          import json, os, sys
+          text = open("pages.txt", encoding="utf-8", errors="replace").read()
+          r = json.load(open("pages.json")) if os.path.exists("pages.json") else {}
+          keys = ("frames", "late", "dropped", "longest_gap_ms", "window_pause_ms", "blackout_checks", "blackout_failures", "network_missing", "write_errors", "output_running_at_end", "message")
+          words = ", ".join(f"{k} {r.get(k)}" for k in keys) if r else text[-1500:]
+          print(f"::notice title=all pages with output on, {os.environ['RUNNER_OS']}::" + words.replace("%", "%25").replace("\n", "%0A"))
+          sys.exit(0 if r.get("output_running_at_end") and not r.get("blackout_failures") else 1)
+          PY
       - name: All tests
+        if: always()
         shell: bash
         run: eval "$RUN python run_tests.py"
       # Shared computers without a guarantee: these figures show that it works there, not what a computer of one's own can do.

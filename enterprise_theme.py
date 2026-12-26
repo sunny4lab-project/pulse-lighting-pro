@@ -371,9 +371,9 @@ def redraw_scrolled(page, nudge=None):
     position is a no-op there, so each embedded window is also widened by one pixel and restored
     30 ms later: a real geometry change, which makes Tk lay out and repaint the page.
 
-    Elsewhere the page is left to Tk's own turn. Laying it out from here, canvas inside canvas, kept the window for 1.9 s when a page
-    was first shown on a slow Windows computer; at 2 s without new values the output goes dark. The page is no hang: the output is told
-    so between two canvases, of which there are a fixed number."""
+    The first look at a page can take a slow Windows computer 2 s, and after 2 s without new values the output goes dark. The page is
+    no hang: the output is told so between two canvases, of which there are a fixed number. (Leaving all of it to Tk's own turn was
+    tried: 2.9 s in one piece instead of 1.9 s.)"""
     if nudge is None:
         nudge = sys.platform == "darwin"
     from design_system import SYSTEM
@@ -386,8 +386,8 @@ def redraw_scrolled(page, nudge=None):
                 widget.yview_moveto(widget.yview()[0])
                 if nudge:
                     _nudge(widget)
-                    widget.update_idletasks()
-                    alive()
+                widget.update_idletasks()
+                alive()
             stack.extend(widget.winfo_children())
     except tk.TclError:
         pass

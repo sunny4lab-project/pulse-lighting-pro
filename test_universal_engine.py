@@ -426,6 +426,8 @@ class EngineTests(unittest.TestCase):
         cls.root = tk.Tk()
         cls.app = EnterpriseConsole(cls.root)
         cls.app.command_allowed = lambda *a, **k: True
+        for _ in range(3):
+            cls.root.update()                                        # drawn once, as before any operator can reach Output
 
     @classmethod
     def tearDownClass(cls):
