@@ -14,6 +14,8 @@ import socket
 import struct
 import time
 
+import network_route
+
 ARTNET_PORT = 6454
 OP_POLL, OP_POLL_REPLY = 0x2000, 0x2100
 HEADER = b"Art-Net\0"
@@ -28,10 +30,16 @@ class NetworkNode:
     oem: str = ""
     universes: tuple = ()  # app universes this node outputs (Art-Net replies only)
     source: str = "Added by operator"
+    via: str = ""          # the network interface it is reached by; "" lets the system choose
+    priority: int = 100    # sACN: 0 to 200, the highest source wins at the receiver
 
     @property
     def key(self):
-        return f"net:{self.protocol}:{self.host}"
+        return network_route.key(self.protocol, self.host, self.via, self.priority)
+
+    @property
+    def route(self):
+        return network_route.parse(self.key)
 
 
 def unicast_host(text):

@@ -1,8 +1,6 @@
 """Locally authorized, explicitly armed output for a documented installation."""
 import time
 from threading import Lock
-from ipaddress import IPv4Address
-from socket import AF_INET, SOCK_DGRAM, socket
 
 import fixture_pixels
 from commissioning import MANUAL_ATTRIBUTES
@@ -17,7 +15,8 @@ def transmittable(name,channels):
     """May this channel be sent? Only documented functions and segments; never one that is calculated, or has another name."""
     return channels.get(name,0)!=0 and (name in TRANSMITTABLE_ATTRIBUTES or fixture_pixels.is_colour(name) or fixture_pixels.may_send(name,channels))
 from hardware_drivers import USB_DRIVERS
-from output_transport import RoutedOutput
+import network_route
+from network_lines import NetworkLine
 from playback_mix import mix_levels
 from production_preview import OutputPlan, PatchEntry, SimulatedOutput
 
@@ -98,12 +97,8 @@ class Installation:
             driver = USB_DRIVERS.get(route["protocol"])
             if driver:
                 usb_ports.append(driver.endpoint(route))
-            elif route["protocol"] in ("Art-Net","sACN"):
-                host=IPv4Address(route["host"])
-                if host.is_multicast or host.is_unspecified or str(host)=="255.255.255.255":
-                    raise ValueError("Use an explicit unicast receiver")
             else:
-                raise ValueError("Unknown output protocol")
+                network_route.check(route)
         if len(usb_ports)!=len(set(usb_ports)):
             raise ValueError("A single-port USB interface cannot be assigned to multiple universes")
 
@@ -216,10 +211,25 @@ class Line:
         self.frames = self.errors = self.returns = 0
         self.last_error, self.last_error_at, self.last_sent = "", None, None
         self.slowest = self.usual = 0.0                     # seconds one frame takes to hand over: the most, and lately
+        self.began = None                                   # the first frame of this line
+        self.per_second = (0.0, 0.0, 0.0)                   # frames, packets and bytes, over the last second
+        self._mark = None
+
+    def carried(self):
+        """(packets, bytes, packets the system could not take at once) so far. A USB frame is one packet of 518 bytes."""
+        network = getattr(self.writer, "octets", None)
+        return (self.frames, self.frames * 518, 0) if network is None else (self.writer.packets, network, self.writer.waited)
 
     def sent(self, began, ended):
         took = ended - began
         self.frames += 1
+        if self._mark is None:
+            self.began, self._mark = began, (began, 0, 0, 0)
+        if ended - self._mark[0] >= 1:
+            packets, octets, _waited = self.carried()
+            since, was = ended - self._mark[0], self._mark
+            self.per_second = (self.frames - was[1]) / since, (packets - was[2]) / since, (octets - was[3]) / since
+            self._mark = ended, self.frames, packets, octets
         self.last_sent = ended
         self.usual = took if not self.usual else self.usual + (took - self.usual) * .05
         if took > self.slowest:
@@ -232,10 +242,14 @@ class Line:
     def report(self, now=None):
         """For the Hardware page: what this one line does, whatever the others do."""
         now = time.perf_counter() if now is None else now
+        packets, octets, waited = self.carried()
+        quiet = self.last_sent is None or now - self.last_sent > 1.5
+        rate = (0.0, 0.0, 0.0) if quiet else self.per_second
         state = "Not sending" if self.lost else "Held dark" if self.dark else "Sending" if self.frames else "Starting"
         return {"title": self.title, "universes": self.universes, "state": state, "why": self.lost, "frames": self.frames, "errors": self.errors, "returns": self.returns,
                 "last_error": self.last_error, "last_error_at": self.last_error_at, "usual_ms": round(self.usual * 1000, 2), "slowest_ms": round(self.slowest * 1000, 2),
-                "silent_s": None if self.last_sent is None else round(now - self.last_sent, 1)}
+                "packets": packets, "bytes": octets, "waited": waited, "frames_a_second": round(rate[0], 1), "packets_a_second": round(rate[1]),
+                "kilobits_a_second": round(rate[2] * 8 / 1000), "silent_s": None if self.last_sent is None else round(now - self.last_sent, 1)}
 
 
 class InstallationOutput(SimulatedOutput):
@@ -251,8 +265,6 @@ class InstallationOutput(SimulatedOutput):
         self.route_protocols = sorted({route["protocol"] for route in installation.routes.values()})
         self.usb={}
         self.ports=[]
-        self.sock=None
-        self.network=None
         self.lines=[]
         self._line_lock=Lock()
         routes={}
@@ -274,21 +286,26 @@ class InstallationOutput(SimulatedOutput):
                     self.usb[int(universe)] = writer
                     line.writer, line.handle = writer, handle
                 else:
-                    routes[int(universe)]=(route["protocol"],route["host"])
+                    routes[int(universe)]=route
             if routes:
-                self.sock=socket(AF_INET,SOCK_DGRAM)
-                self.sock.settimeout(.05)
                 from network_dmx import persistent_cid
-                cid=persistent_cid() if any(protocol=="sACN" for protocol,_host in routes.values()) else None
-                nodes={}
-                for universe,target in routes.items():
-                    nodes.setdefault(target,{})[universe]=target
-                self.network=RoutedOutput(self.sock,routes,cid=cid)
-                for (protocol,host),mine in nodes.items():
-                    writer=RoutedOutput(self.sock,mine,cid=cid)
-                    writer.network=self.network.network         # one sender: one sequence for each universe
-                    self.lines.append(Line("Network" if len(nodes)==1 else f"{protocol} {host}",
-                                           f"{protocol} {host} ({len(mine)} universe{'s' if len(mine)!=1 else ''})",mine,writer))
+                cid=persistent_cid() if any(route["protocol"]=="sACN" for route in routes.values()) else None
+                ways={}
+                for universe,route in routes.items():
+                    ways.setdefault(network_route.way(route),[]).append(universe)
+                for mine in ways.values():
+                    route=routes[mine[0]]
+                    line=Line("Network" if len(ways)==1 else network_route.words(route),
+                              f"{network_route.words(route)} ({len(mine)} universe{'s' if len(mine)!=1 else ''})",mine,None)
+                    self.lines.append(line)
+                    try:
+                        line.writer=line.handle=NetworkLine(route,mine,cid)
+                    except OSError as exc:
+                        if not independent:
+                            raise
+                        line.lost=str(exc) or type(exc).__name__
+                        line.failed(line.lost)
+                        line.away=route,mine,cid
             if all(line.lost for line in self.lines):
                 raise OSError(" | ".join(line.lost for line in self.lines))
         except BaseException:
@@ -338,10 +355,33 @@ class InstallationOutput(SimulatedOutput):
     def dark_lines(self):
         return [line for line in self.lines if line.dark and not line.lost]
 
+    def look_at_interfaces(self):
+        """About once a second, from outside the output thread: a network interface that went away, or has another address, takes
+        its line with it. The system alone may go on accepting packets that no cable carries."""
+        for line in self.lines:
+            if line.lost or not isinstance(line.writer,NetworkLine):
+                continue
+            why=line.writer.still_there()
+            if why:
+                line.failed(why)
+                if self.independent:
+                    line.lost=why
+                else:
+                    raise OSError(why)
+
     def bring_back(self,line,route=None):
         """Open a lost line again; OSError or ValueError when it is still away. It sends the home frame until released."""
         with self._line_lock:
             if self._stop.is_set() or not line.lost:
+                return
+            if route is None or "host" in route:                # a network line: a new socket, by the interface as it is now
+                if line.writer is None:
+                    line.writer=line.handle=NetworkLine(*line.away)
+                else:
+                    line.writer.open()
+                line.returns+=1
+                line.dark=True
+                line.lost=""
                 return
             if line.handle is not None:
                 old,line.handle=line.handle,None
@@ -374,7 +414,11 @@ class InstallationOutput(SimulatedOutput):
         finally:
             errors = []
             with self._line_lock:
-                handles = self.ports + ([self.sock] if self.sock else [])
+                network = [line.handle for line in self.lines if isinstance(line.handle,NetworkLine)]
+                for line in self.lines:
+                    if line.handle in network and not line.lost and self._thread is not None:
+                        line.handle.finish()
+                handles = self.ports + network
             for handle in handles:
                 try:
                     handle.close()

@@ -362,11 +362,11 @@ class LiveOutput:
 
     @staticmethod
     def _routes_last_used(problems):
-        """{universe: route} of assigned USB interfaces that are not plugged in now, as they were last used. Such a line starts as "not
+        """{universe: route} of assigned interfaces (USB, or a network interface by name) that are not there now, as they were last used. Such a line starts as "not
         sending" and joins, dark, when the same interface is back. Without an earlier use there is nothing to wait for."""
         from installation_store import load_remembered
         held = (load_remembered() or {}).get("routes", {})
-        return {str(u): dict(held[str(u)]) for u in problems if isinstance(held.get(str(u)), dict) and "port" in held[str(u)]}
+        return {str(u): dict(held[str(u)]) for u in problems if isinstance(held.get(str(u)), dict) and ("port" in held[str(u)] or held[str(u)].get("via"))}
 
     def start(self):
         app = self.app
@@ -512,6 +512,7 @@ class LiveOutput:
         session = self.session
         if self._recovering is not None and not self._recovering.is_alive():
             self._recovering = None
+        session.look_at_interfaces()
         lost = session.lost_lines()
         if lost and self._recovering is None:
             hardware = getattr(self.app, "hardware", None)
@@ -535,7 +536,7 @@ class LiveOutput:
             planned = self.installation.routes[str(line.universes[0])] if self.installation is not None else None
             if route is None or planned is None or route.get("protocol") != planned["protocol"] \
                     or route.get("case_serial") != planned.get("case_serial") or route.get("usb_serial") != planned.get("usb_serial") \
-                    or route.get("host") != planned.get("host"):
+                    or any(route.get(k) != planned.get(k) for k in ("host", "via", "priority")):
                 continue                               # still away, or another interface: only the one that was reviewed comes back
             try:
                 if "port" in route and hasattr(hardware, "release_for_output"):

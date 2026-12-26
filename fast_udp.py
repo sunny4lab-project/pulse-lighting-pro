@@ -46,3 +46,21 @@ def send(sock, packets, host, port):
                 sock.sendto(packet, (host, port))
             else:
                 raise OSError(code, os.strerror(code))
+
+
+def send_each(sock, packets, port):
+    """Send [(packet, (host, address(host, port)))], each to its own receiver. Returns how many the system could not take at once
+    and had to be waited for: a full queue is the first sign that a network is too slow."""
+    if not usable(sock):
+        for packet, (host, _where) in packets:
+            sock.sendto(packet, (host, port))
+        return 0
+    number, waited = sock.fileno(), 0
+    for packet, (host, where) in packets:
+        if _send(number, packet, len(packet), socket.MSG_DONTWAIT, where, 16) != len(packet):
+            code = ctypes.get_errno()
+            if code not in (errno.EAGAIN, errno.EWOULDBLOCK, errno.ENOBUFS, errno.EINTR):
+                raise OSError(code, os.strerror(code))
+            waited += 1
+            sock.sendto(packet, (host, port))
+    return waited

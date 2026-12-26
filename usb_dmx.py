@@ -225,8 +225,13 @@ class HardwareManager:
                 self.assignments[universe] = Assignment(universe, record["key"], record.get("driver", ""),
                                                         record.get("usb", ""))
                 if record["key"].startswith("net:"):
-                    _net, protocol, host = record["key"].split(":", 2)
-                    self.network_nodes[record["key"]] = NetworkNode(protocol, host, source="Saved assignment")
+                    import network_route
+                    try:
+                        route = network_route.parse(record["key"])
+                        network_route.check(route)
+                    except ValueError:
+                        continue                       # kept as it is; routes() says that it is not understood
+                    self.network_nodes[record["key"]] = NetworkNode(source="Saved assignment", **route)
 
     # -- worker plumbing
     def _submit(self, job, *args):
@@ -742,11 +747,15 @@ class HardwareManager:
             self.version += 1
             self._save()
 
-    def add_network_node(self, protocol, host, name=""):
+    def add_network_node(self, protocol, host, name="", via="", priority=100):
+        """One receiver by its address, or "multicast" (sACN, by a named network interface)."""
+        import network_route
         from network_nodes import NetworkNode, unicast_host
         if protocol not in ("Art-Net", "sACN"):
             raise ValueError("Choose Art-Net or sACN")
-        node = NetworkNode(protocol, unicast_host(host), name=name)
+        host = network_route.MULTICAST if str(host).strip().casefold() == network_route.MULTICAST else unicast_host(host)
+        node = NetworkNode(protocol, host, name=name, via=via, priority=network_route.priority_number(priority))
+        network_route.check(node.route)
         with self.lock:
             self.network_nodes.setdefault(node.key, node)
             self.version += 1
@@ -792,9 +801,10 @@ class HardwareManager:
         Safe while output runs: it uses its own socket and asks the node, not the DMX line.
         A node that stops answering is reported; output is not stopped, because the node may
         still be passing DMX."""
+        import network_route
         from network_nodes import discover_artnet
         with self.lock:
-            hosts = sorted({a.key.split(":", 2)[2] for a in self.assignments.values()
+            hosts = sorted({network_route.parse(a.key)["host"] for a in self.assignments.values()
                             if a.key.startswith("net:Art-Net:")})
         if not hosts:
             return
@@ -805,7 +815,8 @@ class HardwareManager:
         now = self.clock()
         with self.lock:
             for node in nodes:
-                self.network_nodes.setdefault(node.key, node)
+                if node.key not in {f"net:Art-Net:{known.host}" for known in self.network_nodes.values()}:
+                    self.network_nodes[node.key] = node
                 self.node_seen[node.key] = now
             self.node_checked = now
             self.version += 1
@@ -815,7 +826,7 @@ class HardwareManager:
         if not key.startswith("net:Art-Net:"):
             return "Not checked"
         now = self.clock() if now is None else now
-        seen = self.node_seen.get(key)
+        seen = self.node_seen.get(key.partition("@")[0])              # it answers for itself, whatever interface was chosen
         if seen is not None and now - seen <= NODE_SILENT_SECONDS:
             return "Answering"
         return "Not answering" if self.node_checked is not None else "Not checked"
@@ -851,12 +862,25 @@ class HardwareManager:
 
     def routes(self):
         """Installation Output routes for every assigned, present and identified interface."""
-        routes, problems = {}, {}
+        import network_interfaces
+        import network_route
+        routes, problems, there = {}, {}, {}
         with self.lock:
             for universe, assignment in sorted(self.assignments.items()):
                 if assignment.key.startswith("net:"):
-                    _net, protocol, host = assignment.key.split(":", 2)
-                    routes[str(universe)] = {"protocol": protocol, "host": host}
+                    try:
+                        route = network_route.parse(assignment.key)
+                        network_route.check(route)
+                    except ValueError as exc:
+                        problems[universe] = f"Network receiver not understood: {exc}"
+                        continue
+                    if route.get("via"):
+                        if route["via"] not in there:
+                            there[route["via"]] = network_interfaces.find(route["via"])
+                        if there[route["via"]] is None:
+                            problems[universe] = f"Network interface {route['via']} is away or has no address"
+                            continue
+                    routes[str(universe)] = route
                     continue
                 device = self.devices.get(assignment.key)
                 if device is None or not device.present:
@@ -902,7 +926,7 @@ class HardwareManager:
                 "communication": d.status, "communication_detail": d.status_detail, "identity_note": d.probe_note,
             } for d in devices],
             "network_nodes": [{"protocol": n.protocol, "host": n.host, "name": n.name, "long_name": n.long_name,
-                               "oem": n.oem, "output_universes": list(n.universes), "source": n.source} for n in nodes],
+                               "oem": n.oem, "interface": n.via, "priority": n.priority, "output_universes": list(n.universes), "source": n.source} for n in nodes],
             "network_note": note,
             "sacn_sources": [{"host": n.host, "name": n.name, "cid": n.long_name, "universes": list(n.universes)}
                              for n in self.sacn_sources],

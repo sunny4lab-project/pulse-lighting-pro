@@ -695,6 +695,7 @@ class EngineTests(unittest.TestCase):
             end = time.monotonic() + seconds
             while time.monotonic() < end and not check():
                 self.root.update()
+                self.assertTrue(live.running, f"the whole output stopped: {live.message}")
                 time.sleep(.005)
             return check()
         one, two = hardware.widgets["mock-enttec"], hardware.widgets["mock-dmxking"]

@@ -13,6 +13,7 @@ from widget_updates import set_options
 from tkinter import messagebox, ttk
 
 import capacity
+import network_route
 from usb_dmx import (BUSY, CONNECTED, FAULT, IN_OUTPUT, MAX_UNIVERSE, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED,
                      UNSUPPORTED, AssignmentStore, HardwareManager)
 
@@ -21,6 +22,14 @@ STATUS_COLORS = {CONNECTED: GOOD, IN_OUTPUT: ACCENT, NOT_CONNECTED: MUTED, NO_RE
                  UNPLUGGED: BAD, FAULT: BAD, UNSUPPORTED: MUTED, "Answering": GOOD, "Not answering": BAD,
                  "Not checked": MUTED, "Other source": WARN}
 RDM_COLORS = {"Supported": GOOD, "Firmware update needed": WARN, "Device capable": WARN}
+
+
+def route_words(key):
+    """A network assignment in words, also one that a newer version wrote."""
+    try:
+        return network_route.words(network_route.parse(key))
+    except ValueError:
+        return key.partition(":")[2]
 
 
 def build_hardware_manager(page, app, *, manager=None):
@@ -240,8 +249,7 @@ def build_hardware_manager(page, app, *, manager=None):
         titles = {}
         for universe, assignment in assignments.items():
             if assignment.key.startswith("net:"):
-                _net, protocol, host = assignment.key.split(":", 2)
-                titles[universe] = f"{protocol} {host}"
+                titles[universe] = route_words(assignment.key)
             else:
                 device = by_key.get(assignment.key)
                 titles[universe] = (device.manufacturer.split()[0] if device and device.manufacturer else
@@ -366,8 +374,8 @@ def build_hardware_manager(page, app, *, manager=None):
     hint.pack(anchor="w", pady=(8, 0))
 
     # What each line does while output is on: every interface and node by itself.
-    line_table = ttk.Treeview(routes_tab, columns=("state", "frames", "errors", "time", "last"), show="tree headings", height=5, selectmode="none", style="Hw.Treeview")
-    for key, label, width in (("#0", "Line", 210), ("state", "State", 90), ("frames", "Frames", 80), ("errors", "Errors", 60), ("time", "Hand-over, usual / most", 160), ("last", "Last error", 200)):
+    line_table = ttk.Treeview(routes_tab, columns=("state", "rate", "traffic", "frames", "errors", "waited", "time", "last"), show="tree headings", height=5, selectmode="none", style="Hw.Treeview")
+    for key, label, width in (("#0", "Line", 210), ("state", "State", 90), ("rate", "Frames/s", 70), ("traffic", "Packets/s · kbit/s", 130), ("frames", "Frames", 80), ("errors", "Errors", 60), ("waited", "Queue full", 80), ("time", "Hand-over, usual / most", 160), ("last", "Last error", 200)):
         line_table.heading(key, text=label, anchor="w")
         line_table.column(key, width=width, anchor="w", stretch=key == "last")
     line_table.pack(fill="x", pady=(10, 0))
@@ -376,7 +384,7 @@ def build_hardware_manager(page, app, *, manager=None):
     def show_line_table(reports):
         keep = []
         for number, r in enumerate(reports):
-            values = (r["state"], f"{r['frames']:,}", r["errors"], f"{r['usual_ms']:.1f} / {r['slowest_ms']:.1f} ms",
+            values = (r["state"], f"{r['frames_a_second']:.1f}", f"{r['packets_a_second']:,} · {r['kilobits_a_second']:,}", f"{r['frames']:,}", r["errors"], r["waited"], f"{r['usual_ms']:.1f} / {r['slowest_ms']:.1f} ms",
                       f"{time.strftime('%H:%M:%S', time.localtime(r['last_error_at']))}  {r['last_error']}" if r["last_error_at"] else "—")
             name = str(number)
             keep.append(name)
@@ -402,7 +410,7 @@ def build_hardware_manager(page, app, *, manager=None):
                               show="tree headings", height=4, selectmode="browse", style="Hw.Treeview")
     node_table.heading("#0", text="Node")
     node_table.column("#0", width=200)
-    for key, label, width in (("protocol", "Protocol", 80), ("host", "IP address", 120),
+    for key, label, width in (("protocol", "Protocol", 80), ("host", "Receiver · interface · priority", 210),
                               ("outputs", "Output universes", 160), ("assigned", "Assigned universes", 150),
                               ("source", "Source", 140)):
         node_table.heading(key, text=label)
@@ -425,19 +433,13 @@ def build_hardware_manager(page, app, *, manager=None):
     def add_node(protocol):
         if not network_allowed():
             return
-        from tkinter import simpledialog
-        host = simpledialog.askstring(f"Add {protocol} receiver", f"Unicast IPv4 address of the {protocol} receiver:",
-                                      parent=app.r)
-        if not host:
-            return
-        try:
-            key = manager.add_network_node(protocol, host)
-        except ValueError as exc:
-            messagebox.showerror(f"Add {protocol} receiver", str(exc), parent=app.r)
-            return
-        refresh(force=True)
-        if node_table.exists(key):
-            node_table.selection_set(key)
+        from network_receiver import AddReceiver
+
+        def added(key):
+            refresh(force=True)
+            if node_table.exists(key):
+                node_table.selection_set(key)
+        return AddReceiver(app, manager, protocol, added)
 
     def assign_node():
         chosen = node_table.selection()
@@ -476,10 +478,10 @@ def build_hardware_manager(page, app, *, manager=None):
     def draw_nodes(assignments):
         nodes, note = manager.network_snapshot()
         rows = []
-        for node in sorted(nodes, key=lambda n: (n.protocol, tuple(int(p) for p in n.host.split(".")))):
+        for node in sorted(nodes, key=lambda n: (n.protocol, [int(p) for p in n.host.split(".") if p.isdigit()], n.key)):
             assigned = sorted(u for u, a in assignments.items() if a.key == node.key)
             rows.append((node.key, node.name or node.long_name or node.host,
-                         (node.protocol, node.host, capacity.universe_spans(node.universes) or "—",
+                         (node.protocol, network_route.words(node.route).partition(" ")[2], capacity.universe_spans(node.universes) or "—",
                           capacity.universe_spans(assigned) or "—", node.source)))
         status_text = note or "Discover Art-Net nodes, or add a receiver by its IP address"
         if drawn_nodes.get("rows") == (rows, status_text):
@@ -661,7 +663,7 @@ def build_hardware_manager(page, app, *, manager=None):
             set_options(value, text=f"{len(faults) + len(silent)} fault{'s' if len(faults) + len(silent) != 1 else ''}",
                         foreground=BAD)
             set_options(detail, text=(f"{faults[0].title}: {faults[0].status.lower()}" if faults
-                                      else f"Art-Net node {silent[0].split(':', 2)[2]} not answering ArtPoll"))
+                                      else f"{route_words(silent[0])} not answering ArtPoll"))
         else:
             set_options(value, text=f"{len(identified)} ready" if devices or node_keys else "0",
                         foreground=GOOD if identified or node_keys else ACCENT)
@@ -752,7 +754,7 @@ def build_hardware_manager(page, app, *, manager=None):
             state = manager.node_state(node.key) if numbers else "Not checked"
             table.insert("", "end", iid=node.key, text=node.name or node.long_name or f"{node.protocol} node {node.host}",
                          values=(f"{node.host} · {node.source}", ", ".join(f"U{u}" for u in numbers) or "—",
-                                 f"{node.protocol} unicast",
+                                 f"{node.protocol} {'multicast' if node.host == network_route.MULTICAST else 'unicast'}" + (f" by {node.via}" if node.via else ""),
                                  ("Transmitting · " if output_on and numbers else "") + state,
                                  "Outputs " + (", ".join(f"U{u}" for u in node.universes) or "—")),
                          tags=(state,))
@@ -766,7 +768,7 @@ def build_hardware_manager(page, app, *, manager=None):
         if selected[0] and table.exists(selected[0]):
             table.selection_set(selected[0])
         set_options(advanced_summary, text=(
-            f"Refresh 25 Hz · sACN priority 100, fixed source ID · Art-Net and sACN unicast only · automatic RDM on "
+            f"Refresh 25 Hz · sACN: fixed source ID · multicast only by the network you choose · automatic RDM on "
             f"new interfaces: {'on' if auto_rdm.get() else 'off'} (paused while output is on) · reconnect: "
             "blackout held"))
         stamp = time.strftime("%H:%M:%S")
@@ -779,9 +781,11 @@ def build_hardware_manager(page, app, *, manager=None):
             assignment = assignments.get(universe)
             device = by_key.get(assignment.key) if assignment else None
             if assignment is not None and assignment.key.startswith("net:"):
-                _net, protocol, host = assignment.key.split(":", 2)
-                route_table.insert("", "end", values=(f"U{universe:02} · {patched.get(universe, 0)}", host, protocol,
-                                                       "network", "Ready · unicast to this node"), tags=("ready",))
+                protocol, _space, to = route_words(assignment.key).partition(" ")
+                bad = problems.get(universe)
+                route_table.insert("", "end", values=(f"U{universe:02} · {patched.get(universe, 0)}", to, protocol, "network",
+                                                      bad or ("Ready · every receiver on that network" if to.startswith("multicast") else "Ready · unicast to this node")),
+                                   tags=("problem" if bad else "ready",))
                 continue
             if str(universe) in routes:
                 state, tag = "Ready · routes come from this interface", "ready"

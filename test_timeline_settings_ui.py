@@ -5,6 +5,7 @@ Simulation only: no interface is opened and nothing is transmitted. The console 
 import os
 import sys
 import tempfile
+import time
 import tkinter as tk
 from tkinter import ttk
 import unittest
@@ -75,6 +76,12 @@ class PageTests(unittest.TestCase):
         self.addCleanup(self.root.withdraw)
         self.root.geometry(size + "+0+0")
         self.app.select_workspace(page)
+        # The window system answers a new size when it can. On GitHub's Linux 40 rounds were over before it did, and the
+        # page of the size before was judged: go on when the window has the size asked for.
+        wanted, end = int(size.split("x")[0]), time.monotonic() + 3
+        while self.root.winfo_width() != wanted and time.monotonic() < end:
+            self.root.update()
+            time.sleep(.005)
         for _ in range(40):
             self.root.update()
         from run_tests import needs_screen
@@ -188,7 +195,7 @@ class PageTests(unittest.TestCase):
         self.show("Timeline", "700x700")
         row = self.app.timeline_workspace.loop_button.master
         lines = [line for line in row.pack_slaves() if getattr(line, "_fluid_holder", False)]
-        self.assertGreater(len(lines), 1)
+        self.assertGreater(len(lines), 1, f"window {self.root.winfo_width()}, row {row.winfo_width()} of {row.winfo_reqwidth()} px")
         for line in lines:
             colour = (ttk.Style(line).lookup(line.cget("style") or "TFrame", "background")
                       if isinstance(line, ttk.Frame) else str(line.cget("background")))
