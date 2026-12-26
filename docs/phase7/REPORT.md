@@ -42,6 +42,9 @@ Pictures: `pictures/page-*.png`, 2,048 pretended lights; the events and the othe
 
 **Measured with the new pages** (10 seconds each, this Mac, simulated): 0 late frames at 1,024, 8,192 and 16,384 lights; the new pages open in 0.02 to 0.22 s. Fades at
 16,384 renewed 22 times a second (24 in the morning). Opening, searching, a plan for 4,000 lights and a running pixel map with 16,384 lights: 0 late, longest gap 45 ms.
+On GitHub's shared computers (run 52024706729, `results/github-f4f908b.txt`) all tests pass on Windows, Ubuntu and macOS. Ubuntu: 0 late everywhere. Windows: 1 late
+frame (69.8 ms) at 1,024 lights, 0 at all other sizes up to 16,384 and through all pages; its longest window pause was 1.5 s. The virtual Mac, which has no graphics
+card: 1 late through all pages, 1 with the 3D stage at 1,024 lights, and 16 with the 3D stage at 8 lights (longest gap 273 ms). On the church's Mac, with its card, that was 0.
 The hour-long runs were **not** repeated with this code; they stand for `fa0f2fe`.
 
 ## What the engine does

@@ -1,0 +1,66 @@
+== package (windows-latest) completed success
+-- trial package Windows
+1e6905eea7a029781b098b5caac39f09e939b103a9d699d96925a6745767fa16  PulseLightingPro-Trial7-Windows-x64.exe
+== package (ubuntu-latest) completed success
+-- trial package Ubuntu
+9c04f872500c65a075ab599d53fa474092ea9af8e1f8e6588a9f9789a437da83  ./PulseLightingPro-Trial7-Ubuntu-x64.deb
+== window (ubuntu-latest, pages) completed success
+-- all pages with output on
+frames 4572, late 0, dropped 0, longest_gap_ms 41.4, window_pause_ms 157.4, blackout_checks 9, blackout_failures 0, network_missing 0, write_errors 0, output_running_at_end True, message Output on · 128 fixtures · 3 universes
+== window (macos-latest, pages) completed success
+-- all pages with output on
+frames 4573, late 1, dropped 1, longest_gap_ms 82.2, window_pause_ms 446.6, blackout_checks 8, blackout_failures 0, network_missing 0, write_errors 0, output_running_at_end True, message Output on · 128 fixtures · 3 universes
+-- 
+Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.
+== engine (macos-latest) completed success
+-- capacity now on macOS
+lights 8, late 0, longest_gap_ms 49.8, new_values_a_second 20.7, fade_late 0, window_pause_ms 95.2, output_on_ms 44.700000000000045, cpu_percent 12.5, memory_mb 189.6, network_missing 0, start_late 0, stage_lights 8, stage_pictures_a_second 4.4, stage_ms 45.9, stage_late 16, stage_longest_gap_ms 273.0, stage_values_a_second 13.7, stage_card Apple Software Renderer
+lights 128, late 0, longest_gap_ms 49.9, new_values_a_second 20.5, fade_late 0, window_pause_ms 91.5, output_on_ms 94.90000000000009, cpu_percent 15.5, memory_mb 195.3, network_missing 0, start_late 0, stage_lights 128, stage_pictures_a_second 4.5, stage_ms 14.7, stage_late 0, stage_longest_gap_ms 48.9, stage_values_a_second 19.1, stage_card Apple Software Renderer
+lights 1024, late 0, longest_gap_ms 49.7, new_values_a_second 20.9, fade_late 0, window_pause_ms 95.5, output_on_ms 181.80000000000018, cpu_percent 20.6, memory_mb 213.2, network_missing 0, start_late 0, stage_lights 1024, stage_pictures_a_second 4.5, stage_ms 20.9, stage_late 1, stage_longest_gap_ms 61.2, stage_values_a_second 20.4, stage_card Apple Software Renderer
+lights 4096, late 0, longest_gap_ms 50.2, new_values_a_second 21.7, fade_late 0, window_pause_ms 95.3, output_on_ms 714.6999999999998, cpu_percent 34.5, memory_mb 275.6, network_missing 0, start_late 0, stage_lights 4096, stage_pictures_a_second 3.6, stage_ms 26.9, stage_late 0, stage_longest_gap_ms 50.7, stage_values_a_second 19.7, stage_card Apple Software Renderer
+lights 8192, late 0, longest_gap_ms 46.4, new_values_a_second 22.7, fade_late 0, window_pause_ms 101.6, output_on_ms 1742.5, cpu_percent 53.0, memory_mb 366.8, network_missing 0, start_late 0, stage_lights 8192, stage_pictures_a_second 2.6, stage_ms 45.4, stage_late 0, stage_longest_gap_ms 50.1, stage_values_a_second 16.4, stage_card Apple Software Renderer
+lights 16384, late 0, longest_gap_ms 53.3, new_values_a_second 20.4, fade_late 0, window_pause_ms 94.5, output_on_ms 2927.8999999999996, cpu_percent 73.1, memory_mb 530.1, network_missing 0, start_late 0, stage_lights 16384, stage_pictures_a_second 3.6, stage_ms 76.7, stage_late 0, stage_longest_gap_ms 52.0, stage_values_a_second 13.5, stage_card Apple Software Renderer
+-- test_small_layouts.py on darwin
+4 window tests skipped: small screen
+-- 
+Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.
+== engine (ubuntu-latest) completed success
+-- capacity now on Linux
+lights 8, late 0, longest_gap_ms 40.3, new_values_a_second 25.0, fade_late 0, window_pause_ms 11.7, output_on_ms 23.5, cpu_percent 3.4, memory_mb 121.4, network_missing 0, start_late 0, stage_lights 8, stage_pictures_a_second 5.2, stage_ms 5.7, stage_late 0, stage_longest_gap_ms 40.3, stage_values_a_second 25.1, stage_card llvmpipe (LLVM 22.1.2, 2
+lights 128, late 0, longest_gap_ms 41.2, new_values_a_second 25.0, fade_late 0, window_pause_ms 14.7, output_on_ms 49.90000000000009, cpu_percent 6.1, memory_mb 128.2, network_missing 0, start_late 0, stage_lights 128, stage_pictures_a_second 5.2, stage_ms 12.3, stage_late 0, stage_longest_gap_ms 41.1, stage_values_a_second 25.0, stage_card llvmpipe (LLVM 22.1.2, 2
+lights 1024, late 0, longest_gap_ms 40.4, new_values_a_second 25.0, fade_late 0, window_pause_ms 14.0, output_on_ms 208.5, cpu_percent 9.4, memory_mb 149.5, network_missing 0, start_late 0, stage_lights 1024, stage_pictures_a_second 5.2, stage_ms 15.5, stage_late 0, stage_longest_gap_ms 40.2, stage_values_a_second 25.0, stage_card llvmpipe (LLVM 22.1.2, 2
+lights 4096, late 0, longest_gap_ms 41.1, new_values_a_second 25.0, fade_late 0, window_pause_ms 26.0, output_on_ms 735.6999999999998, cpu_percent 21.8, memory_mb 215.9, network_missing 0, start_late 0, stage_lights 4096, stage_pictures_a_second 5.1, stage_ms 30.1, stage_late 0, stage_longest_gap_ms 41.6, stage_values_a_second 25.1, stage_card llvmpipe (LLVM 22.1.2, 2
+lights 8192, late 0, longest_gap_ms 42.3, new_values_a_second 25.0, fade_late 0, window_pause_ms 39.7, output_on_ms 1712.9, cpu_percent 39.8, memory_mb 309.7, network_missing 0, start_late 0, stage_lights 8192, stage_pictures_a_second 0.0, stage_late 0, stage_longest_gap_ms 41.0, stage_values_a_second 25.1, stage_card llvmpipe (LLVM 22.1.2, 2
+lights 16384, late 0, longest_gap_ms 54.8, new_values_a_second 24.6, fade_late 0, window_pause_ms 78.5, output_on_ms 3596.8, cpu_percent 76.9, memory_mb 483.9, network_missing 0, start_late 0, stage_lights 16384, stage_pictures_a_second 1.0, stage_ms 87.5, stage_late 0, stage_longest_gap_ms 45.3, stage_values_a_second 22.1, stage_card llvmpipe (LLVM 22.1.2, 2
+== engine (windows-latest) completed success
+-- capacity now on Windows
+lights 8, late 0, longest_gap_ms 41.4, new_values_a_second 25.0, fade_late 0, window_pause_ms 17.2, output_on_ms 38.90000000000009, cpu_percent 10.5, memory_mb 121.2, network_missing 0, start_late 0
+lights 128, late 0, longest_gap_ms 41.2, new_values_a_second 25.0, fade_late 0, window_pause_ms 17.1, output_on_ms 79.59999999999991, cpu_percent 12.0, memory_mb 128.8, network_missing 0, start_late 0
+lights 1024, late 1, longest_gap_ms 69.8, new_values_a_second 25.0, fade_late 0, window_pause_ms 21.1, output_on_ms 228.0, cpu_percent 22.7, memory_mb 148.8, network_missing 0, start_late 0
+lights 4096, late 0, longest_gap_ms 44.8, new_values_a_second 25.1, fade_late 0, window_pause_ms 32.7, output_on_ms 856.5, cpu_percent 33.2, memory_mb 216.8, network_missing 0, start_late 0
+lights 8192, late 0, longest_gap_ms 46.4, new_values_a_second 25.0, fade_late 0, window_pause_ms 49.6, output_on_ms 2309.0, cpu_percent 55.5, memory_mb 310.4, network_missing 0, start_late 0
+lights 16384, late 0, longest_gap_ms 47.2, new_values_a_second 23.7, fade_late 0, window_pause_ms 101.8, output_on_ms 3733.6000000000004, cpu_percent 92.2, memory_mb 493.4, network_missing 0, start_late 0
+== window (windows-latest, pages) completed success
+-- all pages with output on
+frames 4573, late 0, dropped 0, longest_gap_ms 59.2, window_pause_ms 1520.0, blackout_checks 9, blackout_failures 0, network_missing 0, write_errors 0, output_running_at_end True, message Output on � 128 fixtures � 3 universes
+== window (windows-latest, trace) completed success
+-- window on win32
+round 1: 15 tests in 15 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 38 tests in 9 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 15 tests in 16 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 38 tests in 9 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 15 tests in 15 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 38 tests in 9 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 15 tests in 15 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 38 tests in 9 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 15 tests in 16 s, 0 failed, 0 waits over 150 ms
+-- window on win32
+round 1: 38 tests in 10 s, 0 failed, 0 waits over 150 ms
