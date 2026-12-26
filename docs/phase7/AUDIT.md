@@ -1,5 +1,7 @@
 # Phase 7A: what limited Pulse, and what still does
 
+Written on 25 December for the first part. What came after (multicast, the 3D stage, speed) is in `REPORT.md` and `ARCHITECTURE.md`.
+
 Branch `phase7/universal-engine`, started from Phase 6 `3254b84`. The Sunday candidate `d724be7` is not touched and gets nothing
 from here. Everything was tested with pretended interfaces and receivers on this computer: **no light, no RDM.**
 

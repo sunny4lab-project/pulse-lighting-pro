@@ -20,7 +20,8 @@ interface, sends DMX to a light or asks a fixture anything (RDM). Phase 7 is a t
 | 5 | `python verify_show_compatibility.py check …`, `verify_show_restart.py`, `verify_crash_recovery.py SHOW FOLDER`, `verify_workspaces.py`, `verify_small_screens.py` | 10 min | Exit code 0 |
 
 One after another, never two at once. The limits are in `qualification.py` and were not changed for Phase 7: 0 late, 0 dropped, window pause 500 ms,
-memory growth 32 MB in an hour (middle of the last 15 minutes against minutes 15 to 30).
+memory growth 32 MB in an hour (middle of the last 15 minutes against minutes 15 to 30). `measure_endurance.py` reads memory every 5 seconds since 26 December
+and compares each page with itself; the worst page counts. `test_endurance_limits.py` shows that a leak is still found.
 
 ## Prove that the tests can fail
 | Change in the copy | Must fail |
@@ -28,6 +29,7 @@ memory growth 32 MB in an hour (middle of the last 15 minutes against minutes 15
 | `vector_look.py`: `np.maximum(own, whole)` to `own` | `test_vector_look.py` names universe, channel and light |
 | `network_route.py`: `universe >> 8` to `0` in `group` | `test_network_routes.py`, the group addresses and the receiver of universe 300 |
 | `installation_output.py`: remove `line.dark=True` in `bring_back` | `test_network_routes.py`, a returned line is lit |
+| `enterprise_console.py`: `if self.live_output.running and not gpu_stage.opened():` to `if False:` | `test_large_stage.py`, the card is opened during output |
 | `large_stage.py`: `here = np.nonzero(shown)[0]` to `here = np.nonzero(shown)[0][1:]` | `test_large_stage.py`, every light is in the picture |
 
 ## What this cannot show
