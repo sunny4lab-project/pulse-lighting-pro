@@ -31,6 +31,15 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: What keeps the window busy on Windows
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        run: |
+          python trace_window.py test_universal_engine || true
+          python trace_window.py --limit 90 test_timeline_settings_ui || true
+          python trace_window.py --limit 90 test_timeline_settings_ui || true
+          python trace_window.py --limit 90 test_timeline_settings_ui || true
       - name: All tests
         shell: bash
         run: eval "$RUN python run_tests.py"
@@ -82,16 +91,18 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          trap { "::error title=trial package Windows::$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"; exit 1 }
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
           if (-not (Test-Path -LiteralPath $compiler)) { choco install innosetup --yes --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
           & $compiler /DTrialEdition 'packaging\windows.iss'
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE) { throw "Inno Setup ended with $LASTEXITCODE" }
           $target = Join-Path $env:RUNNER_TEMP 'Pulse Trial Test'
           $install = Start-Process -FilePath (Resolve-Path 'installers\PulseLightingPro-Trial7-Windows-x64.exe').Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
-          if ($install.ExitCode) { exit $install.ExitCode }
+          if ($install.ExitCode) { throw "The installer ended with $($install.ExitCode)" }
           $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -WorkingDirectory $target -PassThru
           if (-not $app.WaitForExit(60000)) { $app.Kill(); throw 'The installed trial did not finish its start-up test' }
-          if ($app.ExitCode) { exit $app.ExitCode }
+          if ($app.ExitCode) { throw "The start-up test ended with $($app.ExitCode)" }
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'PulseLightingPro')) { throw 'The trial wrote into the settings of the installed console' }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'PulseLightingPro-Trial7'))) { throw 'The trial has no settings folder of its own' }
           Get-ChildItem installers -File | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Tee-Object -FilePath installers/SHA256SUMS-Windows.txt

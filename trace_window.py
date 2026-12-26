@@ -1,0 +1,101 @@
+"""What kept the window busy: runs tests and names the work behind every long wait of the live output.
+
+    python trace_window.py [--times N] [--limit SECONDS] test_module[.Class.test] ...
+
+The output gets its values from the window's own thread. While the window lays itself out, no new values are made, and after 2 seconds
+without any the watchdog darkens the rig. This says which callbacks ran meanwhile. A test that does not end within the limit is
+stopped with the same report. Pretended interfaces only, as in the tests themselves."""
+import argparse
+import collections
+import os
+import sys
+import threading
+import time
+import tkinter as tk
+import traceback
+import unittest
+
+GAP = .15           # seconds between two sets of values that are worth a line
+
+
+def name_of(func):
+    func = getattr(func, "__func__", func)
+    code = getattr(func, "__code__", None)
+    if code is not None and code.co_name == "callit":                  # Tk's own wrapper of after()
+        for cell in func.__closure__ or ():
+            if callable(cell.cell_contents):
+                return "after " + name_of(cell.cell_contents)
+    return f"{getattr(func, '__qualname__', func)}:{code.co_firstlineno if code else ''}"
+
+
+def summary(calls, lines=8):
+    spent, count = collections.Counter(), collections.Counter()
+    for _at, seconds, name in calls:
+        spent[name] += seconds
+        count[name] += 1
+    return [f"  {round(s * 1000)} ms in {count[n]} x {n}" for n, s in spent.most_common(lines)]
+
+
+def main():
+    ask = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ask.add_argument("--times", type=int, default=1)
+    ask.add_argument("--limit", type=float, default=120)
+    ask.add_argument("tests", nargs="+")
+    options = ask.parse_args()
+    import quick_output
+    calls, recent, gaps, last, began = [], collections.deque(maxlen=4000), [], [None], [time.monotonic()]
+    call, tick, start = tk.CallWrapper.__call__, quick_output.LiveOutput._tick, quick_output.LiveOutput.start
+
+    def timed(self, *args):
+        at = time.perf_counter()
+        try:
+            return call(self, *args)
+        finally:
+            entry = at, time.perf_counter() - at, name_of(self.func)
+            calls.append(entry)
+            recent.append(entry)
+
+    def beat(self):
+        now = time.perf_counter()
+        if last[0] and now - last[0] > GAP:
+            gaps.append((now - last[0], list(calls)))
+        last[0] = now
+        calls.clear()
+        return tick(self)
+
+    def begin(self, *args, **more):
+        last[0] = None
+        return start(self, *args, **more)
+    tk.CallWrapper.__call__, quick_output.LiveOutput._tick, quick_output.LiveOutput.start = timed, beat, begin
+    window = threading.main_thread().ident
+
+    def say(lines, kind="notice"):
+        print("\n".join(lines), flush=True)
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::{kind} title=window on {sys.platform}::" + "%0A".join(x.replace("%", "%25") for x in lines)[:3800], flush=True)
+
+    def guard():
+        while True:
+            time.sleep(1)
+            if time.monotonic() - began[0] > options.limit:
+                since = time.perf_counter() - 5
+                stack = traceback.format_stack(sys._current_frames()[window])[-7:]
+                say([f"no end after {options.limit:.0f} s; the last five seconds:"] + summary([c for c in list(recent) if c[0] > since], 14)
+                    + [x.strip().replace("\n", " | ") for x in stack], "error")
+                os._exit(3)
+    threading.Thread(target=guard, daemon=True).start()
+    fine = True
+    for number in range(options.times):
+        began[0] = time.monotonic()
+        result = unittest.main(module=None, argv=["trace_window"] + options.tests, exit=False).result
+        fine = fine and result.wasSuccessful()
+        words = [f"round {number + 1}: {result.testsRun} tests in {time.monotonic() - began[0]:.0f} s, {len(result.failures) + len(result.errors)} failed, {len(gaps)} waits over {GAP * 1000:.0f} ms"]
+        for seconds, during in sorted(gaps, key=lambda g: -g[0])[:3]:
+            words += [f"wait of {seconds * 1000:.0f} ms, {len(during)} callbacks"] + summary(during)
+        say(words)
+        gaps.clear()
+    return 0 if fine else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
