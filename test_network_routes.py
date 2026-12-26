@@ -158,16 +158,18 @@ class Together(unittest.TestCase):
         self.addCleanup(ears.close)
         out = self.output()
         lit = {u: bytes([200]) + bytes(511) for u in (1, 2, 3, 4)}
-        end = time.monotonic() + 1.3
-        while time.monotonic() < end:
+        began, sent = time.monotonic(), 0
+        while time.monotonic() - began < 1.3:
             out._emit(lit)
+            sent += 1
             time.sleep(.02)
+        pace = sent / (time.monotonic() - began)               # what this computer managed, however slow it is
         rows = {r["universes"]: r for r in out.reports()}
         self.assertEqual(list(rows), [(1,), (2,), (3,), (4,)])
         for universe, octets in ((1, 518), (2, 530), (3, 638), (4, 638)):
             row = rows[universe,]
             self.assertEqual((row["state"], row["errors"], row["waited"]), ("Sending", 0, 0))
-            self.assertGreater(row["frames_a_second"], 20)
+            self.assertAlmostEqual(row["frames_a_second"], pace, delta=pace * .35)
             self.assertAlmostEqual(row["kilobits_a_second"], row["frames_a_second"] * octets * 8 / 1000, delta=octets * 8 / 1000 * 2 + 1)
         self.assertIn("multicast", rows[3,]["title"])
         self.assertIn("priority 50", rows[4,]["title"])
