@@ -61,6 +61,26 @@ def _rows(content):
     return found
 
 
+def _wrap_flow_rows(content, available):
+    """Rows made with flow() wrap when they get less room than they ask for. On a page that scrolls sideways they get all of it, so
+    they never learn that the window is narrower (Timeline at 700 pixels): here they are told. True when one of them wrapped."""
+    changed, stack = False, [content]
+    while stack:
+        widget = stack.pop()
+        try:
+            stack.extend(widget.winfo_children())
+            layout = getattr(widget, "_fluid_layout", None)
+            if layout is None or hasattr(widget, "_fluid_pack") or not widget.winfo_ismapped():
+                continue
+            room = available - 2 * max(0, widget.winfo_rootx() - content.winfo_rootx())
+            if 100 < room < widget.winfo_reqwidth():
+                layout(room)
+                changed = changed or hasattr(widget, "_fluid_pack")
+        except tk.TclError:
+            continue
+    return changed
+
+
 def _strips(content):
     """Frames whose gridded children form one row (cue cards, tiles)."""
     found, stack = [], [content]
@@ -97,6 +117,8 @@ def _free_columns(grid, used, total):
             grid.columnconfigure(index, weight=0, uniform="", minsize=0)
         elif index in saved:
             grid.columnconfigure(index, **saved[index])
+    if any(int(o["weight"]) for o in saved.values()) and not any(int(saved[i]["weight"]) for i in range(used) if i in saved):
+        grid.columnconfigure(used - 1, weight=1)        # the column that filled the page is one of the emptied ones
 
 
 def _restore_columns(grid):
@@ -348,6 +370,8 @@ def fit_width(content, available, rounds=24):
     content._fluid_more = False
     try:
         if _width(content) > available and _relax_widths(content):
+            changed = True
+        if _width(content) > available and _wrap_flow_rows(content, available):
             changed = True
     except tk.TclError:
         return False
@@ -658,7 +682,7 @@ def flow(row, shown=None):
             state["watched"].add(child)
             child.bind("<Configure>", later, add="+")
     row.bind("<Configure>", fit, add="+")
-    row._fluid_refit = later
+    row._fluid_refit, row._fluid_layout = later, layout
     watch()
     return row
 

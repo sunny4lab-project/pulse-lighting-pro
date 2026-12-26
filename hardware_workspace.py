@@ -374,17 +374,17 @@ def build_hardware_manager(page, app, *, manager=None):
     hint.pack(anchor="w", pady=(8, 0))
 
     # What each line does while output is on: every interface and node by itself.
-    line_table = ttk.Treeview(routes_tab, columns=("state", "rate", "traffic", "frames", "errors", "waited", "time", "last"), show="tree headings", height=5, selectmode="none", style="Hw.Treeview")
-    for key, label, width in (("#0", "Line", 210), ("state", "State", 90), ("rate", "Frames/s", 70), ("traffic", "Packets/s · kbit/s", 130), ("frames", "Frames", 80), ("errors", "Errors", 60), ("waited", "Queue full", 80), ("time", "Hand-over, usual / most", 160), ("last", "Last error", 200)):
+    line_table = ttk.Treeview(routes_tab, columns=("state", "rate", "traffic", "errors", "waited", "time", "last"), show="tree headings", height=5, selectmode="none", style="Hw.Treeview")
+    for key, label, width in (("#0", "Line", 150), ("state", "State", 74), ("rate", "Frames/s", 60), ("traffic", "Packets/s · kbit/s", 112), ("errors", "Errors", 46), ("waited", "Queue full", 64), ("time", "Hand-over, ms", 80), ("last", "Last error", 70)):
         line_table.heading(key, text=label, anchor="w")
-        line_table.column(key, width=width, anchor="w", stretch=key == "last")
+        line_table.column(key, width=width, minwidth=40, anchor="w", stretch=key in ("#0", "last"))
     line_table.pack(fill="x", pady=(10, 0))
     line_rows = {}
 
     def show_line_table(reports):
         keep = []
         for number, r in enumerate(reports):
-            values = (r["state"], f"{r['frames_a_second']:.1f}", f"{r['packets_a_second']:,} · {r['kilobits_a_second']:,}", f"{r['frames']:,}", r["errors"], r["waited"], f"{r['usual_ms']:.1f} / {r['slowest_ms']:.1f} ms",
+            values = (r["state"], f"{r['frames_a_second']:.1f}", f"{r['packets_a_second']:,} · {r['kilobits_a_second']:,}", r["errors"], r["waited"], f"{r['usual_ms']:.1f} / {r['slowest_ms']:.1f}",
                       f"{time.strftime('%H:%M:%S', time.localtime(r['last_error_at']))}  {r['last_error']}" if r["last_error_at"] else "—")
             name = str(number)
             keep.append(name)
@@ -502,10 +502,10 @@ def build_hardware_manager(page, app, *, manager=None):
     routing.pack(fill="both", expand=True, before=config)
     route_table = ttk.Treeview(routing, columns=("fixtures", "interface", "driver", "port", "state"),
                                show="headings", height=5, style="Hw.Treeview")
-    for key, label, width in (("fixtures", "Universe · fixtures", 120), ("interface", "Interface", 200),
-                              ("driver", "Driver", 130), ("port", "Port", 70), ("state", "Route", 300)):
+    for key, label, width in (("fixtures", "Universe · fixtures", 110), ("interface", "Interface", 130),
+                              ("driver", "Driver", 90), ("port", "Port", 50), ("state", "Route", 180)):
         route_table.heading(key, text=label)
-        route_table.column(key, width=width, anchor="w")
+        route_table.column(key, width=width, minwidth=40, anchor="w", stretch=key in ("interface", "state"))
     route_table.tag_configure("ready", foreground=GOOD)
     route_table.tag_configure("problem", foreground=WARN)
     route_table.pack(fill="both", expand=True)
@@ -792,7 +792,7 @@ def build_hardware_manager(page, app, *, manager=None):
             elif universe in problems:
                 state, tag = problems[universe], "problem"
             else:
-                state, tag = "No interface or network node assigned", "problem"
+                state, tag = "No interface assigned", "problem"
             route_table.insert("", "end", values=(f"U{universe:02} · {patched.get(universe, 0)}",
                                                    device.title if device else "—",
                                                    assignments[universe].driver if universe in assignments else "—",
@@ -1058,6 +1058,7 @@ def build_hardware_manager(page, app, *, manager=None):
             list_card.grid_configure(row=0, column=0, columnspan=2, padx=0, pady=(0, gap), sticky="nsew")
             inspector_card.grid_configure(row=1, column=0, columnspan=2, padx=0, pady=0, sticky="nsew")
             middle.columnconfigure(0, weight=1, minsize=0)
+            middle.columnconfigure(1, weight=0)                  # empty now: it took half of the page
         middle.pack_configure(pady=(0, gap))
         list_head.pack_configure(pady=(0, px(20)))
         node_menu.pack_configure(pady=(px(12), 0), ipady=px(4))

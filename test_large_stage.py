@@ -173,13 +173,16 @@ class LargeStageTests(unittest.TestCase):
         app, large = self.app, self.large()
         app.stage_detail.set("Automatic")
         start = large.level
+        large._learn(.9)                                                 # the first picture of a rig also builds things: it does not count
+        large._learn(.9)
+        self.assertEqual((large.level, large.took), (start, 0.0))
         for _ in range(20):
             large._learn(.060)
         self.assertEqual(large.level, 0)
         for _ in range(39):
             large._learn(.002)
         self.assertEqual(large.level, 0)
-        for _ in range(200):
+        for _ in range(300):
             large._learn(.002)
         self.assertEqual(large.level, len(large_stage.LEVELS) - 1)
         self.assertGreater(start, 0)

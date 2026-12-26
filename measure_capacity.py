@@ -67,10 +67,17 @@ def receive(ports, pipe):
             pipe.send("done")
         elif word == "report":
             by_sender = {}
-            for (sender, *_universe), number in list(counts.items()):
-                by_sender[sender] = by_sender.get(sender, 0) + number
-            ours = max(by_sender, key=by_sender.get, default=None)
-            pipe.send(({k[1:]: n for k, n in counts.items() if k[0] == ours}, missing.get(ours, 0), sum(by_sender.values()) - by_sender.get(ours, 0)))
+            for (sender, *key), number in list(counts.items()):
+                by_sender.setdefault(sender, {})[tuple(key)] = number
+            # Every line of the output has a socket, and so a sender, of its own. A second sender for a universe is another program.
+            ours, foreign, lost = {}, 0, 0
+            for sender in sorted(by_sender, key=lambda s: -sum(by_sender[s].values())):
+                if by_sender[sender].keys() & ours.keys():
+                    foreign += sum(by_sender[sender].values())
+                    continue
+                ours.update(by_sender[sender])
+                lost += missing.get(sender, 0)
+            pipe.send((ours, lost, foreign))
         else:
             stop.set()
             return

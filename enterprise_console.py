@@ -2003,6 +2003,7 @@ class EnterpriseConsole(FullStudio):
         gpu=self.gpu_renderer() if view=="3D" else None
         count=len(self.patch.fixtures)
         if view=="3D" and large_stage.wanted(self,count):
+            if gpu is not None and gpu.software: gpu=None      # drawn by the processor it would hold up the DMX output: the plain picture
             large=self.large_stages.get(c)
             if large is None:
                 large=self.large_stages[c]=large_stage.LargeStage(self)

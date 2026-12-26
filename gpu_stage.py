@@ -352,6 +352,35 @@ def create_context(in_console=True):
     return moderngl.create_standalone_context(require=330)
 
 
+def _finish():
+    """The driver's glFinish, called so that Python's lock is free meanwhile (ctypes gives it away, moderngl does not)."""
+    import ctypes
+    import ctypes.util
+    import sys
+    try:
+        if sys.platform == "win32":
+            found = ctypes.WinDLL("opengl32").glFinish
+        elif sys.platform == "darwin":
+            found = ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL").glFinish
+        else:
+            found = ctypes.CDLL(ctypes.util.find_library("OpenGL") or ctypes.util.find_library("GL") or "libGL.so.1").glFinish
+        found.argtypes, found.restype = (), None
+        return found
+    except (OSError, AttributeError):
+        return lambda: None
+
+
+_wait = None
+
+
+def wait_for_card():
+    """Until the picture is drawn. Reading it back would wait as well, but with the lock that the DMX output needs for every frame."""
+    global _wait
+    if _wait is None:
+        _wait = _finish()
+    _wait()
+
+
 class GpuStage:
     """One OpenGL context, reused for every stage canvas."""
 
@@ -489,6 +518,7 @@ class GpuStage:
             ctx.disable(moderngl.BLEND)
 
         ctx.copy_framebuffer(resolved, msaa)
+        wait_for_card()
         pixels = np.frombuffer(resolved.read(components=3, alignment=1), dtype=np.uint8)
         pixels = pixels.reshape(height, width, 3)[::-1]
         return b"P6 %d %d 255\n" % (width, height) + pixels.tobytes()

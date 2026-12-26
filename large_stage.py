@@ -38,7 +38,7 @@ class Detail:
 
 
 LEVELS = (Detail("Lowest", .34, 0, 1e9), Detail("Low", .5, 8, 14), Detail("Medium", .75, 24, 7), Detail("High", 1.0, 64, 4))
-SLOW, FAST = .024, .009                     # seconds one picture may take before Automatic goes down, and below which it goes up again
+SLOW, FAST = .024, .013                     # seconds one picture may take before Automatic goes down, and below which it goes up again
 
 
 @dataclass
@@ -63,6 +63,7 @@ class LargeStage:
         self.key = self.kept = None
         self.next_look = 0.0
         self.level, self.took, self.calm = 2, 0.0, 0        # Automatic starts in the middle
+        self.skip = 2                                       # pictures that say nothing about the next ones: the first of a rig or of a detail
         self.screen = None                                  # (x, y) of every light on the canvas, for clicks
         self.camera = None
         self.arranged = 0
@@ -136,7 +137,7 @@ class LargeStage:
             if last is None or z != last[0] or y - last[1] >= 1:
                 self.rig += [(low, y, z), (high, y, z)]
                 last = z, y
-        self.arranged += 1
+        self.arranged, self.skip = self.arranged + 1, 2
         self.static = "large", id(self), self.arranged
         self._picked = None, np.empty(0, np.int64)
 
@@ -333,14 +334,17 @@ class LargeStage:
 
     def _learn(self, took):
         """Automatic: sharper when there is room, plainer when a picture takes too long. Slow to change, so it does not flicker."""
+        if self.skip:
+            self.skip -= 1
+            return
         self.took = took if not self.took else self.took + (took - self.took) * .3
         if self.app.stage_detail.get() != "Automatic":
             return
         self.calm = self.calm + 1 if self.took < FAST else 0
         if self.took > SLOW and self.level > 0:
-            self.level, self.took, self.calm = self.level - 1, 0.0, 0
+            self.level, self.took, self.calm, self.skip = self.level - 1, 0.0, 0, 2
         elif self.calm > 40 and self.level < len(LEVELS) - 1:
-            self.level, self.took, self.calm = self.level + 1, 0.0, 0
+            self.level, self.took, self.calm, self.skip = self.level + 1, 0.0, 0, 2
 
     def pause(self):
         """Seconds until the next picture may begin: this one took a fifth of the time at the most while output is on."""

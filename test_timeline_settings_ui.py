@@ -76,14 +76,15 @@ class PageTests(unittest.TestCase):
         self.addCleanup(self.root.withdraw)
         self.root.geometry(size + "+0+0")
         self.app.select_workspace(page)
-        # The window system answers a new size when it can. On GitHub's Linux 40 rounds were over before it did, and the
-        # page of the size before was judged: go on when the window has the size asked for.
-        wanted, end = int(size.split("x")[0]), time.monotonic() + 3
-        while self.root.winfo_width() != wanted and time.monotonic() < end:
+        # The window system answers a new size when it can, and the page fits itself 40 ms after that. On GitHub's Linux 40 quick
+        # rounds were over before either: go on when the window has its size and the page has been at rest for a quarter of a second.
+        wanted, end, rest, seen = int(size.split("x")[0]), time.monotonic() + 5, time.monotonic(), None
+        while time.monotonic() < end and (self.root.winfo_width() != wanted or time.monotonic() - rest < .25):
             self.root.update()
+            now = self.root.winfo_width(), self.app.timeline_workspace.loop_button.master.winfo_reqwidth()
+            if now != seen:
+                seen, rest = now, time.monotonic()
             time.sleep(.005)
-        for _ in range(40):
-            self.root.update()
         from run_tests import needs_screen
         needs_screen(self, self.root, size)
 
@@ -200,6 +201,14 @@ class PageTests(unittest.TestCase):
             colour = (ttk.Style(line).lookup(line.cget("style") or "TFrame", "background")
                       if isinstance(line, ttk.Frame) else str(line.cget("background")))
             self.assertEqual(colour, ds.SYSTEM.theme.panel)
+
+    def test_a_narrow_window_wraps_the_row_and_a_wide_one_puts_it_back(self):
+        row = self.app.timeline_workspace.loop_button.master
+        for size, wrapped in (("1536x1024", False), ("700x700", True), ("1536x1024", False), ("700x700", True)):
+            self.show("Timeline", size)
+            self.assertEqual(hasattr(row, "_fluid_pack"), wrapped, size)
+            if wrapped:
+                self.assertLess(row.winfo_reqwidth(), 700)
 
     def test_sidebar_choice_follows_the_sidebar(self):
         def boxes(widget):
