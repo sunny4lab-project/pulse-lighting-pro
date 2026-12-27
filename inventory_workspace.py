@@ -55,9 +55,9 @@ class Facts:
         held = list(patch.fixtures.values())
         if self.entries is not None and self.held == held:          # the same objects compare at once
             return False
-        from fixture_catalog import load_catalog
         from profile_manager import in_use
-        self.held, self.entries = held, load_catalog(include_library=False)[0]
+        from show_profiles import catalog_for
+        self.held, self.entries = held, catalog_for(patch)
         self.profiles, self.unknown, self.words = {}, set(), {}
         for use in in_use(patch, self.entries):
             title = use.title if use.known or use.names[0] in patch.rdm_fixtures else describe(use.channels)

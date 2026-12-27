@@ -190,7 +190,7 @@ class ImporterEvidenceTests(unittest.TestCase):
                           (0, "documented"), (None, "missing"), (0, "unverified"), (None, "missing")])
         self.assertIn("0–99 carry no documented command", rows[3]["evidence"])     # never "Lamp off"
         self.assertIn("Open (no gobo)", rows[4]["evidence"])
-        self.assertIn("Lightkey mode 1", " ".join(label for *_r, label in profile["ranges"]["8"]))
+        self.assertEqual([label for *_r, label in profile["ranges"]["8"]], ["Shutter open", "ShutterStrobe (Lightkey mode 2)"])
 
     @staticmethod
     def lightkey_patch_params(objects):

@@ -262,6 +262,10 @@ def profile_for(fixture, records=None, catalog=None):
     if len(matches) == 1:
         profile = matches[0].profile
         return profile, f"your profile {profile.get('manufacturer', '')} {profile.get('model', '')}".strip()
+    for entry in catalog or []:                  # no single answer of your own: the copy that came with the show
+        if getattr(entry, "origin", "") == "show" and entry.profile.get("channels") == fixture.channels \
+                and entry.profile.get("footprint") == fixture.footprint:
+            return entry.profile, f"the show's profile {entry.profile.get('manufacturer', '')} {entry.profile.get('model', '')}".strip()
     return None, ""
 
 

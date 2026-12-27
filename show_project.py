@@ -98,6 +98,10 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     rdm=encode_records(patch)
     if rdm:
         data["rdm_fixtures"]=rdm
+    import show_profiles
+    profiles=show_profiles.encode(patch)
+    if profiles:                                             # older versions read past them
+        data[show_profiles.KEY]=profiles
     data["positions"]=validate_positions(positions or {},patch)
     stage_dimensions = dimensions(*stage_dimensions)
     data["stage"] = {"dimensions": stage_dimensions,
@@ -235,6 +239,9 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
     if "rdm_fixtures" in data:
         from rdm_import import decode_records
         patch.rdm_fixtures=decode_records(data["rdm_fixtures"],patch)
+    if "light_profiles" in data:
+        import show_profiles
+        patch.show_profiles=show_profiles.decode(data["light_profiles"])
     positions=validate_positions(data.get("positions",{}),patch)
     stage = data.get("stage", {})
     dims = dimensions(*stage.get("dimensions", DEFAULT_DIMENSIONS))

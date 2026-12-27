@@ -24,6 +24,7 @@ class Patch:
         self.dynamic_cues = {}
         self.show_favorites = {}
         self.rdm_fixtures = {}       # name -> RDM import record and channel mapping confirmation
+        self.show_profiles = []      # the profiles that came with the show file (show_profiles.py)
 
     def add(self, fixture):
         self.add_many([fixture])

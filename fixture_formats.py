@@ -725,6 +725,9 @@ def _lightkey_meaning(class_name, values, name):
         return "Open (no gobo)"
     if class_name == "LXLampCapability" and "on" in values:
         return "Lamp on" if values["on"] is True or values["on"] == 1 else "Lamp off"
+    if class_name == "LXShutterStrobeCapability" and values.get("mode") in (0, 1):
+        # Lightkey's own profile window names these two (Pro Wash Plus: mode 1 is "Shutter Open"); the other codes are strobes.
+        return "Shutter open" if values["mode"] else "Shutter closed"
     codes = ", ".join(f"{key} {values[key]}" for key in ("mode", "type") if type(values.get(key)) is int)
     return f"{name} (Lightkey {codes})" if codes else name
 

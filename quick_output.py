@@ -317,12 +317,8 @@ class LiveOutput:
 
     def _sources(self):
         from rdm_import import rdm_records
-        try:
-            from fixture_catalog import load_catalog
-            catalog, _problems = load_catalog(include_library=False)
-        except (OSError, ValueError, ImportError):
-            catalog = []
-        return rdm_records(self.app.patch), catalog
+        from show_profiles import catalog_for
+        return rdm_records(self.app.patch), catalog_for(self.app.patch)
 
     def build(self):
         """The configuration to use: the remembered reviewed one while it matches, else automatic."""

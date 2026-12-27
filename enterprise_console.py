@@ -546,6 +546,8 @@ class EnterpriseConsole(FullStudio):
                                     "again for five minutes.",step_up=True)
             elif operators.enabled and not operators.signed_in:
                 self.sign_in(reason="Sign in to continue. Blackout and Output OFF work without signing in.")
+            elif not operators.enabled:
+                self.sign_in()                                         # the first account, then try again
             else:
                 messagebox.showerror("Operator permission",
                                      "This account is not permitted to perform this action.",parent=self.r)
@@ -557,9 +559,8 @@ class EnterpriseConsole(FullStudio):
         for a restricted change instead of switching the signed-in operator."""
         import sqlite3
         if not self.operators.enabled:
-            messagebox.showerror("Operator accounts","No operator accounts exist yet. Create the first "
-                                 "Administrator in Hardware > Local operator accounts.",parent=self.r)
-            return None
+            from operator_form import open_create_account
+            return open_create_account(self,on_success).window         # nobody can sign in yet: make the first account here
         existing=getattr(self,"sign_in_window",None)
         if existing is not None:
             try:
@@ -634,44 +635,8 @@ class EnterpriseConsole(FullStudio):
         except AttributeError:
             pass
     def operator_accounts(self):
-        import sqlite3
-        choice=simpledialog.askstring("Operator accounts",
-            "Enter sign in, lock, or add user." if self.operators.enabled else
-            "Enter add user to create the first Administrator.",parent=self.r)
-        if not choice:
-            return
-        choice=choice.strip().casefold()
-        if choice=="lock":
-            self.lock_console()
-            return
-        if choice not in ("sign in","add user"):
-            return
-        if choice=="add user" and self.operators.enabled and not self.command_allowed("users"):
-            return
-        name=simpledialog.askstring("Operator accounts","User name",parent=self.r)
-        if not name:
-            return
-        password=simpledialog.askstring("Operator accounts","Password",show="*",parent=self.r)
-        if password is None:
-            return
-        try:
-            if choice=="sign in":
-                if not self.operators.login(name,password):
-                    raise ValueError("Sign-in failed. Wait briefly before retrying.")
-            else:
-                role="Administrator"
-                if self.operators.enabled:
-                    assigned=simpledialog.askstring("Operator accounts",", ".join(ROLE_PERMISSIONS),parent=self.r)
-                    if assigned is None:
-                        return
-                    role=assigned.strip().title()
-                confirmation=simpledialog.askstring("Operator accounts","Confirm password",show="*",parent=self.r)
-                if confirmation!=password:
-                    raise ValueError("Passwords did not match")
-                self.operators.add(name,password,role)
-                messagebox.showinfo("Operator accounts","Account created. Use sign in to switch users.",parent=self.r)
-        except (ValueError,OSError,sqlite3.Error) as exc:
-            messagebox.showerror("Operator accounts",str(exc),parent=self.r)
+        from operator_form import open_accounts
+        return open_accounts(self)
     def output_caption(self):
         if getattr(self, "installation_fault", None):
             return "COMMUNICATION FAULT"

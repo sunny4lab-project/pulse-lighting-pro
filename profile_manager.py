@@ -31,7 +31,7 @@ def in_use(patch, entries=()):
     channels: it is given as "like ...", never as the light's name."""
     kinds, titles = {}, {}
     for e in entries:
-        mine = getattr(e, "origin", "yours") == "yours"
+        mine = getattr(e, "origin", "yours") in ("yours", "show")
         titles.setdefault((e.footprint, frozenset(e.profile["channels"].items())), e.title if mine else f"{e.footprint} channels, like {e.title}")
     for name, f in patch.fixtures.items():
         kinds.setdefault((f.footprint, frozenset(f.channels.items())), []).append(name)

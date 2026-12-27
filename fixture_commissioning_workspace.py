@@ -32,9 +32,9 @@ def output_mode(app):
 
 def protected_slots(app, fixture):
     try:
-        from fixture_catalog import load_catalog
         from safe_frame import profile_for
-        catalog, _problems = load_catalog(include_library=False)
+        from show_profiles import catalog_for
+        catalog = catalog_for(app.patch)
     except Exception:          # the catalog is optional evidence; the review itself is enforced
         catalog = []
     try:

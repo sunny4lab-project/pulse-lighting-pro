@@ -41,11 +41,8 @@ def configure_installation(parent, patch, hardware=None):
                          "Review RDM channel mapping):\n" + "\n".join(unconfirmed[:8]))
     from rdm_import import rdm_records
     records = rdm_records(patch)
-    try:
-        from fixture_catalog import load_catalog
-        catalog, _problems = load_catalog(include_library=False)     # your profiles and examples
-    except (OSError, ValueError, ImportError):
-        catalog = []
+    from show_profiles import catalog_for
+    catalog = catalog_for(patch)                         # your profiles and examples, then the show's own
 
     def layout(fixture):
         """Fixtures sharing a layout (and, for RDM imports, a profile) can share one review."""
