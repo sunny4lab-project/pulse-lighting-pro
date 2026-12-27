@@ -8,7 +8,7 @@
 # PREVIEW=1 makes a separate "Pulse Lighting Pro Preview" app instead: its own name, bundle identifier and settings
 # folder, so it installs beside the console and leaves it alone. GUARD=<command> runs the self-tests through it.
 # STUDIO=1 makes the Phase 6 trial app "Pulse Stage Studio" the same way, with the picture engine and the AI connections.
-# ENGINE=1 makes the Phase 7 trial app "Pulse Lighting Pro Trial 7" the same way, with the 3D stage for large rigs and Stage Studio.
+# ENGINE=1 makes the Phase 8 trial app "Pulse Lighting Pro Trial 8" the same way, with the 3D stage for large rigs and Stage Studio.
 # UNIVERSAL=1 builds one app for Apple Silicon and Intel. DMG=<file name> names the installer; QUICK=1 skips the timing test.
 set -euo pipefail
 name=PulseLightingPro; identifier=com.sunny4lab.pulselightingpro; volume="Pulse Lighting Pro"; extra=()
@@ -23,8 +23,8 @@ if [ -n "${STUDIO:-}" ]; then
   name="Pulse Stage Studio"; identifier=com.sunny4lab.pulselightingpro.studio; volume=$name; hook=packaging/preview_settings.py
   dmg=installers/PulseStageStudio-macOS-TRIAL.dmg
   if [ -n "${ENGINE:-}" ]; then
-    name="Pulse Lighting Pro Trial 7"; identifier=com.sunny4lab.pulselightingpro.trial7; volume=$name; hook=packaging/trial_settings.py
-    dmg=installers/PulseLightingPro-Trial7-macOS-arm64.dmg
+    name="Pulse Lighting Pro Trial 8"; identifier=com.sunny4lab.pulselightingpro.trial8; volume=$name; hook=packaging/trial_settings.py
+    dmg=installers/PulseLightingPro-Trial8-macOS.dmg
   fi
   extra=(--runtime-hook "$hook" --hidden-import studio_worker --hidden-import stage_render
          --hidden-import fixture_finder --hidden-import studio_ai --hidden-import Vision
