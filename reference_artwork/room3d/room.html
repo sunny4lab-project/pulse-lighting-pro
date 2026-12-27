@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pulse 3D room</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#07090d;color:#e8edf4;font:14px/1.4 -apple-system,"Segoe UI",Ubuntu,sans-serif;overflow:hidden}
+canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}[hidden]{display:none!important}
+.set{display:flex;gap:4px;padding:4px;background:#111722e6;border:1px solid #263041;border-radius:10px;flex-wrap:wrap}
+button{font:inherit;color:#c5cfdd;background:none;border:0;border-radius:7px;padding:8px 13px;min-height:38px;cursor:pointer}
+button:hover{background:#1c2636}button[aria-pressed=true]{background:#17d3e6;color:#04161a;font-weight:600}button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+#note{position:fixed;left:16px;top:16px;max-width:min(420px,calc(100% - 32px));background:#111722d9;border:1px solid #263041;border-radius:10px;padding:10px 14px}
+#title{display:block;font-size:15px;font-weight:600}#note span{display:block;color:#a9b5c6}#about{color:#f5b84b!important}
+#side{position:fixed;right:16px;top:16px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:60%}
+#cams{position:fixed;right:16px;bottom:16px}
+#say{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#111722;border:1px solid #38475e;border-radius:10px;padding:10px 16px;max-width:80%}
+#wait{position:fixed;inset:0;display:grid;place-content:center;color:#a9b5c6}
+.tag{position:fixed;left:0;top:0;padding:2px 8px;border-radius:6px;background:#0c121bdd;border:1px solid #38475e;font-size:12.5px;white-space:nowrap;pointer-events:none}
+</style></head><body><div id="wait">Waiting for Pulse…</div>
+<div id="note"><b id="title">Pulse 3D room</b><span id="state"></span><span id="about"></span></div><div id="tags" hidden></div>
+<div id="side"><div class="set" id="groups" role="group" aria-label="Select a group"></div><div class="set" id="tools" role="group" aria-label="Tools"></div><div class="set" id="targets" role="group" aria-label="Saved places" hidden></div></div>
+<div class="set" id="cams" role="group" aria-label="View"></div><div id="say" role="status" hidden></div>
+<script src="three.min.js"></script><script src="room.js"></script></body></html>

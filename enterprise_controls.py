@@ -72,15 +72,9 @@ class FixturePool(ttk.Frame):
         ttk.Button(bar, text="›", style="Compact.TButton", command=lambda:self.step(1)).pack(side="right")
         self.tiles = ttk.Frame(self)
         self.tiles.pack(fill="x")
-        self.tiles.bind("<Configure>",lambda _:self.resized(),add="+")
+        self.tiles.bind("<Configure>",lambda _:self.refresh(),add="+")
         for column in range(4):
             self.tiles.columnconfigure(column, weight=1, uniform="tile")
-
-    def resized(self):
-        if self.winfo_width() != getattr(self, "seen_width", None):      # the names may fit now, or no longer
-            self.seen_width = self.winfo_width()
-            self.signature = None
-        self.refresh()
 
     def group_width(self, columns):
         """Pixels for the words on a group button, 0 while the pane has no size yet."""
@@ -151,7 +145,10 @@ class FixturePool(ttk.Frame):
         app = self.app
         group = app.target.get()
         groups = tuple(app.groups.cget("values"))
-        if not self.signature or (groups, group, app.programmer_selected.get()) != self.signature[:3]:
+        key = (groups, group, app.programmer_selected.get(), self.winfo_width(), getattr(self, "group_page", 0))
+        if key != getattr(self, "group_key", None):
+            # The buttons ask for no width of their own (width=1) and take what the pane gives: they can never widen the pane, whose
+            # new width would then change the buttons again, for ever.
             for child in self.groups.winfo_children():
                 child.destroy()
             columns, places = self.group_places(groups)
@@ -163,11 +160,12 @@ class FixturePool(ttk.Frame):
                 self.groups.columnconfigure(column, weight=int(column < columns), uniform="group" if column < columns else "")
             for i, value in enumerate(shown):
                 style = "Active.Compact.TButton" if value == group and not app.programmer_selected.get() else "Compact.TButton"
-                button = ttk.Button(self.groups, text=self.fit_group(value, columns), style=style, command=lambda g=value:self.group(g))
+                button = ttk.Button(self.groups, text=self.fit_group(value, columns), width=1, style=style, command=lambda g=value:self.group(g))
                 button.grid(row=i//columns,column=i%columns,sticky="ew",padx=2,pady=2)
             if pages > 1:
-                more = ttk.Button(self.groups, text=f"More ({len(groups) - 1})", style="Compact.TButton", command=self.more_groups)
+                more = ttk.Button(self.groups, text=f"More ({len(groups) - 1})", width=1, style="Compact.TButton", command=self.more_groups)
                 more.grid(row=len(shown)//columns, column=len(shown)%columns, sticky="ew", padx=2, pady=2)
+            self.group_key = key[:4] + (self.group_page,)
         viewport=self.master.master
         size=32 if viewport.winfo_height()>=350 else 16
         group_filter="" if group=="All" else group

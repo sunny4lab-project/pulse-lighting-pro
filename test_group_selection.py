@@ -1,5 +1,6 @@
 """Choosing a group always selects it, whatever was picked before (Phase 8, fix 1). Simulated only."""
 import tempfile
+import time
 import tkinter as tk
 import unittest
 from tkinter import ttk
@@ -73,6 +74,20 @@ class GroupTests(unittest.TestCase):
         with mock.patch.object(pool, "group_width", return_value=90):
             text = pool.fit_group("Stage left upper catwalk side light 12", 1)
         self.assertTrue(text.startswith("Sta") and text.endswith("12") and "…" in text, text)
+
+    def test_the_buttons_come_to_rest_at_every_width(self):
+        """Buttons that widened their pane, which changed the buttons, froze the window (found by the whole test run)."""
+        pool = self.app.fixture_pool
+        built = []
+        with mock.patch.object(pool, "group_places", side_effect=lambda g, f=pool.group_places: built.append(1) or f(g)):
+            for width in (1440, 1024, 1180, 1366, 1920, 1440):
+                self.root.geometry(f"{width}x900")
+                before = len(built)
+                end = time.monotonic() + .4
+                while time.monotonic() < end:
+                    self.root.update_idletasks()
+                    self.root.dooneevent(2) if hasattr(self.root, "dooneevent") else self.root.tk.dooneevent(2)
+                self.assertLess(len(built) - before, 8, width)
 
     def test_fixtures_page_picker_selects_the_group(self):
         app = self.app

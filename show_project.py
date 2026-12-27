@@ -83,7 +83,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
               effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, service=None, backup=False,
-              studio=None, alive=None, pixel_looks=None):
+              studio=None, alive=None, pixel_looks=None, room_front=None):
     """``alive``: called again and again while a large show is written (the output's sign of life)."""
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
@@ -120,6 +120,8 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
         from position_presets import validate_targets
         data["stage"]["targets"] = {name: list(point) for name, point in
                                     validate_targets(stage_targets, stage_dimensions).items()}
+    if room_front and tuple(room_front) != (0.0, 0.0):        # the 3D room: seats in front of a raised stage; older versions read past it
+        data["stage"]["front"] = list(validate_front(room_front, stage_dimensions))
     if studio:
         import studio_layout
         if not studio_layout.is_empty(studio):          # Stage Studio marks and zones; older versions read past them
@@ -382,6 +384,19 @@ def validate_calibrations(calibrations, patch):
 def validate_optics(optics, patch):
     return {name: optical_profile(profile, patch.fixtures[name].channels) for name, profile in optics.items()
             if name in patch.fixtures}
+
+def validate_front(value, dims):
+    """(metres from the last row of seats' side to the front edge of the stage, height of the stage)."""
+    if (not isinstance(value, (list, tuple)) or len(value) != 2 or any(type(v) not in (int, float) or v != v for v in value)
+            or not 0 <= value[0] <= dims[1] or not 0 <= value[1] <= dims[2]):
+        raise ValueError("Invalid front edge of the stage")
+    return float(value[0]), float(value[1])
+
+
+def load_front(path):
+    stage = read_file(path).get("stage", {})
+    return validate_front(stage["front"], dimensions(*stage.get("dimensions", DEFAULT_DIMENSIONS))) if "front" in stage else (0.0, 0.0)
+
 
 def validate_positions(positions,patch):
     result={}

@@ -217,6 +217,7 @@ class EnterpriseConsole(FullStudio):
         self.gpu_images=weakref.WeakKeyDictionary()
         self.gpu_frames=weakref.WeakKeyDictionary()
         self.stage_views=[]
+        self.room_front=(0.0,0.0)      # where the stage begins in the room, and its height (room3d.py)
         self.pixel_looks={"looks":[],"cues":{}}      # pixel_looks.py: saved looks, and which cue begins which
         self.pixel_player=self.pixel_layer=None
         self.stage_layers={}           # fixture -> stage layer (Fixtures inspector); unset = "Main stage"
@@ -1175,7 +1176,8 @@ class EnterpriseConsole(FullStudio):
                   cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),
                   timeline_settings=dict(self.timeline_settings()),
                   service=getattr(self,"service_template",None),backup=backup,
-                  studio=getattr(self,"studio_layout",None),alive=self.output_alive,pixel_looks=self.pixel_looks)
+                  studio=getattr(self,"studio_layout",None),alive=self.output_alive,pixel_looks=self.pixel_looks,
+                  room_front=self.room_front)
     def output_alive(self):
         """Long work on this thread: the output keeps its last frame and is told that the program lives."""
         live=getattr(self,"live_output",None)
@@ -1288,9 +1290,12 @@ class EnterpriseConsole(FullStudio):
                 studio_data=studio_layout.load(path,dims,patch.fixtures)
                 import pixel_looks
                 looks=pixel_looks.load(path,patch.fixtures,cues)
+                from show_project import load_front
+                front=load_front(path)
                 pixel_looks.stop(self)
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
+                self.room_front=front
                 self.stage_views=views
                 self.stage_screen_image=screen_image
                 self.stage_targets=targets
@@ -1727,6 +1732,7 @@ class EnterpriseConsole(FullStudio):
         design=ttk.Button(toolbar,text="Stage design…",style="Compact.TButton",width=0,
                           command=lambda:self.select_workspace("Stage Design","Visualizer"))
         design.pack(side="right")
+        ttk.Button(toolbar,text="3D room",style="Compact.TButton",width=0,command=self.open_room).pack(side="right",padx=(0,6))
         self.stage_words=ttk.Label(camera_bar,style="Accent.TLabel")     # what the picture of a large rig shows (Visualizer only)
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
         caption.pack(side="left",padx=8)
@@ -1765,6 +1771,9 @@ class EnterpriseConsole(FullStudio):
         self.stage_view.trace_add("write",refresh)
         self.stage_grid.trace_add("write",refresh)
         refresh()
+    def open_room(self):
+        from room3d import open_room
+        return open_room(self)
     def update_zoom_label(self):
         label=getattr(self,"stage_zoom_label",None)
         if label is not None:
