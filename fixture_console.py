@@ -283,6 +283,23 @@ def build_fixture_console(page, app, open_patch):
                                         command=lambda n=name: (kind.set(n), refresh()))
     chip_buttons["All"].pack(side="left", padx=(0, 6))
     groups = tk.StringVar(page, value="All")
+    # One group: the list shows it and all its lights are selected, whatever was selected before.
+    group_row = ttk.Frame(library.body)
+    group_row.pack(fill="x", pady=(0, 6))
+    ttk.Label(group_row, text="Group", style="Muted.TLabel").pack(side="left", padx=(0, 6))
+    group_picker = ttk.Combobox(group_row, textvariable=groups, values=("All",), state="readonly", width=12)
+    group_picker.pack(side="left", fill="x", expand=True)
+
+    def choose_group(_event=None):
+        name, paging["page"] = groups.get(), 0
+        if name == "All":
+            refresh()
+        else:
+            kind.set("All")
+            query.set("")
+            app.set_selection([n for n in selection.patch_order(app.patch) if inside(app.patch.fixtures[n].group, name)])
+            refresh()
+    group_picker.bind("<<ComboboxSelected>>", choose_group)
 
     # -- Fixture preview -----------------------------------------------------------------------
     artwork_path = Path(__file__).parent / "reference_artwork" / "enterprise-moving-head.png"
@@ -794,6 +811,9 @@ def build_fixture_console(page, app, open_patch):
         available_groups = ("All", *(g for g in all_groups(all_fixtures.values()) if g != "All"))
         if tuple(entries["Group"].cget("values")) != available_groups[1:]:
             set_options(entries["Group"], values=available_groups[1:])
+            set_options(group_picker, values=available_groups)
+            if groups.get() not in available_groups:
+                groups.set("All")
         layer_names = tuple(sorted({MAIN_STAGE, *getattr(app, "stage_layers", {}).values()}))
         if tuple(entries["Layer"].cget("values")) != layer_names:
             set_options(entries["Layer"], values=layer_names)

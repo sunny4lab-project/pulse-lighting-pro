@@ -72,9 +72,36 @@ class FixturePool(ttk.Frame):
         ttk.Button(bar, text="›", style="Compact.TButton", command=lambda:self.step(1)).pack(side="right")
         self.tiles = ttk.Frame(self)
         self.tiles.pack(fill="x")
-        self.tiles.bind("<Configure>",lambda _:self.refresh(),add="+")
+        self.tiles.bind("<Configure>",lambda _:self.resized(),add="+")
         for column in range(4):
             self.tiles.columnconfigure(column, weight=1, uniform="tile")
+
+    def resized(self):
+        if self.winfo_width() != getattr(self, "seen_width", None):      # the names may fit now, or no longer
+            self.seen_width = self.winfo_width()
+            self.signature = None
+        self.refresh()
+
+    def group_width(self, columns):
+        """Pixels for the words on a group button, 0 while the pane has no size yet."""
+        width = self.winfo_width()
+        return max(0, width // columns - 4 - self._font(self, "Compact.TButton").measure("0000")) if width > 1 else 0
+
+    def group_places(self, groups):
+        """(columns, buttons at a time): two columns when every name fits in half the pane, else one."""
+        font, half = self._font(self, "Compact.TButton"), self.group_width(2)
+        return (2, 8) if not half or all(font.measure(name) <= half for name in groups) else (1, 7)
+
+    def fit_group(self, name, columns):
+        """The whole name; a longer one than the pane keeps its start and its end."""
+        room = self.group_width(columns)
+        font = self._font(self, "Compact.TButton")
+        if not room or font.measure(name) <= room:
+            return name
+        keep = len(name) - 1
+        while keep > 6 and font.measure(name[:keep - keep // 2] + "…" + name[-(keep // 2):]) > room:
+            keep -= 1
+        return name[:keep - keep // 2].rstrip() + "…" + name[-(keep // 2):].lstrip()
 
     def more_groups(self):
         self.group_page = getattr(self, "group_page", 0) + 1
@@ -127,18 +154,20 @@ class FixturePool(ttk.Frame):
         if not self.signature or (groups, group, app.programmer_selected.get()) != self.signature[:3]:
             for child in self.groups.winfo_children():
                 child.destroy()
-            # Six groups at a time; the sixth place turns the page when there are more.
-            rows = 6 if len(groups) <= 6 else 5
-            self.group_page = getattr(self, "group_page", 0) % max(1, -(-len(groups) // rows))
-            if rows == 5:
-                more = ttk.Button(self.groups, text=f"More ({len(groups) - 1})", style="Compact.TButton", command=self.more_groups)
-                more.grid(row=1, column=2, sticky="ew", padx=2, pady=2)
-            for i, value in enumerate(groups[self.group_page * rows:(self.group_page + 1) * rows]):
-                label = value
+            columns, places = self.group_places(groups)
+            pages = 1 if len(groups) <= places else -(-len(groups) // (places - 1))
+            rows = places if pages == 1 else places - 1       # the last place turns the page when there are more
+            self.group_page = getattr(self, "group_page", 0) % pages
+            shown = groups[self.group_page * rows:(self.group_page + 1) * rows]
+            for column in range(2):
+                self.groups.columnconfigure(column, weight=int(column < columns), uniform="group" if column < columns else "")
+            for i, value in enumerate(shown):
                 style = "Active.Compact.TButton" if value == group and not app.programmer_selected.get() else "Compact.TButton"
-                button = ttk.Button(self.groups, text=label[-12:] if " > " in label else label[:12], style=style, command=lambda g=value:self.group(g))
-                button.grid(row=i//3,column=i%3,sticky="ew",padx=2,pady=2)
-                self.groups.columnconfigure(i%3,weight=1,uniform="group")
+                button = ttk.Button(self.groups, text=self.fit_group(value, columns), style=style, command=lambda g=value:self.group(g))
+                button.grid(row=i//columns,column=i%columns,sticky="ew",padx=2,pady=2)
+            if pages > 1:
+                more = ttk.Button(self.groups, text=f"More ({len(groups) - 1})", style="Compact.TButton", command=self.more_groups)
+                more.grid(row=len(shown)//columns, column=len(shown)%columns, sticky="ew", padx=2, pady=2)
         viewport=self.master.master
         size=32 if viewport.winfo_height()>=350 else 16
         group_filter="" if group=="All" else group

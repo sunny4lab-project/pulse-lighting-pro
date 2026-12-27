@@ -166,6 +166,8 @@ class EnterpriseConsole(FullStudio):
         self.groups.pack(fill="x",pady=(0,4))
         self.fixture_pool=FixturePool(left,self)
         self.fixture_pool.pack(fill="x",pady=(2,5))
+        # Choosing in the list is the same as pressing the group's button: lights picked before are let go. (It did nothing then.)
+        self.groups.bind("<<ComboboxSelected>>",lambda _event:self.fixture_pool.group(self.target.get()))
         ttk.Label(left,text="Movement preview",style="Section.TLabel").pack(anchor="w",pady=(8,4))
         ttk.Combobox(left,textvariable=self.pattern,values=MOVEMENT_PATTERNS,state="readonly").pack(fill="x")
         for label,var,maximum in [("Rate",self.effect_rate,4),("Depth",self.effect_depth,127),("Spread",self.effect_spread,360)]:
