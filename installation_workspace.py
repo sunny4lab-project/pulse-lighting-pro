@@ -32,7 +32,7 @@ def open_installation(app):
         """Why the console will not configure or arm right now (it used to return silently)."""
         if not app.command_allowed("hardware",notify=False,audit=False):
             return ("Sign in as a Lighting Engineer or Administrator to configure physical output: Hardware → "
-                    "Local operator accounts (the first account created is the Administrator).")
+                    "Operator accounts (the first account created is the Administrator).")
         if getattr(app,"live_output_active",False):
             return "Live output is on. Stop output (header) before using the Advanced review."
         if app.armed or app.bench_connected or getattr(app,"commissioning_active",False):

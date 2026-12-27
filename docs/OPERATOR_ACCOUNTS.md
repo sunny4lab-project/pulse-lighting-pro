@@ -1,6 +1,6 @@
-# Local operator accounts
+# Operator accounts
 
-From Network Center, open **Local operator accounts**. On first use, enter **add user** and create an Administrator. Use **sign in** to switch accounts and **lock** to end the session. Accounts are stored per operating-system profile. Passwords use independently salted PBKDF2-HMAC-SHA256. The local SQLite file records sign-ins, lock events and audited command decisions.
+From Network Center, open **Operator accounts**. On first use a form asks for a name and a password of 12 characters or more; that account is the Administrator and is signed in at once. Later the same button offers **Sign in**, **Add a person** and **Lock the console**. Accounts are stored per operating-system profile. Passwords use independently salted PBKDF2-HMAC-SHA256. The local SQLite file records sign-ins, lock events and audited command decisions.
 
 Administrators can add accounts. Lighting Engineers and Administrators can change the fixture patch and connect the isolated dimmer bench. Operators can play and program approved looks. Trainees can use the simulation-only playback paths. An unsigned-in session cannot release blackout. Emergency blackout remains available.
 

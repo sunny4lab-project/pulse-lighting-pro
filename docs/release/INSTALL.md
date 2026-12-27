@@ -39,7 +39,7 @@ pulse-lighting-pro
 
 ## First hardware setup
 
-Open **Hardware**: plug in the interface, check it is identified, assign it to a universe (or discover / add an Art-Net or sACN node), then configure and arm from **Installation Output**. No configuration file needs to be prepared. Hardware actions need a Lighting Engineer or Administrator account (Hardware → Local operator accounts).
+Open **Hardware**: plug in the interface, check it is identified, assign it to a universe (or discover / add an Art-Net or sACN node), then configure and arm from **Installation Output**. No configuration file needs to be prepared. Hardware actions need a Lighting Engineer or Administrator account (Hardware → Operator accounts).
 
 ## Where settings are kept
 

@@ -13,6 +13,7 @@ from widget_updates import set_options
 from tkinter import messagebox, ttk
 
 import capacity
+import lamp_control
 import network_route
 from usb_dmx import (BUSY, CONNECTED, FAULT, IN_OUTPUT, MAX_UNIVERSE, NO_RESPONSE, NOT_CONNECTED, UNPLUGGED,
                      UNSUPPORTED, AssignmentStore, HardwareManager)
@@ -1211,7 +1212,8 @@ def build_bench_tools(tools, app, manager, selected_device):
                            ("Export hardware report…", export_report),
                            ("Open Hardware Diagnostics Center", diagnostics_center),
                            ("Hardware Commissioning", commissioning),
-                           ("Local operator accounts", app.operator_accounts)):
+                           ("Operator accounts", lambda: app.operator_accounts()),
+                           ("Lamps…", lambda: lamp_control.open_lamps(app))):
         ttk.Button(tools, text=label, style="Compact.TButton", command=command).pack(fill="x", pady=1)
     ttk.Label(tools, text="Isolated dimmer bench (single-channel dimmers only)",
               style="Section.TLabel").pack(anchor="w", pady=(8, 0))

@@ -25,6 +25,7 @@ watchdog, safe frame on any fault). Blackout keeps the output running and sends 
 releasing blackout restores levels at once. Stop output closes the interface.
 """
 import gc
+import lamp_control
 import output_scheduling
 import re
 import threading
@@ -501,7 +502,7 @@ class LiveOutput:
             finally:
                 if cleaning:
                     gc.enable()
-            self.session.submit_frames(frames)
+            self.session.submit_frames(lamp_control.overlay(app, frames))
             if self._beats % 25 == 0:                  # about once a second: helper threads that started meanwhile
                 output_scheduling.steady_new_threads()
                 self._look_after_lines()
