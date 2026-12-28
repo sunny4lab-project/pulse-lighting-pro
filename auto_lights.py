@@ -1,0 +1,166 @@
+"""When may Pulse change a scene by itself, and how do lights follow the music? The rules, without Tk and without output.
+
+Three ways to work: "Off"; "Suggest" (it says which scene it would take, a person presses a key); "Automatic" (it takes it).
+What holds in every one of them:
+  * only scenes a person made and ticked for an atmosphere or put into the order of service are ever used. Nothing is invented on stage;
+  * whoever touches the show has it: GO, STOP, a changed value or blackout by hand stop the automatic for HANDS_OFF seconds, or until it is
+    given back. Blackout is never released by it;
+  * at least ``least_seconds`` between two changes, and never into a running fade;
+  * when the sound input fails or falls silent the lights stay as they are.
+Following the music only ever takes light away from the scene, never adds: a light that is off stays off, and nothing gets brighter than it
+was set. Which groups, how much and how often is chosen by a person; movement gets no push from the music."""
+import math
+
+MODES = ("Off", "Suggest", "Automatic")
+HANDS_OFF = 30.0
+EVERY = {"Every beat": 1, "Every second beat": 2, "Every bar": 4}
+SHAPES = ("Pulse", "Breathe", "Steps")
+DEEPEST = .6                                                # at the very most this share of the light goes away
+FASTEST_BLOWS = 3.0                                         # a second. Flashing lights faster than that can cause seizures
+
+
+def number(value, low, high, what):
+    if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
+        raise ValueError(f"{what} must be between {low:g} and {high:g}")
+    return float(value)
+
+
+def check(data, cues, groups):
+    """A clean copy of the settings kept with a show. Cues and groups that are gone are left out; ValueError for what is not a setting."""
+    if not isinstance(data, dict):
+        raise ValueError("Unknown automation settings")
+
+    def key(value):
+        try:
+            bank, slot = value
+        except (TypeError, ValueError):
+            raise ValueError("Unknown scene") from None
+        return (bank, slot) if (bank, slot) in cues else None
+    scenes = {}
+    from atmosphere import KINDS
+    for kind, keys in data.get("scenes", {}).items():
+        if kind not in KINDS:
+            raise ValueError("Unknown atmosphere")
+        scenes[kind] = list(dict.fromkeys(k for k in map(key, keys) if k is not None))
+    order = []
+    for item in data.get("order", []):
+        name, minutes, scene = item.get("name"), item.get("minutes", 5), key(item.get("scene") or (None, None))
+        kind = item.get("kind")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60 or not name.isprintable() or kind not in (None, *KINDS):
+            raise ValueError("An item of the order needs a name and a known atmosphere")
+        order.append({"name": name.strip(), "minutes": number(minutes, .1, 600, "Minutes"), "kind": kind, "scene": scene})
+    follow = data.get("follow", {})
+    if follow.get("shape", "Pulse") not in SHAPES or follow.get("every", "Every beat") not in EVERY:
+        raise ValueError("Unknown way to follow the music")
+    # The mode is not kept: a show never opens with something running by itself.
+    return {"scenes": scenes, "order": order, "fade": number(data.get("fade", 4.0), 0, 60, "Fade"), "least_seconds": number(data.get("least_seconds", 20.0), 5, 600, "Time between changes"),
+            "follow": {"on": follow.get("on") is True, "groups": [g for g in follow.get("groups", []) if g in groups], "shape": follow.get("shape", "Pulse"),
+                       "every": follow.get("every", "Every beat"), "depth": number(follow.get("depth", .3), 0, DEEPEST, "Depth")}}
+
+
+class Automation:
+    def __init__(self, settings):
+        self.settings, self.mode = settings, "Off"
+        self.held_until, self.why_held = None, ""
+        self.changed_at, self.offer, self.at = None, None, None      # offer: (scene, reason); at: number in the order of service
+        self.turns = {}
+        self.log = []
+
+    # ----- people first -----
+    def choose(self, mode):
+        if mode not in MODES:
+            raise ValueError("Unknown mode")
+        self.mode, self.offer = mode, None
+        self.held_until, self.why_held = None, ""
+
+    def touched(self, now, what="the show was changed by hand"):
+        """A person did something. ``what`` is shown."""
+        if self.mode != "Off":
+            self.held_until, self.why_held, self.offer = now + HANDS_OFF, what, None
+
+    def give_back(self):
+        self.held_until, self.why_held = None, ""
+
+    def held(self, now, blackout=False):
+        """Why it does nothing now; "" when it may."""
+        if blackout:
+            return "Blackout is on"
+        if self.held_until is not None:
+            if now < self.held_until:
+                return f"{self.why_held[:1].upper()}{self.why_held[1:]}. It goes on in {math.ceil(self.held_until - now)} s"
+            self.give_back()
+        return ""
+
+    # ----- scenes -----
+    def _scene_for(self, kind, active):
+        """The next ticked scene of this atmosphere, one after another; None when the active one belongs to it already."""
+        keys = self.settings["scenes"].get(kind) or []
+        if not keys or active in keys:
+            return None
+        turn = self.turns.get(kind, 0) % len(keys)
+        self.turns[kind] = turn + 1
+        return keys[turn]
+
+    def heard(self, kind, reason, now, active):
+        """The atmosphere changed. In an order of service the item that is running decides; what is heard only helps when it has no scene."""
+        if self.mode == "Off":
+            return
+        item = self.item()
+        if item is not None and item["scene"] is not None:
+            return
+        scene = self._scene_for(kind, active)
+        if scene is not None:
+            self.offer = scene, f"It sounds like {kind.lower()}: {reason}"
+
+    def item(self):
+        return self.settings["order"][self.at] if self.at is not None and self.at < len(self.settings["order"]) else None
+
+    def go_to(self, number):
+        """A person chooses the item of the order that begins now."""
+        self.at = max(0, min(len(self.settings["order"]) - 1, number)) if self.settings["order"] else None
+        item = self.item()
+        self.offer = (item["scene"], f"{item['name']} begins") if item is not None and item["scene"] is not None and self.mode != "Off" else None
+
+    def due(self, now, *, blackout=False, fading=False, active=None):
+        """The scene to take now, by itself; None nearly always. Whoever calls this fires it and then says ``took``."""
+        if self.mode != "Automatic" or self.offer is None or fading or self.held(now, blackout):
+            return None
+        if self.offer[0] == active:
+            self.offer = None
+            return None
+        if self.changed_at is not None and now - self.changed_at < self.settings["least_seconds"]:
+            return None
+        return self.offer[0]
+
+    def accept(self):
+        """A person takes the proposal."""
+        offer, self.offer = self.offer, None
+        return offer[0] if offer else None
+
+    def dismiss(self):
+        self.offer = None
+
+    def took(self, scene, now, by_itself):
+        self.changed_at = now
+        self.log = [*self.log[-99:], (now, scene, "by itself" if by_itself else "accepted", self.offer[1] if self.offer else "")]
+        self.offer = None
+
+    # ----- light with the music -----
+    def share(self, heard, now, *, blackout=False):
+        """What is left of the light of the chosen groups, 1 or less. ``heard``: MusicListener.report of this moment."""
+        follow = self.settings["follow"]
+        if self.mode == "Off" or not follow["on"] or not follow["groups"] or heard is None or blackout or self.held(now) or heard["beat"] is None:
+            return 1.0
+        beats = EVERY[follow["every"]]
+        while heard["bpm"] / 60 / beats > FASTEST_BLOWS:
+            beats *= 2
+        at = ((heard["beat"] % beats) + heard["phase"]) / beats                       # 0 on the beat, on to 1
+        # With a weak beat, or at a soft place of the song, it does less.
+        depth = follow["depth"] * min(1.0, max(0.0, (heard["sure"] - .3) / .3)) * (.35 + .65 * heard["strength"])
+        if follow["shape"] == "Pulse":
+            away = 1 - math.exp(-at * beats * 60 / heard["bpm"] / .22) if at < .93 else (1 - at) / .07          # full on the beat, falling, and up again just before
+        elif follow["shape"] == "Breathe":
+            away = (1 - math.cos(math.tau * at)) / 2
+        else:
+            away = 0.0 if at < .5 else 1.0
+        return 1.0 - depth * max(0.0, min(1.0, away))
