@@ -30,9 +30,21 @@ Route a Dante source to Dante Virtual Soundcard through Dante Controller. On the
 - For WING, use a configured MIDI output or a local bridge that sends an explicit no-argument event such as `/pulse/wing/cue/5`. Map `wing` and `cue/5` in Pulse. WING audio can also feed the Director. Direct mixer control remains unavailable. [Behringer WING documentation](https://www.behringer.com/en/wing/wing-black)
 - In Pulse Studio DAW, export the arrangement as PCM WAV. In Pulse Lighting, use **Director → Analyze Pulse Studio WAV** and select the input channel. The exported audio is analyzed offline for the 2D preview. Direct transport and cue synchronization require a published DAW event interface. An external bridge may send `/pulse/pulse-studio/<event>` for an explicitly mapped local cue. [Pulse Studio DAW export workflow](https://github.com/sunny4lab-project/pulse-studio-daw/blob/97167524548b9811aadd7f07d00b34267a8a9cef/README.md)
 
-## ProPresenter 7 (Phase 8)
+## Presentation programs (Phase 8)
 
-Pulse reads which song and which part of it is on, and may propose a scene that you linked to that name. It cannot change a slide, and it does not keep the words. In ProPresenter: Settings, Network, Enable Network; note the port. In Pulse: Automation, **Programs…**, type the address and port, Connect. The connection is never made by itself. Simulated only so far. [Official description](https://openapi.propresenter.com)
+Automation, **Programs…**. Pulse reads which song and which part of it is on, and may propose a scene linked to that name. It cannot change a slide, and it does not keep the words. The connection is never made by itself.
+
+| Program | Port, unless changed there | What must be on there |
+|---|---|---|
+| ProPresenter 7 | shown in its settings | Settings, Network, Enable Network. [Description](https://openapi.propresenter.com) |
+| OpenLP 3 | 4316 | Its remote control |
+| FreeShow | 5506 | Connections, WebSocket/REST. Without a password. [Description](https://freeshow.app/api) |
+
+**Any other program** (Proclaim, for example, can send MIDI with a slide): press **Learn a signal**, let the program or a pedal send it once, choose the scene. MIDI notes, controls and program changes and OSC addresses can be learned. A program or Companion that knows the names can send `/pulse/slide` with one or two texts, song and part; an empty song means nothing is on. OSC is heard from this computer only.
+
+## Music programs (Phase 8)
+
+Any program that sends MIDI clock gives tempo and beat; with start, stop, continue and song position also the place in the bar. Open its MIDI port on Integrations and tick "Take the beat from the MIDI clock" under Programs.
 
 ## Parts of the service from another program (Phase 8)
 

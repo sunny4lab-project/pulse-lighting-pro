@@ -13,7 +13,8 @@ Depends on this computer: MIDI needs the ``mido`` / ``python-rtmidi`` backend an
 Windows, Ubuntu and local builds include the backend; where it is missing the card says so instead
 of offering a control that cannot work. Ableton Live synchronises through MIDI clock and MIDI notes.
 
-- ProPresenter 7 (propresenter_link): reads which song and part is on, for Music and automation. It cannot change a slide.
+- ProPresenter 7, OpenLP and FreeShow (presenter_link): reads which song and part is on, for Music and automation. It cannot change a slide.
+- Any other program: MIDI notes, controls, program changes and OSC addresses that are linked to scenes there; /pulse/slide names song and part.
 
 Not implemented (listed, never offered as controls): Ableton Link,
 DMX / Art-Net / sACN input for remote triggering, HTTP control API, cloud or multi-console sync.
@@ -57,9 +58,9 @@ def integration_states(app):
                      + ("" if osc.socket is not None else " · start OSC to use them"), "Integrations"))
     slides = getattr(getattr(app, "music", None), "slides", None)
     if slides is not None:
-        rows.append(("ProPresenter", "Connected" if slides.on and slides.version and not slides.problem else "No answer" if slides.on and slides.problem else "Connecting" if slides.on else "Off",
+        rows.append(("Slides", "Connected" if slides.on and slides.version and not slides.problem else "No answer" if slides.on and slides.problem else "Connecting" if slides.on else "Off",
                      "good" if slides.on and slides.version and not slides.problem else "warn" if slides.on else "muted",
-                     (slides.state if slides.on else "Reads the running song and its part; set up under Automation, Programs"), "Music and Automation"))
+                     (f"{slides.program}: {slides.state}" if slides.on else "ProPresenter, OpenLP or FreeShow: reads the running song and its part; set up under Automation, Programs"), "Music and Automation"))
     midi = getattr(app, "midi_input", None)
     if midi is not None:
         if midi.port is not None:

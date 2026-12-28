@@ -343,7 +343,7 @@ def install_workspaces(app,tabs):
     update_sync_status()
     from osc_input import OscInput
     app.osc_input=OscInput(app.commands)
-    app.osc_input.event_receiver=app.control_profiles.dispatch
+    app.osc_input.event_receiver=app.outside_signal
     osc_port=tk.IntVar(value=9010)
     osc_status=ttk.Label(integrations,text="OSC stopped")
     osc_status.pack(anchor="w")
@@ -381,7 +381,8 @@ def install_workspaces(app,tabs):
     from midi_input import MidiInput
     app.midi_input=MidiInput(app.commands)
     app.midi_input.clock_receiver=app.sync.midi_tick
-    app.midi_input.event_receiver=app.control_profiles.dispatch
+    app.midi_input.event_receiver=app.outside_signal
+    app.midi_input.transport_receiver=app.sync.midi_transport
     midi_status=tk.StringVar(value="MIDI disconnected")
     midi_device=tk.StringVar()
     midi_channel=tk.StringVar(value="Omni")

@@ -74,6 +74,7 @@ class Automatic(unittest.TestCase):
         self.deck.use(auto_lights.check({}, app.cues, set()))
         self.deck._levels, self.deck.next_guess, self.deck._share, self.deck._share_at = None, 0.0, 1.0, None
         self.deck.forget_taps()
+        self.deck._slide = self.deck._told = None
         self.deck.change(scenes={"Praise": [(1, 0)], "Worship": [(1, 1)], "Sermon": [(1, 2)]}, follow={"on": True, "groups": ["Heads"], "depth": .5}, fade=0)
         self.addCleanup(self.deck.choose, "Off")
         self.addCleanup(setattr, app.audio, "stream", None)
@@ -274,7 +275,7 @@ class Automatic(unittest.TestCase):
 
     def test_propresenter_and_other_programs(self):
         import music_workspace
-        from test_propresenter import Pretended
+        from test_presenters import Pretended
         app, page, deck = self.app, self.app.music_page, self.deck
         other = Pretended()
         self.addCleanup(other.close)
@@ -321,8 +322,72 @@ class Automatic(unittest.TestCase):
         deck.tick()
         self.assertEqual((app.active_cue, deck.auto.offer), ((1, 0), None))            # the link is gone: nothing of it happens later
         from operator_preferences import load_preferences
-        self.assertEqual(load_preferences()["propresenter"], ["127.0.0.1", other.port])
+        self.assertEqual(load_preferences()["presenter"], ["ProPresenter 7", "127.0.0.1", other.port])
         self.assertFalse(deck.slides.on)
+
+    def test_signals_of_any_program(self):
+        import music_workspace
+        app, deck = self.app, self.deck
+        deck.change(order=[{"name": "A", "scene": (1, 3)}])
+        window = music_workspace.ProgramsWindow(app, app.music_page)
+        window.learn()
+        self.assertTrue(app.outside_signal("MIDI", "note:1:60", (100,)))
+        self.pump(.4)
+        self.assertEqual((window.lines[0]["words"].get(), window.lines[0]["of"].get(), deck.learning), ("MIDI note:1:60", "Signal", False))
+        window.lines[0]["scene"].set("Talk")
+        window.learn()
+        app.outside_signal("OSC", "/my/next")
+        self.pump(.4)
+        window.lines[1]["scene"].set(music_workspace.NEXT_WORDS)
+        self.assertTrue(window.keep())
+        self.assertEqual([link["scene"] for link in deck.settings["links"]], [(1, 2), "next"])
+        self.assertFalse(app.outside_signal("MIDI", "note:1:61", (100,)))                  # everybody else's signals go on to where they went
+        deck.choose("Automatic")
+        app.outside_signal("MIDI", "note:1:60", (100,))
+        deck.tick()
+        self.assertEqual(app.active_cue, (1, 2))
+        app.transition = None
+        app.outside_signal("OSC", "/my/next")
+        self.now += 2
+        deck.tick()
+        self.assertEqual((deck.auto.at, app.active_cue, deck.auto.offer[0]), (0, (1, 2), (1, 3)))      # a part begins by the usual rule of time
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "show.json")
+            app.write_project(path)
+            app.restore_project(path, recovery=False, confirm=False)
+        self.assertEqual([link["scene"] for link in deck.settings["links"]], [(1, 2), "next"])
+        window = music_workspace.ProgramsWindow(app, app.music_page)
+        self.assertEqual(window.lines[1]["scene"].get(), music_workspace.NEXT_WORDS)
+        window.learn()
+        window.window.destroy()
+        self.assertFalse(deck.learning)
+
+    def test_windows_with_many_lines_stay_on_the_screen(self):
+        import music_workspace
+        for kind in (music_workspace.ProgramsWindow, music_workspace.OrderWindow):
+            window = kind(self.app, self.app.music_page)
+            for _ in range(45):
+                window.add()
+            self.pump(.4)
+            self.assertEqual(len(window.lines), 40)
+            self.assertLessEqual(window.window.winfo_height(), window.window.winfo_screenheight() - 60)
+            self.assertGreater(window.box.winfo_reqheight(), window.window.winfo_height())      # there is more than one sees: it scrolls
+            keys = window.sheet.keys
+            self.assertLessEqual(keys.winfo_y() + keys.winfo_height(), window.window.winfo_height())
+            window.window.destroy()
+
+    def test_a_program_that_tells_song_and_part_itself(self):
+        app, deck = self.app, self.deck
+        deck.change(links=[{"words": "Chorus", "of": "Part", "scene": (1, 0)}])
+        deck.choose("Suggest")
+        app.commands.submit("slide", song="Any Song", part="Chorus")
+        with mock.patch.object(app, "installation_active", True, create=True):
+            app.process_preview_commands()
+        deck.tick()
+        self.assertEqual((deck.slide(), deck.auto.offer), (("Any Song", "Chorus", 0), ((1, 0), "The slides: Any Song · Chorus")))
+        app.commands.submit("slide", song="", part="")
+        app.process_preview_commands()
+        self.assertIsNone(deck.slide())
 
     def test_a_part_named_by_osc(self):
         app, deck = self.app, self.deck

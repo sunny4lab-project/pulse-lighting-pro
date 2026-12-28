@@ -174,7 +174,7 @@ def main():
     record("SMPTE LTC", "simulated", frames == [1, 2, 3], f"biphase audio → frames {frames}")
 
     # ---- ProPresenter: a pretended one on this computer -----------------------------------------
-    from test_propresenter import Pretended
+    from test_presenters import Pretended
     other = Pretended()
     app.music.slides.start("127.0.0.1", other.port)
     end = time.monotonic() + 5
@@ -183,7 +183,7 @@ def main():
     seen = app.music.slides.now
     app.music.slides.stop()
     other.close()
-    record("ProPresenter", "simulated", seen == ("First Song", "Verse 1", 0) and {m for m, _p in other.asked} == {"GET"}, f"song and part read: {seen}; only GET")
+    record("Slides (ProPresenter)", "simulated", seen == ("First Song", "Verse 1", 0) and {m for m, _p in other.asked} == {"GET"}, f"song and part read: {seen}; only GET")
 
     # ---- What is not supported must be said, never offered ------------------------------------
     names = set(cards)

@@ -18,6 +18,9 @@ def validate_command(action, args):
     elif action=="part":                                    # of the order of service (music_deck); 0: the next one
         if type(args.get("number")) is not int or not 0<=args["number"]<=99:
             raise ValueError("Invalid part of the service")
+    elif action=="slide":                                   # what a presentation program shows, told by itself
+        if set(args)!={"song","part"} or any(not isinstance(args[k],str) or len(args[k])>120 or not (args[k]=="" or args[k].isprintable()) for k in args):
+            raise ValueError("Invalid song or part")
     elif action=="tempo":
         value=args.get("value")
         if type(value) not in (int,float) or not 20<=value<=300:

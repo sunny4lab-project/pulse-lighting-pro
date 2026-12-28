@@ -13,6 +13,14 @@ def _string(packet, offset):
     return packet[offset:end].decode("ascii"), padded
 
 
+def _words(packet, offset):
+    """As _string, for names people write: UTF-8."""
+    end = packet.find(b"\0", offset)
+    if end < 0 or (end + 4) & ~3 > len(packet) or any(packet[end:(end + 4) & ~3]):
+        raise ValueError("Invalid OSC text")
+    return "".join(c for c in packet[offset:end].decode("utf-8", "replace") if c.isprintable()).strip()[:120], (end + 4) & ~3
+
+
 def decode_command(packet):
     if not 8 <= len(packet) <= 256 or len(packet) % 4:
         raise ValueError("Invalid OSC message length")
@@ -25,6 +33,11 @@ def decode_command(packet):
         return "master", {"value": struct.unpack(">i", tail)[0]}
     if address == "/pulse/tempo" and tags == ",f" and len(tail) == 4:
         return "tempo", {"value": struct.unpack(">f", tail)[0]}
+    if address == "/pulse/slide" and tags in (",s", ",ss"):          # any program that knows what is on: song, and part
+        song, offset = _words(tail, 0)
+        part, offset = _words(tail, offset) if tags == ",ss" else ("", offset)
+        if offset == len(tail):
+            return "slide", {"song": song, "part": part}
     if address == "/pulse/cue" and tags == ",ii" and len(tail) == 8:
         bank, slot = struct.unpack(">ii", tail)
         return "cue", {"bank": bank, "slot": slot - 1}

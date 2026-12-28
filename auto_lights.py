@@ -11,7 +11,9 @@ Following the music only ever takes light away from the scene, never adds: a lig
 was set. Which groups, how much and how often is chosen by a person; movement gets no push from the music."""
 import math
 
-LINKS = ("Song", "Part")                                    # what a name from ProPresenter belongs to
+LINKS = ("Song", "Part", "Signal")                          # a name from a presentation program, or a MIDI or OSC signal of any program
+NEXT = "next"                                               # in place of a scene: the next part of the order of service
+BETWEEN_SIGNALS = 1.0                                       # seconds; a signal is somebody's own timing and waits for nothing else
 MODES = ("Off", "Suggest", "Automatic")
 HANDS_OFF = 30.0
 EVERY = {"Every beat": 1, "Every second beat": 2, "Every bar": 4}
@@ -52,7 +54,7 @@ def check(data, cues, groups):
         order.append({"name": name.strip(), "minutes": number(minutes, .1, 600, "Minutes"), "kind": kind, "scene": scene})
     links = []
     for item in data.get("links", []):
-        words, of, scene = item.get("words"), item.get("of"), key(item.get("scene"))
+        words, of, scene = item.get("words"), item.get("of"), NEXT if item.get("scene") == NEXT else key(item.get("scene"))
         if not isinstance(words, str) or not 1 <= len(words.strip()) <= 80 or not words.isprintable() or of not in LINKS:
             raise ValueError("A link needs the name of a song or of a part")
         if scene is not None:
@@ -129,7 +131,7 @@ class Automation:
             self.offer, self.origin = (scene, f"It sounds like {kind.lower()}: {reason}"), "sound"
 
     def slides(self, song, part, new_song, active):
-        """ProPresenter shows another song or another part of it. A part of the service with the same name begins; else a link may name a scene."""
+        """The slides show another song or another part of it. A part of the service with the same name begins; else a link may name a scene."""
         if self.mode == "Off":
             return
         same = lambda a, b: a.casefold().split() == b.casefold().split()
@@ -144,8 +146,24 @@ class Automation:
         scene = named("Part", part)
         if scene is None and new_song:
             scene = named("Song", song)
-        if scene is not None and scene != active:
-            self.offer, self.origin = (scene, f"ProPresenter: {song}{' · ' + part if part else ''}"), "slides"
+        if scene == NEXT:
+            self.go_to(0 if self.at is None else self.at + 1)
+        elif scene is not None and scene != active:
+            self.offer, self.origin = (scene, f"The slides: {song}{' · ' + part if part else ''}"), "slides"
+
+    def signal(self, words, active):
+        """A MIDI or OSC signal came in. True when a person linked it to something, also when nothing happens now."""
+        scene = next((link["scene"] for link in self.settings["links"] if link["of"] == "Signal" and link["words"] == words), None)
+        if scene is None:
+            return False
+        if self.mode == "Off":
+            return True
+        if scene == NEXT:
+            if self.settings["order"] and (self.at is None or self.at < len(self.settings["order"]) - 1):
+                self.go_to(0 if self.at is None else self.at + 1)
+        elif scene != active:
+            self.offer, self.origin = (scene, f"Signal: {words}"), "signal"
+        return True
 
     def item(self):
         return self.settings["order"][self.at] if self.at is not None and self.at < len(self.settings["order"]) else None
@@ -159,12 +177,13 @@ class Automation:
 
     def due(self, now, *, blackout=False, fading=False, active=None):
         """The scene to take now, by itself; None nearly always. Whoever calls this fires it and then says ``took``."""
-        if self.mode != "Automatic" or self.offer is None or fading or self.held(now, blackout):
+        by_signal = self.origin == "signal"
+        if self.mode != "Automatic" or self.offer is None or fading and not by_signal or self.held(now, blackout):
             return None
         if self.offer[0] == active:
             self.offer = None
             return None
-        if self.changed_at is not None and now - self.changed_at < self.settings["least_seconds"]:
+        if self.changed_at is not None and now - self.changed_at < (BETWEEN_SIGNALS if by_signal else self.settings["least_seconds"]):
             return None
         return self.offer[0]
 

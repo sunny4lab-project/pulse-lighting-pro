@@ -1534,6 +1534,12 @@ class EnterpriseConsole(FullStudio):
         self.set_black(True)
         self.installation_fault=None
         return True
+    def outside_signal(self,source,trigger,values=()):
+        """Every MIDI and OSC signal: first the ones linked on the Automation page, then the control mappings."""
+        released=source=="MIDI" and trigger.startswith("cc:") and values and not values[0]
+        if not released and self.music.signal(source,trigger):
+            return True
+        return self.control_profiles.dispatch(source,trigger,values)
     def by_hand(self,what):
         """Somebody, or a running show, changed the lights: the automatic of music_deck steps back."""
         deck=getattr(self,"music",None)
@@ -1963,6 +1969,9 @@ class EnterpriseConsole(FullStudio):
         self.advance_transition()
         self.advance_dynamic()
         for action,args in self.commands.drain():
+            if action=="slide":
+                self.music.told(args["song"],args["part"])
+                continue
             if action=="part":
                 # Another program says which part of the service begins. It touches no light: the rules of the automatic decide, and with it off nothing happens.
                 self.music.part(args["number"])

@@ -56,10 +56,24 @@ arrive; only a private address that a person typed, only after Connect; no answe
 
 **Scenes of the Stage Studio** that were accepted there are ordinary scenes of the show, so they stand in the "+" lists like any other.
 
+## Any music program, any presentation program (Task 31, 27 December, night)
+| Asked for | Done | State |
+|---|---|---|
+| Any DAW | MIDI clock with start, stop, continue and song position: the first clock after start is beat one, a stop ends the pulsing, a jump keeps the bar. Before, the count began wherever Pulse first heard the clock | Made-up messages |
+| Any DAW, pedal or presentation program | **Learn a signal**: MIDI note, control or program change, or an OSC address, leads to a scene or to the next part of the service | Made-up messages |
+| Presentation programs that can be asked | ProPresenter 7, OpenLP 3, FreeShow, by what they document or publish. Only questions, only a computer in the building | Pretended programs |
+| Programs that tell by themselves | `/pulse/slide` song, part | Made-up messages |
+
+- A signal is somebody's own timing: in Automatic it does not wait for the 20 seconds, only for one second after the change before it, so a stream of signals is no strobe.
+  Blackout, a fault and a person's 30 seconds hold as for everything else.
+- **Not possible this way:** EasyWorship, MediaShout, PowerPoint and Keynote publish nothing Pulse could ask for that I found. They work when they, or Companion, can send MIDI or OSC.
+- FreeShow with a password is refused with words; Pulse keeps no password for it.
+- Different from the approved drawing: "Ableton Live" and "ProPresenter" are called "Music program" and "Slides" on the page.
+
 ## Next
 1. A trial installer, then a check with real songs and with the church's ProPresenter outside a service.
 2. Supervised with lights.
 3. From the owner: is Ableton Link wanted?
 
-All 112 test files, each by itself: 1,040 tests, 0 failed, 6 skipped. In the full run one old test failed because it lists the cards of the Integration Center; "ProPresenter"
-was added to it and it passes. The church show, all workspaces and the small-screen check pass. All of it simulated.
+All 112 test files, each by itself: 1,050 tests, 0 failed, 6 skipped; the church show, all workspaces and the small-screen check pass. After that run the two windows of the
+page got a scrolling middle, with a test of their own; `test_music_page.py` was repeated and passes. All of it simulated.

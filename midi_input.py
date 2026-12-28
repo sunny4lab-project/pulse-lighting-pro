@@ -37,6 +37,7 @@ class MidiInput:
         self.channel = None
         self.clock_receiver = None
         self.event_receiver = None
+        self.transport_receiver = None
         self._incoming = None
 
     def _backend(self):
@@ -103,8 +104,14 @@ class MidiInput:
             elif message.type == "control_change":
                 if self.event_receiver("MIDI",f"cc:{channel+1}:{message.control}", (message.value,)):
                     return
+            elif message.type == "program_change":
+                if self.event_receiver("MIDI",f"pc:{channel+1}:{message.program}", ()):
+                    return
         if message.type=="clock" and self.clock_receiver is not None:
             self.clock_receiver(stamp)
+        elif message.type in ("start","stop","continue","songpos"):
+            if self.transport_receiver is not None:
+                self.transport_receiver(message.type,getattr(message,"pos",0))
         elif message.type == "note_on" and message.velocity and 36 <= message.note <= 45:
             self.queue.submit("cue", bank=bank, slot=message.note - 36)
         elif message.type == "control_change" and message.control == 7:

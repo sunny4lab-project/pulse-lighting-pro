@@ -22,6 +22,19 @@ class SyncClock:
         self.active = "Internal"
         self.drift_ms = None
         self._midi_count = -1
+        self.transport = None                       # "playing" or "stopped" once the other program has said so
+
+    def midi_transport(self, kind, position=0):
+        """Start, stop, continue and song position of any music program. A song position counts sixteenths, six clocks each."""
+        if kind == "songpos":
+            self._midi_count = position*6-1
+        elif kind == "stop":
+            self.transport = "stopped"
+        elif kind in ("start", "continue"):
+            self.transport = "playing"
+            if kind == "start":
+                self._midi_count = -1               # the next clock is the first beat of the song
+            self._midi.clear()
 
     def configure(self, source, bpm, offset):
         if source not in self.SOURCES or not isfinite(bpm) or not 20 <= bpm <= 300:
@@ -35,7 +48,8 @@ class SyncClock:
         stamp = self.clock() if stamp is None else stamp
         if self._midi and not .005 <= stamp-self._midi[-1] <= .15:
             self._midi.clear()
-            self._midi_count=-1
+            if self.transport is None:              # with start and song position the count is known and a pause does not change it
+                self._midi_count=-1
         self._midi.append(stamp)
         self._midi_count+=1
 

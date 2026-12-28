@@ -43,8 +43,9 @@ class MusicDeck:
         self._share, self._share_at, self._names = 1.0, None, None
         self._cues = None
         self.firing, self._levels = False, None
-        from propresenter_link import ProPresenterLink
-        self.slides, self._slide = ProPresenterLink(), None
+        from presenter_link import SlideLink
+        self.slides, self._slide, self._told = SlideLink(), None, None
+        self.learning, self.learned = False, None
 
     @property
     def settings(self):
@@ -81,7 +82,7 @@ class MusicDeck:
         """(beat, where it comes from): from another program's MIDI clock, from the sound, or tapped."""
         sync = getattr(self.app, "sync", None)
         if sync is not None and sync.source == "MIDI Clock":
-            bpm = sync.tempo()
+            bpm = sync.tempo() if sync.transport != "stopped" else None
             if bpm:
                 share = sync._midi_count / 24
                 return Beat(60 / bpm, sync._midi[-1] - (share % 1) * 60 / bpm, int(share)), "MIDI clock"
@@ -146,7 +147,7 @@ class MusicDeck:
 
     def think_again(self):
         """What is heard now counts anew: after choosing a mode, and when the lights are given back."""
-        slide = self.slides.now
+        slide = self.slide()
         if slide is not None:
             self._slide = slide
             self.auto.slides(slide[0], slide[1], True, self.app.active_cue)
@@ -166,6 +167,22 @@ class MusicDeck:
             return False
         self.auto.go_to(number)
         return True
+
+    def slide(self):
+        """(song, part, number): read by the link, or told by another program (/pulse/slide). None when nobody knows."""
+        return self.slides.now if self.slides.on else self._told
+
+    def told(self, song, part):
+        """Another program says what is on; an empty song: nothing."""
+        self._told = (song, part, 0) if song else None
+
+    def signal(self, source, trigger):
+        """A MIDI note, control or program change, or an OSC address. True when it was meant for here and nobody else should act on it."""
+        words = f"{source} {trigger}"
+        if self.learning:
+            self.learning, self.learned = False, words
+            return True
+        return self.auto.signal(words, self.app.active_cue)
 
     def why_held(self, now=None):
         paused = getattr(self.app, "cue_advance_paused", lambda: False)()
@@ -205,7 +222,7 @@ class MusicDeck:
                 self.auto.heard(changed, self.guess.reason, now, self.app.active_cue)
         elif sound is None and self.guess.past and now - self.guess.past[-1][0] > 5:
             self.guess = Atmosphere()                       # the input is away: nothing is known, and the lights stay as they are
-        slide = self.slides.now
+        slide = self.slide()
         if slide is not None and slide[:2] != (self._slide or (None, None))[:2]:
             new = self._slide is None or slide[0] != self._slide[0]
             self._slide = slide

@@ -10,10 +10,10 @@ import design_system as ds
 import ui_kit
 from atmosphere import KINDS
 from workbench import GOOD, WARN, Choices, Page, Table, card, field, room_for, say, side_by_side, tell
-from workspace_layout import M, menu_button
+from workspace_layout import FitScroll, M, menu_button
 
 CAPTION = "Music and Automation"
-FROM_MUSIC = "from the music"
+FROM_MUSIC, NEXT_WORDS = "from the music", "Next part of the service"
 
 
 def name_of(app, key):
@@ -90,7 +90,7 @@ class MusicPage:
         self.level = tk.Canvas(sound, height=ds.px(12), width=1, background=M.canvas if hasattr(M, "canvas") else "#0b1323", highlightthickness=0, borderwidth=0)
         self.level_words = ui_kit.fact_row(sound, "Sound level")
         self.level.pack(fill="x", pady=(0, 4))
-        self.facts = {name: ui_kit.fact_row(sound, name) for name in ("Sound input", "Ableton Live", "ProPresenter")}
+        self.facts = {name: ui_kit.fact_row(sound, name) for name in ("Sound input", "Music program", "Slides")}
         keys = ttk.Frame(sound)
         keys.pack(fill="x", pady=(8, 0))
         ttk.Button(keys, text="Input…", width=0, style="Compact.TButton", command=self.choose_input).pack(side="left")
@@ -331,14 +331,40 @@ class MusicPage:
             self.tell(f"Pulse cannot listen for the beat: {audio.music_problem}")
         sync = app.sync
         clock = sync.source == "MIDI Clock"
-        say(self.facts["Ableton Live"], (f"MIDI clock, {sync.tempo():.0f}" if sync.tempo() else "MIDI clock: waiting") if clock else "MIDI is open" if app.midi_input.port is not None else "Not connected")
-        say(self.facts["ProPresenter"], self.deck.slides.state if len(self.deck.slides.state) <= 30 else self.deck.slides.state[:29] + "…")
+        say(self.facts["Music program"], ("Stopped" if sync.transport == "stopped" else f"MIDI clock, {sync.tempo():.0f}" if sync.tempo() else "MIDI clock: waiting") if clock
+            else "MIDI is open" if app.midi_input.port is not None else "Not connected")
+        slide = self.deck.slide()
+        state = self.deck.slides.state if self.deck.slides.on else " · ".join(w for w in slide[:2] if w) if slide else "Not connected"
+        say(self.facts["Slides"], state if len(state) <= 30 else state[:29] + "…")
 
     def choose_input(self):
         InputWindow(self.app, self)
 
     def edit_order(self):
         OrderWindow(self.app, self)
+
+
+class Sheet:
+    """A window as tall as what stands in it, but never taller than the screen: then its middle scrolls and its keys stay in sight."""
+
+    def __init__(self, app, title, width):
+        window = self.window = tk.Toplevel(app.r)
+        window.title(title)
+        window.transient(app.r)
+        self.wide = width
+        self.keys = ttk.Frame(window, padding=(16, 8, 16, 16))
+        self.keys.pack(side="bottom", fill="x")
+        self.scroll = FitScroll(window, sideways=False, background=M.panel)
+        self.scroll.shell.pack(side="top", fill="both", expand=True)
+        self.box = ttk.Frame(self.scroll.content, padding=(16, 16, 16, 4))
+        self.box.pack(fill="both", expand=True)
+
+    def fit(self):
+        window = self.window
+        window.update_idletasks()
+        high = min(self.box.winfo_reqheight() + self.keys.winfo_reqheight() + 4, window.winfo_screenheight() - ds.px(120))
+        window.geometry(f"{max(ds.px(self.wide), self.box.winfo_reqwidth() + 4)}x{high}")
+        window.minsize(ds.px(420), ds.px(240))
 
 
 class InputWindow:
@@ -387,33 +413,37 @@ class InputWindow:
 
 
 class ProgramsWindow:
-    """ProPresenter, Ableton Live, and how often scenes may change."""
+    """Any presentation program, any music program, signals of any other, and how often scenes may change."""
 
     def __init__(self, app, page):
         self.app, self.page, self.deck = app, page, page.deck
-        window = self.window = tk.Toplevel(app.r)
-        window.title("Other programs")
-        window.transient(app.r)
-        window.minsize(ds.px(620), ds.px(420))
-        box = ttk.Frame(window, padding=16)
-        box.pack(fill="both", expand=True)
+        self.sheet = Sheet(app, "Other programs", 720)
+        window, box = self.window, self.box = self.sheet.window, self.sheet.box
         words = lambda parent, text: ttk.Label(parent, text=text, style="Muted.TLabel", wraplength=ds.px(580), justify="left").pack(anchor="w", pady=(0, 8))
 
-        ttk.Label(box, text="ProPresenter", style="Fact.TLabel").pack(anchor="w")
-        words(box, "Pulse only reads which song and which part is on; it cannot change a slide. In ProPresenter: Settings, Network, Enable Network. The port stands there too.")
-        host, port = app.operator_preferences.get("propresenter") or ("localhost", "50001")
-        self.host, self.port = tk.StringVar(window, host), tk.StringVar(window, str(port))
+        from presenter_link import PROGRAMS
+        self.programs = PROGRAMS
+        ttk.Label(box, text="Slides", style="Fact.TLabel").pack(anchor="w")
+        words(box, "Pulse only reads which song and which part is on; it cannot change a slide. The network or API access of that program must be on in its settings; the port stands there too. "
+                   "Any other program: let it send a MIDI note or OSC with a slide, and press Learn below.")
+        program, host, port = app.operator_preferences.get("presenter") or ("ProPresenter 7", "localhost", "50001")
+        self.program, self.host, self.port = tk.StringVar(window, program), tk.StringVar(window, host), tk.StringVar(window, str(port))
         line = ttk.Frame(box)
         line.pack(fill="x")
-        field(line, "Address of that computer", self.host, width=26).box.pack(side="left")
+        choice = field(line, "Program", self.program, ttk.Combobox, values=list(PROGRAMS), state="readonly", width=14)
+        choice.box.pack(side="left", padx=(0, 10))
+        choice.bind("<<ComboboxSelected>>", lambda _e: self.port.set(str(PROGRAMS[self.program.get()].port)))
+        field(line, "Address of that computer", self.host, width=18).box.pack(side="left")
         field(line, "Port", self.port, width=8).box.pack(side="left", padx=10)
         self.connect_key = ttk.Button(line, style="Primary.Compact.TButton", command=self.connect)
         self.connect_key.pack(side="left", anchor="s")
         self.status = ttk.Label(box, style="Status.TLabel", wraplength=ds.px(580), justify="left")
         self.status.pack(anchor="w", pady=(6, 8))
 
-        words(box, "A name in ProPresenter may propose a scene. Song: the name of the presentation. Part: Verse 1, Chorus, Bridge. A part of your order of service that has the name of a presentation begins with it.")
-        self.scenes = dict(scenes_of(app))
+        ttk.Label(box, text="What proposes a scene", style="Fact.TLabel").pack(anchor="w")
+        words(box, "Song: the name of the presentation. Part: Verse 1, Chorus, Bridge. Signal: a MIDI note, control or program change, or an OSC address, from any program or pedal. "
+                   "A part of your order of service that has the name of a presentation begins with it.")
+        self.scenes = {**dict(scenes_of(app)), NEXT_WORDS: auto_lights.NEXT}
         self.words_of = {key: name for name, key in self.scenes.items()}
         self.lines, self.rows = [], ttk.Frame(box)
         self.rows.pack(fill="x")
@@ -424,9 +454,12 @@ class ProgramsWindow:
         ttk.Button(keys, text="+  Add", width=0, style="Compact.TButton", command=self.add).pack(side="left")
         self.now_key = ttk.Button(keys, text="+  Add what is on now", width=0, style="Compact.TButton", command=self.add_now)
         self.now_key.pack(side="left", padx=8)
+        self.learn_key = ttk.Button(keys, text="Learn a signal", width=0, style="Compact.TButton", command=self.learn)
+        self.learn_key.pack(side="left")
+        window.bind("<Destroy>", lambda e: setattr(self.deck, "learning", False) if e.widget is window else None)
 
-        ttk.Label(box, text="Ableton Live", style="Fact.TLabel").pack(anchor="w")
-        words(box, "Live sends its tempo as MIDI clock: in Live's Settings, Link, Tempo and MIDI, switch Sync on for the output that leads to Pulse. Open that MIDI port on Integrations.")
+        ttk.Label(box, text="Music program", style="Fact.TLabel").pack(anchor="w")
+        words(box, "Nearly every one can send MIDI clock (often called sync): tempo, start, stop and the place in the song. Let it send to a MIDI port that leads to Pulse, and open that port on Integrations.")
         line = ttk.Frame(box)
         line.pack(fill="x", pady=(0, 12))
         self.clock = tk.BooleanVar(window, app.sync.source == "MIDI Clock")
@@ -441,12 +474,15 @@ class ProgramsWindow:
 
         self.problem = ttk.Label(box, style="Status.TLabel", wraplength=ds.px(580), justify="left")
         self.problem.pack(anchor="w", pady=(6, 0))
-        keys = ttk.Frame(box)
-        keys.pack(side="bottom", fill="x", pady=(12, 0))
+        keys = self.sheet.keys
         ttk.Button(keys, text="Keep", style="Primary.Compact.TButton", command=self.keep).pack(side="right")
         ttk.Button(keys, text="Cancel", style="Compact.TButton", command=window.destroy).pack(side="right", padx=8)
         self.draw()
         self.look()
+
+    def learn(self):
+        """The next signal that comes in is taken; press again to give up."""
+        self.deck.learned, self.deck.learning = None, not self.deck.learning
 
     def line(self, words="", of="Part", scene=None):
         return {"words": tk.StringVar(self.window, words), "of": tk.StringVar(self.window, of), "scene": tk.StringVar(self.window, self.words_of.get(scene, next(iter(self.scenes), "")))}
@@ -457,7 +493,7 @@ class ProgramsWindow:
             self.draw()
 
     def add_now(self):
-        now = self.deck.slides.now
+        now = self.deck.slide()
         if now is not None:
             self.lines.append(self.line(now[1] or now[0], "Part" if now[1] else "Song"))
             self.draw()
@@ -471,6 +507,7 @@ class ProgramsWindow:
             ttk.Combobox(self.rows, textvariable=line["scene"], values=list(self.scenes), state="readonly", width=22).grid(row=n, column=2, sticky="ew")
             ttk.Button(self.rows, text="Remove", width=0, style="Compact.TButton", command=lambda i=n: self.drop(i)).grid(row=n, column=3, padx=(6, 0))
         self.rows.columnconfigure((1, 2), weight=1)
+        self.sheet.fit()
 
     def drop(self, at):
         del self.lines[at]
@@ -482,7 +519,12 @@ class ProgramsWindow:
             slides = self.deck.slides
             say(self.connect_key, "Disconnect" if slides.on else "Connect")
             say(self.status, f"{slides.state}: {slides.problem}" if slides.problem else slides.state)
-            say(self.now_key, "+  Add what is on now", state="normal" if slides.now is not None and self.scenes else "disabled")
+            say(self.now_key, "+  Add what is on now", state="normal" if self.deck.slide() is not None else "disabled")
+            say(self.learn_key, "Waiting for a signal…" if self.deck.learning else "Learn a signal", style="Active.Compact.TButton" if self.deck.learning else "Compact.TButton")
+            if self.deck.learned:
+                self.lines.append(self.line(self.deck.learned, "Signal"))
+                self.deck.learned = None
+                self.draw()
             self.window.after(300, self.look)
         except tk.TclError:
             pass
@@ -494,13 +536,13 @@ class ProgramsWindow:
         if not self.app.command_allowed("play"):
             return
         try:
-            self.deck.slides.start(self.host.get(), self.port.get())
+            self.deck.slides.start(self.host.get(), self.port.get(), self.program.get())
         except ValueError as error:
             self.problem.configure(text=str(error))
             return
         self.problem.configure(text="")
         from operator_preferences import save_preferences
-        self.app.operator_preferences["propresenter"] = list(self.deck.slides.place)
+        self.app.operator_preferences["presenter"] = [self.deck.slides.program, *self.deck.slides.place]
         try:
             save_preferences(self.app.operator_preferences)
         except OSError:
@@ -533,12 +575,8 @@ class OrderWindow:
 
     def __init__(self, app, page):
         self.app, self.page = app, page
-        window = self.window = tk.Toplevel(app.r)
-        window.title("Order of service")
-        window.transient(app.r)
-        window.minsize(ds.px(560), ds.px(300))
-        box = ttk.Frame(window, padding=16)
-        box.pack(fill="both", expand=True)
+        self.sheet = Sheet(app, "Order of service", 660)
+        window, box = self.window, self.box = self.sheet.window, self.sheet.box
         self.scenes = {FROM_MUSIC: None, **dict(scenes_of(app))}
         self.words_of = {key: words for words, key in self.scenes.items()}
         self.lines, self.rows = [], ttk.Frame(box)
@@ -548,8 +586,7 @@ class OrderWindow:
         self.rows.pack(fill="x")
         self.problem = ttk.Label(box, style="Status.TLabel", wraplength=ds.px(520), justify="left")
         self.problem.pack(fill="x", pady=(6, 0))
-        keys = ttk.Frame(box)
-        keys.pack(side="bottom", fill="x", pady=(12, 0))
+        keys = self.sheet.keys
         ttk.Button(keys, text="+  Add part", style="Compact.TButton", command=self.add).pack(side="left")
         ttk.Button(keys, text="Keep", style="Primary.Compact.TButton", command=self.keep).pack(side="right")
         ttk.Button(keys, text="Cancel", style="Compact.TButton", command=window.destroy).pack(side="right", padx=8)
@@ -578,6 +615,7 @@ class OrderWindow:
                 ttk.Button(self.rows, text=words, width=2, style="Compact.TButton", command=lambda i=n, s=step: self.move(i, s)).grid(row=n, column=column, padx=(0, 4))
             ttk.Button(self.rows, text="Remove", width=0, style="Compact.TButton", command=lambda i=n: self.drop(i)).grid(row=n, column=5)
         self.rows.columnconfigure((0, 1), weight=1)
+        self.sheet.fit()
 
     def move(self, at, step):
         if 0 <= at + step < len(self.lines):
