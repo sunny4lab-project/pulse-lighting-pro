@@ -1,6 +1,6 @@
 """PyInstaller runtime hook of the Phase 8 trial package.
 
-The trial has a settings folder of its own, PulseLightingPro-Trial8, beside the installed console's and never in it: shows,
+The trial has a settings folder of its own, PulseLightingPro-Trial9, beside the installed console's and never in it: shows,
 interface assignments and preferences of the version used in services stay as they are. It starts with empty settings, and with
 automatic fixture discovery off, so nothing is asked of a plugged-in DMX interface unless the operator does."""
 import json
@@ -14,7 +14,7 @@ def separate(environment, windows=os.name == "nt", home=None):
     environment["PULSE_EDITION"] = "TRIAL, not for services"
     home = home or Path.home()
     key, usual = ("LOCALAPPDATA", home / "AppData" / "Local") if windows else ("XDG_CONFIG_HOME", home / ".config")
-    base = Path(environment.get(key) or usual) / "PulseLightingPro-Trial8"
+    base = Path(environment.get(key) or usual) / "PulseLightingPro-Trial9"
     environment[key] = str(base)
     preferences = base / "PulseLightingPro" / "preferences.json"
     try:

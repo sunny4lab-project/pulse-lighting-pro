@@ -83,6 +83,10 @@ arrive; only a private address that a person typed, only after Connect; no answe
 `measure_endurance.py --music` listens to made-up songs all the time while an operator is pretended. Two minutes with 1,024 lights: 0 late, 0 dropped, longest window pause 227 ms, beat known 98 % of the
 time. That run does not qualify: other programs used 21.8 % of the computer (limit 15 %).
 
+**One hour, 27 December, 22:36 to 23:36, commit `69373fb`, 1,024 lights, `--music`:** 90,247 frames, 0 late, 0 dropped, longest gap 58.1 ms (60 counts as late), 179 blackout checks with 0 failed,
+longest window pause 232 ms, memory +1.6 MB on the worst page, lights coloured by the music in 1,590 of 1,795 steps. **It does not qualify:** other programs (screen sharing and OBS, not
+stopped) used 21.0 % of the computer, the limit is 15 %. `results/hour-music-1024-busy.json`.
+
 ## Next
 1. A trial installer, then a check with real songs and with the church's ProPresenter outside a service.
 2. Supervised with lights.

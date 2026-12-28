@@ -141,13 +141,13 @@ jobs:
           & $compiler /DTrialEdition 'packaging\windows.iss'
           if ($LASTEXITCODE) { throw "Inno Setup ended with $LASTEXITCODE" }
           $target = Join-Path $env:RUNNER_TEMP 'Pulse Trial Test'
-          $install = Start-Process -FilePath (Resolve-Path 'installers\PulseLightingPro-Trial8-Windows-x64.exe').Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
+          $install = Start-Process -FilePath (Resolve-Path 'installers\PulseLightingPro-Trial9-Windows-x64.exe').Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=" + '"' + $target + '"') -PassThru -Wait -WindowStyle Hidden
           if ($install.ExitCode) { throw "The installer ended with $($install.ExitCode)" }
           $app = Start-Process -FilePath (Join-Path $target 'PulseLightingPro.exe') -ArgumentList '--smoke-test' -WorkingDirectory $target -PassThru
           if (-not $app.WaitForExit(60000)) { $app.Kill(); throw 'The installed trial did not finish its start-up test' }
           if ($app.ExitCode) { throw "The start-up test ended with $($app.ExitCode)" }
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'PulseLightingPro')) { throw 'The trial wrote into the settings of the installed console' }
-          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'PulseLightingPro-Trial8'))) { throw 'The trial has no settings folder of its own' }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'PulseLightingPro-Trial9'))) { throw 'The trial has no settings folder of its own' }
           Get-ChildItem installers -File | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Tee-Object -FilePath installers/SHA256SUMS-Windows.txt
           "::notice title=trial package Windows::$((Get-Content installers/SHA256SUMS-Windows.txt) -join ' ')"
       - name: Package, install and start on Ubuntu
@@ -156,13 +156,13 @@ jobs:
           set -euo pipefail
           TRIAL=1 bash packaging/linux.sh
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ./installers/PulseLightingPro-Trial8-Ubuntu-x64.deb xvfb xauth
-          timeout 60s xvfb-run -a pulse-lighting-pro-trial8 --smoke-test
-          test ! -e "$HOME/.config/PulseLightingPro" && test -d "${XDG_CONFIG_HOME:-$HOME/.config}/PulseLightingPro-Trial8"
+          sudo apt-get install -y -qq ./installers/PulseLightingPro-Trial9-Ubuntu-x64.deb xvfb xauth
+          timeout 60s xvfb-run -a pulse-lighting-pro-trial9 --smoke-test
+          test ! -e "$HOME/.config/PulseLightingPro" && test -d "${XDG_CONFIG_HOME:-$HOME/.config}/PulseLightingPro-Trial9"
           cd installers && sha256sum ./*.deb | tee SHA256SUMS-Ubuntu.txt
           echo "::notice title=trial package Ubuntu::$(cat SHA256SUMS-Ubuntu.txt)"
       - uses: actions/upload-artifact@v4
         with:
-          name: trial8-${{ runner.os }}
-          path: installers/*Trial8*
+          name: trial9-${{ runner.os }}
+          path: installers/*Trial9*
           retention-days: 30
