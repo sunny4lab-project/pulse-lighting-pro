@@ -302,7 +302,7 @@ class PerformanceDeckTests(unittest.TestCase):
                   "MIDI": ("Find MIDI", "Open MIDI", "Close MIDI"), "Control mappings": ("Mapping activity",),
                   "Tempo and sync": ("Apply sync", "Tap tempo"), "Timecode": ("Apply LTC",),
                   "Browser remote": ("Start HTTPS", "Start WebSocket", "Revoke all pairings"),
-                  "Audio input": ("Detect inputs", "Start audio input")}
+                  "Audio input": ("Detect inputs", "Start audio input"), "ProPresenter": ("Programs…",)}
         self.assertEqual(set(center.cards), set(wanted))
 
         def buttons(page):

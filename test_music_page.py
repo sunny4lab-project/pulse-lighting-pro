@@ -272,6 +272,72 @@ class Automatic(unittest.TestCase):
             with open(path, encoding="utf-8") as file:
                 self.assertNotIn("music", json.load(file))
 
+    def test_propresenter_and_other_programs(self):
+        import music_workspace
+        from test_propresenter import Pretended
+        app, page, deck = self.app, self.app.music_page, self.deck
+        other = Pretended()
+        self.addCleanup(other.close)
+        self.addCleanup(deck.slides.stop)
+        window = music_workspace.ProgramsWindow(app, page)
+        window.host.set("8.8.8.8/x")
+        window.connect()
+        self.assertFalse(deck.slides.on)
+        window.host.set("127.0.0.1")
+        window.port.set(str(other.port))
+        window.connect()
+        end = time.monotonic() + 5
+        while deck.slides.now is None and time.monotonic() < end:
+            self.pump(.05)
+        self.pump(.4)
+        self.assertIn("First Song", window.status.cget("text"))
+        window.add_now()
+        self.assertEqual((window.lines[0]["words"].get(), window.lines[0]["of"].get()), ("Verse 1", "Part"))
+        window.lines[0]["scene"].set("Slow song")
+        window.add()
+        window.lines[1]["words"].set("Chorus")
+        window.lines[1]["scene"].set("Fast praise")
+        window.least.set("x")
+        self.assertFalse(window.keep())
+        window.least.set("6")
+        self.assertTrue(window.keep())
+        self.assertEqual((deck.settings["least_seconds"], [link["scene"] for link in deck.settings["links"]]), (6, [(1, 1), (1, 0)]))
+        deck.choose("Automatic")                                          # what is on now counts at once
+        deck.tick()
+        self.assertEqual(app.active_cue, (1, 1))
+        other.index = 2
+        end = time.monotonic() + 5
+        while (deck.slides.now or ("", ""))[1] != "Chorus" and time.monotonic() < end:
+            time.sleep(.02)
+        app.transition = None
+        deck.tick()
+        self.assertEqual((app.active_cue, deck.auto.offer[0]), ((1, 1), (1, 0)))       # not within the 6 seconds
+        self.now += 7
+        deck.tick()
+        self.assertEqual(app.active_cue, (1, 0))
+        deck.slides.stop()
+        deck.auto.offer, deck.auto.origin = ((1, 1), "x"), "slides"
+        self.now += 60
+        deck.tick()
+        self.assertEqual((app.active_cue, deck.auto.offer), ((1, 0), None))            # the link is gone: nothing of it happens later
+        from operator_preferences import load_preferences
+        self.assertEqual(load_preferences()["propresenter"], ["127.0.0.1", other.port])
+        self.assertFalse(deck.slides.on)
+
+    def test_a_part_named_by_osc(self):
+        app, deck = self.app, self.deck
+        deck.change(order=[{"name": "Welcome", "scene": (1, 3)}, {"name": "Word", "scene": (1, 2)}])
+        app.commands.submit("part", number=1)
+        app.process_preview_commands()
+        self.assertIsNone(deck.auto.offer)                                # the automatic is off: nothing
+        deck.choose("Suggest")
+        with mock.patch.object(app, "installation_active", True, create=True):
+            for number in (0, 0, 0):
+                app.commands.submit("part", number=number)
+            app.commands.submit("cue", bank=1, slot=0)                    # as before: nobody fires a scene from outside while output is on
+            app.process_preview_commands()
+        self.assertEqual((deck.auto.at, deck.auto.offer[0], app.active_cue), (1, (1, 2), None))
+
     def test_a_deleted_scene_disappears_here_too(self):
         self.deck.choose("Suggest")
         self.hear(12)

@@ -44,10 +44,22 @@ With 34 lights, following switched on and a made-up song: 25.0 frames a second, 
 The Mac package gets the sound input part (`sounddevice`) and the words macOS shows when it asks for permission. **Such a package was not made yet**, so opening a real
 input on a Mac is untried.
 
-## Next
-1. ProPresenter by its own network interface; Ableton Live by OSC; Ableton Link: to be looked at (licence and size of the library).
-2. Scenes made in the Stage Studio, offered here after they were approved there.
-3. A trial, a check with real songs, then supervised with lights.
+## Other programs (27 December, late evening)
+| Program | What it does here | State |
+|---|---|---|
+| ProPresenter 7 | Pulse reads the running song and its part and may propose the scene linked to that name; a presentation named like a part of the order of service begins that part | Built after the official description. Tried only with a pretended ProPresenter on this Mac |
+| Ableton Live | Its tempo and beat by MIDI clock (that input existed); the part of the service by OSC, `/pulse/part/3` or `/pulse/part/next`, for example from Max for Live | Clock and OSC tried with made-up messages, never with Live |
+| Ableton Link | Not built. Its library is free only for programs under the GPL; for any other the owner needs a licence from Ableton. The MIDI clock gives tempo and beat without it | A decision for the owner |
 
-All 111 test files, each by itself: 1,031 tests, 0 failed, 6 skipped. In the full run one old test failed because it lists the entries of the menu; "Automation" was
-added to it and it passes. All 26 pages fit at 1280 x 720 and 1366 x 768.
+**ProPresenter, what is promised and tested** (`test_propresenter.py`): only GET, three addresses, so no slide can be changed; the words of the slides are dropped when they
+arrive; only a private address that a person typed, only after Connect; no answer, a slow or a strange one never holds anything up; when the link is gone nothing of it happens later.
+
+**Scenes of the Stage Studio** that were accepted there are ordinary scenes of the show, so they stand in the "+" lists like any other.
+
+## Next
+1. A trial installer, then a check with real songs and with the church's ProPresenter outside a service.
+2. Supervised with lights.
+3. From the owner: is Ableton Link wanted?
+
+All 112 test files, each by itself: 1,040 tests, 0 failed, 6 skipped. In the full run one old test failed because it lists the cards of the Integration Center; "ProPresenter"
+was added to it and it passes. The church show, all workspaces and the small-screen check pass. All of it simulated.

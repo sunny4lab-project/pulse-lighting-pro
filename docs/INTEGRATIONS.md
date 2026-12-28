@@ -30,6 +30,14 @@ Route a Dante source to Dante Virtual Soundcard through Dante Controller. On the
 - For WING, use a configured MIDI output or a local bridge that sends an explicit no-argument event such as `/pulse/wing/cue/5`. Map `wing` and `cue/5` in Pulse. WING audio can also feed the Director. Direct mixer control remains unavailable. [Behringer WING documentation](https://www.behringer.com/en/wing/wing-black)
 - In Pulse Studio DAW, export the arrangement as PCM WAV. In Pulse Lighting, use **Director → Analyze Pulse Studio WAV** and select the input channel. The exported audio is analyzed offline for the 2D preview. Direct transport and cue synchronization require a published DAW event interface. An external bridge may send `/pulse/pulse-studio/<event>` for an explicitly mapped local cue. [Pulse Studio DAW export workflow](https://github.com/sunny4lab-project/pulse-studio-daw/blob/97167524548b9811aadd7f07d00b34267a8a9cef/README.md)
 
-OBS, ProPresenter and Ableton Link adapters were removed as out of scope for a DMX-only product. Mappings saved under those sources in older shows still load but have no live input. Cue mappings save with shows. Credentials and device connections are entered separately each session. External inputs cannot restore blackout or arm an output.
+## ProPresenter 7 (Phase 8)
+
+Pulse reads which song and which part of it is on, and may propose a scene that you linked to that name. It cannot change a slide, and it does not keep the words. In ProPresenter: Settings, Network, Enable Network; note the port. In Pulse: Automation, **Programs…**, type the address and port, Connect. The connection is never made by itself. Simulated only so far. [Official description](https://openapi.propresenter.com)
+
+## Parts of the service from another program (Phase 8)
+
+`/pulse/part/3` begins part 3 of the order of service, `/pulse/part/next` the next one, for example from a Max for Live device or Companion. Nothing happens while the automatic is off; its rules hold.
+
+OBS, the former ProPresenter and the Ableton Link adapters were removed as out of scope for a DMX-only product. Mappings saved under those sources in older shows still load but have no live input. Cue mappings save with shows. Credentials and device connections are entered separately each session. External inputs cannot restore blackout or arm an output.
 
 The Windows and Ubuntu packages include audio and MIDI adapters. The universal macOS DMG supports simulated audio and local OSC. On macOS, run from source with the dependencies above for native audio or MIDI devices.

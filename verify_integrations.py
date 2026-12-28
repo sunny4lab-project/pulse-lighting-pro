@@ -173,10 +173,22 @@ def main():
     frames = [c.frame for c in (decoder.feed(samples[i:i + 173]) for i in range(0, len(samples), 173)) if c]
     record("SMPTE LTC", "simulated", frames == [1, 2, 3], f"biphase audio → frames {frames}")
 
+    # ---- ProPresenter: a pretended one on this computer -----------------------------------------
+    from test_propresenter import Pretended
+    other = Pretended()
+    app.music.slides.start("127.0.0.1", other.port)
+    end = time.monotonic() + 5
+    while app.music.slides.now is None and time.monotonic() < end:
+        time.sleep(.02)
+    seen = app.music.slides.now
+    app.music.slides.stop()
+    other.close()
+    record("ProPresenter", "simulated", seen == ("First Song", "Verse 1", 0) and {m for m, _p in other.asked} == {"GET"}, f"song and part read: {seen}; only GET")
+
     # ---- What is not supported must be said, never offered ------------------------------------
     names = set(cards)
     page_text = " ".join(NOT_IMPLEMENTED)
-    for name, words in (("ProPresenter", "ProPresenter"), ("Ableton Link", "Ableton Link")):
+    for name, words in (("Ableton Link", "Ableton Link"),):
         listed = words in page_text
         record(name, "unsupported", listed and not any(words in n for n in names),
                "listed under 'Not available in this version'; no card or control claims a connection")

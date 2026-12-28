@@ -34,6 +34,8 @@ def decode_command(packet):
             return "cue", {"bank":int(parts[3]),"slot":int(parts[4])-1}
         if len(parts)==4 and parts[:3]==["","pulse","master"] and parts[3].isdecimal():
             return "master", {"value":int(parts[3])}
+        if len(parts)==4 and parts[:3]==["","pulse","part"] and (parts[3]=="next" or parts[3].isdecimal()):
+            return "part", {"number":0 if parts[3]=="next" else int(parts[3])}
         if len(parts)>=4 and parts[:2]==["","pulse"] and parts[2] in ("atem","wing","pulse-studio"):
             return "vendor",{"source":parts[2],"event":"/".join(parts[3:])}
     if address=="/pulse/event" and tags==",ss":

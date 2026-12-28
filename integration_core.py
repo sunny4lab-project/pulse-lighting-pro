@@ -15,6 +15,9 @@ def validate_command(action, args):
     elif action=="master":
         if type(args.get("value")) is not int or not 0<=args["value"]<=100:
             raise ValueError("Invalid master")
+    elif action=="part":                                    # of the order of service (music_deck); 0: the next one
+        if type(args.get("number")) is not int or not 0<=args["number"]<=99:
+            raise ValueError("Invalid part of the service")
     elif action=="tempo":
         value=args.get("value")
         if type(value) not in (int,float) or not 20<=value<=300:

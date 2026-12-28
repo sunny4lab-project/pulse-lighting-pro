@@ -13,7 +13,9 @@ Depends on this computer: MIDI needs the ``mido`` / ``python-rtmidi`` backend an
 Windows, Ubuntu and local builds include the backend; where it is missing the card says so instead
 of offering a control that cannot work. Ableton Live synchronises through MIDI clock and MIDI notes.
 
-Not implemented (listed, never offered as controls): the ProPresenter network API, Ableton Link,
+- ProPresenter 7 (propresenter_link): reads which song and part is on, for Music and automation. It cannot change a slide.
+
+Not implemented (listed, never offered as controls): Ableton Link,
 DMX / Art-Net / sACN input for remote triggering, HTTP control API, cloud or multi-console sync.
 Nothing here sends DMX.
 
@@ -25,9 +27,7 @@ from tkinter import ttk
 import design_system as ds
 from workspace_layout import M, card, label, px, ruled, set_colours, set_text
 
-NOT_IMPLEMENTED = ("ProPresenter network API (use ProPresenter's MIDI output, or Companion sending the OSC "
-                   "cues above)",
-                   "Ableton Link (Ableton Live's tempo arrives as MIDI clock; its notes fire cues)",
+NOT_IMPLEMENTED = ("Ableton Link (Ableton Live's tempo arrives as MIDI clock; its notes fire cues)",
                    "DMX, Art-Net or sACN input as a control source", "HTTP control API",
                    "Cloud or multi-console synchronisation")
 
@@ -55,6 +55,11 @@ def integration_states(app):
         rows.append(("Companion and Stream Deck", "Uses OSC", "good" if osc.socket is not None else "muted",
                      "Stream Deck plugin and Bitfocus Companion send the OSC commands above"
                      + ("" if osc.socket is not None else " · start OSC to use them"), "Integrations"))
+    slides = getattr(getattr(app, "music", None), "slides", None)
+    if slides is not None:
+        rows.append(("ProPresenter", "Connected" if slides.on and slides.version and not slides.problem else "No answer" if slides.on and slides.problem else "Connecting" if slides.on else "Off",
+                     "good" if slides.on and slides.version and not slides.problem else "warn" if slides.on else "muted",
+                     (slides.state if slides.on else "Reads the running song and its part; set up under Automation, Programs"), "Music and Automation"))
     midi = getattr(app, "midi_input", None)
     if midi is not None:
         if midi.port is not None:

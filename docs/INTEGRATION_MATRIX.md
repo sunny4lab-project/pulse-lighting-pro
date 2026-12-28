@@ -27,7 +27,7 @@ No integration in this list was verified independently on physical equipment.
 | Audio-reactive (beat, level) | Audio → effects | PASS (simulated) | Unit tests | No audio interface used |
 | Tap tempo | Operator → effects | PASS (simulated) | Live deck TAP / `T`; `test_service_template` | New in this revision |
 | MIDI on macOS | | PARTIAL | | Root cause: python-rtmidi has no universal2 wheel. The local Apple Silicon build installs the native arm64 wheel, so MIDI is included there. **To be checked in the Integration Center of the Mac build.** The hosted universal build merges both wheels (workflow not run). |
-| ProPresenter | | Unsupported | Listed under "Not available in this version" | No control claims a connection |
+| ProPresenter 7 | Song and part, read only | Simulated | `test_propresenter.py`, a pretended ProPresenter with the official form of answers | Never tried with a real one |
 | Ableton Link | | Unsupported | Listed under "Not available in this version" | Not the same as MIDI clock, which is supported |
 | RDM discovery (ENTTEC) | Pulse ↔ fixtures | PASS (simulated) | `verify_rdm_rig` | Never started automatically |
 

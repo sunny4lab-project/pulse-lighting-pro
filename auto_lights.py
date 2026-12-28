@@ -11,6 +11,7 @@ Following the music only ever takes light away from the scene, never adds: a lig
 was set. Which groups, how much and how often is chosen by a person; movement gets no push from the music."""
 import math
 
+LINKS = ("Song", "Part")                                    # what a name from ProPresenter belongs to
 MODES = ("Off", "Suggest", "Automatic")
 HANDS_OFF = 30.0
 EVERY = {"Every beat": 1, "Every second beat": 2, "Every bar": 4}
@@ -49,11 +50,18 @@ def check(data, cues, groups):
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60 or not name.isprintable() or kind not in (None, *KINDS):
             raise ValueError("An item of the order needs a name and a known atmosphere")
         order.append({"name": name.strip(), "minutes": number(minutes, .1, 600, "Minutes"), "kind": kind, "scene": scene})
+    links = []
+    for item in data.get("links", []):
+        words, of, scene = item.get("words"), item.get("of"), key(item.get("scene"))
+        if not isinstance(words, str) or not 1 <= len(words.strip()) <= 80 or not words.isprintable() or of not in LINKS:
+            raise ValueError("A link needs the name of a song or of a part")
+        if scene is not None:
+            links.append({"words": words.strip(), "of": of, "scene": scene})
     follow = data.get("follow", {})
     if follow.get("shape", "Pulse") not in SHAPES or follow.get("every", "Every beat") not in EVERY:
         raise ValueError("Unknown way to follow the music")
     # The mode is not kept: a show never opens with something running by itself.
-    return {"scenes": scenes, "order": order, "fade": number(data.get("fade", 4.0), 0, 60, "Fade"), "least_seconds": number(data.get("least_seconds", 20.0), 5, 600, "Time between changes"),
+    return {"scenes": scenes, "order": order, "links": links, "fade": number(data.get("fade", 4.0), 0, 60, "Fade"), "least_seconds": number(data.get("least_seconds", 20.0), 5, 600, "Time between changes"),
             "follow": {"on": follow.get("on") is True, "groups": [g for g in follow.get("groups", []) if g in groups], "shape": follow.get("shape", "Pulse"),
                        "every": follow.get("every", "Every beat"), "depth": number(follow.get("depth", .3), 0, DEEPEST, "Depth")}}
 
@@ -63,6 +71,7 @@ class Automation:
         self.settings, self.mode = settings, "Off"
         self.held_until, self.why_held = None, ""
         self.changed_at, self.offer, self.at = None, None, None      # offer: (scene, reason); at: number in the order of service
+        self.origin = ""                                    # of the offer: "sound", "slides" or "order"
         self.turns = {}
         self.log = []
 
@@ -117,7 +126,26 @@ class Automation:
             return
         scene = self._scene_for(kind, active)
         if scene is not None:
-            self.offer = scene, f"It sounds like {kind.lower()}: {reason}"
+            self.offer, self.origin = (scene, f"It sounds like {kind.lower()}: {reason}"), "sound"
+
+    def slides(self, song, part, new_song, active):
+        """ProPresenter shows another song or another part of it. A part of the service with the same name begins; else a link may name a scene."""
+        if self.mode == "Off":
+            return
+        same = lambda a, b: a.casefold().split() == b.casefold().split()
+        if new_song and song:
+            number = next((n for n, item in enumerate(self.settings["order"]) if same(item["name"], song)), None)
+            if number is not None and number != self.at:
+                self.go_to(number)
+        item = self.item()
+        if item is not None and item["scene"] is not None:
+            return
+        named = lambda of, words: next((link["scene"] for link in self.settings["links"] if link["of"] == of and words and same(link["words"], words)), None)
+        scene = named("Part", part)
+        if scene is None and new_song:
+            scene = named("Song", song)
+        if scene is not None and scene != active:
+            self.offer, self.origin = (scene, f"ProPresenter: {song}{' · ' + part if part else ''}"), "slides"
 
     def item(self):
         return self.settings["order"][self.at] if self.at is not None and self.at < len(self.settings["order"]) else None
@@ -127,6 +155,7 @@ class Automation:
         self.at = max(0, min(len(self.settings["order"]) - 1, number)) if self.settings["order"] else None
         item = self.item()
         self.offer = (item["scene"], f"{item['name']} begins") if item is not None and item["scene"] is not None and self.mode != "Off" else None
+        self.origin = "order"
 
     def due(self, now, *, blackout=False, fading=False, active=None):
         """The scene to take now, by itself; None nearly always. Whoever calls this fires it and then says ``took``."""

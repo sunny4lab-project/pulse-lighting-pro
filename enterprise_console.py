@@ -1963,6 +1963,11 @@ class EnterpriseConsole(FullStudio):
         self.advance_transition()
         self.advance_dynamic()
         for action,args in self.commands.drain():
+            if action=="part":
+                # Another program says which part of the service begins. It touches no light: the rules of the automatic decide, and with it off nothing happens.
+                self.music.part(args["number"])
+                self.commands.log("Output",action,"Told to the order of service")
+                continue
             if getattr(self,"installation_active",False):
                 if action=="blackout":
                     self.set_black(True)

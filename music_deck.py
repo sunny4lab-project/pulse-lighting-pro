@@ -24,7 +24,7 @@ def load(path, cues, groups):
     if not isinstance(raw, dict):
         return auto_lights.check(EMPTY, cues, groups)
     kept = {}
-    for name in ("scenes", "order", "fade", "least_seconds", "follow"):
+    for name in ("scenes", "order", "links", "fade", "least_seconds", "follow"):
         if name in raw:
             try:
                 auto_lights.check({name: raw[name]}, cues, groups)
@@ -43,6 +43,8 @@ class MusicDeck:
         self._share, self._share_at, self._names = 1.0, None, None
         self._cues = None
         self.firing, self._levels = False, None
+        from propresenter_link import ProPresenterLink
+        self.slides, self._slide = ProPresenterLink(), None
 
     @property
     def settings(self):
@@ -144,12 +146,26 @@ class MusicDeck:
 
     def think_again(self):
         """What is heard now counts anew: after choosing a mode, and when the lights are given back."""
-        if self.guess.kind is not None:
+        slide = self.slides.now
+        if slide is not None:
+            self._slide = slide
+            self.auto.slides(slide[0], slide[1], True, self.app.active_cue)
+        if self.guess.kind is not None and self.auto.offer is None:
             self.auto.heard(self.guess.kind, self.guess.reason, self.clock(), self.app.active_cue)
 
     def give_back(self):
         self.auto.give_back()
         self.think_again()
+
+    def part(self, number):
+        """From another program: part 1, 2, 3 of the order of service begins; 0 is the next one. Nothing while the automatic is off."""
+        if self.auto.mode == "Off" or not self.settings["order"]:
+            return False
+        number = (0 if self.auto.at is None else self.auto.at + 1) if number == 0 else number - 1
+        if number >= len(self.settings["order"]):
+            return False
+        self.auto.go_to(number)
+        return True
 
     def why_held(self, now=None):
         paused = getattr(self.app, "cue_advance_paused", lambda: False)()
@@ -189,8 +205,13 @@ class MusicDeck:
                 self.auto.heard(changed, self.guess.reason, now, self.app.active_cue)
         elif sound is None and self.guess.past and now - self.guess.past[-1][0] > 5:
             self.guess = Atmosphere()                       # the input is away: nothing is known, and the lights stay as they are
-        automatic, item = self.auto.mode == "Automatic", self.auto.item()
-        stale = sound is None and self.auto.offer is not None and (item is None or item["scene"] != self.auto.offer[0])
+        slide = self.slides.now
+        if slide is not None and slide[:2] != (self._slide or (None, None))[:2]:
+            new = self._slide is None or slide[0] != self._slide[0]
+            self._slide = slide
+            self.auto.slides(slide[0], slide[1], new, self.app.active_cue)
+        automatic = self.auto.mode == "Automatic"
+        stale = self.auto.offer is not None and (self.auto.origin == "sound" and sound is None or self.auto.origin == "slides" and slide is None)
         if self.why_held(now) or stale:
             # Nothing waits behind a blackout, a fault or a person to happen the moment it ends, nor after the music is gone.
             if automatic:
