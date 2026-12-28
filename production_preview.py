@@ -178,6 +178,10 @@ class SimulatedOutput:
         self.usb_packets={u:enttec_packet(frame) for u,frame in frames.items()}
         self.frames_sent+=1
 
+    def _emit_last(self,frames):
+        """The safe frame at the very end."""
+        self._emit(frames)
+
     def _run(self):
         # Frames are paced against a fixed schedule (not "interval after the last write"), so time
         # spent writing or waiting for the interpreter does not slow the refresh rate down.
@@ -211,7 +215,7 @@ class SimulatedOutput:
             self.fault=str(exc)
         finally:
             try:
-                self._emit(self.plan.safe_frames())
+                self._emit_last(self.plan.safe_frames())
             except (OSError,ValueError) as exc:
                 self.fault=f"{self.fault or 'Stopped'} · safe state delivery failed: {exc}"
             self._stop.set()

@@ -17,6 +17,7 @@ def transmittable(name,channels):
 from hardware_drivers import USB_DRIVERS
 import network_route
 import vector_look
+import output_lanes
 from network_lines import NetworkLine
 from playback_mix import mix_levels
 from production_preview import OutputPlan, PatchEntry, SimulatedOutput
@@ -228,6 +229,7 @@ class Line:
         self.began = None                                   # the first frame of this line
         self.per_second = (0.0, 0.0, 0.0)                   # frames, packets and bytes, over the last second
         self._mark = None
+        self.last = {}                                      # {universe: frame} as handed over last, by a sender of its own
 
     def carried(self):
         """(packets, bytes, packets the system could not take at once) so far. A USB frame is one packet of 518 bytes."""
@@ -275,7 +277,8 @@ class InstallationOutput(SimulatedOutput):
 
     def __init__(self,installation,watchdog=.5,independent=False):
         super().__init__(installation.plan,watchdog=watchdog)
-        self.last_written_frames = {}
+        self._written = {}
+        self.lanes = []                                     # senders of their own, while output runs (output_lanes)
         self.route_protocols = sorted({route["protocol"] for route in installation.routes.values()})
         self.usb={}
         self.ports=[]
@@ -331,33 +334,117 @@ class InstallationOutput(SimulatedOutput):
         self.independent=bool(independent) and len(self.lines)>1
         self._home=self.plan.safe_frames()
 
+    @property
+    def last_written_frames(self):
+        """{universe: frame} as it was handed over last, without the lines that are away."""
+        if not self.lanes:
+            return self._written
+        return {universe: frame for line in self.lines if not line.lost for universe, frame in line.last.items()}
+
+    @last_written_frames.setter
+    def last_written_frames(self, frames):
+        self._written = frames
+
+    def arm(self,*,confirm_simulated=False):
+        """With two or more ways out that can hang separately, each gets a sender of its own: see output_lanes."""
+        if self.independent and self._thread is None and not self.lanes:
+            groups = output_lanes.groups(self.lines)
+            if len(groups) > 1:
+                self.lanes = [output_lanes.Lane(self, lines) for lines in groups]
+        try:
+            super().arm(confirm_simulated=confirm_simulated)
+        except BaseException:
+            output_lanes.stop(self.lanes)
+            self.lanes = []
+            raise
+
+    def _give_up(self,line,words):
+        """This line is out until bring_back opens it again."""
+        line.failed(words)
+        timing=getattr(self,"timing",None)
+        if timing is not None:
+            timing.error(line.name,words)
+            timing.line_away(line.name)
+        if self.independent:
+            line.lost=words
+
+    def _hand_over(self,line,frames,lane=None):
+        """One line, now. Returns what was sent; OSError when it failed (it is out by then)."""
+        mine=self._home if line.dark else frames
+        began=time.perf_counter()
+        try:
+            line.writer.send(mine)
+        except Exception as exc:
+            if lane is not None and lane.given_up:              # it hung, was given up, and only now came back: nothing counts any more
+                return {}
+            if not isinstance(exc,OSError):
+                if lane is None:
+                    raise
+                exc=OSError(f"{type(exc).__name__}: {exc}")     # nobody would hear it in a sender's thread
+            self._give_up(line,str(exc) or type(exc).__name__)
+            raise exc
+        if lane is not None and lane.given_up:
+            return {}
+        ended=time.perf_counter()
+        line.sent(began,ended)
+        if lane is not None:
+            self.timing.line(line.name,ended)
+            line.last={universe:mine[universe] for universe in line.universes}
+        return {universe:mine[universe] for universe in line.universes}
+
     def _emit(self,frames):
+        if self.lanes:
+            return self._emit_to_lanes(frames)
         errors,sent=[],{}
         for line in self.lines:
             if line.lost:
                 continue
-            mine=self._home if line.dark else frames
-            began=time.perf_counter()
             try:
-                line.writer.send(mine)
+                sent.update(self._hand_over(line,frames))
             except OSError as exc:
                 errors.append(str(exc))
-                line.failed(str(exc) or type(exc).__name__)
-                timing=getattr(self,"timing",None)
-                if timing is not None:
-                    timing.error(line.name,str(exc))
-                if self.independent:
-                    line.lost=str(exc) or type(exc).__name__
-                continue
-            line.sent(began,time.perf_counter())
-            for universe in line.universes:
-                sent[universe]=mine[universe]
         if errors and (not self.independent or not sent):
             raise OSError(" | ".join(errors))
         if not sent:
             raise OSError(" | ".join(line.lost for line in self.lines) or "No line is left")
         self.last_written_frames = sent
         self.frames_sent+=1
+
+    def _emit_to_lanes(self,frames):
+        """Lay the frame out for every sender and go on: nothing here waits for an interface."""
+        now=time.perf_counter()
+        for lane in list(self.lanes):
+            if lane.hangs(now):
+                lane.given_up=True
+                for line in lane.lines:
+                    if not line.lost:
+                        self._give_up(line,f"The interface did not answer for {output_lanes.HUNG_SECONDS:g} s")
+            lane.post(frames)
+        if all(line.lost for line in self.lines):
+            raise OSError(" | ".join(line.lost for line in self.lines))
+        self.frames_sent+=1
+
+    def _emit_last(self,frames):
+        if not self.lanes:
+            return self._emit(frames)
+        for lane in self.lanes:
+            lane.post(frames)
+        waiting=output_lanes.settle(self.lanes,output_lanes.LAST_FRAME_SECONDS)
+        if waiting:
+            raise OSError("no answer from "+", ".join(line.title for lane in waiting for line in lane.lines if not line.lost))
+        if all(line.lost for line in self.lines):
+            raise OSError(" | ".join(line.lost for line in self.lines))
+
+    def _new_lane(self,line):
+        """The sender of this line hung: a new one, because the old thread may never come back."""
+        for at,lane in enumerate(self.lanes):
+            if line in lane.lines and lane.given_up:
+                self.lanes[at]=output_lanes.Lane(self,lane.lines)
+
+    def _close_port(self,handle):
+        """Closing a port that hangs can hang too. It is tried beside the program; OSError while it is still busy."""
+        if not output_lanes.finish(handle.close,output_lanes.CLOSE_SECONDS):
+            raise OSError("The interface still hangs. Unplug it and plug it in again")
 
     # ----- lines that failed (called from outside the output thread) -----
     def lost_lines(self):
@@ -388,6 +475,8 @@ class InstallationOutput(SimulatedOutput):
         with self._line_lock:
             if self._stop.is_set() or not line.lost:
                 return
+            line.last={}                                        # what it sent before it went away is no longer on the stage
+            self.timing.line_away(line.name)
             if route is None or "host" in route:                # a network line: a new socket, by the interface as it is now
                 if line.writer is None:
                     line.writer=line.handle=NetworkLine(*line.away)
@@ -395,6 +484,7 @@ class InstallationOutput(SimulatedOutput):
                     line.writer.open()
                 line.returns+=1
                 line.dark=True
+                self._new_lane(line)
                 line.lost=""
                 return
             if line.handle is not None:
@@ -402,9 +492,10 @@ class InstallationOutput(SimulatedOutput):
                 if old in self.ports:
                     self.ports.remove(old)
                 try:
-                    old.close()                                 # its writer is not used while the line is lost
+                    self._close_port(old)                       # its writer is not used while the line is lost
                 except OSError:
-                    pass
+                    if any(line in lane.lines and lane.given_up for lane in self.lanes):
+                        raise
             if route is not None:
                 writer,handle=USB_DRIVERS[route["protocol"]].open(route,line.universes[0])
                 if self._stop.is_set():                         # output was switched off meanwhile
@@ -415,6 +506,7 @@ class InstallationOutput(SimulatedOutput):
                 self.usb[line.universes[0]]=writer
             line.returns+=1
             line.dark=True                                      # before it counts as present: never lit by itself
+            self._new_lane(line)
             line.lost=""
 
     def release_lines(self):
@@ -426,16 +518,26 @@ class InstallationOutput(SimulatedOutput):
         try:
             super().close()
         finally:
+            hanging = {id(line.handle) for lane in output_lanes.stop(self.lanes) for line in lane.lines}
             errors = []
-            with self._line_lock:
+            # An interface that hangs while it is opened again holds this lock. Output off does not wait for it: bring_back
+            # looks at _stop after opening and closes what it opened.
+            locked = self._line_lock.acquire(timeout=1)
+            try:
                 network = [line.handle for line in self.lines if isinstance(line.handle,NetworkLine)]
                 for line in self.lines:
-                    if line.handle in network and not line.lost and self._thread is not None:
+                    if line.handle in network and not line.lost and self._thread is not None and id(line.handle) not in hanging:
                         line.handle.finish()
                 handles = self.ports + network
+            finally:
+                if locked:
+                    self._line_lock.release()
             for handle in handles:
                 try:
-                    handle.close()
+                    if id(handle) in hanging:
+                        self._close_port(handle)
+                    else:
+                        handle.close()
                 except OSError as exc:
                     errors.append(str(exc))
             if errors:
