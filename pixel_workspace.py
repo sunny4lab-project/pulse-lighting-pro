@@ -25,6 +25,8 @@ class PixelMapping:
         self.tool, self.snap, self.zoom, self.pan = "Select", 5, 1.0, (0.0, 0.0)
         self.selected, self.drag, self.items, self.image, self.loading, self.drawn_looks = [], None, [], None, False, None
         self.size, self.took = (1, 1), 0.0
+        self.video, self.waiting = None, []                  # the video that is prepared now: (helper, for this page?); looks whose video is missing here
+        app.videos_checked = None
         page = self.page = Page(tabs, CAPTION, "Program / effects", "Pixel mapping", "", 760)
         self.run_key = page.key("Run on the lights", self.run, primary=True)
         page.key("Save look", self.save)
@@ -39,7 +41,7 @@ class PixelMapping:
 
         self.effects = {}
         for name in pixel_looks.EFFECTS:
-            words = "Picture…" if name == pixel_engine.PICTURE else name
+            words = f"{name}…" if name in (pixel_engine.PICTURE, pixel_engine.VIDEO) else name
             key = self.effects[name] = ttk.Button(what, text=words, style="Compact.TButton", command=lambda n=name: self.show_effect(n))
             key.pack(fill="x", pady=(0, 6))
         ttk.Label(what, text="Lights", style="Fact.TLabel").pack(anchor="w", pady=(6, 4))
@@ -201,6 +203,8 @@ class PixelMapping:
             if self.canvas.winfo_viewable():
                 began = time.perf_counter()
                 self.adopt()
+                self.follow_video()
+                self.missing_videos()
                 if self.player is not None:
                     self.draw()
                     self.say_state()
@@ -370,8 +374,76 @@ class PixelMapping:
             except (OSError, ValueError, ImportError) as error:
                 self.tell(f"That picture cannot be used: {error}")
                 return
+        if name == pixel_engine.VIDEO:
+            path = filedialog.askopenfilename(parent=self.app.r, title="Video for the map", filetypes=[
+                ("Videos", "*.mov *.mp4 *.m4v *.gif *.webp *.apng *.avi *.mkv *.webm"), ("All files", "*.*")])
+            if path:
+                self.prepare_video(path, True)
+            return
         self.player.look["effect"] = name
         self.paint()
+
+    # ----- videos -----
+    def prepare_video(self, path, mine):
+        """Read a video in the helper; ``mine``: show it here when it is ready. Everything else goes on meanwhile."""
+        import pixel_video
+        if self.video is not None:
+            self.video[0].stop()
+        try:
+            self.video = pixel_video.Preparing(path), mine
+        except (OSError, ValueError) as error:
+            self.video = None
+            self.tell(f"That video cannot be used: {error}")
+            return
+        self.follow_video()
+
+    def follow_video(self):
+        if self.video is None:
+            return
+        import os
+        helper, mine = self.video
+        name, state = os.path.basename(helper.path), helper.look()
+        if state == "working":
+            self.tell(f"Preparing {name}{f': {round(helper.share * 100)} %' if helper.share else ''}. The lights go on as they are.")
+            return
+        self.video = None
+        if state == "failed":
+            self.tell(f"{name} cannot be used: {helper.words}")
+        elif mine and self.player is not None:
+            try:
+                self.player.open_video(helper.path, helper.key)
+            except ValueError as error:
+                self.tell(f"{name} cannot be used: {error}")
+                return
+            self.player.map.video = self.player.video
+            if self.player.look["effect"] != pixel_engine.VIDEO:
+                self.player.look["effect"], self.player.travelled = pixel_engine.VIDEO, 0.0
+                self.speed.set(1.0)                          # as it was filmed; the patterns are usually slower
+            self.paint()
+            self.tell(f"{name} is ready: {self.player.video.seconds:.0f} s, then it begins again. No sound. {helper.words}")
+        else:
+            self.tell(f"{name} is ready. {helper.words}")
+
+    def missing_videos(self):
+        """A show from another computer: its videos are prepared here too, one after another, when the originals are there."""
+        import os
+        import pixel_video
+        looks = self.app.pixel_looks["looks"]
+        if self.app.videos_checked is not looks:
+            self.app.videos_checked = looks
+            self.waiting = [look for look in looks if look["effect"] == pixel_engine.VIDEO and not pixel_video.ready(look["prepared"]).exists()]
+            gone = [look["name"] for look in self.waiting if not os.path.exists(look["video"])]
+            self.waiting = [look for look in self.waiting if look["name"] not in gone]
+            if gone:
+                self.tell(f"The video of {', '.join(gone)} is not on this computer. Choose it again with Video…, then Save look.")
+        if self.video is None and self.waiting:
+            look = self.waiting.pop(0)
+            try:
+                key = pixel_video.key_of(look["video"])
+            except OSError:
+                return
+            look["prepared"] = key                           # the same video at another place has another name
+            self.prepare_video(look["video"], False)
 
     def turn(self, words):
         self.player.look["direction"] = pixel_looks.DIRECTIONS[("→", "←", "Bounce").index(words)]

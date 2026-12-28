@@ -8,9 +8,10 @@ import time
 import pixel_engine
 from dynamic_cues import PIXEL_EFFECTS
 
-EFFECTS = ("Rainbow", "Gradient", "Horizontal chase", "Vertical chase", "Wave", "Ripple", "Audio pulse", pixel_engine.PICTURE)
+EFFECTS = ("Rainbow", "Gradient", "Horizontal chase", "Vertical chase", "Wave", "Ripple", "Audio pulse", pixel_engine.PICTURE, pixel_engine.VIDEO)
+PATTERNS = EFFECTS[:-2]
 DIRECTIONS, LAYOUTS = ("forward", "back", "bounce"), ("stage", "rows")
-assert set(EFFECTS) == {*PIXEL_EFFECTS, pixel_engine.PICTURE}
+assert set(PATTERNS) == {*PIXEL_EFFECTS}
 MOST = 256
 
 
@@ -47,6 +48,9 @@ def check(look, fixtures):
     if result["effect"] == pixel_engine.PICTURE:
         from show_project import validate_screen_image
         result["picture"] = validate_screen_image(look.get("picture"))
+    if result["effect"] == pixel_engine.VIDEO:
+        import pixel_video                                   # an older Pulse leaves such a look out and opens the rest of the show
+        result["video"], result["prepared"] = pixel_video.check_path(look.get("video")), pixel_video.check_key(look.get("prepared"))
     return result
 
 
@@ -100,9 +104,11 @@ class Player:
 
     def __init__(self, app, look, clock=time.monotonic):
         self.app, self.patch, self.clock = app, app.patch, clock
-        self.look, self.travelled, self.last, self.by_cue, self.image = dict(look), 0.0, clock(), False, None
+        self.look, self.travelled, self.last, self.by_cue, self.image, self.video = dict(look), 0.0, clock(), False, None, None
         if look["effect"] == pixel_engine.PICTURE:
             self.open_picture(look["picture"])
+        elif look["effect"] == pixel_engine.VIDEO:
+            self.open_video(look["video"], look["prepared"])
         self.gather()
 
     def gather(self):
@@ -110,6 +116,7 @@ class Player:
         self.held = list(self.patch.fixtures.values())
         self.map = pixel_engine.PixelMap(self.patch, self.names())
         self.map.picture(self.image)
+        self.map.video = self.video
         self.lay_out()
 
     def names(self):
@@ -132,10 +139,18 @@ class Player:
             self.image = image.convert("RGB")
         self.look["picture"] = path
 
+    def open_video(self, path, key):
+        import pixel_video
+        self.video = pixel_video.open_key(key)
+        self.look.update(video=path, prepared=key)
+
     def now(self):
         """(pattern, where it is, how loud the sound is, brightness)."""
         now = self.clock()
-        self.travelled = (self.travelled + min(1.0, max(0.0, now - self.last)) * self.look["speed"]) % 2
+        pace = self.look["speed"]
+        if self.look["effect"] == pixel_engine.VIDEO:            # speed 1 is the speed it was filmed at; at the end it begins again
+            pace /= self.video.seconds
+        self.travelled = (self.travelled + min(1.0, max(0.0, now - self.last)) * pace) % 2
         self.last, self.map.size = now, self.look["size"]
         return self.look["effect"], turned(self.look["direction"], self.travelled), self.app.energy.get(), self.look["brightness"]
 

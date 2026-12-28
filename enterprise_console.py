@@ -1321,6 +1321,7 @@ class EnterpriseConsole(FullStudio):
                 from show_project import load_front
                 front=load_front(path)
                 pixel_looks.stop(self)
+                self.videos_checked=None                    # the pixel map looks again which videos are missing here
                 self.positions,self.stage_dims,self.mounts,self.stage_calibrations=positions,dims,mounts,calibrations
                 self.stage_optics=optics
                 self.room_front=front
@@ -2460,6 +2461,9 @@ if __name__=="__main__":
     if len(sys.argv)==3 and sys.argv[1]=="--studio-worker":
         import studio_worker                            # Stage Studio pictures and recognition, in a process of their own
         raise SystemExit(studio_worker.main(sys.argv[2]))
+    if len(sys.argv)==3 and sys.argv[1]=="--video-worker":
+        import pixel_video                              # a video for the pixel map is read in a process of its own
+        raise SystemExit(pixel_video.main(sys.argv[2]))
     if len(sys.argv)==3 and sys.argv[1]=="--gpu-probe":
         gpu_stage.run_probe(sys.argv[2])
         raise SystemExit(0)

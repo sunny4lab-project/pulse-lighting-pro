@@ -12,7 +12,7 @@ try:
 except ImportError:
     np = None
 
-PICTURE = "Picture"
+PICTURE, VIDEO = "Picture", "Video"
 RGB = ("Red", "Green", "Blue")
 
 
@@ -43,7 +43,7 @@ class PixelMap:
         self.size = 1.0                                       # how wide the pattern is: 1 is once over the whole map
         self.rows_as_made = list(self.points)
         self._ends = {name: end for name, end in zip(self.names, [*(self.first[n] for n in self.names[1:]), len(self.cells)])}
-        self._xy = self._picture = self._plan = None
+        self._xy = self._picture = self._plan = self.video = None      # video: a pixel_video.Video
 
     def __len__(self):
         return len(self.cells)
@@ -106,6 +106,8 @@ class PixelMap:
             return [tuple(rgb) for rgb in found] if effect == PICTURE else found
         if effect == PICTURE:
             return self._sampled(phase, gain)
+        if effect == VIDEO:
+            return [(0, 0, 0)] * len(self.cells)              # videos need numpy; pixel_looks says so before it comes to this
         wide = max(.05, self.size)
         if np is None:
             points = self.points if wide == 1 else [(.5 + (x - .5) / wide, .5 + (y - .5) / wide) for x, y in self.points]
@@ -123,6 +125,12 @@ class PixelMap:
             down = np.minimum(h - 1, (self._xy[:, 1] * h).astype(int))
             across = (np.mod(self._xy[:, 0] + phase, 1) * w).astype(int) % w
             return np.rint(pixels[down, across] * gain).astype(int)
+        if effect == VIDEO:
+            if self.video is None:
+                return np.zeros((len(self.cells), 3), int)
+            pixels = self.video.frame(phase)
+            h, w = pixels.shape[:2]
+            return np.rint(pixels[np.minimum(h - 1, (self._xy[:, 1] * h).astype(int)), np.minimum(w - 1, (self._xy[:, 0] * w).astype(int))] * gain).astype(int)
         x, y = self._xy[:, 0], self._xy[:, 1]
         if wide != 1:
             x, y = .5 + (x - .5) / wide, .5 + (y - .5) / wide

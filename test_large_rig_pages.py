@@ -77,7 +77,7 @@ class Looks(unittest.TestCase):
 
     def test_size_one_is_the_pattern_as_it_always_was(self):
         pixels = pixel_engine.PixelMap(self.patch, list(self.patch.fixtures))
-        for effect in pixel_looks.EFFECTS[:-1]:
+        for effect in pixel_looks.PATTERNS:
             before = pixels.colours(effect, .3, .5, .7)
             pixels.size = 1.0
             self.assertEqual(before, pixels.colours(effect, .3, .5, .7))
@@ -95,7 +95,7 @@ class Looks(unittest.TestCase):
         picture.putdata([(i * 7 % 256, i * 13 % 256, i * 29 % 256) for i in range(144)])
         pixels = pixel_engine.PixelMap(self.patch, list(self.patch.fixtures))
         pixels.picture(picture)
-        for effect in pixel_looks.EFFECTS:
+        for effect in (*pixel_looks.PATTERNS, pixel_engine.PICTURE):
             for phase, energy, gain, size in ((0, 0, 1, 1), (.37, .4, .63, .6), (.999, 1, .005, .05)):
                 pixels.size, looks = size, []
                 for straight in (False, True):
@@ -159,7 +159,7 @@ class Looks(unittest.TestCase):
 
     def test_no_pattern_of_any_size_leaves_what_a_channel_can_hold(self):
         """Gradient below full size gave 258 and -29: with few lights output stopped, with many a colour jumped from 0 to full."""
-        for effect in pixel_looks.EFFECTS[:-1]:
+        for effect in pixel_looks.PATTERNS:
             for size in (.05, .3, 1.0):
                 for module in (pixel_engine.np, None):
                     with self.subTest(effect=effect, size=size, numpy=module is not None), mock.patch.object(pixel_engine, "np", module):
@@ -664,6 +664,45 @@ class Pages(unittest.TestCase):
         self.assertEqual({v for values in app.pixel_layer().values() for v in values.values()}, {0})
         page.run()
         self.assertIsNone(app.pixel_layer)
+
+    def test_a_video_is_prepared_shown_and_kept(self):
+        from PIL import Image
+        import pixel_video
+        page, app = self.pixels(), self.app
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "film.gif")
+            frames = [Image.new("RGB", (64, 36), c) for c in ((255, 0, 0), (0, 0, 255))]
+            frames[0].save(path, save_all=True, append_images=frames[1:], duration=400)
+            with mock.patch("pixel_workspace.filedialog.askopenfilename", return_value=path):
+                page.show_effect("Video")
+            self.assertIn("Preparing film.gif", page.looks_words.cget("text"))
+            end = time.monotonic() + 20
+            while page.video is not None and time.monotonic() < end:
+                self.pump(.1)
+            self.assertEqual((page.player.look["effect"], page.speed.get()), ("Video", 1.0))
+            self.assertIn("ready", page.looks_words.cget("text"))
+            self.assertIn("Active", str(page.effects["Video"].cget("style")))
+            page.run()
+            self.assertEqual({v["Red"] > 200 or v["Blue"] > 200 for n, v in app.pixel_layer().items() if n.startswith("PAR")}, {True})
+            page.run()
+            self.assertTrue(page.save("Film"))
+            kept = app.pixel_looks["looks"][-1]
+            pixel_video.ready(kept["prepared"]).unlink()                 # as on another computer: it is prepared again by itself
+            app.videos_checked = None
+            end = time.monotonic() + 20
+            while not pixel_video.ready(kept["prepared"]).exists() and time.monotonic() < end:
+                self.pump(.1)
+            self.assertTrue(pixel_video.ready(kept["prepared"]).exists())
+            pixel_video.ready(kept["prepared"]).unlink()
+        self.pump(.3)
+        app.videos_checked = None
+        end = time.monotonic() + 5
+        while "not on this computer" not in page.looks_words.cget("text") and time.monotonic() < end:
+            self.pump(.1)
+        self.assertIn("Film", page.looks_words.cget("text"))
+        with mock.patch("pixel_workspace.filedialog.askopenfilename", return_value=""):
+            page.show_effect("Video")                                    # nothing chosen: nothing changes
+        app.pixel_looks = {"looks": [], "cues": {}}
 
     def test_lights_are_moved_and_put_back(self):
         page = self.pixels()
