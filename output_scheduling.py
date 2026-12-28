@@ -17,8 +17,9 @@ While output runs, this module:
   takes the processor away from an ordinary thread for up to 20 ms at a time, lock and all: that was the last late frame on
   GitHub's Intel Mac (63 ms), and it repeats on any Mac with more busy programs than processors. A steady thread is not
   pushed back for having worked, so it gives the lock back in time: 58-68 ms at worst before, 40-43 ms after, with 24 busy
-  programs on 10 processors. It is the level of an ordinary front window, far below audio and the system, and it can use
-  one processor at most, because only one thread holds the lock;
+  programs on 10 processors. Every thread gets the level of an ordinary front window, far below audio and the system. The
+  helpers had a lower one at first (31): the thread that listens to music then lost the processor to other front programs for
+  20 to 50 ms while it held the lock, once or twice an hour (caught in the act on 28 December 2026);
 * asks Windows for 1 ms timer resolution (``timeBeginPeriod(1)``); and
 * tells macOS the app is doing latency-critical, user-initiated work, so App Nap and timer
   coalescing leave it alone (``NSProcessInfo beginActivityWithOptions:reason:``).
@@ -41,7 +42,7 @@ _report = {}
 _realtime = weakref.WeakSet()                   # threads that asked for real time themselves: never touched below
 _steadied = weakref.WeakKeyDictionary()         # thread -> (policy, priority) as it was
 
-WINDOW_PRIORITY, WORKER_PRIORITY = 47, 31       # what macOS gives a front window's thread and an ordinary one, without the decay
+STEADY_PRIORITY = 47                            # what macOS gives a front window's thread, without the decay: whoever holds the lock needs it
 
 SWITCH_INTERVAL = 0.001
 
@@ -101,7 +102,7 @@ def _steady_threads():
         if not thread.is_alive() or thread in _realtime or thread in _steadied:
             continue
         policy, was = ctypes.c_int(), _Priority()
-        wanted = _Priority(WINDOW_PRIORITY if thread is threading.main_thread() else WORKER_PRIORITY)
+        wanted = _Priority(STEADY_PRIORITY)
         if libc.pthread_getschedparam(thread.ident, ctypes.byref(policy), ctypes.byref(was)) == 0 \
                 and libc.pthread_setschedparam(thread.ident, SCHED_RR, ctypes.byref(wanted)) == 0:
             _steadied[thread] = policy.value, was.priority

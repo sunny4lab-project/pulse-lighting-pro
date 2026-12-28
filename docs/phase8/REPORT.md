@@ -87,6 +87,25 @@ time. That run does not qualify: other programs used 21.8 % of the computer (lim
 longest window pause 232 ms, memory +1.6 MB on the worst page, lights coloured by the music in 1,590 of 1,795 steps. **It does not qualify:** other programs (screen sharing and OBS, not
 stopped) used 21.0 % of the computer, the limit is 15 %. `results/hour-music-1024-busy.json`.
 
+## Late updates in the hour test (28 December)
+
+All simulated: 1,024 lights, `--music`, no DMX. Limits unchanged. None of these hours qualifies.
+
+| Hour | Commit | Result |
+|---|---|---|
+| 12:39 | `12e4955` | 0 late, but the folder was not clean |
+| 13:40 | `12e4955`, clean | FAILED: 1 late (68.5 ms, minute 41) |
+| 16:02 | `82b776b`, clean | FAILED: 2 late (70.3 ms at minute 20, 71.5 ms at minute 52); other programs 15.2 % (limit 15) |
+
+Three causes were found. The output needs Python's lock, and each of these kept it away:
+1. The fixture library was read in one piece at the first opening of Fixtures: 26-31 ms, now about 2 ms (`82b776b`).
+2. Helper programs were started with a copy of the whole program (fork): 18-24 ms, now under 1 ms (`82b776b`).
+3. The thread that listens to music had a lower priority than the window. A sampler inside the program, which does not need the lock, saw it twice in 40 minutes
+   (gaps of 90.6 and 63.3 ms): the thread held the lock, was ready to run, and got no processor time at all until the frame was late. All threads now have the
+   window's level. Against 12 busy programs of a level in between, three runs of 12 s each: 14 late and 111 ms at worst before, 0 late and 40.0 ms after.
+
+The late updates of the two failed hours were not seen from inside, so that cause 3 made them is likely, not proven.
+
 ## Next
 1. A trial installer, then a check with real songs and with the church's ProPresenter outside a service.
 2. Supervised with lights.

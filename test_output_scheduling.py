@@ -89,13 +89,13 @@ class OutputSchedulingTests(unittest.TestCase):
         before = level(main), level(helper)
         report = output_scheduling.begin_output()
         self.assertGreaterEqual(report["macos_steady_threads"], 2)
-        self.assertEqual((level(main), level(helper)), ((SCHED_RR, 47), (SCHED_RR, 31)))
+        self.assertEqual((level(main), level(helper)), ((SCHED_RR, 47), (SCHED_RR, 47)))
         ready = threading.Event()
         sender = start(output)
         ready.wait(5)
         realtime, later = level(sender), start()
         output_scheduling.steady_new_threads()
-        self.assertEqual(level(later), (SCHED_RR, 31))
+        self.assertEqual(level(later), (SCHED_RR, 47))        # a helper holds the same lock as the window: 31 made late frames
         self.assertEqual(level(sender), realtime)                # the output thread keeps its own class
         output_scheduling.end_output()
         self.assertEqual((level(main), level(helper)), before)

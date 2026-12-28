@@ -1,0 +1,4967 @@
+{
+ "lights": 1024,
+ "minutes": 60,
+ "source": {
+  "revision": "82b776b04caad58c1c09c938d0e2c8d05ac2b77c",
+  "clean": true
+ },
+ "errors": [],
+ "samples": [
+  {
+   "minute": 0.0,
+   "memory_mb": 502.8,
+   "others_percent": null,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 0,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 0.0,
+   "cpu_percent": 38.5,
+   "window_pause_ms": 0.0,
+   "stage_ms": 0.0,
+   "stage_detail": "Medium",
+   "output_running": true
+  },
+  {
+   "minute": 1.0,
+   "memory_mb": 525.4,
+   "others_percent": 20.8,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 25551,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.5,
+   "cpu_percent": 40.7,
+   "window_pause_ms": 235.5,
+   "stage_ms": 8.2,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 2.0,
+   "memory_mb": 534.5,
+   "others_percent": 16.5,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 51102,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 33.2,
+   "window_pause_ms": 151.3,
+   "stage_ms": 10.2,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 3.0,
+   "memory_mb": 674.7,
+   "others_percent": 14.1,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 76653,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 43.9,
+   "window_pause_ms": 116.4,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 4.0,
+   "memory_mb": 588.5,
+   "others_percent": 18.1,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 102204,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 30.6,
+   "window_pause_ms": 127.0,
+   "stage_ms": 11.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 5.0,
+   "memory_mb": 590.6,
+   "others_percent": 18.1,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 127755,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 36.8,
+   "window_pause_ms": 145.1,
+   "stage_ms": 7.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 6.0,
+   "memory_mb": 578.5,
+   "others_percent": 17.3,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 153306,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.8,
+   "cpu_percent": 41.3,
+   "window_pause_ms": 134.3,
+   "stage_ms": 8.2,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 7.0,
+   "memory_mb": 578.7,
+   "others_percent": 18.0,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 178840,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 34.1,
+   "window_pause_ms": 144.1,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 8.0,
+   "memory_mb": 686.5,
+   "others_percent": 17.1,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 204391,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 43.7,
+   "window_pause_ms": 130.6,
+   "stage_ms": 9.0,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 9.0,
+   "memory_mb": 584.7,
+   "others_percent": 17.9,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 229942,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 31.0,
+   "window_pause_ms": 121.9,
+   "stage_ms": 10.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 10.0,
+   "memory_mb": 584.7,
+   "others_percent": 17.4,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 255493,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 36.3,
+   "window_pause_ms": 152.8,
+   "stage_ms": 9.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 11.0,
+   "memory_mb": 579.5,
+   "others_percent": 16.9,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 281044,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 42.2,
+   "window_pause_ms": 134.0,
+   "stage_ms": 8.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 12.0,
+   "memory_mb": 579.5,
+   "others_percent": 17.3,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 306595,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 33.6,
+   "window_pause_ms": 136.0,
+   "stage_ms": 9.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 13.0,
+   "memory_mb": 693.7,
+   "others_percent": 17.1,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 332146,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 42.6,
+   "window_pause_ms": 77.8,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 14.0,
+   "memory_mb": 601.1,
+   "others_percent": 18.2,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 357697,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 30.9,
+   "window_pause_ms": 135.2,
+   "stage_ms": 8.8,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 15.0,
+   "memory_mb": 599.9,
+   "others_percent": 17.6,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 383248,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 36.3,
+   "window_pause_ms": 138.3,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 16.0,
+   "memory_mb": 593.1,
+   "others_percent": 17.3,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 408799,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 41.3,
+   "window_pause_ms": 101.7,
+   "stage_ms": 9.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 17.0,
+   "memory_mb": 593.0,
+   "others_percent": 17.4,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 434350,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 33.5,
+   "window_pause_ms": 134.9,
+   "stage_ms": 10.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 18.0,
+   "memory_mb": 702.7,
+   "others_percent": 17.2,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 459884,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 41.9,
+   "window_pause_ms": 94.4,
+   "stage_ms": 9.2,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 19.0,
+   "memory_mb": 597.6,
+   "others_percent": 17.7,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 485452,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 31.1,
+   "window_pause_ms": 130.8,
+   "stage_ms": 8.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 20.0,
+   "memory_mb": 597.4,
+   "others_percent": 17.2,
+   "late": 0,
+   "dropped": 0,
+   "max_interval_ms": 57.7,
+   "write_errors": 0,
+   "network_packets": 511003,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.8,
+   "cpu_percent": 36.4,
+   "window_pause_ms": 138.6,
+   "stage_ms": 9.2,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 21.0,
+   "memory_mb": 592.2,
+   "others_percent": 17.3,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 536554,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 40.1,
+   "window_pause_ms": 134.6,
+   "stage_ms": 8.7,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 22.0,
+   "memory_mb": 591.4,
+   "others_percent": 18.7,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 562105,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 34.2,
+   "window_pause_ms": 152.1,
+   "stage_ms": 8.7,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 23.0,
+   "memory_mb": 700.7,
+   "others_percent": 17.2,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 587656,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 42.8,
+   "window_pause_ms": 131.8,
+   "stage_ms": 8.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 24.0,
+   "memory_mb": 597.1,
+   "others_percent": 18.0,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 613207,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.7,
+   "cpu_percent": 31.8,
+   "window_pause_ms": 121.5,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 25.0,
+   "memory_mb": 597.0,
+   "others_percent": 17.5,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 638758,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 36.1,
+   "window_pause_ms": 152.9,
+   "stage_ms": 8.8,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 26.0,
+   "memory_mb": 591.7,
+   "others_percent": 17.8,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 664309,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.7,
+   "cpu_percent": 40.4,
+   "window_pause_ms": 127.5,
+   "stage_ms": 8.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 27.0,
+   "memory_mb": 591.7,
+   "others_percent": 17.6,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 689860,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.5,
+   "cpu_percent": 33.8,
+   "window_pause_ms": 140.6,
+   "stage_ms": 8.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 28.0,
+   "memory_mb": 697.0,
+   "others_percent": 17.4,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 715411,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 44.4,
+   "window_pause_ms": 169.0,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 29.0,
+   "memory_mb": 599.9,
+   "others_percent": 18.2,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 740962,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 32.1,
+   "window_pause_ms": 107.3,
+   "stage_ms": 9.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 30.0,
+   "memory_mb": 597.4,
+   "others_percent": 17.6,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 766513,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 36.0,
+   "window_pause_ms": 134.8,
+   "stage_ms": 8.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 31.0,
+   "memory_mb": 591.9,
+   "others_percent": 17.9,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 792064,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.8,
+   "cpu_percent": 40.3,
+   "window_pause_ms": 136.3,
+   "stage_ms": 7.7,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 32.0,
+   "memory_mb": 592.0,
+   "others_percent": 17.7,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 817615,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.5,
+   "cpu_percent": 33.8,
+   "window_pause_ms": 151.3,
+   "stage_ms": 9.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 33.0,
+   "memory_mb": 698.6,
+   "others_percent": 17.3,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 843166,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 41.8,
+   "window_pause_ms": 135.3,
+   "stage_ms": 8.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 34.0,
+   "memory_mb": 597.4,
+   "others_percent": 17.7,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 868717,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.4,
+   "cpu_percent": 32.4,
+   "window_pause_ms": 133.0,
+   "stage_ms": 8.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 35.0,
+   "memory_mb": 597.3,
+   "others_percent": 17.6,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 894268,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 36.6,
+   "window_pause_ms": 135.9,
+   "stage_ms": 9.0,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 36.0,
+   "memory_mb": 591.6,
+   "others_percent": 17.5,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 919802,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.8,
+   "cpu_percent": 40.0,
+   "window_pause_ms": 134.5,
+   "stage_ms": 9.6,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 37.0,
+   "memory_mb": 592.1,
+   "others_percent": 17.9,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 945353,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 34.0,
+   "window_pause_ms": 137.1,
+   "stage_ms": 8.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 38.0,
+   "memory_mb": 700.5,
+   "others_percent": 17.4,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 970921,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 42.8,
+   "window_pause_ms": 138.0,
+   "stage_ms": 7.8,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 39.0,
+   "memory_mb": 597.3,
+   "others_percent": 17.9,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 996472,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.5,
+   "cpu_percent": 32.4,
+   "window_pause_ms": 133.3,
+   "stage_ms": 9.4,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 40.0,
+   "memory_mb": 597.5,
+   "others_percent": 20.8,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1022023,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 36.3,
+   "window_pause_ms": 163.6,
+   "stage_ms": 7.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 41.0,
+   "memory_mb": 605.6,
+   "others_percent": 17.1,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1047574,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 41.5,
+   "window_pause_ms": 86.1,
+   "stage_ms": 8.5,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 42.0,
+   "memory_mb": 598.3,
+   "others_percent": 2.3,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1073125,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 32.5,
+   "window_pause_ms": 140.5,
+   "stage_ms": 8.0,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 43.0,
+   "memory_mb": 709.5,
+   "others_percent": 2.4,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1098676,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 41.5,
+   "window_pause_ms": 134.8,
+   "stage_ms": 7.5,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 44.0,
+   "memory_mb": 598.9,
+   "others_percent": 2.0,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1124227,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.7,
+   "cpu_percent": 31.5,
+   "window_pause_ms": 123.1,
+   "stage_ms": 7.8,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 45.0,
+   "memory_mb": 598.9,
+   "others_percent": 2.4,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1149778,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 34.8,
+   "window_pause_ms": 144.7,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 46.0,
+   "memory_mb": 593.4,
+   "others_percent": 2.4,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1175329,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.8,
+   "cpu_percent": 38.5,
+   "window_pause_ms": 129.2,
+   "stage_ms": 8.0,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 47.0,
+   "memory_mb": 593.4,
+   "others_percent": 2.4,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1200880,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.7,
+   "cpu_percent": 31.9,
+   "window_pause_ms": 137.4,
+   "stage_ms": 10.6,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 48.0,
+   "memory_mb": 700.8,
+   "others_percent": 2.5,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1226431,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 39.0,
+   "window_pause_ms": 76.0,
+   "stage_ms": 7.7,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 49.0,
+   "memory_mb": 599.1,
+   "others_percent": 9.9,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1251982,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 31.0,
+   "window_pause_ms": 111.6,
+   "stage_ms": 8.6,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 50.0,
+   "memory_mb": 599.2,
+   "others_percent": 15.6,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1277533,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 34.2,
+   "window_pause_ms": 147.2,
+   "stage_ms": 7.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 51.0,
+   "memory_mb": 598.4,
+   "others_percent": 15.0,
+   "late": 1,
+   "dropped": 1,
+   "max_interval_ms": 70.7,
+   "write_errors": 0,
+   "network_packets": 1303084,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.8,
+   "cpu_percent": 37.8,
+   "window_pause_ms": 134.1,
+   "stage_ms": 9.0,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 52.0,
+   "memory_mb": 598.4,
+   "others_percent": 14.8,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1328635,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.4,
+   "cpu_percent": 32.3,
+   "window_pause_ms": 139.6,
+   "stage_ms": 8.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 53.0,
+   "memory_mb": 699.9,
+   "others_percent": 15.0,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1354186,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 39.9,
+   "window_pause_ms": 74.4,
+   "stage_ms": 8.1,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 54.0,
+   "memory_mb": 604.0,
+   "others_percent": 14.8,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1379737,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 30.8,
+   "window_pause_ms": 93.8,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 55.0,
+   "memory_mb": 598.4,
+   "others_percent": 14.8,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1405271,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 34.4,
+   "window_pause_ms": 141.9,
+   "stage_ms": 8.3,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 56.0,
+   "memory_mb": 598.4,
+   "others_percent": 15.0,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1430822,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 40.2,
+   "window_pause_ms": 134.4,
+   "stage_ms": 7.9,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 57.0,
+   "memory_mb": 606.0,
+   "others_percent": 14.8,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1456373,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 31.8,
+   "window_pause_ms": 136.2,
+   "stage_ms": 9.5,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 58.0,
+   "memory_mb": 701.1,
+   "others_percent": 15.0,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1481924,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 39.5,
+   "window_pause_ms": 75.7,
+   "stage_ms": 4.7,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 59.0,
+   "memory_mb": 598.8,
+   "others_percent": 14.8,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1507475,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.6,
+   "cpu_percent": 30.8,
+   "window_pause_ms": 122.8,
+   "stage_ms": 9.6,
+   "stage_detail": "High",
+   "output_running": true
+  },
+  {
+   "minute": 60.0,
+   "memory_mb": 598.6,
+   "others_percent": 14.9,
+   "late": 2,
+   "dropped": 2,
+   "max_interval_ms": 71.5,
+   "write_errors": 0,
+   "network_packets": 1533026,
+   "network_missing": 0,
+   "network_from_others": 0,
+   "new_values_a_second": 24.9,
+   "cpu_percent": 34.1,
+   "window_pause_ms": 136.8,
+   "stage_ms": 8.6,
+   "stage_detail": "High",
+   "output_running": true
+  }
+ ],
+ "memory": [
+  [
+   0.08,
+   "Dashboard",
+   622.3
+  ],
+  [
+   0.17,
+   "Dashboard",
+   622.8
+  ],
+  [
+   0.25,
+   "Programmer",
+   625.3
+  ],
+  [
+   0.33,
+   "Programmer",
+   632.0
+  ],
+  [
+   0.42,
+   "Visualizer",
+   628.2
+  ],
+  [
+   0.5,
+   "Visualizer",
+   629.5
+  ],
+  [
+   0.58,
+   "Fixtures",
+   536.0
+  ],
+  [
+   0.67,
+   "Fixtures",
+   537.7
+  ],
+  [
+   0.75,
+   "Patch",
+   519.0
+  ],
+  [
+   0.83,
+   "Patch",
+   518.3
+  ],
+  [
+   0.92,
+   "Effects",
+   520.9
+  ],
+  [
+   1.0,
+   "Effects",
+   525.4
+  ],
+  [
+   1.08,
+   "Timeline",
+   528.1
+  ],
+  [
+   1.17,
+   "Timeline",
+   528.1
+  ],
+  [
+   1.25,
+   "Show Control",
+   528.2
+  ],
+  [
+   1.33,
+   "Show Control",
+   528.3
+  ],
+  [
+   1.42,
+   "Hardware",
+   528.2
+  ],
+  [
+   1.5,
+   "Hardware",
+   528.2
+  ],
+  [
+   1.58,
+   "Visualizer",
+   638.1
+  ],
+  [
+   1.67,
+   "Visualizer",
+   638.2
+  ],
+  [
+   1.75,
+   "Live",
+   536.7
+  ],
+  [
+   1.83,
+   "Live",
+   536.4
+  ],
+  [
+   1.92,
+   "Fixtures: inventory",
+   523.5
+  ],
+  [
+   2.0,
+   "Fixtures: inventory",
+   529.1
+  ],
+  [
+   2.08,
+   "Patch: bulk",
+   542.2
+  ],
+  [
+   2.17,
+   "Patch: bulk",
+   542.3
+  ],
+  [
+   2.25,
+   "Effects: pixels",
+   550.0
+  ],
+  [
+   2.33,
+   "Effects: pixels",
+   550.0
+  ],
+  [
+   2.42,
+   "Hardware: routing",
+   549.8
+  ],
+  [
+   2.5,
+   "Hardware: routing",
+   550.3
+  ],
+  [
+   2.58,
+   "Dashboard",
+   659.7
+  ],
+  [
+   2.67,
+   "Dashboard",
+   659.8
+  ],
+  [
+   2.75,
+   "Programmer",
+   665.0
+  ],
+  [
+   2.83,
+   "Programmer",
+   665.0
+  ],
+  [
+   2.92,
+   "Visualizer",
+   666.0
+  ],
+  [
+   3.0,
+   "Visualizer",
+   674.7
+  ],
+  [
+   3.08,
+   "Fixtures",
+   573.3
+  ],
+  [
+   3.17,
+   "Fixtures",
+   572.8
+  ],
+  [
+   3.25,
+   "Patch",
+   560.4
+  ],
+  [
+   3.34,
+   "Patch",
+   560.4
+  ],
+  [
+   3.42,
+   "Effects",
+   560.4
+  ],
+  [
+   3.5,
+   "Effects",
+   566.0
+  ],
+  [
+   3.59,
+   "Timeline",
+   566.3
+  ],
+  [
+   3.67,
+   "Timeline",
+   566.2
+  ],
+  [
+   3.75,
+   "Show Control",
+   588.7
+  ],
+  [
+   3.84,
+   "Show Control",
+   587.9
+  ],
+  [
+   3.92,
+   "Hardware",
+   587.8
+  ],
+  [
+   4.0,
+   "Hardware",
+   588.5
+  ],
+  [
+   4.09,
+   "Visualizer",
+   696.2
+  ],
+  [
+   4.17,
+   "Visualizer",
+   696.1
+  ],
+  [
+   4.25,
+   "Live",
+   598.8
+  ],
+  [
+   4.34,
+   "Live",
+   608.8
+  ],
+  [
+   4.42,
+   "Fixtures: inventory",
+   584.6
+  ],
+  [
+   4.5,
+   "Fixtures: inventory",
+   584.5
+  ],
+  [
+   4.59,
+   "Patch: bulk",
+   584.6
+  ],
+  [
+   4.67,
+   "Patch: bulk",
+   590.2
+  ],
+  [
+   4.75,
+   "Effects: pixels",
+   585.3
+  ],
+  [
+   4.84,
+   "Effects: pixels",
+   585.2
+  ],
+  [
+   4.92,
+   "Hardware: routing",
+   585.2
+  ],
+  [
+   5.0,
+   "Hardware: routing",
+   585.1
+  ],
+  [
+   5.09,
+   "Dashboard",
+   683.7
+  ],
+  [
+   5.17,
+   "Dashboard",
+   683.6
+  ],
+  [
+   5.25,
+   "Programmer",
+   683.0
+  ],
+  [
+   5.34,
+   "Programmer",
+   688.4
+  ],
+  [
+   5.42,
+   "Visualizer",
+   684.4
+  ],
+  [
+   5.5,
+   "Visualizer",
+   684.4
+  ],
+  [
+   5.59,
+   "Fixtures",
+   588.5
+  ],
+  [
+   5.67,
+   "Fixtures",
+   599.4
+  ],
+  [
+   5.75,
+   "Patch",
+   578.5
+  ],
+  [
+   5.84,
+   "Patch",
+   578.5
+  ],
+  [
+   5.92,
+   "Effects",
+   578.3
+  ],
+  [
+   6.0,
+   "Effects",
+   585.8
+  ],
+  [
+   6.09,
+   "Timeline",
+   584.2
+  ],
+  [
+   6.17,
+   "Timeline",
+   584.1
+  ],
+  [
+   6.25,
+   "Show Control",
+   584.1
+  ],
+  [
+   6.34,
+   "Show Control",
+   584.1
+  ],
+  [
+   6.42,
+   "Hardware",
+   584.0
+  ],
+  [
+   6.5,
+   "Hardware",
+   584.2
+  ],
+  [
+   6.59,
+   "Visualizer",
+   684.5
+  ],
+  [
+   6.67,
+   "Visualizer",
+   690.1
+  ],
+  [
+   6.75,
+   "Live",
+   588.6
+  ],
+  [
+   6.84,
+   "Live",
+   588.4
+  ],
+  [
+   6.92,
+   "Fixtures: inventory",
+   578.5
+  ],
+  [
+   7.0,
+   "Fixtures: inventory",
+   578.7
+  ],
+  [
+   7.09,
+   "Patch: bulk",
+   578.7
+  ],
+  [
+   7.17,
+   "Patch: bulk",
+   578.7
+  ],
+  [
+   7.25,
+   "Effects: pixels",
+   582.9
+  ],
+  [
+   7.34,
+   "Effects: pixels",
+   582.9
+  ],
+  [
+   7.42,
+   "Hardware: routing",
+   582.7
+  ],
+  [
+   7.5,
+   "Hardware: routing",
+   582.7
+  ],
+  [
+   7.59,
+   "Dashboard",
+   682.7
+  ],
+  [
+   7.67,
+   "Dashboard",
+   682.8
+  ],
+  [
+   7.75,
+   "Programmer",
+   681.8
+  ],
+  [
+   7.84,
+   "Programmer",
+   684.3
+  ],
+  [
+   7.92,
+   "Visualizer",
+   686.7
+  ],
+  [
+   8.01,
+   "Visualizer",
+   686.5
+  ],
+  [
+   8.09,
+   "Fixtures",
+   590.6
+  ],
+  [
+   8.17,
+   "Fixtures",
+   590.5
+  ],
+  [
+   8.26,
+   "Patch",
+   579.3
+  ],
+  [
+   8.34,
+   "Patch",
+   579.3
+  ],
+  [
+   8.42,
+   "Effects",
+   579.3
+  ],
+  [
+   8.51,
+   "Effects",
+   579.3
+  ],
+  [
+   8.59,
+   "Timeline",
+   584.6
+  ],
+  [
+   8.67,
+   "Timeline",
+   584.6
+  ],
+  [
+   8.76,
+   "Show Control",
+   584.7
+  ],
+  [
+   8.84,
+   "Show Control",
+   584.7
+  ],
+  [
+   8.92,
+   "Hardware",
+   584.7
+  ],
+  [
+   9.01,
+   "Hardware",
+   584.7
+  ],
+  [
+   9.09,
+   "Visualizer",
+   684.9
+  ],
+  [
+   9.17,
+   "Visualizer",
+   687.2
+  ],
+  [
+   9.26,
+   "Live",
+   591.2
+  ],
+  [
+   9.34,
+   "Live",
+   591.0
+  ],
+  [
+   9.42,
+   "Fixtures: inventory",
+   579.2
+  ],
+  [
+   9.51,
+   "Fixtures: inventory",
+   579.4
+  ],
+  [
+   9.59,
+   "Patch: bulk",
+   579.4
+  ],
+  [
+   9.67,
+   "Patch: bulk",
+   579.3
+  ],
+  [
+   9.76,
+   "Effects: pixels",
+   585.0
+  ],
+  [
+   9.84,
+   "Effects: pixels",
+   585.0
+  ],
+  [
+   9.92,
+   "Hardware: routing",
+   584.7
+  ],
+  [
+   10.01,
+   "Hardware: routing",
+   584.7
+  ],
+  [
+   10.09,
+   "Dashboard",
+   686.8
+  ],
+  [
+   10.17,
+   "Dashboard",
+   686.8
+  ],
+  [
+   10.26,
+   "Programmer",
+   686.0
+  ],
+  [
+   10.34,
+   "Programmer",
+   686.0
+  ],
+  [
+   10.42,
+   "Visualizer",
+   686.7
+  ],
+  [
+   10.51,
+   "Visualizer",
+   686.8
+  ],
+  [
+   10.59,
+   "Fixtures",
+   596.4
+  ],
+  [
+   10.67,
+   "Fixtures",
+   590.8
+  ],
+  [
+   10.76,
+   "Patch",
+   585.1
+  ],
+  [
+   10.84,
+   "Patch",
+   579.5
+  ],
+  [
+   10.92,
+   "Effects",
+   584.9
+  ],
+  [
+   11.01,
+   "Effects",
+   579.5
+  ],
+  [
+   11.09,
+   "Timeline",
+   584.9
+  ],
+  [
+   11.17,
+   "Timeline",
+   584.9
+  ],
+  [
+   11.26,
+   "Show Control",
+   584.9
+  ],
+  [
+   11.34,
+   "Show Control",
+   584.8
+  ],
+  [
+   11.42,
+   "Hardware",
+   584.9
+  ],
+  [
+   11.51,
+   "Hardware",
+   584.9
+  ],
+  [
+   11.59,
+   "Visualizer",
+   685.8
+  ],
+  [
+   11.67,
+   "Visualizer",
+   691.3
+  ],
+  [
+   11.76,
+   "Live",
+   595.5
+  ],
+  [
+   11.84,
+   "Live",
+   590.0
+  ],
+  [
+   11.92,
+   "Fixtures: inventory",
+   585.0
+  ],
+  [
+   12.01,
+   "Fixtures: inventory",
+   579.5
+  ],
+  [
+   12.09,
+   "Patch: bulk",
+   585.1
+  ],
+  [
+   12.17,
+   "Patch: bulk",
+   579.5
+  ],
+  [
+   12.26,
+   "Effects: pixels",
+   585.1
+  ],
+  [
+   12.34,
+   "Effects: pixels",
+   584.9
+  ],
+  [
+   12.43,
+   "Hardware: routing",
+   584.9
+  ],
+  [
+   12.51,
+   "Hardware: routing",
+   584.9
+  ],
+  [
+   12.59,
+   "Dashboard",
+   685.6
+  ],
+  [
+   12.68,
+   "Dashboard",
+   685.6
+  ],
+  [
+   12.76,
+   "Programmer",
+   687.3
+  ],
+  [
+   12.84,
+   "Programmer",
+   687.3
+  ],
+  [
+   12.93,
+   "Visualizer",
+   688.0
+  ],
+  [
+   13.01,
+   "Visualizer",
+   688.3
+  ],
+  [
+   13.09,
+   "Fixtures",
+   598.0
+  ],
+  [
+   13.18,
+   "Fixtures",
+   592.5
+  ],
+  [
+   13.26,
+   "Patch",
+   584.8
+  ],
+  [
+   13.34,
+   "Patch",
+   579.5
+  ],
+  [
+   13.43,
+   "Effects",
+   584.8
+  ],
+  [
+   13.51,
+   "Effects",
+   579.4
+  ],
+  [
+   13.59,
+   "Timeline",
+   584.8
+  ],
+  [
+   13.68,
+   "Timeline",
+   584.9
+  ],
+  [
+   13.76,
+   "Show Control",
+   584.9
+  ],
+  [
+   13.84,
+   "Show Control",
+   585.0
+  ],
+  [
+   13.93,
+   "Hardware",
+   587.5
+  ],
+  [
+   14.01,
+   "Hardware",
+   601.1
+  ],
+  [
+   14.09,
+   "Visualizer",
+   703.2
+  ],
+  [
+   14.18,
+   "Visualizer",
+   703.3
+  ],
+  [
+   14.26,
+   "Live",
+   614.2
+  ],
+  [
+   14.34,
+   "Live",
+   607.4
+  ],
+  [
+   14.43,
+   "Fixtures: inventory",
+   594.3
+  ],
+  [
+   14.51,
+   "Fixtures: inventory",
+   594.2
+  ],
+  [
+   14.59,
+   "Patch: bulk",
+   600.1
+  ],
+  [
+   14.68,
+   "Patch: bulk",
+   594.4
+  ],
+  [
+   14.76,
+   "Effects: pixels",
+   600.2
+  ],
+  [
+   14.84,
+   "Effects: pixels",
+   600.2
+  ],
+  [
+   14.93,
+   "Hardware: routing",
+   600.0
+  ],
+  [
+   15.01,
+   "Hardware: routing",
+   599.9
+  ],
+  [
+   15.09,
+   "Dashboard",
+   700.1
+  ],
+  [
+   15.18,
+   "Dashboard",
+   700.2
+  ],
+  [
+   15.26,
+   "Programmer",
+   699.3
+  ],
+  [
+   15.35,
+   "Programmer",
+   699.4
+  ],
+  [
+   15.43,
+   "Visualizer",
+   700.4
+  ],
+  [
+   15.51,
+   "Visualizer",
+   700.7
+  ],
+  [
+   15.6,
+   "Fixtures",
+   604.6
+  ],
+  [
+   15.68,
+   "Fixtures",
+   604.4
+  ],
+  [
+   15.76,
+   "Patch",
+   594.2
+  ],
+  [
+   15.85,
+   "Patch",
+   594.3
+  ],
+  [
+   15.93,
+   "Effects",
+   593.1
+  ],
+  [
+   16.01,
+   "Effects",
+   593.1
+  ],
+  [
+   16.1,
+   "Timeline",
+   598.6
+  ],
+  [
+   16.18,
+   "Timeline",
+   598.6
+  ],
+  [
+   16.26,
+   "Show Control",
+   598.6
+  ],
+  [
+   16.35,
+   "Show Control",
+   598.6
+  ],
+  [
+   16.43,
+   "Hardware",
+   598.6
+  ],
+  [
+   16.51,
+   "Hardware",
+   598.6
+  ],
+  [
+   16.6,
+   "Visualizer",
+   702.6
+  ],
+  [
+   16.68,
+   "Visualizer",
+   702.6
+  ],
+  [
+   16.76,
+   "Live",
+   606.7
+  ],
+  [
+   16.85,
+   "Live",
+   606.7
+  ],
+  [
+   16.93,
+   "Fixtures: inventory",
+   593.0
+  ],
+  [
+   17.01,
+   "Fixtures: inventory",
+   593.1
+  ],
+  [
+   17.1,
+   "Patch: bulk",
+   593.1
+  ],
+  [
+   17.18,
+   "Patch: bulk",
+   593.0
+  ],
+  [
+   17.26,
+   "Effects: pixels",
+   598.6
+  ],
+  [
+   17.35,
+   "Effects: pixels",
+   598.7
+  ],
+  [
+   17.43,
+   "Hardware: routing",
+   598.7
+  ],
+  [
+   17.51,
+   "Hardware: routing",
+   598.6
+  ],
+  [
+   17.6,
+   "Dashboard",
+   698.8
+  ],
+  [
+   17.68,
+   "Dashboard",
+   698.8
+  ],
+  [
+   17.76,
+   "Programmer",
+   698.0
+  ],
+  [
+   17.85,
+   "Programmer",
+   700.9
+  ],
+  [
+   17.93,
+   "Visualizer",
+   702.5
+  ],
+  [
+   18.01,
+   "Visualizer",
+   702.7
+  ],
+  [
+   18.1,
+   "Fixtures",
+   606.6
+  ],
+  [
+   18.18,
+   "Fixtures",
+   606.5
+  ],
+  [
+   18.26,
+   "Patch",
+   593.1
+  ],
+  [
+   18.35,
+   "Patch",
+   593.1
+  ],
+  [
+   18.43,
+   "Effects",
+   593.1
+  ],
+  [
+   18.51,
+   "Effects",
+   593.1
+  ],
+  [
+   18.6,
+   "Timeline",
+   598.5
+  ],
+  [
+   18.68,
+   "Timeline",
+   598.5
+  ],
+  [
+   18.76,
+   "Show Control",
+   598.5
+  ],
+  [
+   18.85,
+   "Show Control",
+   598.4
+  ],
+  [
+   18.93,
+   "Hardware",
+   597.6
+  ],
+  [
+   19.01,
+   "Hardware",
+   597.6
+  ],
+  [
+   19.1,
+   "Visualizer",
+   698.3
+  ],
+  [
+   19.18,
+   "Visualizer",
+   698.3
+  ],
+  [
+   19.26,
+   "Live",
+   602.3
+  ],
+  [
+   19.35,
+   "Live",
+   602.2
+  ],
+  [
+   19.43,
+   "Fixtures: inventory",
+   592.0
+  ],
+  [
+   19.51,
+   "Fixtures: inventory",
+   597.5
+  ],
+  [
+   19.6,
+   "Patch: bulk",
+   592.1
+  ],
+  [
+   19.68,
+   "Patch: bulk",
+   592.0
+  ],
+  [
+   19.76,
+   "Effects: pixels",
+   597.5
+  ],
+  [
+   19.85,
+   "Effects: pixels",
+   597.5
+  ],
+  [
+   19.93,
+   "Hardware: routing",
+   597.4
+  ],
+  [
+   20.01,
+   "Hardware: routing",
+   597.3
+  ],
+  [
+   20.1,
+   "Dashboard",
+   698.2
+  ],
+  [
+   20.18,
+   "Dashboard",
+   698.2
+  ],
+  [
+   20.26,
+   "Programmer",
+   697.4
+  ],
+  [
+   20.35,
+   "Programmer",
+   699.2
+  ],
+  [
+   20.43,
+   "Visualizer",
+   700.7
+  ],
+  [
+   20.51,
+   "Visualizer",
+   706.5
+  ],
+  [
+   20.6,
+   "Fixtures",
+   605.2
+  ],
+  [
+   20.68,
+   "Fixtures",
+   605.1
+  ],
+  [
+   20.76,
+   "Patch",
+   592.0
+  ],
+  [
+   20.85,
+   "Patch",
+   597.7
+  ],
+  [
+   20.93,
+   "Effects",
+   592.1
+  ],
+  [
+   21.01,
+   "Effects",
+   592.1
+  ],
+  [
+   21.1,
+   "Timeline",
+   597.7
+  ],
+  [
+   21.18,
+   "Timeline",
+   597.7
+  ],
+  [
+   21.26,
+   "Show Control",
+   597.7
+  ],
+  [
+   21.35,
+   "Show Control",
+   597.7
+  ],
+  [
+   21.43,
+   "Hardware",
+   597.0
+  ],
+  [
+   21.51,
+   "Hardware",
+   596.8
+  ],
+  [
+   21.6,
+   "Visualizer",
+   697.2
+  ],
+  [
+   21.68,
+   "Visualizer",
+   706.5
+  ],
+  [
+   21.76,
+   "Live",
+   605.2
+  ],
+  [
+   21.85,
+   "Live",
+   610.5
+  ],
+  [
+   21.93,
+   "Fixtures: inventory",
+   591.4
+  ],
+  [
+   22.01,
+   "Fixtures: inventory",
+   591.4
+  ],
+  [
+   22.1,
+   "Patch: bulk",
+   591.3
+  ],
+  [
+   22.18,
+   "Patch: bulk",
+   597.0
+  ],
+  [
+   22.26,
+   "Effects: pixels",
+   597.0
+  ],
+  [
+   22.35,
+   "Effects: pixels",
+   597.0
+  ],
+  [
+   22.43,
+   "Hardware: routing",
+   597.0
+  ],
+  [
+   22.51,
+   "Hardware: routing",
+   597.0
+  ],
+  [
+   22.6,
+   "Dashboard",
+   700.8
+  ],
+  [
+   22.68,
+   "Dashboard",
+   700.8
+  ],
+  [
+   22.76,
+   "Programmer",
+   700.1
+  ],
+  [
+   22.85,
+   "Programmer",
+   700.0
+  ],
+  [
+   22.93,
+   "Visualizer",
+   700.7
+  ],
+  [
+   23.02,
+   "Visualizer",
+   700.7
+  ],
+  [
+   23.1,
+   "Fixtures",
+   695.4
+  ],
+  [
+   23.18,
+   "Fixtures",
+   610.5
+  ],
+  [
+   23.27,
+   "Patch",
+   591.8
+  ],
+  [
+   23.35,
+   "Patch",
+   591.8
+  ],
+  [
+   23.43,
+   "Effects",
+   591.8
+  ],
+  [
+   23.52,
+   "Effects",
+   597.3
+  ],
+  [
+   23.6,
+   "Timeline",
+   597.1
+  ],
+  [
+   23.68,
+   "Timeline",
+   597.1
+  ],
+  [
+   23.77,
+   "Show Control",
+   597.1
+  ],
+  [
+   23.85,
+   "Show Control",
+   597.1
+  ],
+  [
+   23.93,
+   "Hardware",
+   597.0
+  ],
+  [
+   24.02,
+   "Hardware",
+   597.1
+  ],
+  [
+   24.1,
+   "Visualizer",
+   699.7
+  ],
+  [
+   24.18,
+   "Visualizer",
+   700.6
+  ],
+  [
+   24.27,
+   "Live",
+   695.5
+  ],
+  [
+   24.35,
+   "Live",
+   604.9
+  ],
+  [
+   24.43,
+   "Fixtures: inventory",
+   591.4
+  ],
+  [
+   24.52,
+   "Fixtures: inventory",
+   591.6
+  ],
+  [
+   24.6,
+   "Patch: bulk",
+   591.4
+  ],
+  [
+   24.68,
+   "Patch: bulk",
+   591.6
+  ],
+  [
+   24.77,
+   "Effects: pixels",
+   597.1
+  ],
+  [
+   24.85,
+   "Effects: pixels",
+   597.1
+  ],
+  [
+   24.93,
+   "Hardware: routing",
+   597.0
+  ],
+  [
+   25.02,
+   "Hardware: routing",
+   597.0
+  ],
+  [
+   25.1,
+   "Dashboard",
+   700.2
+  ],
+  [
+   25.18,
+   "Dashboard",
+   700.2
+  ],
+  [
+   25.27,
+   "Programmer",
+   699.5
+  ],
+  [
+   25.35,
+   "Programmer",
+   699.6
+  ],
+  [
+   25.43,
+   "Visualizer",
+   700.4
+  ],
+  [
+   25.52,
+   "Visualizer",
+   706.8
+  ],
+  [
+   25.6,
+   "Fixtures",
+   695.9
+  ],
+  [
+   25.68,
+   "Fixtures",
+   605.4
+  ],
+  [
+   25.77,
+   "Patch",
+   591.7
+  ],
+  [
+   25.85,
+   "Patch",
+   591.7
+  ],
+  [
+   25.93,
+   "Effects",
+   591.8
+  ],
+  [
+   26.02,
+   "Effects",
+   591.7
+  ],
+  [
+   26.1,
+   "Timeline",
+   597.1
+  ],
+  [
+   26.18,
+   "Timeline",
+   597.1
+  ],
+  [
+   26.27,
+   "Show Control",
+   597.1
+  ],
+  [
+   26.35,
+   "Show Control",
+   597.1
+  ],
+  [
+   26.43,
+   "Hardware",
+   597.1
+  ],
+  [
+   26.52,
+   "Hardware",
+   597.1
+  ],
+  [
+   26.6,
+   "Visualizer",
+   701.3
+  ],
+  [
+   26.69,
+   "Visualizer",
+   701.4
+  ],
+  [
+   26.77,
+   "Live",
+   701.4
+  ],
+  [
+   26.85,
+   "Live",
+   605.4
+  ],
+  [
+   26.94,
+   "Fixtures: inventory",
+   597.1
+  ],
+  [
+   27.02,
+   "Fixtures: inventory",
+   591.7
+  ],
+  [
+   27.1,
+   "Patch: bulk",
+   597.3
+  ],
+  [
+   27.19,
+   "Patch: bulk",
+   591.8
+  ],
+  [
+   27.27,
+   "Effects: pixels",
+   597.3
+  ],
+  [
+   27.35,
+   "Effects: pixels",
+   597.3
+  ],
+  [
+   27.44,
+   "Hardware: routing",
+   597.3
+  ],
+  [
+   27.52,
+   "Hardware: routing",
+   597.1
+  ],
+  [
+   27.6,
+   "Dashboard",
+   697.0
+  ],
+  [
+   27.69,
+   "Dashboard",
+   697.1
+  ],
+  [
+   27.77,
+   "Programmer",
+   696.3
+  ],
+  [
+   27.85,
+   "Programmer",
+   696.3
+  ],
+  [
+   27.94,
+   "Visualizer",
+   697.1
+  ],
+  [
+   28.02,
+   "Visualizer",
+   697.0
+  ],
+  [
+   28.1,
+   "Fixtures",
+   697.2
+  ],
+  [
+   28.19,
+   "Fixtures",
+   606.5
+  ],
+  [
+   28.27,
+   "Patch",
+   597.3
+  ],
+  [
+   28.35,
+   "Patch",
+   591.7
+  ],
+  [
+   28.44,
+   "Effects",
+   597.1
+  ],
+  [
+   28.52,
+   "Effects",
+   591.8
+  ],
+  [
+   28.6,
+   "Timeline",
+   602.7
+  ],
+  [
+   28.69,
+   "Timeline",
+   597.1
+  ],
+  [
+   28.77,
+   "Show Control",
+   605.9
+  ],
+  [
+   28.85,
+   "Show Control",
+   599.9
+  ],
+  [
+   28.94,
+   "Hardware",
+   605.3
+  ],
+  [
+   29.02,
+   "Hardware",
+   599.9
+  ],
+  [
+   29.1,
+   "Visualizer",
+   706.9
+  ],
+  [
+   29.19,
+   "Visualizer",
+   700.9
+  ],
+  [
+   29.27,
+   "Live",
+   702.3
+  ],
+  [
+   29.35,
+   "Live",
+   606.2
+  ],
+  [
+   29.44,
+   "Fixtures: inventory",
+   610.1
+  ],
+  [
+   29.52,
+   "Fixtures: inventory",
+   593.6
+  ],
+  [
+   29.6,
+   "Patch: bulk",
+   604.6
+  ],
+  [
+   29.69,
+   "Patch: bulk",
+   593.7
+  ],
+  [
+   29.77,
+   "Effects: pixels",
+   599.2
+  ],
+  [
+   29.85,
+   "Effects: pixels",
+   597.4
+  ],
+  [
+   29.94,
+   "Hardware: routing",
+   597.4
+  ],
+  [
+   30.02,
+   "Hardware: routing",
+   597.4
+  ],
+  [
+   30.1,
+   "Dashboard",
+   697.2
+  ],
+  [
+   30.19,
+   "Dashboard",
+   697.3
+  ],
+  [
+   30.27,
+   "Programmer",
+   696.5
+  ],
+  [
+   30.35,
+   "Programmer",
+   696.5
+  ],
+  [
+   30.44,
+   "Visualizer",
+   704.9
+  ],
+  [
+   30.52,
+   "Visualizer",
+   700.7
+  ],
+  [
+   30.61,
+   "Fixtures",
+   700.5
+  ],
+  [
+   30.69,
+   "Fixtures",
+   610.3
+  ],
+  [
+   30.77,
+   "Patch",
+   615.5
+  ],
+  [
+   30.86,
+   "Patch",
+   592.3
+  ],
+  [
+   30.94,
+   "Effects",
+   601.6
+  ],
+  [
+   31.02,
+   "Effects",
+   592.0
+  ],
+  [
+   31.11,
+   "Timeline",
+   597.4
+  ],
+  [
+   31.19,
+   "Timeline",
+   597.3
+  ],
+  [
+   31.27,
+   "Show Control",
+   602.7
+  ],
+  [
+   31.36,
+   "Show Control",
+   597.2
+  ],
+  [
+   31.44,
+   "Hardware",
+   602.8
+  ],
+  [
+   31.52,
+   "Hardware",
+   597.2
+  ],
+  [
+   31.61,
+   "Visualizer",
+   597.3
+  ],
+  [
+   31.69,
+   "Visualizer",
+   697.7
+  ],
+  [
+   31.77,
+   "Live",
+   697.6
+  ],
+  [
+   31.86,
+   "Live",
+   601.8
+  ],
+  [
+   31.94,
+   "Fixtures: inventory",
+   606.9
+  ],
+  [
+   32.03,
+   "Fixtures: inventory",
+   592.0
+  ],
+  [
+   32.11,
+   "Patch: bulk",
+   597.5
+  ],
+  [
+   32.19,
+   "Patch: bulk",
+   592.0
+  ],
+  [
+   32.28,
+   "Effects: pixels",
+   597.6
+  ],
+  [
+   32.36,
+   "Effects: pixels",
+   597.5
+  ],
+  [
+   32.44,
+   "Hardware: routing",
+   597.5
+  ],
+  [
+   32.53,
+   "Hardware: routing",
+   597.5
+  ],
+  [
+   32.61,
+   "Dashboard",
+   697.6
+  ],
+  [
+   32.69,
+   "Dashboard",
+   697.6
+  ],
+  [
+   32.78,
+   "Programmer",
+   696.8
+  ],
+  [
+   32.86,
+   "Programmer",
+   697.0
+  ],
+  [
+   32.94,
+   "Visualizer",
+   698.0
+  ],
+  [
+   33.03,
+   "Visualizer",
+   698.6
+  ],
+  [
+   33.11,
+   "Fixtures",
+   698.6
+  ],
+  [
+   33.19,
+   "Fixtures",
+   608.2
+  ],
+  [
+   33.28,
+   "Patch",
+   607.8
+  ],
+  [
+   33.36,
+   "Patch",
+   591.9
+  ],
+  [
+   33.45,
+   "Effects",
+   597.5
+  ],
+  [
+   33.53,
+   "Effects",
+   592.0
+  ],
+  [
+   33.61,
+   "Timeline",
+   597.6
+  ],
+  [
+   33.7,
+   "Timeline",
+   597.6
+  ],
+  [
+   33.78,
+   "Show Control",
+   597.3
+  ],
+  [
+   33.86,
+   "Show Control",
+   597.4
+  ],
+  [
+   33.95,
+   "Hardware",
+   597.4
+  ],
+  [
+   34.03,
+   "Hardware",
+   597.2
+  ],
+  [
+   34.11,
+   "Visualizer",
+   597.3
+  ],
+  [
+   34.2,
+   "Visualizer",
+   701.0
+  ],
+  [
+   34.28,
+   "Live",
+   701.2
+  ],
+  [
+   34.36,
+   "Live",
+   605.2
+  ],
+  [
+   34.45,
+   "Fixtures: inventory",
+   597.4
+  ],
+  [
+   34.53,
+   "Fixtures: inventory",
+   591.8
+  ],
+  [
+   34.61,
+   "Patch: bulk",
+   597.3
+  ],
+  [
+   34.7,
+   "Patch: bulk",
+   591.8
+  ],
+  [
+   34.78,
+   "Effects: pixels",
+   597.3
+  ],
+  [
+   34.87,
+   "Effects: pixels",
+   597.3
+  ],
+  [
+   34.95,
+   "Hardware: routing",
+   597.3
+  ],
+  [
+   35.03,
+   "Hardware: routing",
+   597.3
+  ],
+  [
+   35.12,
+   "Dashboard",
+   701.2
+  ],
+  [
+   35.2,
+   "Dashboard",
+   701.2
+  ],
+  [
+   35.28,
+   "Programmer",
+   700.4
+  ],
+  [
+   35.37,
+   "Programmer",
+   700.4
+  ],
+  [
+   35.45,
+   "Visualizer",
+   701.0
+  ],
+  [
+   35.53,
+   "Visualizer",
+   701.2
+  ],
+  [
+   35.62,
+   "Fixtures",
+   701.0
+  ],
+  [
+   35.7,
+   "Fixtures",
+   610.6
+  ],
+  [
+   35.78,
+   "Patch",
+   597.4
+  ],
+  [
+   35.87,
+   "Patch",
+   591.7
+  ],
+  [
+   35.95,
+   "Effects",
+   597.1
+  ],
+  [
+   36.03,
+   "Effects",
+   591.8
+  ],
+  [
+   36.12,
+   "Timeline",
+   597.4
+  ],
+  [
+   36.2,
+   "Timeline",
+   597.1
+  ],
+  [
+   36.28,
+   "Show Control",
+   597.1
+  ],
+  [
+   36.37,
+   "Show Control",
+   597.2
+  ],
+  [
+   36.45,
+   "Hardware",
+   597.2
+  ],
+  [
+   36.54,
+   "Hardware",
+   597.0
+  ],
+  [
+   36.62,
+   "Visualizer",
+   699.4
+  ],
+  [
+   36.7,
+   "Visualizer",
+   699.3
+  ],
+  [
+   36.79,
+   "Live",
+   699.9
+  ],
+  [
+   36.87,
+   "Live",
+   604.0
+  ],
+  [
+   36.95,
+   "Fixtures: inventory",
+   597.6
+  ],
+  [
+   37.04,
+   "Fixtures: inventory",
+   592.1
+  ],
+  [
+   37.12,
+   "Patch: bulk",
+   597.7
+  ],
+  [
+   37.2,
+   "Patch: bulk",
+   592.1
+  ],
+  [
+   37.29,
+   "Effects: pixels",
+   597.7
+  ],
+  [
+   37.37,
+   "Effects: pixels",
+   597.5
+  ],
+  [
+   37.45,
+   "Hardware: routing",
+   597.5
+  ],
+  [
+   37.54,
+   "Hardware: routing",
+   597.5
+  ],
+  [
+   37.62,
+   "Dashboard",
+   698.0
+  ],
+  [
+   37.7,
+   "Dashboard",
+   697.9
+  ],
+  [
+   37.79,
+   "Programmer",
+   697.2
+  ],
+  [
+   37.87,
+   "Programmer",
+   699.8
+  ],
+  [
+   37.96,
+   "Visualizer",
+   700.6
+  ],
+  [
+   38.04,
+   "Visualizer",
+   700.4
+  ],
+  [
+   38.12,
+   "Fixtures",
+   701.3
+  ],
+  [
+   38.21,
+   "Fixtures",
+   610.9
+  ],
+  [
+   38.29,
+   "Patch",
+   610.5
+  ],
+  [
+   38.37,
+   "Patch",
+   591.8
+  ],
+  [
+   38.46,
+   "Effects",
+   605.3
+  ],
+  [
+   38.54,
+   "Effects",
+   591.9
+  ],
+  [
+   38.62,
+   "Timeline",
+   597.4
+  ],
+  [
+   38.71,
+   "Timeline",
+   597.4
+  ],
+  [
+   38.79,
+   "Show Control",
+   597.4
+  ],
+  [
+   38.87,
+   "Show Control",
+   597.4
+  ],
+  [
+   38.96,
+   "Hardware",
+   597.4
+  ],
+  [
+   39.04,
+   "Hardware",
+   597.3
+  ],
+  [
+   39.12,
+   "Visualizer",
+   706.7
+  ],
+  [
+   39.21,
+   "Visualizer",
+   701.6
+  ],
+  [
+   39.29,
+   "Live",
+   702.3
+  ],
+  [
+   39.38,
+   "Live",
+   606.0
+  ],
+  [
+   39.46,
+   "Fixtures: inventory",
+   610.9
+  ],
+  [
+   39.54,
+   "Fixtures: inventory",
+   592.2
+  ],
+  [
+   39.63,
+   "Patch: bulk",
+   597.7
+  ],
+  [
+   39.71,
+   "Patch: bulk",
+   592.2
+  ],
+  [
+   39.79,
+   "Effects: pixels",
+   597.8
+  ],
+  [
+   39.88,
+   "Effects: pixels",
+   597.8
+  ],
+  [
+   39.96,
+   "Hardware: routing",
+   603.1
+  ],
+  [
+   40.04,
+   "Hardware: routing",
+   597.6
+  ],
+  [
+   40.13,
+   "Dashboard",
+   697.7
+  ],
+  [
+   40.21,
+   "Dashboard",
+   697.5
+  ],
+  [
+   40.3,
+   "Programmer",
+   696.7
+  ],
+  [
+   40.38,
+   "Programmer",
+   696.7
+  ],
+  [
+   40.46,
+   "Visualizer",
+   704.0
+  ],
+  [
+   40.55,
+   "Visualizer",
+   699.8
+  ],
+  [
+   40.63,
+   "Fixtures",
+   699.9
+  ],
+  [
+   40.71,
+   "Fixtures",
+   609.7
+  ],
+  [
+   40.8,
+   "Patch",
+   609.2
+  ],
+  [
+   40.88,
+   "Patch",
+   592.3
+  ],
+  [
+   40.96,
+   "Effects",
+   609.0
+  ],
+  [
+   41.05,
+   "Effects",
+   600.0
+  ],
+  [
+   41.13,
+   "Timeline",
+   607.7
+  ],
+  [
+   41.21,
+   "Timeline",
+   605.7
+  ],
+  [
+   41.3,
+   "Show Control",
+   604.8
+  ],
+  [
+   41.38,
+   "Show Control",
+   604.8
+  ],
+  [
+   41.46,
+   "Hardware",
+   604.8
+  ],
+  [
+   41.55,
+   "Hardware",
+   604.8
+  ],
+  [
+   41.63,
+   "Visualizer",
+   710.0
+  ],
+  [
+   41.71,
+   "Visualizer",
+   707.3
+  ],
+  [
+   41.8,
+   "Live",
+   707.4
+  ],
+  [
+   41.88,
+   "Live",
+   611.3
+  ],
+  [
+   41.97,
+   "Fixtures: inventory",
+   616.4
+  ],
+  [
+   42.05,
+   "Fixtures: inventory",
+   598.3
+  ],
+  [
+   42.13,
+   "Patch: bulk",
+   603.9
+  ],
+  [
+   42.22,
+   "Patch: bulk",
+   598.4
+  ],
+  [
+   42.3,
+   "Effects: pixels",
+   601.2
+  ],
+  [
+   42.38,
+   "Effects: pixels",
+   601.2
+  ],
+  [
+   42.47,
+   "Hardware: routing",
+   601.2
+  ],
+  [
+   42.55,
+   "Hardware: routing",
+   601.2
+  ],
+  [
+   42.63,
+   "Dashboard",
+   701.7
+  ],
+  [
+   42.72,
+   "Dashboard",
+   701.0
+  ],
+  [
+   42.8,
+   "Programmer",
+   699.4
+  ],
+  [
+   42.88,
+   "Programmer",
+   702.3
+  ],
+  [
+   42.97,
+   "Visualizer",
+   708.5
+  ],
+  [
+   43.05,
+   "Visualizer",
+   703.9
+  ],
+  [
+   43.13,
+   "Fixtures",
+   703.8
+  ],
+  [
+   43.22,
+   "Fixtures",
+   613.2
+  ],
+  [
+   43.3,
+   "Patch",
+   618.4
+  ],
+  [
+   43.39,
+   "Patch",
+   594.0
+  ],
+  [
+   43.47,
+   "Effects",
+   604.7
+  ],
+  [
+   43.55,
+   "Effects",
+   593.6
+  ],
+  [
+   43.64,
+   "Timeline",
+   599.0
+  ],
+  [
+   43.72,
+   "Timeline",
+   598.9
+  ],
+  [
+   43.8,
+   "Show Control",
+   604.4
+  ],
+  [
+   43.89,
+   "Show Control",
+   598.9
+  ],
+  [
+   43.97,
+   "Hardware",
+   598.9
+  ],
+  [
+   44.05,
+   "Hardware",
+   598.9
+  ],
+  [
+   44.14,
+   "Visualizer",
+   604.4
+  ],
+  [
+   44.22,
+   "Visualizer",
+   708.0
+  ],
+  [
+   44.31,
+   "Live",
+   709.3
+  ],
+  [
+   44.39,
+   "Live",
+   606.3
+  ],
+  [
+   44.47,
+   "Fixtures: inventory",
+   611.5
+  ],
+  [
+   44.56,
+   "Fixtures: inventory",
+   593.4
+  ],
+  [
+   44.64,
+   "Patch: bulk",
+   598.9
+  ],
+  [
+   44.72,
+   "Patch: bulk",
+   593.4
+  ],
+  [
+   44.81,
+   "Effects: pixels",
+   598.9
+  ],
+  [
+   44.89,
+   "Effects: pixels",
+   598.9
+  ],
+  [
+   44.97,
+   "Hardware: routing",
+   598.9
+  ],
+  [
+   45.06,
+   "Hardware: routing",
+   598.9
+  ],
+  [
+   45.14,
+   "Dashboard",
+   702.4
+  ],
+  [
+   45.22,
+   "Dashboard",
+   702.4
+  ],
+  [
+   45.31,
+   "Programmer",
+   701.6
+  ],
+  [
+   45.39,
+   "Programmer",
+   701.6
+  ],
+  [
+   45.47,
+   "Visualizer",
+   702.4
+  ],
+  [
+   45.56,
+   "Visualizer",
+   708.0
+  ],
+  [
+   45.64,
+   "Fixtures",
+   702.5
+  ],
+  [
+   45.72,
+   "Fixtures",
+   611.9
+  ],
+  [
+   45.81,
+   "Patch",
+   617.1
+  ],
+  [
+   45.89,
+   "Patch",
+   593.4
+  ],
+  [
+   45.98,
+   "Effects",
+   604.5
+  ],
+  [
+   46.06,
+   "Effects",
+   593.4
+  ],
+  [
+   46.14,
+   "Timeline",
+   599.0
+  ],
+  [
+   46.23,
+   "Timeline",
+   599.0
+  ],
+  [
+   46.31,
+   "Show Control",
+   599.0
+  ],
+  [
+   46.39,
+   "Show Control",
+   599.0
+  ],
+  [
+   46.48,
+   "Hardware",
+   604.5
+  ],
+  [
+   46.56,
+   "Hardware",
+   599.0
+  ],
+  [
+   46.64,
+   "Visualizer",
+   705.0
+  ],
+  [
+   46.73,
+   "Visualizer",
+   699.5
+  ],
+  [
+   46.81,
+   "Live",
+   702.1
+  ],
+  [
+   46.89,
+   "Live",
+   605.9
+  ],
+  [
+   46.98,
+   "Fixtures: inventory",
+   609.6
+  ],
+  [
+   47.06,
+   "Fixtures: inventory",
+   593.4
+  ],
+  [
+   47.15,
+   "Patch: bulk",
+   599.0
+  ],
+  [
+   47.23,
+   "Patch: bulk",
+   593.4
+  ],
+  [
+   47.31,
+   "Effects: pixels",
+   599.0
+  ],
+  [
+   47.4,
+   "Effects: pixels",
+   599.0
+  ],
+  [
+   47.48,
+   "Hardware: routing",
+   599.0
+  ],
+  [
+   47.56,
+   "Hardware: routing",
+   599.0
+  ],
+  [
+   47.65,
+   "Dashboard",
+   700.2
+  ],
+  [
+   47.73,
+   "Dashboard",
+   700.2
+  ],
+  [
+   47.81,
+   "Programmer",
+   699.4
+  ],
+  [
+   47.9,
+   "Programmer",
+   700.0
+  ],
+  [
+   47.98,
+   "Visualizer",
+   700.8
+  ],
+  [
+   48.06,
+   "Visualizer",
+   700.9
+  ],
+  [
+   48.15,
+   "Fixtures",
+   700.9
+  ],
+  [
+   48.23,
+   "Fixtures",
+   610.3
+  ],
+  [
+   48.31,
+   "Patch",
+   609.9
+  ],
+  [
+   48.4,
+   "Patch",
+   593.6
+  ],
+  [
+   48.48,
+   "Effects",
+   601.8
+  ],
+  [
+   48.56,
+   "Effects",
+   593.6
+  ],
+  [
+   48.65,
+   "Timeline",
+   599.2
+  ],
+  [
+   48.73,
+   "Timeline",
+   599.1
+  ],
+  [
+   48.82,
+   "Show Control",
+   604.7
+  ],
+  [
+   48.9,
+   "Show Control",
+   599.2
+  ],
+  [
+   48.98,
+   "Hardware",
+   599.2
+  ],
+  [
+   49.07,
+   "Hardware",
+   599.2
+  ],
+  [
+   49.15,
+   "Visualizer",
+   699.4
+  ],
+  [
+   49.23,
+   "Visualizer",
+   699.5
+  ],
+  [
+   49.32,
+   "Live",
+   699.5
+  ],
+  [
+   49.4,
+   "Live",
+   603.4
+  ],
+  [
+   49.48,
+   "Fixtures: inventory",
+   608.6
+  ],
+  [
+   49.57,
+   "Fixtures: inventory",
+   593.6
+  ],
+  [
+   49.65,
+   "Patch: bulk",
+   599.2
+  ],
+  [
+   49.73,
+   "Patch: bulk",
+   593.6
+  ],
+  [
+   49.82,
+   "Effects: pixels",
+   599.2
+  ],
+  [
+   49.9,
+   "Effects: pixels",
+   599.6
+  ],
+  [
+   49.98,
+   "Hardware: routing",
+   599.6
+  ],
+  [
+   50.07,
+   "Hardware: routing",
+   599.2
+  ],
+  [
+   50.15,
+   "Dashboard",
+   599.2
+  ],
+  [
+   50.23,
+   "Dashboard",
+   699.2
+  ],
+  [
+   50.32,
+   "Programmer",
+   698.4
+  ],
+  [
+   50.4,
+   "Programmer",
+   699.3
+  ],
+  [
+   50.49,
+   "Visualizer",
+   700.1
+  ],
+  [
+   50.57,
+   "Visualizer",
+   700.0
+  ],
+  [
+   50.65,
+   "Fixtures",
+   699.9
+  ],
+  [
+   50.74,
+   "Fixtures",
+   609.3
+  ],
+  [
+   50.82,
+   "Patch",
+   614.5
+  ],
+  [
+   50.9,
+   "Patch",
+   592.8
+  ],
+  [
+   50.99,
+   "Effects",
+   598.4
+  ],
+  [
+   51.07,
+   "Effects",
+   592.8
+  ],
+  [
+   51.15,
+   "Timeline",
+   598.4
+  ],
+  [
+   51.24,
+   "Timeline",
+   598.4
+  ],
+  [
+   51.32,
+   "Show Control",
+   603.8
+  ],
+  [
+   51.41,
+   "Show Control",
+   598.4
+  ],
+  [
+   51.49,
+   "Hardware",
+   598.4
+  ],
+  [
+   51.57,
+   "Hardware",
+   598.4
+  ],
+  [
+   51.66,
+   "Visualizer",
+   598.4
+  ],
+  [
+   51.74,
+   "Visualizer",
+   702.4
+  ],
+  [
+   51.82,
+   "Live",
+   702.5
+  ],
+  [
+   51.91,
+   "Live",
+   606.4
+  ],
+  [
+   51.99,
+   "Fixtures: inventory",
+   611.6
+  ],
+  [
+   52.07,
+   "Fixtures: inventory",
+   592.8
+  ],
+  [
+   52.16,
+   "Patch: bulk",
+   598.4
+  ],
+  [
+   52.24,
+   "Patch: bulk",
+   592.9
+  ],
+  [
+   52.32,
+   "Effects: pixels",
+   598.6
+  ],
+  [
+   52.41,
+   "Effects: pixels",
+   598.6
+  ],
+  [
+   52.49,
+   "Hardware: routing",
+   598.5
+  ],
+  [
+   52.57,
+   "Hardware: routing",
+   598.4
+  ],
+  [
+   52.66,
+   "Dashboard",
+   598.4
+  ],
+  [
+   52.74,
+   "Dashboard",
+   698.4
+  ],
+  [
+   52.82,
+   "Programmer",
+   698.4
+  ],
+  [
+   52.91,
+   "Programmer",
+   698.1
+  ],
+  [
+   52.99,
+   "Programmer",
+   698.1
+  ],
+  [
+   53.07,
+   "Visualizer",
+   705.6
+  ],
+  [
+   53.16,
+   "Visualizer",
+   700.1
+  ],
+  [
+   53.24,
+   "Fixtures",
+   603.9
+  ],
+  [
+   53.32,
+   "Fixtures",
+   603.5
+  ],
+  [
+   53.41,
+   "Patch",
+   592.9
+  ],
+  [
+   53.49,
+   "Patch",
+   592.9
+  ],
+  [
+   53.57,
+   "Effects",
+   592.9
+  ],
+  [
+   53.66,
+   "Effects",
+   592.9
+  ],
+  [
+   53.74,
+   "Timeline",
+   598.5
+  ],
+  [
+   53.82,
+   "Timeline",
+   598.5
+  ],
+  [
+   53.91,
+   "Show Control",
+   598.4
+  ],
+  [
+   53.99,
+   "Show Control",
+   598.4
+  ],
+  [
+   54.08,
+   "Hardware",
+   598.4
+  ],
+  [
+   54.16,
+   "Hardware",
+   598.4
+  ],
+  [
+   54.24,
+   "Visualizer",
+   699.5
+  ],
+  [
+   54.33,
+   "Visualizer",
+   699.6
+  ],
+  [
+   54.41,
+   "Live",
+   603.5
+  ],
+  [
+   54.49,
+   "Live",
+   608.6
+  ],
+  [
+   54.58,
+   "Fixtures: inventory",
+   592.9
+  ],
+  [
+   54.66,
+   "Fixtures: inventory",
+   592.9
+  ],
+  [
+   54.74,
+   "Patch: bulk",
+   592.9
+  ],
+  [
+   54.83,
+   "Patch: bulk",
+   592.9
+  ],
+  [
+   54.91,
+   "Effects: pixels",
+   598.4
+  ],
+  [
+   54.99,
+   "Effects: pixels",
+   598.4
+  ],
+  [
+   55.08,
+   "Hardware: routing",
+   598.5
+  ],
+  [
+   55.16,
+   "Hardware: routing",
+   598.5
+  ],
+  [
+   55.24,
+   "Dashboard",
+   698.5
+  ],
+  [
+   55.33,
+   "Dashboard",
+   698.5
+  ],
+  [
+   55.41,
+   "Programmer",
+   697.8
+  ],
+  [
+   55.49,
+   "Programmer",
+   701.0
+  ],
+  [
+   55.58,
+   "Visualizer",
+   702.6
+  ],
+  [
+   55.66,
+   "Visualizer",
+   702.6
+  ],
+  [
+   55.74,
+   "Fixtures",
+   606.5
+  ],
+  [
+   55.83,
+   "Fixtures",
+   611.7
+  ],
+  [
+   55.91,
+   "Patch",
+   592.9
+  ],
+  [
+   55.99,
+   "Patch",
+   592.9
+  ],
+  [
+   56.08,
+   "Effects",
+   592.9
+  ],
+  [
+   56.16,
+   "Effects",
+   598.5
+  ],
+  [
+   56.24,
+   "Timeline",
+   598.4
+  ],
+  [
+   56.33,
+   "Timeline",
+   598.4
+  ],
+  [
+   56.41,
+   "Show Control",
+   598.5
+  ],
+  [
+   56.49,
+   "Show Control",
+   598.5
+  ],
+  [
+   56.58,
+   "Hardware",
+   598.4
+  ],
+  [
+   56.66,
+   "Hardware",
+   598.5
+  ],
+  [
+   56.74,
+   "Visualizer",
+   699.0
+  ],
+  [
+   56.83,
+   "Visualizer",
+   702.2
+  ],
+  [
+   56.91,
+   "Live",
+   606.2
+  ],
+  [
+   56.99,
+   "Live",
+   606.0
+  ],
+  [
+   57.08,
+   "Fixtures: inventory",
+   592.9
+  ],
+  [
+   57.16,
+   "Fixtures: inventory",
+   598.4
+  ],
+  [
+   57.24,
+   "Patch: bulk",
+   592.9
+  ],
+  [
+   57.33,
+   "Patch: bulk",
+   592.9
+  ],
+  [
+   57.41,
+   "Effects: pixels",
+   598.5
+  ],
+  [
+   57.49,
+   "Effects: pixels",
+   598.5
+  ],
+  [
+   57.58,
+   "Hardware: routing",
+   598.5
+  ],
+  [
+   57.66,
+   "Hardware: routing",
+   598.5
+  ],
+  [
+   57.75,
+   "Dashboard",
+   701.9
+  ],
+  [
+   57.83,
+   "Dashboard",
+   701.9
+  ],
+  [
+   57.91,
+   "Programmer",
+   701.2
+  ],
+  [
+   58.0,
+   "Programmer",
+   701.1
+  ],
+  [
+   58.08,
+   "Visualizer",
+   707.9
+  ],
+  [
+   58.16,
+   "Visualizer",
+   702.4
+  ],
+  [
+   58.25,
+   "Fixtures",
+   606.3
+  ],
+  [
+   58.33,
+   "Fixtures",
+   606.0
+  ],
+  [
+   58.41,
+   "Patch",
+   593.3
+  ],
+  [
+   58.5,
+   "Patch",
+   604.4
+  ],
+  [
+   58.58,
+   "Effects",
+   593.3
+  ],
+  [
+   58.66,
+   "Effects",
+   593.3
+  ],
+  [
+   58.75,
+   "Timeline",
+   598.8
+  ],
+  [
+   58.83,
+   "Timeline",
+   598.8
+  ],
+  [
+   58.91,
+   "Show Control",
+   598.8
+  ],
+  [
+   59.0,
+   "Show Control",
+   598.8
+  ],
+  [
+   59.08,
+   "Hardware",
+   598.8
+  ],
+  [
+   59.16,
+   "Hardware",
+   598.8
+  ],
+  [
+   59.25,
+   "Visualizer",
+   708.2
+  ],
+  [
+   59.33,
+   "Visualizer",
+   702.7
+  ],
+  [
+   59.41,
+   "Live",
+   606.7
+  ],
+  [
+   59.5,
+   "Live",
+   617.5
+  ],
+  [
+   59.58,
+   "Fixtures: inventory",
+   593.3
+  ],
+  [
+   59.66,
+   "Fixtures: inventory",
+   593.2
+  ],
+  [
+   59.75,
+   "Patch: bulk",
+   593.2
+  ],
+  [
+   59.83,
+   "Patch: bulk",
+   598.8
+  ],
+  [
+   59.91,
+   "Effects: pixels",
+   598.6
+  ],
+  [
+   60.0,
+   "Effects: pixels",
+   598.6
+  ]
+ ],
+ "actions": {
+  "page": 359,
+  "go": 359,
+  "camera": 359,
+  "master": 180,
+  "select": 180,
+  "effect": 179,
+  "blackout": 179,
+  "save": 11
+ },
+ "blackout_checks": 179,
+ "blackout_failures": 0,
+ "universes": 19,
+ "mean_cpu_percent": 36.5,
+ "elapsed_minutes": 60.01,
+ "readings_missed": 0,
+ "frames": 90246,
+ "late": 2,
+ "dropped": 2,
+ "longest_gap_ms": 71.5,
+ "write_errors": 0,
+ "rate_hz": 25.0,
+ "network_packets": 1533213,
+ "network_missing": 0,
+ "window_pause_ms": 235.5,
+ "output_running_at_end": true,
+ "message": "Output on \u00b7 1024 fixtures \u00b7 19 universes",
+ "new_values_a_second": 24.7,
+ "source_at_end": {
+  "revision": "82b776b04caad58c1c09c938d0e2c8d05ac2b77c",
+  "clean": true
+ },
+ "music": {
+  "problem": "",
+  "beats": 30995,
+  "listened": 31013,
+  "dimmed": 1604,
+  "coloured": 1591,
+  "looks": 1795
+ },
+ "slow_moments": [
+  {
+   "minute": 20.01,
+   "gap_ms": 70.3,
+   "threads": {
+    "Pulse USB DMX": [
+     "threading.py:359 wait",
+     "queue.py:180 get",
+     "usb_dmx.py:250 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse audio analysis": [
+     "music_listen.py:238 strength",
+     "music_listen.py:258 report",
+     "measure_endurance.py:64 listen",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse output Art-Net 127.0.0.1": [
+     "threading.py:355 wait",
+     "threading.py:390 wait_for",
+     "output_lanes.py:84 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse output U2": [
+     "threading.py:355 wait",
+     "threading.py:390 wait_for",
+     "output_lanes.py:84 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse output U1": [
+     "threading.py:355 wait",
+     "threading.py:390 wait_for",
+     "output_lanes.py:84 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "MainThread": [
+     "pathlib.py:840 stat",
+     "pathlib.py:860 exists",
+     "local_operators.py:192 enabled",
+     "enterprise_console.py:1263 keep_session_during_show",
+     "enterprise_console.py:1281 autosave_tick",
+     "__init__.py:862 callit"
+    ]
+   },
+   "witness_stood_still_ms": 0
+  },
+  {
+   "minute": 51.66,
+   "gap_ms": 71.5,
+   "threads": {
+    "Pulse USB DMX": [
+     "threading.py:359 wait",
+     "queue.py:180 get",
+     "usb_dmx.py:250 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse audio analysis": [
+     "music_listen.py:76 feed",
+     "measure_endurance.py:62 listen",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse output Art-Net 127.0.0.1": [
+     "threading.py:355 wait",
+     "threading.py:390 wait_for",
+     "output_lanes.py:84 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse output U2": [
+     "threading.py:355 wait",
+     "threading.py:390 wait_for",
+     "output_lanes.py:84 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "Pulse output U1": [
+     "threading.py:355 wait",
+     "threading.py:390 wait_for",
+     "output_lanes.py:84 _run",
+     "threading.py:1012 run",
+     "threading.py:1075 _bootstrap_inner",
+     "threading.py:1032 _bootstrap"
+    ],
+    "MainThread": [
+     "__init__.py:1505 mainloop",
+     "verify_hardware_output.py:246 run",
+     "measure_endurance.py:230 run",
+     "measure_endurance.py:298 main",
+     "measure_endurance.py:312 <module>"
+    ]
+   },
+   "witness_stood_still_ms": 0
+  }
+ ],
+ "limits": [
+  [
+   "length, minutes",
+   60.01,
+   "at least 60",
+   true
+  ],
+  [
+   "frames",
+   90246,
+   "at least 99 % of 90015",
+   true
+  ],
+  [
+   "late frames",
+   2,
+   "0",
+   false
+  ],
+  [
+   "dropped frames",
+   2,
+   "0",
+   false
+  ],
+  [
+   "write errors",
+   0,
+   "0",
+   true
+  ],
+  [
+   "packets missing at the receivers",
+   0,
+   "0",
+   true
+  ],
+  [
+   "output ran to the end",
+   true,
+   "yes",
+   true
+  ],
+  [
+   "blackout checks",
+   179,
+   "at least 1",
+   true
+  ],
+  [
+   "failed blackout checks",
+   0,
+   "0",
+   true
+  ],
+  [
+   "errors in actions",
+   0,
+   "0",
+   true
+  ],
+  [
+   "longest window pause, ms",
+   235.5,
+   "at most 500",
+   true
+  ],
+  [
+   "longest time without a reading, minutes",
+   1.0,
+   "at most 1.5",
+   true
+  ],
+  [
+   "beat known, share of the time",
+   1.0,
+   "at least 0.8",
+   true
+  ],
+  [
+   "steps with coloured lights",
+   1591,
+   "at least half of 1795",
+   true
+  ],
+  [
+   "memory growth, MB (the worst page: Fixtures)",
+   3.3,
+   "at most 32",
+   true
+  ],
+  [
+   "other programs, mean %",
+   15.2,
+   "at most 15 of the computer",
+   false
+  ],
+  [
+   "other programs, busiest minute %",
+   20.8,
+   "at most 30",
+   true
+  ],
+  [
+   "exact commit",
+   "82b776b04caad58c1c09c938d0e2c8d05ac2b77c",
+   "a clean commit, unchanged to the end",
+   true
+  ]
+ ],
+ "verdict": "FAILED"
+}
