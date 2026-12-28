@@ -162,12 +162,34 @@ class Rules(unittest.TestCase):
             "follow": {"on": True, "groups": ["Wash", "Gone"], "depth": .5}}, self.cues, {"Wash"})
         self.auto = al.Automation(self.settings)
 
+    def test_effects_fit_the_tempo_and_never_race(self):
+        import types
+        for kind, most in (("movement", 1.0), ("colour", 1.2), ("intensity", 1.2)):
+            for bpm in (60, 73, 100, 128, 171):
+                for rate in (.05, .2, .5, 1, 2.5, 6):
+                    found = self.auto.pace(types.SimpleNamespace(kind=kind, rate=rate), bpm)
+                    self.assertLessEqual(found, rate * most + 1e-9)
+                    self.assertGreater(found, rate * .49)
+                    turns = found / (bpm / 60)
+                    self.assertAlmostEqual(math.log2(turns), round(math.log2(turns)), places=6)
+                    if kind == "intensity":
+                        self.assertLessEqual(found, max(rate, al.FASTEST_BLOWS))
+        self.assertEqual(self.auto.pace(types.SimpleNamespace(kind="colour", rate=0), 100), 0)
+
+    def test_a_part_may_ask_for_a_kind_of_scene(self):
+        self.settings["order"][1]["kind"] = "Praise"
+        self.auto.choose("Suggest")
+        self.auto.go_to(1)
+        self.assertEqual((self.auto.offer[0], self.auto.origin), ((1, 0), "order"))
+        self.auto.heard("Sermon", "", 9, (1, 0))
+        self.assertEqual(self.auto.offer[0], (1, 2))                             # and then it follows what is heard
+
     def test_settings_are_checked(self):
         self.assertEqual((self.settings["scenes"]["Worship"], self.settings["follow"]["groups"]), ([], ["Wash"]))
         self.assertNotIn("mode", self.settings)
         self.assertEqual(al.check(self.settings, self.cues, {"Wash"}), self.settings)
         for wrong in (5, {"scenes": {"Party": []}}, {"scenes": {"Praise": [3]}}, {"fade": -1}, {"fade": float("nan")}, {"least_seconds": 1}, {"follow": {"depth": .9}},
-                      {"follow": {"shape": "Strobe"}}, {"order": [{"name": ""}]}, {"order": [{"name": "A", "kind": "Party"}]}):
+                      {"follow": {"shape": "Strobe"}}, {"follow": {"palettes": "Red"}}, {"follow": {"bars": 3}}, {"follow": {"timing": 1}}, {"follow": {"sensitivity": 9}}, {"order": [{"name": ""}]}, {"order": [{"name": "A", "kind": "Party"}]}):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 al.check(wrong, self.cues, set())
 

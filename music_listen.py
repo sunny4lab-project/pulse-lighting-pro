@@ -28,7 +28,7 @@ class Beat:
     __slots__ = ("period", "anchor", "number")
 
     def __init__(self, period, anchor, number=0):
-        self.period, self.anchor, self.number = period, anchor, number
+        self.period, self.anchor, self.number = float(period), float(anchor), int(number)
 
     def at(self, now):
         """(number of the beat before ``now``, how far to the next one: 0 to 1)."""

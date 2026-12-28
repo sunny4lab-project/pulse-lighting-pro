@@ -132,6 +132,24 @@ class SameBytes(unittest.TestCase):
                 self.compare(installation, now[0], f"{look and look['name']}, {fade.progress():.2f}")
                 self.assertIs(app.pixel_layer.__self__, fade)
 
+    def test_palettes_that_fade_give_the_same_bytes(self):
+        import pixel_looks
+        app, draw, now = self.app, random.Random(8), [0.0]
+        installation, clock = self.installation(), lambda: now[0]
+        app.patch.blackout = False
+        self.addCleanup(setattr, app, "pixel_layer", None)
+        lights = list(app.patch.fixtures)
+        for turn in range(4):
+            rows = {n: {k: draw.randrange(256) for k in app.patch.levels[n]} for n in draw.sample(lights, 120)}
+            colours = pixel_looks.Colours(f"P{turn}", {**rows, "nobody": {"Red": 5}}) if turn != 2 else None
+            app.pixel_layer = pixel_looks.Fade(app, colours, 1.0, now[0], clock).layer
+            for step in range(4):
+                self.shuffle(draw)
+                now[0] += .37
+                self.compare(installation, now[0], f"{turn}/{step}")
+                if colours is not None:
+                    self.assertFalse(any({"Dimmer", "Pan", "Tilt", "Zoom", "ColorWheel"} & set(row) for row in colours.rows.values()))
+
     def test_light_with_the_music_gives_the_same_bytes(self):
         app, draw = self.app, random.Random(5)
         installation, groups = self.installation(), sorted({f.group for f in app.patch.fixtures.values()})

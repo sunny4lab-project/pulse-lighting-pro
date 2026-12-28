@@ -171,6 +171,25 @@ class Player:
             self.map.into(look, *self.now())
 
 
+class Colours:
+    """Colours that stand still, for some lights: a palette as something a Fade can come from and go to (music_deck). ``rows``: {light:
+    {channel: value}}; only lamp colours are taken, never a wheel or anything else."""
+
+    def __init__(self, name, rows):
+        import fixture_pixels
+        self.name = name
+        self.rows = {light: kept for light, row in rows.items() if (kept := {k: v for k, v in row.items() if fixture_pixels.is_colour(k)})}
+        self._plan = None, None
+
+    def layer(self):
+        return self.rows
+
+    def into(self, look):
+        if self._plan[0] is not look:
+            self._plan = look, look.pixel_plan(self.rows)
+        look.put(self._plan[1])
+
+
 class Fade:
     """From what the lights show now to another look, or to none, over the time of a cue.
 
@@ -187,7 +206,7 @@ class Fade:
         if isinstance(owner, Fade):
             held = [(source, weight) for source, weight in owner.weights() if weight > 0]
         else:
-            held = [(owner if isinstance(owner, Player) else None, 1.0)]
+            held = [(owner if isinstance(owner, (Player, Colours)) else None, 1.0)]
         below = sum(weight for source, weight in held if source is None)
         held = [(source, weight) for source, weight in held if source is not None] + ([(None, below)] if below else [])
         if len(held) >= self.MOST:

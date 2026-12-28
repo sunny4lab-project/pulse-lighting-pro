@@ -325,6 +325,7 @@ class EffectEngine:
         dt = 0.0 if self.last is None else max(0.0, min(1.0, now - self.last))
         if self.last is None or now >= self.last:
             self.last = now
+        pace = getattr(self, "pace", None)                    # music_deck: the speed that fits the tempo, or the layer's own
         for layer in self.layers:
             target = 1.0 if layer.state != "stopped" and not layer.bypass and not layer.ending else 0.0
             rising = layer.amount < target
@@ -333,7 +334,7 @@ class EffectEngine:
             layer.amount = min(target, layer.amount + change) if rising else max(target, layer.amount - change)
             change = dt / layer.fade_in if layer.fade_in > 0 else 1.0     # parameter glide time
             if layer.state == "running" or (layer.state == "stopped" and layer.amount > 0):
-                layer.cycles += dt * layer.rate
+                layer.cycles += dt * (layer.rate if pace is None else pace(layer))
             for key in GLIDE:
                 goal = getattr(layer, key)
                 current = layer.shown.get(key, goal)

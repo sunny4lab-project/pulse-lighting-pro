@@ -17,6 +17,7 @@ BETWEEN_SIGNALS = 1.0                                       # seconds; a signal 
 MODES = ("Off", "Suggest", "Automatic")
 HANDS_OFF = 30.0
 EVERY = {"Every beat": 1, "Every second beat": 2, "Every bar": 4}
+BARS = (1, 2, 4, 8)                                         # of four beats: how often the colour changes
 SHAPES = ("Pulse", "Breathe", "Steps")
 DEEPEST = .6                                                # at the very most this share of the light goes away
 FASTEST_BLOWS = 3.0                                         # a second. Flashing lights faster than that can cause seizures
@@ -63,9 +64,14 @@ def check(data, cues, groups):
     if follow.get("shape", "Pulse") not in SHAPES or follow.get("every", "Every beat") not in EVERY:
         raise ValueError("Unknown way to follow the music")
     # The mode is not kept: a show never opens with something running by itself.
+    palettes, bars = follow.get("palettes", []), follow.get("bars", 4)
+    if not isinstance(palettes, list) or len(palettes) > 12 or any(not isinstance(p, str) or not 1 <= len(p) <= 80 for p in palettes) or bars not in BARS:
+        raise ValueError("Unknown colours for the music")
     return {"scenes": scenes, "order": order, "links": links, "fade": number(data.get("fade", 4.0), 0, 60, "Fade"), "least_seconds": number(data.get("least_seconds", 20.0), 5, 600, "Time between changes"),
             "follow": {"on": follow.get("on") is True, "groups": [g for g in follow.get("groups", []) if g in groups], "shape": follow.get("shape", "Pulse"),
-                       "every": follow.get("every", "Every beat"), "depth": number(follow.get("depth", .3), 0, DEEPEST, "Depth")}}
+                       "every": follow.get("every", "Every beat"), "depth": number(follow.get("depth", .3), 0, DEEPEST, "Depth"),
+                       "palettes": list(dict.fromkeys(palettes)), "bars": bars, "effects": follow.get("effects") is True,
+                       "timing": number(follow.get("timing", 0.0), -.2, .2, "Timing"), "sensitivity": number(follow.get("sensitivity", 1.0), .25, 4, "Sensitivity")}}
 
 
 class Automation:
@@ -172,7 +178,8 @@ class Automation:
         """A person chooses the item of the order that begins now."""
         self.at = max(0, min(len(self.settings["order"]) - 1, number)) if self.settings["order"] else None
         item = self.item()
-        self.offer = (item["scene"], f"{item['name']} begins") if item is not None and item["scene"] is not None and self.mode != "Off" else None
+        scene = None if item is None or self.mode == "Off" else item["scene"] if item["scene"] is not None else self._scene_for(item["kind"], None) if item["kind"] else None
+        self.offer = (scene, f"{item['name']} begins") if scene is not None else None
         self.origin = "order"
 
     def due(self, now, *, blackout=False, fading=False, active=None):
@@ -201,10 +208,26 @@ class Automation:
         self.offer = None
 
     # ----- light with the music -----
+    def follows(self, heard, now, blackout=False):
+        """May the lights follow the music at this moment?"""
+        return not (self.mode == "Off" or not self.settings["follow"]["on"] or heard is None or heard["beat"] is None or blackout or self.held(now))
+
+    def pace(self, layer, bpm):
+        """The speed of an effect that fits the tempo: a whole number of beats for a turn, or of turns for a beat. A movement never gets faster than it was
+        set, anything else at most a fifth faster, and brightness never above three times a second because of it."""
+        beat, rate = bpm / 60, layer.rate
+        if rate <= 0:
+            return rate
+        most = rate * (1.0 if layer.kind == "movement" else 1.2)
+        if layer.kind == "intensity":
+            most = min(most, max(rate, FASTEST_BLOWS))
+        fits = [beat * 2.0 ** n for n in range(-7, 3) if beat * 2.0 ** n <= most]
+        return max(fits) if fits else rate
+
     def share(self, heard, now, *, blackout=False):
         """What is left of the light of the chosen groups, 1 or less. ``heard``: MusicListener.report of this moment."""
         follow = self.settings["follow"]
-        if self.mode == "Off" or not follow["on"] or not follow["groups"] or heard is None or blackout or self.held(now) or heard["beat"] is None:
+        if not follow["groups"] or not self.follows(heard, now, blackout):
             return 1.0
         beats = EVERY[follow["every"]]
         while heard["bpm"] / 60 / beats > FASTEST_BLOWS:

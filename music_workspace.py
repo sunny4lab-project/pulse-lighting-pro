@@ -14,6 +14,7 @@ from workspace_layout import FitScroll, M, menu_button
 
 CAPTION = "Music and Automation"
 FROM_MUSIC, NEXT_WORDS = "from the music", "Next part of the service"
+A_SCENE = {kind: f"a {kind.lower()} scene" for kind in KINDS}
 
 
 def name_of(app, key):
@@ -69,6 +70,7 @@ class MusicPage:
         ttk.Button(keys, text="Edit order…", style="Compact.TButton", command=self.edit_order).pack(side="left", padx=(8, 0))
 
         # Lights follow the music
+        ttk.Button(follow.head, text="More…", width=0, style="Compact.TButton", command=lambda: FollowWindow(app, self)).pack(side="right")
         self.on = Choices(follow, ("Off", "On"), "Off", lambda v: self.set_follow(on=v == "On"))
         self.every = menu_button(self.on.row, "Every beat", lambda: [(name, lambda n=name: self.set_follow(every=n)) for name in auto_lights.EVERY], style="Compact.TButton")
         self.every.configure(width=0)
@@ -166,7 +168,7 @@ class MusicPage:
     def go_to(self, number):
         if self.app.command_allowed("play"):
             self.deck.auto.go_to(number)
-            if self.deck.auto.item() is not None and self.deck.auto.item()["scene"] is None:
+            if self.deck.auto.item() is not None and self.deck.auto.item()["scene"] is None and self.deck.auto.offer is None:
                 self.deck.think_again()
         self.refresh()
 
@@ -211,7 +213,7 @@ class MusicPage:
         self.show_groups(follow["groups"])
         self.show_events(held)
         self.show_scenes()
-        rows = [(n, (item["name"], name_of(self.app, item["scene"]) if item["scene"] else FROM_MUSIC, f"{item['minutes']:g}"), {}) for n, item in enumerate(settings["order"])]
+        rows = [(n, (item["name"], name_of(self.app, item["scene"]) if item["scene"] else A_SCENE.get(item["kind"], FROM_MUSIC), f"{item['minutes']:g}"), {}) for n, item in enumerate(settings["order"])]
         self.table.show(rows, () if auto.at is None else (auto.at,))
         last = auto.at is not None and auto.at >= len(rows) - 1
         say(self.next_key, "Begin" if auto.at is None else "Next part", state="disabled" if not rows or last else "normal")
@@ -351,7 +353,8 @@ class Sheet:
         window = self.window = tk.Toplevel(app.r)
         window.title(title)
         window.transient(app.r)
-        self.wide = width
+        self.wide, self.size = width, ""
+        window.minsize(ds.px(420), ds.px(240))
         self.keys = ttk.Frame(window, padding=(16, 8, 16, 16))
         self.keys.pack(side="bottom", fill="x")
         self.scroll = FitScroll(window, sideways=False, background=M.panel)
@@ -360,11 +363,21 @@ class Sheet:
         self.box.pack(fill="both", expand=True)
 
     def fit(self):
+        """Now, and again when rows of keys have found their lines: before that they ask for far too much height."""
+        self._fit()
+        for wait in (60, 250):
+            self.window.after(wait, self._fit)
+
+    def _fit(self):
         window = self.window
+        if not window.winfo_exists():
+            return
         window.update_idletasks()
         high = min(self.box.winfo_reqheight() + self.keys.winfo_reqheight() + 4, window.winfo_screenheight() - ds.px(120))
-        window.geometry(f"{max(ds.px(self.wide), self.box.winfo_reqwidth() + 4)}x{high}")
-        window.minsize(ds.px(420), ds.px(240))
+        size = f"{max(ds.px(self.wide), self.box.winfo_reqwidth() + 4)}x{high}"
+        if size != self.size:                                  # asking again for the same size makes macOS lay the window out again
+            self.size = size
+            window.geometry(size)
 
 
 class InputWindow:
@@ -570,6 +583,99 @@ class ProgramsWindow:
         return True
 
 
+class FollowWindow:
+    """Colours and effects in time with the music, and how finely it listens. Every change works at once."""
+
+    def __init__(self, app, page):
+        self.app, self.page, self.deck = app, page, page.deck
+        self.sheet = Sheet(app, "Lights follow the music", 600)
+        window, box = self.window, self.box = self.sheet.window, self.sheet.box
+        words = lambda text: ttk.Label(box, text=text, style="Muted.TLabel", wraplength=ds.px(540), justify="left").pack(anchor="w", pady=(0, 6))
+        ttk.Label(box, text="Colors", style="Fact.TLabel").pack(anchor="w")
+        words("The chosen groups change between color palettes you stored. A pixel look that runs keeps its own colors. Only colors change: no wheel, no brightness, no position.")
+        self.palettes = ttk.Frame(box)
+        self.palettes.pack(fill="x")
+        follow = self.deck.settings["follow"]
+        names = sorted(app.palettes.get("Color", {}), key=str.casefold)
+        if not names:
+            words("No color palette yet. Choose a color in the Programmer and store it under Scenes.")
+        self.keys = Choices(self.palettes, tuple(names[:24]), None, self.flip) if names else None
+        self.bars = Choices(box, tuple(self.bar_words(b) for b in auto_lights.BARS), self.bar_words(follow["bars"]), self.set_bars)
+        self.effects = tk.BooleanVar(window, follow["effects"])
+        ttk.Checkbutton(box, text="Running effects keep the tempo", variable=self.effects, command=lambda: self.change(effects=self.effects.get())).pack(anchor="w", pady=(8, 2))
+        words("An effect gets the nearest speed that fits the beat. Heads never move faster than you set them.")
+        self.sensitivity, self.timing = tk.DoubleVar(window, follow["sensitivity"]), tk.IntVar(window, round(follow["timing"] * 1000))
+        ui_kit.slider(box, "Sensitivity: higher for a weak signal", self.sensitivity, .25, 4, .25)
+        ui_kit.slider(box, "Light earlier (+) or later (−) than the beat, thousandths of a second", self.timing, -200, 200, 10)
+        self.sensitivity.trace_add("write", lambda *_: self.settle())
+        self.timing.trace_add("write", lambda *_: self.settle())
+        ttk.Button(self.sheet.keys, text="Close", style="Primary.Compact.TButton", command=window.destroy).pack(side="right")
+        self.paint()
+        self.sheet.fit()
+
+    @staticmethod
+    def bar_words(bars):
+        return "Every bar" if bars == 1 else f"Every {bars} bars"
+
+    def change(self, **more):
+        self.page.set_follow(**more)
+        self.paint()
+
+    def paint(self):
+        follow = self.deck.settings["follow"]
+        for name, key in (self.keys.keys if self.keys else {}).items():
+            say(key, name, style="Active.Compact.TButton" if name in follow["palettes"] else "Compact.TButton")
+        self.bars.show(self.bar_words(follow["bars"]))
+        self.effects.set(follow["effects"])
+
+    def flip(self, name):
+        chosen = self.deck.settings["follow"]["palettes"]
+        self.change(palettes=[p for p in chosen if p != name] if name in chosen else [*chosen, name][:12])
+
+    def set_bars(self, words):
+        self.change(bars=next(b for b in auto_lights.BARS if self.bar_words(b) == words))
+
+    def settle(self):
+        try:
+            found = {"sensitivity": float(self.sensitivity.get()), "timing": self.timing.get() / 1000}
+        except (tk.TclError, ValueError):
+            return
+        if any(self.deck.settings["follow"][k] != v for k, v in found.items()):
+            self.page.set_follow(**found)
+
+
+class SetlistWindow:
+    """Paste a list; the parts go into the order window, where everything can still be changed."""
+
+    def __init__(self, order):
+        self.order = order
+        self.sheet = Sheet(order.app, "From a setlist", 560)
+        window, box = self.window, self.box = self.sheet.window, self.sheet.box
+        ttk.Label(box, text="One line for each part. Minutes and tempo are read when they stand there: “Way Maker 68 bpm”, “Sermon 35 min”. It is read by simple rules on this computer.",
+                  style="Muted.TLabel", wraplength=ds.px(510), justify="left").pack(anchor="w", pady=(0, 8))
+        self.text = tk.Text(box, height=14, width=50, font=str(ds.font("body")), background="#0b1323", foreground=M.text, insertbackground=M.text, borderwidth=0, highlightthickness=1,
+                            highlightbackground=M.border, padx=10, pady=8, wrap="word")
+        self.text.pack(fill="both", expand=True)
+        self.words = ttk.Label(box, style="Status.TLabel")
+        self.words.pack(anchor="w", pady=(6, 0))
+        ttk.Button(self.sheet.keys, text="Put into the order", style="Primary.Compact.TButton", command=self.take).pack(side="right")
+        ttk.Button(self.sheet.keys, text="Cancel", style="Compact.TButton", command=window.destroy).pack(side="right", padx=8)
+        self.sheet.fit()
+        self.text.focus_set()
+
+    def take(self):
+        import setlist
+        order = self.order
+        found = setlist.read(self.text.get("1.0", "end"), scenes_of(order.app))
+        if not found:
+            self.words.configure(text="No line with a name was found.")
+            return
+        kept = [line for line in order.lines if line["name"].get().strip()]
+        order.lines = [*kept, *(order.line(i["name"], i["scene"], i["minutes"], i["kind"]) for i in found)][:setlist.MOST]
+        self.window.destroy()
+        order.draw()
+
+
 class OrderWindow:
     """The parts of the service, one line each."""
 
@@ -577,7 +683,7 @@ class OrderWindow:
         self.app, self.page = app, page
         self.sheet = Sheet(app, "Order of service", 660)
         window, box = self.window, self.box = self.sheet.window, self.sheet.box
-        self.scenes = {FROM_MUSIC: None, **dict(scenes_of(app))}
+        self.scenes = {FROM_MUSIC: None, **{words: kind for kind, words in A_SCENE.items()}, **dict(scenes_of(app))}
         self.words_of = {key: words for words, key in self.scenes.items()}
         self.lines, self.rows = [], ttk.Frame(box)
         head = ttk.Frame(box)
@@ -588,6 +694,7 @@ class OrderWindow:
         self.problem.pack(fill="x", pady=(6, 0))
         keys = self.sheet.keys
         ttk.Button(keys, text="+  Add part", style="Compact.TButton", command=self.add).pack(side="left")
+        ttk.Button(keys, text="From a setlist…", style="Compact.TButton", command=lambda: SetlistWindow(self)).pack(side="left", padx=8)
         ttk.Button(keys, text="Keep", style="Primary.Compact.TButton", command=self.keep).pack(side="right")
         ttk.Button(keys, text="Cancel", style="Compact.TButton", command=window.destroy).pack(side="right", padx=8)
         for item in page.deck.settings["order"]:
@@ -597,7 +704,7 @@ class OrderWindow:
         self.draw()
 
     def line(self, name="", scene=None, minutes=5, kind=None):
-        return {"name": tk.StringVar(self.window, name), "scene": tk.StringVar(self.window, self.words_of.get(scene, FROM_MUSIC)), "minutes": tk.StringVar(self.window, f"{minutes:g}"), "kind": kind}
+        return {"name": tk.StringVar(self.window, name), "scene": tk.StringVar(self.window, self.words_of.get(scene) or A_SCENE.get(kind, FROM_MUSIC) if scene is not None else A_SCENE.get(kind, FROM_MUSIC)), "minutes": tk.StringVar(self.window, f"{minutes:g}")}
 
     def add(self):
         if len(self.lines) < 40:
@@ -636,7 +743,8 @@ class OrderWindow:
             except ValueError:
                 self.problem.configure(text=f"The minutes of {line['name'].get()} are not a number.")
                 return False
-            found.append({"name": line["name"].get(), "scene": self.scenes.get(line["scene"].get()), "minutes": minutes, "kind": line["kind"]})
+            chosen = self.scenes.get(line["scene"].get())
+            found.append({"name": line["name"].get(), "scene": None if chosen in KINDS else chosen, "minutes": minutes, "kind": chosen if chosen in KINDS else None})
         if not self.app.command_allowed("record"):
             return False
         try:

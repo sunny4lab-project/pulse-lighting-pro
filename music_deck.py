@@ -46,6 +46,7 @@ class MusicDeck:
         from presenter_link import SlideLink
         self.slides, self._slide, self._told = SlideLink(), None, None
         self.learning, self.learned = False, None
+        self._bpm, self._colour, self._turn, self._bar = None, None, 0, None
 
     @property
     def settings(self):
@@ -229,6 +230,7 @@ class MusicDeck:
             self.auto.slides(slide[0], slide[1], new, self.app.active_cue)
         automatic = self.auto.mode == "Automatic"
         stale = self.auto.offer is not None and (self.auto.origin == "sound" and sound is None or self.auto.origin == "slides" and slide is None)
+        self.with_tempo(now)
         if self.why_held(now) or stale:
             # Nothing waits behind a blackout, a fault or a person to happen the moment it ends, nor after the music is gone.
             if automatic:
@@ -237,6 +239,51 @@ class MusicDeck:
         scene = self.auto.due(now, fading=self.app.transition is not None or self.app.hold_started is not None, active=self.app.active_cue)
         if scene is not None and not self._go(scene, True):
             self.auto.dismiss()
+
+    # ----- colours and effects in time -----
+    def with_tempo(self, now):
+        """The speed of the running effects, and the next colour when its bar has come."""
+        app, follow = self.app, self.settings["follow"]
+        audio = getattr(app, "audio", None)
+        if audio is not None and audio.sensitivity != follow["sensitivity"]:
+            audio.configure_sensitivity(follow["sensitivity"])
+        heard = self.heard(now + AHEAD + follow["timing"])
+        going = self.auto.follows(heard, now, app.patch.blackout) and heard["sure"] >= .4
+        self._bpm = heard["bpm"] if going and follow["effects"] else None
+        app.effects.pace = self.pace
+        import pixel_looks
+        layer = getattr(app, "pixel_layer", None)
+        owner = getattr(layer, "__self__", None)
+        ours = self._colour is not None and (owner is self._colour or isinstance(owner, pixel_looks.Fade) and owner.target is self._colour)
+        if self._colour is not None and not ours:
+            self._colour = None                              # somebody started a pixel look or stopped everything: his colours stand
+        if self._colour is None and getattr(app, "pixel_player", None) is not None:
+            return
+        palettes = [p for p in follow["palettes"] if p in app.palettes.get("Color", {})]
+        if not going or not palettes or not follow["groups"]:
+            if self._colour is not None:
+                self._colour, self._bar = None, None
+                app.pixel_layer = pixel_looks.Fade(app, None, 1.0).layer
+            return
+        bar = heard["beat"] // (4 * follow["bars"])
+        if self._colour is not None and bar == self._bar:
+            return
+        if self._colour is None and layer is not None and not isinstance(owner, pixel_looks.Fade):
+            return                                           # the older Pixel Map window plays: not over it
+        self._bar = bar
+        name = palettes[self._turn % len(palettes)]
+        self._turn += 1
+        if self._colour is not None and self._colour.name == name:
+            return
+        names = self.names()
+        colour = pixel_looks.Colours(name, {light: row for light, row in app.palettes["Color"][name].items() if light in names})
+        if colour.rows:
+            fade = pixel_looks.Fade(app, colour, max(.3, 60 / heard["bpm"]))              # over one beat
+            self._colour, app.pixel_layer = colour, fade.layer
+
+    def pace(self, layer):
+        """Asked by the effect engine for every step."""
+        return layer.rate if self._bpm is None or self.auto.mode == "Off" else self.auto.pace(layer, self._bpm)
 
     # ----- the light -----
     def names(self):
@@ -256,7 +303,7 @@ class MusicDeck:
             return (self.names(), self._share) if self._share < 1 else None
         follow, wanted = self.settings["follow"], 1.0
         if self.auto.mode != "Off" and follow["on"] and follow["groups"]:
-            wanted = self.auto.share(self.heard(now + AHEAD), now, blackout=self.app.patch.blackout)
+            wanted = self.auto.share(self.heard(now + AHEAD + follow["timing"]), now, blackout=self.app.patch.blackout)
         passed = min(.2, now - self._share_at) if self._share_at is not None else .04
         # Quick on the beat; when the music or the automatic ends the light comes back within half a second, not at once.
         most = passed * (12.0 if wanted < 1 else 2.5)

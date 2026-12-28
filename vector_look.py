@@ -211,8 +211,9 @@ class Look:
         self._merge(cells, lit)
         return self
 
-    def _pixels(self, pixels):
-        """The live pixel map: {light: {channel: value}}, lights with the same channels together."""
+    def pixel_plan(self, pixels):
+        """The live pixel map: {light: {channel: value}}, lights with the same channels together. For ``put``, as long as it does not change."""
+        plan = []
         alike = {}
         for name, values in pixels.items():
             number = self.number.get(name)
@@ -223,8 +224,16 @@ class Look:
             use = [i for i, key in enumerate(keys) if key in kind.at]
             table = np.array([list(values.values()) for _row, values in rows])
             at = np.array([row for row, _values in rows])
-            for i in use:
-                kind.values[at, kind.at[keys[i]]] = table[:, i]
+            plan += [(kind, at, kind.at[keys[i]], table[:, i]) for i in use]
+        return plan
+
+    @staticmethod
+    def put(plan):
+        for kind, rows, column, values in plan:
+            kind.values[rows, column] = values
+
+    def _pixels(self, pixels):
+        self.put(self.pixel_plan(pixels))
 
     def _move(self, steps):
         for kind in self.kinds:

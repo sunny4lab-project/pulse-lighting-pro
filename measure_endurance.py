@@ -23,7 +23,54 @@ PAGES = (("Dashboard", "Dashboard"), ("Enterprise programmer", "Programmer"), ("
          ("Fixture Inventory", "Fixtures: inventory"), ("Bulk Patch", "Patch: bulk"), ("Pixel Mapping", "Effects: pixels"), ("Network Routing", "Hardware: routing"))
 
 
-def run(lights, minutes):
+def music(app, stop):
+    """--music: a made-up song without end is listened to, as from a sound input, and the lights follow it: brightness, colours and effects."""
+    import threading
+    from group_paths import all_groups
+    from music_listen import MusicListener
+    from test_music_automation import RATE, song
+
+    class Stream:
+        active = True
+
+        def stop(self):
+            pass
+        close = stop
+    sounds = [song(bpm, 40, style, bpm) for bpm, style in ((124, "band"), (72, "ballad"), (100, "band"))]
+    groups = sorted(all_groups(app.patch.fixtures.values()))
+    app.palettes["Color"] = {name: {n: dict(zip(("Red", "Green", "Blue"), rgb)) for n in app.patch.fixtures} for name, rgb in (("A", (255, 0, 60)), ("B", (0, 80, 255)), ("C", (255, 180, 60)))}
+    deck, audio, said = app.music, app.audio, {"problem": "", "beats": 0, "listened": 0}
+    deck.change(follow={"on": True, "groups": groups[:3], "depth": .5, "palettes": ["A", "B", "C"], "bars": 1, "effects": True})
+    audio.stream, audio.poll = Stream(), lambda: None
+    audio.connection, audio.rate = lambda: "Receiving", RATE
+    app.command_allowed = lambda *a, **k: True
+    deck.choose("Suggest")
+
+    def listen():
+        try:
+            listener, began, taken, told = MusicListener(RATE), time.monotonic(), 0, 0.0
+            while not stop.is_set():
+                for sound in sounds:
+                    for at in range(0, len(sound) - 1024, 1024):
+                        taken += 1024
+                        wait = began + taken / RATE - time.monotonic()
+                        if wait > 0:
+                            time.sleep(wait)
+                        if stop.is_set():
+                            return
+                        now = time.monotonic()
+                        listener.feed(sound[at:at + 1024], now)
+                        if now - told >= .1:
+                            told, audio.heard = now, (now, listener.report(now))
+                            said["listened"] += 1
+                            said["beats"] += audio.heard[1]["the beat"] is not None
+        except Exception as exc:
+            said["problem"] = f"{type(exc).__name__}: {exc}"
+    threading.Thread(target=listen, daemon=True, name="Pulse audio analysis").start()
+    return said
+
+
+def run(lights, minutes, with_music=False):
     import verify_hardware_output as v
 
     def patch(app, n):
@@ -59,6 +106,10 @@ def run(lights, minutes):
             submitted[0] += 1
             return submit(frames)
         session.submit_frames = counted
+        import threading
+        quiet = threading.Event()
+        heard = music(app, quiet) if with_music else None
+        followed = {"dimmed": 0, "coloured": 0, "looks": 0}
         rig.receivers.ask("reset")
         began, state = time.monotonic(), {"step": 0, "page": 0, "stall": 0.0, "worst": 0.0, "last": time.perf_counter(), "minute": 0, "sets": 0, "cpu": time.process_time(), "at": time.monotonic()}
         watch = q.HostWatch()
@@ -104,6 +155,11 @@ def run(lights, minutes):
                     r["actions"]["save"] = r["actions"].get("save", 0) + 1
             except Exception as exc:
                 r["errors"].append(f"{what}: {type(exc).__name__}: {exc}"[:200])
+            if heard is not None:
+                app.music.give_back()                                    # every step of this operator would stop the following for 30 s
+                followed["looks"] += 1
+                followed["dimmed"] += app.music._share < .999
+                followed["coloured"] += app.music._colour is not None
             root.after(2000, act)
 
         def reading():
@@ -132,6 +188,11 @@ def run(lights, minutes):
         r.update({"frames": timing["frames"], "late": timing["late"], "dropped": timing["dropped"], "longest_gap_ms": timing["max_interval_ms"], "write_errors": timing["write_errors"], "rate_hz": timing["rate_hz"],
                   "network_packets": sum(counts.values()), "network_missing": missing, "window_pause_ms": round(max(state["worst"], state["stall"]) * 1000, 1), "output_running_at_end": live.running and live.session is session,
                   "message": live.message[:160], "new_values_a_second": round(submitted[0] / (r["elapsed_minutes"] * 60), 1), "source_at_end": q.source(here)})
+        if heard is not None:
+            quiet.set()
+            r["music"] = {**heard, **followed}
+            if heard["problem"]:
+                r["errors"].append(f"listening: {heard['problem']}")
     finally:
         rig.close()
     return r
@@ -167,6 +228,10 @@ def limits(r):
              ("failed blackout checks", r["blackout_failures"], "0", r["blackout_failures"] == 0), ("errors in actions", len(r["errors"]), "0", not r["errors"]),
              ("longest window pause, ms", r["window_pause_ms"], f"at most {q.WINDOW_PAUSE_MS}", r["window_pause_ms"] <= q.WINDOW_PAUSE_MS),
              ("longest time without a reading, minutes", q.longest_without_reading(r), f"at most {q.READING_GAP_MINUTES:g}", q.longest_without_reading(r) <= q.READING_GAP_MINUTES)]
+    if "music" in r:
+        m = r["music"]
+        lines += [("beat known, share of the time", round(m["beats"] / max(1, m["listened"]), 2), "at least 0.8", m["beats"] >= .8 * m["listened"]),
+                  ("steps with coloured lights", m["coloured"], f"at least half of {m['looks']}", m["coloured"] >= .5 * m["looks"])]
     if r["minutes"] >= 60:
         page, growth = memory_growth(r)
         lines.append((f"memory growth, MB (the worst page: {page})", growth, f"at most {q.MEMORY_GROWTH_MB}", growth is not None and growth <= q.MEMORY_GROWTH_MB))
@@ -177,10 +242,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--lights", type=int, required=True)
     parser.add_argument("--minutes", type=int, default=60)
+    parser.add_argument("--music", action="store_true", help="listen to a made-up song all the time and let the lights follow it")
     parser.add_argument("--json")
     args = parser.parse_args()
     with q.Reserved(f"an endurance run of {args.minutes} minutes with {args.lights} lights"):
-        r = run(args.lights, args.minutes)
+        r = run(args.lights, args.minutes, args.music)
     program, host = limits(r), q.host_limits(r)
     r["limits"], r["verdict"] = [list(line) for line in program + host], q.verdict(program, host)
     if args.json:

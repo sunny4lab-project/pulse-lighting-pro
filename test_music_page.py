@@ -288,9 +288,8 @@ class Automatic(unittest.TestCase):
         window.port.set(str(other.port))
         window.connect()
         end = time.monotonic() + 5
-        while deck.slides.now is None and time.monotonic() < end:
-            self.pump(.05)
-        self.pump(.4)
+        while "First Song" not in window.status.cget("text") and time.monotonic() < end:
+            self.pump(.05)                                     # the window looks three times a second
         self.assertIn("First Song", window.status.cget("text"))
         window.add_now()
         self.assertEqual((window.lines[0]["words"].get(), window.lines[0]["of"].get()), ("Verse 1", "Part"))
@@ -361,6 +360,125 @@ class Automatic(unittest.TestCase):
         window.learn()
         window.window.destroy()
         self.assertFalse(deck.learning)
+
+    def colours(self):
+        import lighting_state
+        self.app.patch.blackout = False
+        return {n: tuple(row[0].get(c) for c in ("Red", "Green", "Blue", "White", "Pan")) for n, row in lighting_state.resolve_app(self.app, {}, 0).items()}
+
+    def test_colours_change_with_the_bars_and_go_back_for_a_person(self):
+        import pixel_looks
+        app, deck = self.app, self.deck
+        clock = mock.patch.object(pixel_looks.Fade.__init__, "__defaults__", (None, lambda: self.now))
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.addCleanup(setattr, app, "pixel_layer", None)
+        for values in app.patch.levels.values():
+            values.update({k: 10 for k in values})
+        app.palettes = {"Color": {name: {n: {"Red": r, "Green": g, "Blue": b, "White": 0, "Pan": 200} for n in app.patch.fixtures if n != "Front"} for name, (r, g, b) in
+                                  (("Red", (255, 0, 0)), ("Blue", (0, 0, 255)))}}
+        self.addCleanup(setattr, app, "palettes", {})
+        deck._colour, deck._turn, deck._bar = None, 0, None
+        deck.change(follow={**deck.settings["follow"], "groups": ["Heads > Left"], "palettes": ["Red", "Gone", "Blue"], "bars": 1})
+        app.audio.stream = Stream()
+
+        def at(beat, seconds=2.0):
+            self.now += seconds
+            app.audio.heard = self.now, report(**{"the beat": __import__("music_listen").Beat(.5, self.now, beat)})
+            deck.tick()
+        at(0)
+        self.assertIsNone(app.pixel_layer)                                      # Off
+        deck.choose("Suggest")
+        at(0)
+        self.assertEqual(self.colours()["Head 0"], (10, 10, 10, 10, 10))         # a fade begins where it was
+        self.now += 1
+        seen = self.colours()
+        self.assertEqual((seen["Head 0"], seen["Head 3"]), ((255, 0, 0, 0, 10), (10, 10, 10, 10, 10)))     # only the chosen group, only colours
+        at(3)
+        self.assertEqual(self.colours()["Head 0"], (255, 0, 0, 0, 10))
+        at(4)
+        self.now += 1
+        self.assertEqual(self.colours()["Head 0"], (0, 0, 255, 0, 10))
+        app.program_attributes({"Red": 77}, ["Head 0"])                          # a person: back to the scene's own colours, softly
+        at(8, .1)
+        self.now += .5
+        between = self.colours()["Head 0"]
+        self.now += 1
+        self.assertTrue(10 < between[0] < 77, between)
+        self.assertEqual(self.colours()["Head 0"], (77, 10, 10, 10, 10))
+        self.assertIsNone(app.pixel_layer)
+        deck.give_back()
+        at(12)
+        self.assertIsNotNone(deck._colour)
+        look = {"name": "Mine", "effect": "Rainbow", "speed": .4, "brightness": 1, "size": 1, "direction": "forward", "layout": "rows"}
+        player = pixel_looks.play(app, look)                                     # a pixel look by hand has the colours
+        at(16)
+        at(20)
+        self.assertEqual((app.pixel_layer, deck._colour), (player.layer, None))
+        pixel_looks.stop(app)
+        at(24)
+        app.stop_playback()
+        self.assertIsNone(app.pixel_layer)
+
+    def test_effects_keep_the_tempo_while_they_may(self):
+        app, deck = self.app, self.deck
+        app.effects.add("Circle", ["Head 0"], rate=.6, depth=20)
+        layer = app.effects.layers[0]
+        self.addCleanup(app.effects.load, [])
+        deck.change(follow={**deck.settings["follow"], "effects": True})
+        app.audio.stream = Stream()
+
+        def rate():
+            self.now += .3
+            app.audio.heard = self.now, report()
+            deck.tick()
+            return deck.pace(layer)
+        self.assertEqual(rate(), .6)
+        deck.choose("Suggest")
+        self.assertEqual(rate(), .5)                                            # 120 beats a minute: a turn in four beats
+        self.assertEqual(layer.rate, .6)                                        # what the person set is not changed
+        app.effects.step(5000.0)
+        before = layer.cycles
+        app.effects.step(5000.5)
+        self.assertAlmostEqual(layer.cycles - before, .25)
+        deck.touched("x")
+        self.assertEqual(rate(), .6)
+
+    def test_the_window_for_more_and_the_setlist(self):
+        import music_workspace
+        app, page, deck = self.app, self.app.music_page, self.deck
+        app.palettes = {"Color": {"Red": {}, "Blue": {}}}
+        self.addCleanup(setattr, app, "palettes", {})
+        window = music_workspace.FollowWindow(app, page)
+        window.flip("Blue")
+        window.set_bars("Every 8 bars")
+        window.change(effects=True)
+        window.timing.set(40)
+        window.sensitivity.set(2)
+        self.pump(.5)
+        self.assertLess(window.window.winfo_height(), window.box.winfo_reqheight() + window.sheet.keys.winfo_reqheight() + 30)
+        self.assertLess(window.window.winfo_height(), 640)
+        follow = deck.settings["follow"]
+        self.assertEqual((follow["palettes"], follow["bars"], follow["effects"], follow["timing"], follow["sensitivity"]), (["Blue"], 8, True, .04, 2))
+        window.flip("Blue")
+        self.assertEqual(deck.settings["follow"]["palettes"], [])
+        window.window.destroy()
+        deck.change(follow={"on": True, "groups": ["Heads"]})
+        order = music_workspace.OrderWindow(app, page)
+        paste = music_workspace.SetlistWindow(order)
+        paste.take()
+        self.assertIn("No line", paste.words.cget("text"))
+        paste.text.insert("1.0", "Welcome\nFirst Song 128 bpm\nSecond Song\nSermon 30 min")
+        paste.take()
+        self.assertEqual([line["scene"].get() for line in order.lines], ["Welcome", "a praise scene", "from the music", "a sermon scene"])
+        self.assertTrue(order.keep())
+        self.assertEqual([(i["kind"], i["scene"], i["minutes"]) for i in deck.settings["order"]], [(None, (1, 3), 5), ("Praise", None, 5), (None, None, 5), ("Sermon", None, 30)])
+        deck.choose("Suggest")
+        page.go_to(1)
+        self.assertEqual(deck.auto.offer[0], (1, 0))
+        again = music_workspace.OrderWindow(app, page)
+        self.assertEqual([line["scene"].get() for line in again.lines], ["Welcome", "a praise scene", "from the music", "a sermon scene"])
+        again.window.destroy()
 
     def test_windows_with_many_lines_stay_on_the_screen(self):
         import music_workspace
