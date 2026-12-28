@@ -389,7 +389,8 @@ class Worker:
             command = [sys.executable, "--studio-worker", self.address_file]
         else:
             command = [sys.executable, os.path.abspath(__file__), self.address_file]
-        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        # Without close_fds=False macOS copies the program's memory map first (fork), and no DMX frame goes out meanwhile.
+        self.process = subprocess.Popen(command, close_fds=sys.platform == "win32", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         threading.Thread(target=self._accept, daemon=True).start()
 

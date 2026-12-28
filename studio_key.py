@@ -32,7 +32,8 @@ class KeyStore:
 
     def _run(self, command, text=None):
         try:
-            return self.runner(command, input=text, capture_output=True, text=True, timeout=10)
+            return self.runner(command, input=text, capture_output=True, text=True, timeout=10,
+                               close_fds=False)               # macOS: no fork, which held up the DMX output
         except (OSError, subprocess.SubprocessError):
             return None
 

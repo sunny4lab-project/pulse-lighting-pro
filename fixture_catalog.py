@@ -11,6 +11,7 @@ Three origins:
 """
 import gzip
 import json
+import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -59,14 +60,39 @@ def entry_from_item(item, origin):
                                if isinstance(use, dict)))
 
 
+def _library_items(text):
+    """The items of a library file's "entries", one at a time.
+
+    json.load turns the whole file (3 MB) into objects in one step that keeps Python's lock for about 30 ms, so the DMX output
+    could not send meanwhile: a late frame when Fixtures was opened for the first time while lights ran."""
+    start = re.search(r'"entries"\s*:\s*\[', text)
+    if start is None:
+        raise ValueError("no entries")
+    decode, space, at, items = json.JSONDecoder().raw_decode, re.compile(r"\s*"), start.end(), []
+    skip = lambda where: space.match(text, where).end()
+    at = skip(at)
+    while text[at:at + 1] != "]":
+        item, at = decode(text, at)
+        items.append(item)
+        at = skip(at)
+        if text[at:at + 1] == ",":
+            at = skip(at + 1)
+            if text[at:at + 1] == "]":
+                raise ValueError("an entry is missing")
+        elif text[at:at + 1] != "]":
+            raise ValueError("entries are not separated")
+    json.loads(text[:start.end()] + text[at:])              # what stands around them must be sound too
+    return items
+
+
 def bundled_entries(path=LIBRARY_FILE):
     """The bundled library, read once per process (about 5,000 profiles)."""
     key = str(path)
     if key not in _bundled_cache:
         try:
             with gzip.open(path, "rt", encoding="utf-8") as source:
-                data = json.load(source)
-            _bundled_cache[key] = tuple(entry_from_item(item, "library") for item in data["entries"])
+                items = _library_items(source.read())
+            _bundled_cache[key] = tuple(entry_from_item(item, "library") for item in items)
         except (OSError, ValueError, KeyError, TypeError):
             _bundled_cache[key] = ()
     return _bundled_cache[key]

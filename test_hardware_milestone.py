@@ -355,6 +355,30 @@ class UsbListingTests(unittest.TestCase):
         self.assertTrue(command[0].startswith("/"), "posix_spawn needs the full path")
         self.assertIs(options.get("close_fds"), False)
 
+    def test_no_helper_that_starts_while_lights_run_forks_the_console(self):
+        import pixel_video
+        import secret_store
+        import studio_key
+        import studio_worker
+        calls = []
+
+        def runner(command, **options):
+            calls.append((command, options))
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
+        with tempfile.TemporaryDirectory() as folder:
+            store = secret_store.SecretStore(Path(folder), platform="darwin", runner=runner)
+            store.save("test", b"x")
+            store.load("test")
+            store.delete("test")
+        studio_key.KeyStore(platform="darwin", runner=runner)._run(["/usr/bin/security", "help"])
+        self.assertEqual(len(calls), 4)
+        for command, options in calls:
+            self.assertTrue(command[0].startswith("/"), "posix_spawn needs the full path")
+            self.assertIs(options.get("close_fds"), False)
+        for module, words in ((pixel_video, "[*command, str(self.job)]"), (studio_worker, "subprocess.Popen(command")):
+            line = next(l for l in Path(module.__file__).read_text(encoding="utf-8").splitlines() if words in l and "Popen" in l)
+            self.assertIn('close_fds=sys.platform == "win32"', line)
+
 
 if __name__ == "__main__":
     unittest.main()

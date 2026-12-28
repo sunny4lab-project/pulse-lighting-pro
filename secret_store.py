@@ -36,12 +36,13 @@ class SecretStore:
         safe = "".join(c for c in account if c.isalnum() or c in "-_") or "token"
         return self.folder / f"{safe}.secret"
 
+    # close_fds=False: macOS then starts the helper without copying the program's memory map (fork), which held up the DMX output.
     def save(self, account, secret: bytes):
         encoded = base64.b64encode(secret).decode("ascii")
         backend = self.backend
         if backend == "macOS Keychain":
             result = self.runner(["/usr/bin/security", "add-generic-password", "-U", "-a", account, "-s", SERVICE,
-                                  "-w", encoded], capture_output=True, text=True, timeout=10)
+                                  "-w", encoded], capture_output=True, text=True, timeout=10, close_fds=False)
             if result.returncode == 0:
                 return backend
         data = _dpapi(secret, protect=True) if backend == "Windows DPAPI" else secret
@@ -56,7 +57,7 @@ class SecretStore:
         if self.backend == "macOS Keychain":
             try:
                 result = self.runner(["/usr/bin/security", "find-generic-password", "-a", account, "-s", SERVICE,
-                                      "-w"], capture_output=True, text=True, timeout=10)
+                                      "-w"], capture_output=True, text=True, timeout=10, close_fds=False)
             except (OSError, subprocess.SubprocessError):
                 result = None
             if result is not None and result.returncode == 0:
@@ -82,7 +83,7 @@ class SecretStore:
         if self.backend == "macOS Keychain":
             try:
                 self.runner(["/usr/bin/security", "delete-generic-password", "-a", account, "-s", SERVICE],
-                            capture_output=True, text=True, timeout=10)
+                            capture_output=True, text=True, timeout=10, close_fds=False)
             except (OSError, subprocess.SubprocessError):
                 pass
         try:

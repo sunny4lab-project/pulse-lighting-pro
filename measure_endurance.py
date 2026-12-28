@@ -70,6 +70,51 @@ def music(app, stop):
     return said
 
 
+class SlowMoments:
+    """What every thread of the program was doing at each frame that came after more than 48 ms (a late one: more than 60).
+
+    One late frame in an hour could not be explained afterwards: the readings, one a minute, said only that there was one. The
+    witnesses are small real-time programs that share nothing with Pulse: when one of them stood still at that moment, the
+    computer stopped, not the program. They are for the report; no limit depends on them."""
+    SLOW, KEPT = .048, 40
+
+    def __init__(self, timing, minutes):
+        import subprocess
+        import threading
+        from diagnose_lock import WITNESS
+        self.moments, self.began, self.over, record = [], time.perf_counter(), False, timing.record
+        self.witnesses = [subprocess.Popen([sys.executable, "-c", WITNESS, str(minutes * 60 + 60)], stdout=subprocess.PIPE, text=True,
+                                           cwd=os.path.dirname(os.path.abspath(__file__)), close_fds=False) for _ in range(2)]
+
+        def where(frame):
+            places = []
+            while frame is not None and len(places) < 6:
+                places.append(f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno} {frame.f_code.co_name}")
+                frame = frame.f_back
+            return places
+
+        def watched(now=None, routes=()):
+            now = timing.clock() if now is None else now
+            last = timing._last
+            record(now, routes)
+            if last is not None and now - last > self.SLOW and not self.over and len(self.moments) < self.KEPT:
+                names = {t.ident: t.name for t in threading.enumerate()}
+                self.moments.append((last, now, {names.get(i, "?"): where(f) for i, f in sys._current_frames().items() if i != threading.get_ident()}))
+        timing.record = watched
+
+    def report(self):
+        stood = []
+        for one in self.witnesses:
+            one.terminate()
+            for line in one.communicate()[0].splitlines():
+                times = line.split()
+                if len(times) == 2:
+                    stood.append((float(times[0]), float(times[1])))
+        return [{"minute": round((b - self.began) / 60, 2), "gap_ms": round((b - a) * 1000, 1), "threads": threads,
+                 "witness_stood_still_ms": round(1000 * max((min(b, d) - max(a, c) for c, d in stood if c < b and d > a), default=0), 1)}
+                for a, b, threads in self.moments]
+
+
 def run(lights, minutes, with_music=False):
     import verify_hardware_output as v
 
@@ -83,7 +128,7 @@ def run(lights, minutes, with_music=False):
     here = os.path.dirname(os.path.abspath(__file__))
     r = {"lights": lights, "minutes": minutes, "source": q.source(here), "errors": [], "samples": [], "memory": [], "actions": {}, "blackout_checks": 0, "blackout_failures": 0}
     rig = v.Rig(lights)
-    app, root = rig.app, rig.root
+    app, root, slow = rig.app, rig.root, None
     try:
         r["universes"] = len(rig.universes)
         width = math_columns(lights)
@@ -99,6 +144,7 @@ def run(lights, minutes, with_music=False):
             root.update()                                                # the window is drawn before anybody can switch Output on
         rig.start()
         live, session = app.live_output, app.live_output.session
+        slow = SlowMoments(session.timing, minutes)
         names, path = list(app.patch.fixtures), os.path.join(tempfile.mkdtemp(), "endurance.json")
         submitted, submit = [0], session.submit_frames
 
@@ -184,6 +230,7 @@ def run(lights, minutes, with_music=False):
         r["mean_cpu_percent"] = rig.run(minutes * 60 + .5)
         r["elapsed_minutes"], r["readings_missed"] = round((time.monotonic() - began) / 60, 2), take.missed
         timing = session.timing.summary()
+        slow.over = True                                                 # from here on this tool itself starts programs
         counts, missing, foreign = rig.receivers.ask("report")
         r.update({"frames": timing["frames"], "late": timing["late"], "dropped": timing["dropped"], "longest_gap_ms": timing["max_interval_ms"], "write_errors": timing["write_errors"], "rate_hz": timing["rate_hz"],
                   "network_packets": sum(counts.values()), "network_missing": missing, "window_pause_ms": round(max(state["worst"], state["stall"]) * 1000, 1), "output_running_at_end": live.running and live.session is session,
@@ -194,6 +241,8 @@ def run(lights, minutes, with_music=False):
             if heard["problem"]:
                 r["errors"].append(f"listening: {heard['problem']}")
     finally:
+        if slow is not None:
+            r["slow_moments"] = slow.report()
         rig.close()
     return r
 
@@ -253,6 +302,8 @@ def main():
         with open(args.json, "w", encoding="utf-8") as out:
             json.dump(r, out, indent=1)
     print("The program:\n" + q.table(program) + "\nThe computer and the source:\n" + q.table(host))
+    for moment in r["slow_moments"]:
+        print("slow moment: " + json.dumps(moment))
     print(f"{args.lights} lights, {args.minutes} minutes: {r['verdict']} (simulated)")
     return q.CODES[r["verdict"]]
 

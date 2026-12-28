@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from fixture_catalog import Entry, bundled_entries, load_catalog, rank, search, suggestion, verified_profiles
 from fixture_formats import ProfileFormatError, gdtf_profiles, ofl_profiles, qxf_profiles, read_profile_file
@@ -161,6 +162,27 @@ class BundledLibraryTests(unittest.TestCase):
         self.assertTrue(sources["open_fixture_library"]["commit"] and sources["qlcplus"]["commit"])
         for entry in entries[::250]:
             validate_profile(entry.profile)
+
+    def test_it_is_read_one_fixture_at_a_time_and_says_the_same(self):
+        # one step for the whole file kept Python's lock for 30 ms: a late DMX frame when Fixtures was opened while lights ran
+        import fixture_catalog
+        import gzip
+        with gzip.open(fixture_catalog.LIBRARY_FILE, "rt", encoding="utf-8") as source:
+            text = source.read()
+        whole, longest = json.loads(text)["entries"], []
+        real = json.loads
+        with mock.patch.object(fixture_catalog.json, "loads", side_effect=lambda t, *a, **k: (longest.append(len(t)), real(t, *a, **k))[1]), \
+                mock.patch.object(fixture_catalog.json, "load", side_effect=AssertionError("the whole file in one step")):
+            self.assertEqual(fixture_catalog._library_items(text), whole)
+        self.assertLess(max(longest), 1000)
+
+    def test_a_damaged_library_is_empty_not_half(self):
+        import fixture_catalog
+        for text in ('{"entries": [{"a": 1}, ]}', '{"entries": [{"a": 1} {"b": 2}]}', '{"entries": [{"a": 1}', '{"entries": [{"a": 1}]', '{"entries": [{"a": 1}]} x', '{"version": 1}', '{"entries": [{"a": '):
+            with self.subTest(text), self.assertRaises(ValueError):
+                fixture_catalog._library_items(text)
+        self.assertEqual(fixture_catalog._library_items('{"entries": []}'), [])
+        self.assertEqual(fixture_catalog._library_items(' { "version":1, "entries" : [ {"a": [1]} , {"b": "]"} ] } '), [{"a": [1]}, {"b": "]"}])
 
     def test_each_function_appears_once_and_renamed_channels_are_never_driven(self):
         from fixture_formats import STANDARD

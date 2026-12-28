@@ -288,7 +288,8 @@ class Preparing:
         self.job.write_text(json.dumps({"path": str(Path(path).resolve()), "goal": str(ready(self.key)), "news": str(self.news)}), encoding="utf-8")
         if command is None:
             command = [sys.executable, "--video-worker"] if getattr(sys, "frozen", False) else [sys.executable, str(Path(__file__).resolve())]
-        self.process = subprocess.Popen([*command, str(self.job)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        # Without close_fds=False macOS copies the program's memory map first (fork), and no DMX frame goes out meanwhile.
+        self.process = subprocess.Popen([*command, str(self.job)], close_fds=sys.platform == "win32", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         self.began = time.monotonic()
 
