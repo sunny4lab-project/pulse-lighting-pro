@@ -192,6 +192,8 @@ class Lanes(unittest.TestCase):
         self.lit(out)
         self.until(lambda: out.fault)
         self.assertIn("heartbeat", out.fault)
+        out._thread.join(1)                                         # the fault is noted first, the dark frame goes out right after it
+        self.assertFalse(out._thread.is_alive())
         for port in self.ports.values():
             self.assertEqual(port.seen[-1][1], HOME)
 
