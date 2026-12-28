@@ -70,10 +70,22 @@ arrive; only a private address that a person typed, only after Connect; no answe
 - FreeShow with a password is refused with words; Pulse keeps no password for it.
 - Different from the approved drawing: "Ableton Live" and "ProPresenter" are called "Music program" and "Slides" on the page.
 
+## The rest of the list (27 December, late)
+| Asked for | Done | Proof |
+|---|---|---|
+| Setlist-based show generation | Order of service, "From a setlist…": pasted lines become parts with their minutes; scenes of that name are taken, a tempo decides between a worship and a praise scene. Read by rules, changed by the person before it is kept | `test_setlist.py` |
+| Color palettes | "More…": the chosen groups change between stored color palettes every 1, 2, 4 or 8 bars, over one beat. Only lamp colours; a pixel look keeps its own | `test_music_page.py`; the same bytes in both ways of working out (`test_vector_look.py`) |
+| Movement limits | Nothing of this touches a position. "Running effects keep the tempo" gives an effect the nearest speed that fits the beat; a movement never faster than it was set, brightness never above three times a second because of it. Reviewed ranges hold as for everything | `test_music_automation.py` |
+| Sensitivity | 0.25 to 4, and the light up to 0.2 s earlier or later than the beat | `test_music_page.py` |
+| Network audio | As any input the computer shows, for example Dante Virtual Soundcard | Not tried |
+| Optional cloud AI | Stays where it was, in the Stage Studio; nothing here needs it or uses it | |
+
+`measure_endurance.py --music` listens to made-up songs all the time while an operator is pretended. Two minutes with 1,024 lights: 0 late, 0 dropped, longest window pause 227 ms, beat known 98 % of the
+time. That run does not qualify: other programs used 21.8 % of the computer (limit 15 %).
+
 ## Next
 1. A trial installer, then a check with real songs and with the church's ProPresenter outside a service.
 2. Supervised with lights.
 3. From the owner: is Ableton Link wanted?
 
-All 112 test files, each by itself: 1,050 tests, 0 failed, 6 skipped; the church show, all workspaces and the small-screen check pass. After that run the two windows of the
-page got a scrolling middle, with a test of their own; `test_music_page.py` was repeated and passes. All of it simulated.
+All 113 test files, each by itself: 1,060 tests, 0 failed, 6 skipped; the church show, all workspaces and the small-screen check pass. All of it simulated.
