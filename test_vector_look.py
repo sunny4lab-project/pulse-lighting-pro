@@ -132,6 +132,23 @@ class SameBytes(unittest.TestCase):
                 self.compare(installation, now[0], f"{look and look['name']}, {fade.progress():.2f}")
                 self.assertIs(app.pixel_layer.__self__, fade)
 
+    def test_light_with_the_music_gives_the_same_bytes(self):
+        app, draw = self.app, random.Random(5)
+        installation, groups = self.installation(), sorted({f.group for f in app.patch.fixtures.values()})
+        app.patch.blackout = False
+        app.effects.add("Pulse", list(app.patch.fixtures)[:90], rate=.4, depth=60)
+        deck, real = app.music, app.music.share
+        self.addCleanup(setattr, deck, "share", real)
+        self.addCleanup(app.highlight.clear)
+        from group_paths import inside
+        for turn in range(20):
+            self.shuffle(draw)
+            chosen = draw.sample(groups, 2)
+            names = frozenset(n for n, f in app.patch.fixtures.items() if any(inside(f.group, g) for g in chosen))
+            deck.share = lambda names=names, left=draw.random(): (names, left)
+            app.highlight = set(draw.sample(sorted(app.patch.fixtures), 5)) if turn % 3 == 0 else set()
+            self.compare(installation, turn * .11, f"turn {turn}")
+
     def test_layers_on_layers_with_masters_faders_highlight_pixel_map_and_limits(self):
         app, draw = self.app, random.Random(11)
         plans = self.installation(), self.installation(narrow=True)

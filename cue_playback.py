@@ -95,6 +95,8 @@ def settled_levels(app):
 def mark_overrides(app, names, keys):
     """Record hand-set attributes (only those the fixtures have), and keep them out of a running fade."""
     marks = app.manual_overrides
+    if getattr(app, "music", None) is not None:
+        app.music.touched("a value was changed by hand")
     names, keys = tuple(names), tuple(keys)
     hold_in_fade(app, names, keys)
     for name in names:

@@ -75,8 +75,13 @@ class Automation:
 
     def touched(self, now, what="the show was changed by hand"):
         """A person did something. ``what`` is shown."""
-        if self.mode != "Off":
+        if self.mode != "Off" and self.held_until != math.inf:
             self.held_until, self.why_held, self.offer = now + HANDS_OFF, what, None
+
+    def take_over(self):
+        """The person keeps the lights until he gives them back."""
+        if self.mode != "Off":
+            self.held_until, self.why_held, self.offer = math.inf, "you have the lights", None
 
     def give_back(self):
         self.held_until, self.why_held = None, ""
@@ -86,6 +91,8 @@ class Automation:
         if blackout:
             return "Blackout is on"
         if self.held_until is not None:
+            if self.held_until == math.inf:
+                return "You have the lights"
             if now < self.held_until:
                 return f"{self.why_held[:1].upper()}{self.why_held[1:]}. It goes on in {math.ceil(self.held_until - now)} s"
             self.give_back()

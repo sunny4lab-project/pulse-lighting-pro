@@ -28,7 +28,7 @@ if [ -n "${STUDIO:-}" ]; then
   fi
   extra=(--runtime-hook "$hook" --hidden-import studio_worker --hidden-import stage_render
          --hidden-import fixture_finder --hidden-import studio_ai --hidden-import Vision
-         --hidden-import stage_gpu --hidden-import photo_lens --hidden-import reference_review --hidden-import ai_answers --hidden-import moderngl --hidden-import pypdf --collect-submodules glcontext)
+         --hidden-import stage_gpu --hidden-import photo_lens --hidden-import reference_review --hidden-import ai_answers --hidden-import moderngl --hidden-import pypdf --collect-submodules glcontext --hidden-import sounddevice)
 fi
 if [ -n "${UNIVERSAL:-}" ]; then extra+=(--target-architecture universal2); fi
 if [ -n "${DMG:-}" ]; then dmg="installers/$DMG"; fi
@@ -37,7 +37,7 @@ python=${PYTHON:-python3.12}
 "$python" -m venv .build-venv
 . .build-venv/bin/activate
 python -m pip install --quiet pyinstaller pyserial cryptography 'websockets>=15,<18' mido python-rtmidi
-if [ -n "${STUDIO:-}" ]; then python -m pip install --quiet --only-binary=:all: numpy pillow moderngl anthropic pypdf pyobjc-framework-Vision; fi
+if [ -n "${STUDIO:-}" ]; then python -m pip install --quiet --only-binary=:all: numpy pillow moderngl anthropic pypdf pyobjc-framework-Vision sounddevice; fi
 if [ -n "${UNIVERSAL:-}" ]; then bash packaging/universal_packages.sh "$python"; fi
 rm -rf build dist staging
 revision=$(git rev-parse HEAD 2>/dev/null || head -1 REVISION)
@@ -47,6 +47,7 @@ python build_info.py write "$revision" "$branch" "local macOS $(hostname)"
 python -m PyInstaller --noconfirm --windowed --name "$name" --osx-bundle-identifier "$identifier" ${extra[@]+"${extra[@]}"} \
   --add-data reference_artwork:reference_artwork --add-data fonts:fonts --add-data build_info.json:. --hidden-import serial --hidden-import mido.backends.rtmidi enterprise_console.py
 plist="dist/$name.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Pulse Lighting Pro listens for tempo and beat so that lights can follow the music. Nothing is recorded.'" "$plist" || true
 /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Pulse Lighting Pro sends Art-Net and sACN lighting data to DMX nodes on your local network.'" "$plist" || true
 # App Nap would throttle DMX timing when the window is covered during a service.
 /usr/libexec/PlistBuddy -c "Add :NSAppSleepDisabled bool true" "$plist" || /usr/libexec/PlistBuddy -c "Set :NSAppSleepDisabled true" "$plist"

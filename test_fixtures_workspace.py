@@ -1399,7 +1399,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertTrue(app.sidebar.winfo_manager())
         self.assertEqual(app.nav_buttons["Programmer"].cget("style"), "Active.Nav.TButton")
         self.assertEqual(set(app.nav_buttons) - {"Integrations"},
-                         {"Dashboard", "Live", "Executors", "Show Control", "Timeline", "Programmer",
+                         {"Dashboard", "Live", "Executors", "Automation", "Show Control", "Timeline", "Programmer",
                           "Fixtures", "Scenes", "Effects", "Visualizer", "Patch", "Hardware", "Shows", "Settings"})
         app.nav_buttons["Live"].invoke()
         self.assertEqual(app.current_mode(), "Live")

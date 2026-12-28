@@ -254,6 +254,6 @@ class MusicListener:
     def report(self, now):
         beat = self.beat
         number, share = beat.at(now) if beat is not None else (None, None)
-        return {"bpm": 60 / beat.period if beat is not None else None, "sure": self.sure if beat is not None else 0.0, "beat": number, "phase": share,
+        return {"the beat": beat, "bpm": 60 / beat.period if beat is not None else None, "sure": self.sure if beat is not None else 0.0, "beat": number, "phase": share,
                 "next": beat.next(now) if beat is not None else None, "level": self.level(), "strength": self.strength(), "pauses": self.pauses(),
                 "voice": float(np.mean(self.voice)) if self.voice else 0.0, "silent": self.level() < -55, "tapped": self.tapped is not None}

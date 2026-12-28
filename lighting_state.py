@@ -239,6 +239,15 @@ def resolve_app(app, intensities, elapsed, names=None):
         if not app.patch.blackout:
             layers = engine.contributions(app.patch)
     legacy_effect = None if engine is not None else getattr(app, "preview_effect_name", None)
-    return resolve(app.patch, intensities, elapsed, names=names, effect=legacy_effect,
-                   pixel_layer=getattr(app, "pixel_layer", None), highlight=getattr(app, "highlight", ()) or (),
-                   layers=layers, **params)
+    highlight = getattr(app, "highlight", ()) or ()
+    resolved = resolve(app.patch, intensities, elapsed, names=names, effect=legacy_effect,
+                       pixel_layer=getattr(app, "pixel_layer", None), highlight=highlight, layers=layers, **params)
+    if getattr(app, "music", None) is not None and not app.patch.blackout:
+        from music_deck import share_of
+        found = share_of(app)                  # with the music: light is only taken away, last of all
+        if found is not None:
+            for name in found[0]:
+                if name in resolved and name not in highlight:
+                    values, level, changed = resolved[name]
+                    resolved[name] = values, int(level * found[1]), changed | {"Dimmer"}
+    return resolved

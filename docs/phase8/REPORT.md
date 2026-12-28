@@ -1,7 +1,7 @@
 # Phase 8: music and automation
 
-Branch `phase8/intelligent-automation`, started 27 December 2026 from `phase7/completion` (`111b158`). **Not for services. Nothing here is connected to a show or to
-output yet, nothing was tried with a real sound input, real songs or lights.** All sound in the tests is made by the tests.
+Branch `phase8/intelligent-automation`, started 27 December 2026 from `phase7/completion` (`111b158`). **Not for services. Nothing was tried with a real sound
+input, real songs or lights.** All sound in the tests is made by the tests.
 
 ## Built
 | Part | File | What it does |
@@ -26,16 +26,28 @@ output yet, nothing was tried with a real sound input, real songs or lights.** A
 
 **Real songs will be harder** than these: a band slows down, a room echoes. That has to be measured with recordings the owner chooses, before anybody relies on it.
 
-## Design
-Figma `95:1340`, "Music and automation · Phase 8 — review", from the parts of the approved Phase 7 frames. **Waiting for the owner's approval; no screen is built before it.**
+## The page and its connection (27 December, evening)
+Figma `95:1340` was approved by the owner on 27 December 2026 and is built: `music_workspace.py`, under Operate, "Automation". `music_deck.py` connects it.
+| | |
+|---|---|
+| Scenes | Taken with the ordinary GO, with the fade chosen on the page. Permission to play is asked when a mode is chosen and when a proposal is taken |
+| Light | One number per frame, multiplied into the brightness of the chosen groups last of all, in both ways Pulse works values out (`test_vector_look.py`: the same bytes) |
+| Beat | From the sound input; from another program's MIDI clock when that is the tempo source (Ableton Live can send one); or tapped |
+| With the show | Under `music`. The mode is never kept: a show opens with it off. A show that does not use it is written as before; an older Pulse reads past it |
+| Different from the drawing | "Every beat / second beat / bar" was added beside On; "Sound level" is a bar without a handle; the icons and colours of the program |
 
-## Next, after the approval
-1. The screen, and keeping its settings with the show.
-2. Connecting it: sound input to the listener, proposals to the ordinary GO, following to the light of the chosen groups in both ways Pulse works values out.
-3. Ableton Live by MIDI clock and OSC. Ableton Link: to be looked at (licence and size of the library).
-4. ProPresenter by its own network interface.
-5. Scenes made in the Stage Studio, offered here after they were approved there.
-6. A check with real songs, then supervised with lights.
+**Found by a test:** a proposal that waited behind an output fault was taken at the moment the fault was acknowledged, also when the music was long gone. Now nothing
+waits: what is proposed during a blackout, a fault or a person's 30 s, and what is left when the sound is gone, is dropped.
 
-All 110 test files, each by itself: 1,019 tests, 0 failed, 6 skipped. In the full run one test of `test_output_lanes.py` failed once: it looked at the interfaces in the
-few milliseconds between the note of a fault and the dark frame that follows. The test waits for the end now; 40 repeats passed.
+With 34 lights, following switched on and a made-up song: 25.0 frames a second, longest gap 41.5 ms, 0 late (30 s, simulated). The church show passes its check.
+
+The Mac package gets the sound input part (`sounddevice`) and the words macOS shows when it asks for permission. **Such a package was not made yet**, so opening a real
+input on a Mac is untried.
+
+## Next
+1. ProPresenter by its own network interface; Ableton Live by OSC; Ableton Link: to be looked at (licence and size of the library).
+2. Scenes made in the Stage Studio, offered here after they were approved there.
+3. A trial, a check with real songs, then supervised with lights.
+
+All 111 test files, each by itself: 1,031 tests, 0 failed, 6 skipped. In the full run one old test failed because it lists the entries of the menu; "Automation" was
+added to it and it passes. All 26 pages fit at 1280 x 720 and 1366 x 768.

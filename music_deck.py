@@ -1,0 +1,239 @@
+"""Connects listening (music_listen, atmosphere) and the rules (auto_lights) with a console. No widgets here: the page is music_workspace.
+
+Nothing works around the ordinary ways: a scene is taken with the same GO as by hand, and following the music is one number that the engine
+multiplies into the brightness of the chosen groups at the very end, below masters, limits and blackout."""
+import math
+import time
+
+import auto_lights
+from atmosphere import Atmosphere
+from music_listen import Beat, FASTEST, SLOWEST
+
+FRESH = .6                                                  # seconds; older sound is no sound
+AHEAD = .05                                                 # a frame needs that long to become light
+TICK_MS = 100
+KEY = "music"                                               # in the show file; an older Pulse reads past it
+EMPTY = {"scenes": {}, "order": []}
+
+
+def load(path, cues, groups):
+    """From a saved show. What is damaged is left out: it must never stop a show from opening."""
+    from show_project import read_file
+    data = read_file(path)
+    raw = data.get(KEY) if isinstance(data, dict) else None
+    if not isinstance(raw, dict):
+        return auto_lights.check(EMPTY, cues, groups)
+    kept = {}
+    for name in ("scenes", "order", "fade", "least_seconds", "follow"):
+        if name in raw:
+            try:
+                auto_lights.check({name: raw[name]}, cues, groups)
+            except (ValueError, TypeError, AttributeError, KeyError):
+                continue
+            kept[name] = raw[name]
+    return auto_lights.check(kept, cues, groups)
+
+
+class MusicDeck:
+    def __init__(self, app, clock=time.monotonic):
+        self.app, self.clock = app, clock
+        self.auto = auto_lights.Automation(auto_lights.check(EMPTY, {}, set()))
+        self.guess, self.next_guess = Atmosphere(), 0.0
+        self.taps, self.tapped = [], None
+        self._share, self._share_at, self._names = 1.0, None, None
+        self._cues = None
+        self.firing, self._levels = False, None
+
+    @property
+    def settings(self):
+        return self.auto.settings
+
+    # ----- the show -----
+    def groups(self):
+        from group_paths import all_groups
+        return set(all_groups(self.app.patch.fixtures.values()))
+
+    def use(self, settings):
+        """Another show, or other settings: the automatic is off afterwards when it is another show."""
+        self.auto = auto_lights.Automation(settings)
+        self.guess, self._cues, self._names = Atmosphere(), None, None
+
+    def change(self, **more):
+        """Settings chosen by a person; ValueError when they cannot be."""
+        self.auto.settings = auto_lights.check({**self.settings, **more}, self.app.cues, self.groups())
+        self._names = None
+
+    def tidy(self):
+        """Scenes that were deleted and groups that are gone disappear here too."""
+        now = tuple(self.app.cues), len(self.app.patch.fixtures)
+        if now != self._cues:
+            self._cues = now
+            at = self.auto.at
+            self.change()
+            self.auto.at = min(at, len(self.settings["order"]) - 1) if at is not None and self.settings["order"] else None
+            if self.auto.offer is not None and self.auto.offer[0] not in self.app.cues:
+                self.auto.dismiss()
+
+    # ----- what is heard -----
+    def beat(self, now):
+        """(beat, where it comes from): from another program's MIDI clock, from the sound, or tapped."""
+        sync = getattr(self.app, "sync", None)
+        if sync is not None and sync.source == "MIDI Clock":
+            bpm = sync.tempo()
+            if bpm:
+                share = sync._midi_count / 24
+                return Beat(60 / bpm, sync._midi[-1] - (share % 1) * 60 / bpm, int(share)), "MIDI clock"
+        heard = self._sound(now)
+        if heard is not None and heard["the beat"] is not None:
+            return heard["the beat"], "tapped" if heard["tapped"] else "sound"
+        return (self.tapped, "tapped") if self.tapped is not None else (None, "")
+
+    def _sound(self, now):
+        audio = getattr(self.app, "audio", None)
+        heard = getattr(audio, "heard", None)
+        if audio is None or audio.stream is None or heard is None or now - heard[0] > FRESH:
+            return None
+        return heard[1]
+
+    def heard(self, now=None):
+        """What MusicListener.report says, at this moment; None without a sound and without a beat."""
+        now = self.clock() if now is None else now
+        sound, (beat, where) = self._sound(now), self.beat(now)
+        if sound is None and beat is None:
+            return None
+        found = dict(sound) if sound is not None else {"sure": 0.0, "level": -100.0, "strength": 1.0, "pauses": 0.0, "voice": 0.0, "silent": False, "tapped": where == "tapped"}
+        found.pop("the beat", None)
+        if beat is None:
+            return {**found, "bpm": None, "beat": None, "phase": None, "next": None, "from": ""}
+        number, share = beat.at(now)
+        return {**found, "bpm": 60 / beat.period, "beat": number, "phase": share, "next": beat.next(now), "from": where, "sure": found["sure"] if where == "sound" else 1.0}
+
+    def tap(self, now=None):
+        """The count by hand: told to the listener when there is sound, and used by itself when there is none."""
+        now = self.clock() if now is None else now
+        audio = getattr(self.app, "audio", None)
+        if audio is not None and audio.stream is not None and hasattr(audio, "asked"):
+            audio.asked.append(("tap", now))
+        self.taps = [t for t in self.taps if now - t < 2.5][-7:] + [now]
+        if len(self.taps) >= 4:
+            period = (self.taps[-1] - self.taps[0]) / (len(self.taps) - 1)
+            if 60 / FASTEST * .8 <= period <= 60 / SLOWEST * 1.25:
+                self.tapped = Beat(period, now, len(self.taps) - 1)
+                return 60 / period
+        return None
+
+    def forget_taps(self):
+        self.taps, self.tapped = [], None
+        audio = getattr(self.app, "audio", None)
+        if audio is not None and hasattr(audio, "asked"):
+            audio.asked.append(("forget", 0))
+
+    # ----- people -----
+    def touched(self, what):
+        if not self.firing:
+            self.auto.touched(self.clock(), what)
+
+    def choose(self, mode):
+        """A person with the right to play chooses. False when he may not."""
+        if mode != "Off" and not self.app.command_allowed("play"):
+            return False
+        self.auto.choose(mode)
+        if mode != "Off":
+            self.think_again()
+        return True
+
+    def think_again(self):
+        """What is heard now counts anew: after choosing a mode, and when the lights are given back."""
+        if self.guess.kind is not None:
+            self.auto.heard(self.guess.kind, self.guess.reason, self.clock(), self.app.active_cue)
+
+    def give_back(self):
+        self.auto.give_back()
+        self.think_again()
+
+    def why_held(self, now=None):
+        paused = getattr(self.app, "cue_advance_paused", lambda: False)()
+        return "An output fault is not acknowledged yet" if paused else self.auto.held(self.clock() if now is None else now, self.app.patch.blackout)
+
+    def take(self):
+        """A person takes the proposal."""
+        if self.auto.offer is None or not self.app.command_allowed("play"):
+            return False
+        return self._go(self.auto.offer[0], False)
+
+    def _go(self, scene, by_itself):
+        self.firing = True
+        try:
+            self.app.go_cue(scene, scheduled=by_itself, fade=self.settings["fade"])
+        finally:
+            self.firing = False
+        if self.app.active_cue != scene:
+            return False
+        self.auto.took(scene, self.clock(), by_itself)
+        return True
+
+    # ----- time -----
+    def tick(self):
+        """Some times a second, on whatever page the console is."""
+        now = self.clock()
+        self.tidy()
+        levels = dict(self.app.group_masters), dict(self.app.faders), frozenset(self.app.flashes)
+        if self._levels is not None and levels != self._levels:
+            self.touched("a level was moved")
+        self._levels = levels
+        sound = self._sound(now)
+        if sound is not None and now >= self.next_guess:
+            self.next_guess = now + .25
+            changed = self.guess.hear(self.heard(now), now)
+            if changed:
+                self.auto.heard(changed, self.guess.reason, now, self.app.active_cue)
+        elif sound is None and self.guess.past and now - self.guess.past[-1][0] > 5:
+            self.guess = Atmosphere()                       # the input is away: nothing is known, and the lights stay as they are
+        automatic, item = self.auto.mode == "Automatic", self.auto.item()
+        stale = sound is None and self.auto.offer is not None and (item is None or item["scene"] != self.auto.offer[0])
+        if self.why_held(now) or stale:
+            # Nothing waits behind a blackout, a fault or a person to happen the moment it ends, nor after the music is gone.
+            if automatic:
+                self.auto.dismiss()
+            return
+        scene = self.auto.due(now, fading=self.app.transition is not None or self.app.hold_started is not None, active=self.app.active_cue)
+        if scene is not None and not self._go(scene, True):
+            self.auto.dismiss()
+
+    # ----- the light -----
+    def names(self):
+        """The lights of the chosen groups."""
+        fixtures = self.app.patch.fixtures
+        now = list(fixtures.values())
+        if self._names is None or self._names[0] != now:
+            from group_paths import inside
+            groups = self.settings["follow"]["groups"]
+            self._names = now, frozenset(f.name for f in now if any(inside(f.group, g) for g in groups))
+        return self._names[1]
+
+    def share(self):
+        """(names, what is left of their light) for the frame that is made now; None when nothing is taken away."""
+        now = self.clock()
+        if self._share_at is not None and 0 <= now - self._share_at < .002:           # the same frame, asked twice
+            return (self.names(), self._share) if self._share < 1 else None
+        follow, wanted = self.settings["follow"], 1.0
+        if self.auto.mode != "Off" and follow["on"] and follow["groups"]:
+            wanted = self.auto.share(self.heard(now + AHEAD), now, blackout=self.app.patch.blackout)
+        passed = min(.2, now - self._share_at) if self._share_at is not None else .04
+        # Quick on the beat; when the music or the automatic ends the light comes back within half a second, not at once.
+        most = passed * (12.0 if wanted < 1 else 2.5)
+        self._share = min(1.0, self._share + most) if wanted > self._share + most else max(0.0, self._share - passed * 12.0, wanted)
+        self._share_at = now
+        return (self.names(), self._share) if self._share < 1 else None
+
+
+def share_of(app):
+    """For the engine. It must never fail because of the music."""
+    deck = getattr(app, "music", None)
+    if deck is None:
+        return None
+    try:
+        found = deck.share()
+    except Exception:
+        return None
+    return found if found is not None and found[0] and math.isfinite(found[1]) else None

@@ -1067,6 +1067,8 @@ def install_chrome(app, tabs, programmer, collapse):
     build_bulk_patch(tabs, app)
     build_pixel_mapping(tabs, app)
     build_network_routing(tabs, app)
+    from music_workspace import build_music                                # Phase 8, Figma 95:1340
+    build_music(tabs, app)
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     # Program sidebar (Figma 80:1036 "Workspaces"): every workspace, grouped. "Live" opens the Live
@@ -1074,8 +1076,8 @@ def install_chrome(app, tabs, programmer, collapse):
     # (no Figma frame draws it; it is kept so no playback feature is lost).
     groups = (
         ("OPERATE", (("Dashboard", "Dashboard", "⌂"), ("Live", "Performance Deck", "▶"),
-                     ("Executors", "Live Console", "≡"), ("Show Control", "Show Control", "▷"),
-                     ("Timeline", "Timeline", "▤"))),
+                     ("Executors", "Live Console", "≡"), ("Automation", "Music and Automation", "♪"),
+                     ("Show Control", "Show Control", "▷"), ("Timeline", "Timeline", "▤"))),
         ("PROGRAM", (("Programmer", "Enterprise programmer", "⌘"), ("Fixtures", "Fixtures", "◈"),
                      ("Scenes", "Scenes and Cues", "▣"), ("Effects", "Effects Engine", "✧"),
                      ("Visualizer", "Enterprise programmer", "◇"))),

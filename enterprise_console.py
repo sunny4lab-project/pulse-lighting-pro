@@ -222,6 +222,8 @@ class EnterpriseConsole(FullStudio):
         self.room_front=(0.0,0.0)      # where the stage begins in the room, and its height (room3d.py)
         self.pixel_looks={"looks":[],"cues":{}}      # pixel_looks.py: saved looks, and which cue begins which
         self.pixel_player=self.pixel_layer=None
+        from music_deck import MusicDeck
+        self.music=MusicDeck(self)     # listening, proposals and light with the music; off until a person turns it on
         self.stage_layers={}           # fixture -> stage layer (Fixtures inspector); unset = "Main stage"
         self.stage_targets={}          # position preset targets: name -> (plan x, plan y, height m)
         self.reviewed_ranges=None      # Installation Output review: name -> attribute -> [low, high]
@@ -388,6 +390,8 @@ class EnterpriseConsole(FullStudio):
         self.autosave_due=0
         self.session_due=0
         self.memory_watch=memory_watch.Watch()
+        self.master.trace_add("write",lambda *_:self.by_hand("the master was moved"))
+        self.r.after(1500,self.music_tick)
         self.r.after(800,self.offer_unsaved_session)
         self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
         self.r.after(1000,self.autosave_tick)
@@ -489,6 +493,7 @@ class EnterpriseConsole(FullStudio):
         except (OSError,tk.TclError) as exc:
             messagebox.showerror("Operator preferences",str(exc),parent=self.r)
     def set_black(self,value,*,bench_confirmed=False):
+        self.by_hand("blackout was pressed" if value else "blackout was released")
         if value:
             # Emergency path (button, Esc, faults): a failing disarm must never stop the console's
             # own blackout. Each stop is tried; failures are recorded and shown, not raised.
@@ -1203,7 +1208,7 @@ class EnterpriseConsole(FullStudio):
                   cue_effects=dict(self.cue_effects),cue_timing=dict(self.cue_timing),
                   timeline_settings=dict(self.timeline_settings()),
                   service=getattr(self,"service_template",None),backup=backup,
-                  studio=getattr(self,"studio_layout",None),alive=self.output_alive,pixel_looks=self.pixel_looks,
+                  studio=getattr(self,"studio_layout",None),alive=self.output_alive,pixel_looks=self.pixel_looks,music=self.music.settings,
                   room_front=self.room_front)
     def output_alive(self):
         """Long work on this thread: the output keeps its last frame and is told that the program lives."""
@@ -1261,6 +1266,16 @@ class EnterpriseConsole(FullStudio):
             operators.touch()
             return True
         return False
+    def music_tick(self):
+        """Ten times a second: what is heard, and what the automatic may do about it."""
+        try:
+            self.music.tick()
+        except (ValueError,KeyError,AttributeError,tk.TclError):
+            self.music.auto.mode="Off"                    # whatever happens there, the lights stay with the people
+        try:
+            self.r.after(100,self.music_tick)
+        except tk.TclError:
+            pass
     def autosave_tick(self):
         try:
             self.keep_session_during_show()
@@ -1318,6 +1333,9 @@ class EnterpriseConsole(FullStudio):
                 studio_data=studio_layout.load(path,dims,patch.fixtures)
                 import pixel_looks
                 looks=pixel_looks.load(path,patch.fixtures,cues)
+                import music_deck
+                from group_paths import all_groups
+                music=music_deck.load(path,cues,set(all_groups(patch.fixtures.values())))
                 from show_project import load_front
                 front=load_front(path)
                 pixel_looks.stop(self)
@@ -1331,6 +1349,7 @@ class EnterpriseConsole(FullStudio):
                 self.stage_layers=layers
                 self.studio_layout=studio_data
                 self.pixel_looks=looks
+                self.music.use(music)
                 if getattr(self,"stage_studio",None) is not None:
                     self.stage_studio.close()              # its photos and zones belong to the show before
                 self.stage_hidden_groups=set()
@@ -1488,6 +1507,7 @@ class EnterpriseConsole(FullStudio):
             self.go_cue(keys[keys.index(position)-1],stack=stack or None)
     def stop_playback(self):
         if self.command_allowed("play"):
+            self.by_hand("STOP was pressed")
             self.timeline_stop()
             self.dynamic_playback=None
             self.transition=self.hold_started=None
@@ -1514,7 +1534,12 @@ class EnterpriseConsole(FullStudio):
         self.set_black(True)
         self.installation_fault=None
         return True
-    def go_cue(self,key,stack=None,scheduled=False):
+    def by_hand(self,what):
+        """Somebody, or a running show, changed the lights: the automatic of music_deck steps back."""
+        deck=getattr(self,"music",None)
+        if deck is not None:
+            deck.touched(what)
+    def go_cue(self,key,stack=None,scheduled=False,fade=None):
         """Recall a cue: the one playback path for Show Control, the Live decks, the Timeline,
         follow and remote GO. ``stack`` is the stack that fired it (default: the cue's bank).
         ``scheduled`` marks a cue the running show fires by itself (follow, Timeline, timecode): an
@@ -1527,6 +1552,9 @@ class EnterpriseConsole(FullStudio):
         try:
             fade_in,fade_out,delay,_follow=cue_playback.timing_for(self,key)
         except (tk.TclError,ValueError): return
+        if fade is not None:                          # the automatic brings its own time (music_deck)
+            fade_in,fade_out,delay=fade,fade,0
+        self.by_hand("the running show changed the scene" if scheduled else "GO was pressed")
         self.hold_started=None
         self.follow_at=None
         start=time.monotonic()+delay

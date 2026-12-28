@@ -83,7 +83,7 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
               mounts=None, calibrations=None, optics=None, palettes=None, timeline=None, cue_names=None,
               integration_routes=None, stage_views=None, screen_image=None, stage_targets=None, stage_layers=None,
               effects=None, cue_effects=None, cue_timing=None, timeline_settings=None, service=None, backup=False,
-              studio=None, alive=None, pixel_looks=None, room_front=None):
+              studio=None, alive=None, pixel_looks=None, room_front=None, music=None):
     """``alive``: called again and again while a large show is written (the output's sign of life)."""
     data={"version":1,"fixtures":[asdict(f) for f in patch.fixtures.values()],
           "levels":patch.levels,"cues":[{"bank":b,"slot":s,"levels":v} for (b,s),v in cues.items()]}
@@ -144,6 +144,12 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     if pixel_looks and pixel_looks["looks"]:                 # older versions read past them
         from pixel_looks import check_all
         data["pixel_looks"] = check_all(pixel_looks, patch.fixtures, cues)
+    if music:                                                # older versions read past them
+        from auto_lights import check
+        from group_paths import all_groups
+        kept = check(music, cues, set(all_groups(patch.fixtures.values())))
+        if kept != check({}, cues, set()):                   # a show that does not use it is written exactly as before
+            data["music"] = kept
     data["palettes"], lamps = split_palettes(validate_palettes(palettes or {}))
     if lamps:                                                # older versions read past them
         data["palette_lamps"] = lamps

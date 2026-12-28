@@ -1,3 +1,4 @@
+from collections import deque
 import time
 from queue import Queue, Empty, Full
 from threading import Event, Thread
@@ -22,6 +23,9 @@ class AudioInput:
         self.ltc_settings = (0,"30")
         self.ltc = None
         self.sensitivity = 1.0
+        self.heard = None                       # (when, MusicListener.report): tempo and beat of the first channel
+        self.asked = deque(maxlen=16)           # what a person says about the beat, for the listening thread
+        self.music_problem = ""
 
     def _backend(self):
         return self.backend if self.backend is not None else SystemAudioBackend()
@@ -37,6 +41,8 @@ class AudioInput:
         blocks = Queue(maxsize=2)
         stop = Event()
         self.overruns = 0
+        self.asked.clear()
+        self.music_problem = ""
 
         def callback(indata, frames, timing, status):
             block = (self.clock(), tuple(indata[:, ch-1].copy() for ch in settings.channels))
@@ -66,6 +72,11 @@ class AudioInput:
             analyzers = [AudioAnalysis(selected_rate) for _ in settings.channels]
             decoder=None
             previous=None
+            try:
+                from music_listen import MusicListener
+                music, told = MusicListener(selected_rate), 0.0
+            except (ImportError, ValueError) as exc:
+                music, self.music_problem = None, str(exc)
             while not stop.is_set():
                 try:
                     stamp, block = blocks.get(timeout=.1)
@@ -75,6 +86,17 @@ class AudioInput:
                           in zip(settings.channels, analyzers, block)}
                 if not stop.is_set():
                     self.last = stamp, {**levels[settings.channels[0]], "channels": levels}
+                    if music is not None:
+                        try:
+                            while self.asked:
+                                what, at = self.asked.popleft()
+                                music.tap(at) if what == "tap" else music.forget_taps()
+                            music.sensitivity = self.sensitivity
+                            music.feed(block[0], stamp)
+                            if stamp - told >= .1:
+                                told, self.heard = stamp, (stamp, music.report(stamp))
+                        except Exception as exc:           # listening may fail; the input and the lights go on
+                            music, self.heard, self.music_problem = None, None, f"{type(exc).__name__}: {exc}"
                     config=self.ltc_settings
                     if config!=previous:
                         channel,frame_rate=config
@@ -150,5 +172,5 @@ class AudioInput:
         finally:
             if worker is not None:
                 worker.join()
-            self.last = None
+            self.last = self.heard = None
             self.ltc = None

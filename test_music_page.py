@@ -1,0 +1,340 @@
+"""Phase 8 in the console: what is heard becomes proposals, people come first, and the music only takes light away. No sound input is opened."""
+import json
+import os
+import tempfile
+import time
+import tkinter as tk
+import unittest
+from unittest import mock
+
+import auto_lights
+import music_deck
+from patch_engine import Fixture
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
+HEAD = {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4, "White": 5, "Pan": 6, "Tilt": 7}
+
+
+def report(**more):
+    from music_listen import Beat
+    return {"the beat": Beat(.5, 0.0), "bpm": 120.0, "sure": 1.0, "beat": 0, "phase": 0.0, "next": 0, "level": -10.0, "strength": 1.0, "pauses": 0.0, "voice": .3,
+            "silent": False, "tapped": False, **more}
+
+
+class Stream:
+    active = True
+
+    def stop(self):
+        pass
+
+    close = start = stop
+
+
+@unittest.skipIf(np is None, "numpy is not installed")
+class Automatic(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ["XDG_CONFIG_HOME"] = os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="pulse-music-")
+        from enterprise_console import EnterpriseConsole
+        cls.root = tk.Tk()
+        cls.root.geometry("1536x1000")
+        cls.app = EnterpriseConsole(cls.root)
+        cls.app.command_allowed = lambda *a, **k: True
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.root.destroy()
+        except tk.TclError:
+            pass
+
+    def setUp(self):
+        from enterprise_pool import EnterprisePatch
+        app = self.app
+        app.patch = EnterprisePatch()
+        app.patch.add_many([*(Fixture(f"Head {n}", 1, n * 7 + 1, 7, dict(HEAD), "Heads > Left" if n < 2 else "Heads > Right") for n in range(4)), Fixture("Front", 1, 60, 1, {"Dimmer": 1}, "Front")])
+        app.cues.clear()
+        app.cue_names.clear()
+        app.cue_effects.clear()
+        app.effects.layers = []
+        app.transition = app.hold_started = app.active_cue = None
+        app.installation_fault = None
+        for slot, (name, level) in enumerate((("Fast praise", 200), ("Slow song", 120), ("Talk", 80), ("Welcome", 60))):
+            app.cues[1, slot] = {n: {**v, "Dimmer": level} for n, v in app.patch.levels.items()}
+            app.cue_names[1, slot] = name
+        app.patch.blackout = False
+        app.audio.stream = app.audio.heard = None
+        app.sync.source = "Audio"
+        self.now = 1000.0
+        self.deck = app.music
+        self.deck.clock = lambda: self.now
+        self.deck.use(auto_lights.check({}, app.cues, set()))
+        self.deck._levels, self.deck.next_guess, self.deck._share, self.deck._share_at = None, 0.0, 1.0, None
+        self.deck.forget_taps()
+        self.deck.change(scenes={"Praise": [(1, 0)], "Worship": [(1, 1)], "Sermon": [(1, 2)]}, follow={"on": True, "groups": ["Heads"], "depth": .5}, fade=0)
+        self.addCleanup(self.deck.choose, "Off")
+        self.addCleanup(setattr, app.audio, "stream", None)
+
+    def hear(self, seconds, **more):
+        self.app.audio.stream = self.app.audio.stream or Stream()
+        for _ in range(round(seconds * 4)):
+            self.now += .25
+            self.app.audio.heard = self.now, report(**more)
+            self.deck.tick()
+            self.app.advance_transition()
+
+    def test_it_proposes_and_a_person_decides(self):
+        self.deck.choose("Suggest")
+        self.hear(12, bpm=128.0)
+        self.assertEqual((self.deck.auto.offer[0], self.app.active_cue), ((1, 0), None))
+        self.assertTrue(self.deck.take())
+        self.assertEqual((self.app.active_cue, self.deck.auto.held_until, self.deck.auto.log[-1][2]), ((1, 0), None, "accepted"))
+
+    def test_automatic_takes_scenes_but_never_within_the_time_or_in_blackout(self):
+        self.deck.choose("Automatic")
+        self.hear(12)
+        self.assertEqual(self.app.active_cue, (1, 0))
+        first = self.deck.auto.changed_at
+        quiet = dict(sure=0.0, voice=.9, pauses=.4, strength=.7, **{"the beat": None})
+        self.hear(40, **quiet)
+        self.assertEqual(self.app.active_cue, (1, 2))
+        self.assertGreaterEqual(self.deck.auto.changed_at - first, 20)
+        self.app.set_black(True)
+        self.hear(60)
+        self.assertEqual((self.app.active_cue, self.app.patch.blackout), ((1, 2), True))                     # still dark, and nothing was fired
+
+    def test_every_touch_of_a_person_stops_it(self):
+        app = self.app
+        touches = {"GO": lambda: app.go_cue((1, 3)), "STOP": app.stop_playback, "a value": lambda: app.program_attributes({"Red": 9}, ["Head 1"]), "blackout": lambda: app.set_black(True),
+                   "release": lambda: app.set_black(False), "master": lambda: app.master.set(90), "group": lambda: app.group_masters.update({"Heads": 70}), "a colour": lambda: app.program_colour((1, 2, 3), ["Head 1"])}
+        self.addCleanup(app.master.set, 100)
+        self.addCleanup(app.group_masters.clear)
+        for name, touch in touches.items():
+            with self.subTest(name=name):
+                self.deck.choose("Automatic")
+                self.deck.tick()
+                self.assertIsNone(self.deck.auto.held_until)
+                touch()
+                self.deck.tick()
+                self.assertAlmostEqual(self.deck.auto.held_until, self.now + auto_lights.HANDS_OFF, delta=1)
+                app.patch.blackout = False
+                before = app.active_cue
+                self.hear(20)
+                self.assertEqual(app.active_cue, before)
+        self.deck.auto.take_over()
+        self.hear(120)
+        self.assertEqual(app.active_cue, before)
+        self.assertEqual(self.deck.why_held(), "You have the lights")
+
+    def test_a_fault_a_missing_permission_and_a_silent_input_change_nothing(self):
+        app = self.app
+        self.deck.choose("Automatic")
+        app.installation_fault = "gone"
+        self.hear(30)
+        self.assertIsNone(app.active_cue)
+        app.installation_fault = None                                                 # acknowledged: what was proposed meanwhile does not happen now
+        self.now += .1
+        self.deck.tick()
+        self.assertEqual((app.active_cue, self.deck.auto.offer), (None, None))
+        self.deck.guess.kind = None
+        self.hear(12)
+        self.assertEqual(app.active_cue, (1, 0))
+        app.active_cue, self.deck.auto.changed_at = None, None
+        self.deck.auto.heard("Praise", "loud", self.now, None)
+        app.audio.heard = None                                                        # the cable is pulled: a proposal of that music is void
+        for _ in range(100):
+            self.now += .25
+            self.deck.tick()
+        self.assertEqual((app.active_cue, self.deck.guess.kind), (None, None))
+        self.deck.choose("Off")
+        with mock.patch.object(app, "command_allowed", lambda *a, **k: False):
+            self.assertFalse(self.deck.choose("Automatic"))
+        self.assertEqual(self.deck.auto.mode, "Off")
+
+    def levels(self):
+        import lighting_state
+        from playback_mix import mix_levels
+        app = self.app
+        mixed = mix_levels(app.patch, app.cues, app.faders, app.flashes, app.group_masters, app.master.get())
+        return {n: row[1] for n, row in lighting_state.resolve_app(app, mixed, 0).items()}
+
+    def test_the_music_only_takes_light_from_the_chosen_groups(self):
+        app = self.app
+        for values in app.patch.levels.values():
+            values["Dimmer"] = 200
+        app.audio.stream = Stream()
+        seen = []
+        for mode in ("Off", "Suggest"):
+            self.deck.choose(mode)
+            seen = []
+            for _ in range(100):
+                self.now += .04
+                app.audio.heard = self.now, report()
+                seen.append(self.levels())
+            self.assertEqual({row["Front"] for row in seen}, {200})
+            heads = [row["Head 0"] for row in seen]
+            self.assertLessEqual(max(heads), 200)
+            if mode == "Off":
+                self.assertEqual(min(heads), 200)
+        self.assertLess(min(heads), 140)
+        self.assertGreaterEqual(min(heads), 200 * (1 - auto_lights.DEEPEST) - 1)
+        self.assertGreater(max(heads), 185)
+        app.patch.levels["Head 1"]["Dimmer"] = 0
+        self.assertEqual(self.levels()["Head 1"], 0)                                  # a light that is off stays off
+        app.highlight = {"Head 0"}
+        self.now += .2
+        self.assertEqual(self.levels()["Head 0"], 255)                                # the finder of a light is not dimmed
+        app.highlight = set()
+        self.deck.touched("x")                                                        # a person: the light comes back, softly
+        back = []
+        for _ in range(20):
+            self.now += .04
+            back.append(self.levels()["Head 0"])
+        self.assertEqual(back[-1], 200)
+        self.assertTrue(all(b - a <= 21 for a, b in zip(back, back[1:])), back)
+        app.patch.blackout = True
+        self.assertEqual(set(self.levels().values()), {0})
+
+    def test_a_broken_deck_never_stops_the_engine(self):
+        with mock.patch.object(self.deck, "share", side_effect=RuntimeError("no")):
+            self.assertEqual(len(self.levels()), 5)
+
+    def test_the_beat_of_another_program_and_tapping(self):
+        sync = self.app.sync
+        with mock.patch.object(sync, "clock", lambda: self.now):
+            sync._midi.clear()
+            sync.source, sync._midi_count = "MIDI Clock", -1
+            for _ in range(97):
+                self.now += .5 / 24
+                sync.midi_tick(self.now)
+            heard = self.deck.heard()
+            self.assertAlmostEqual(heard["bpm"], 120, delta=.5)
+            self.assertAlmostEqual((heard["phase"] + .5) % 1, .5, delta=.02)
+            self.assertEqual(heard["from"], "MIDI clock")
+        sync.source = "Audio"
+        self.assertIsNone(self.deck.heard())
+        for _ in range(4):
+            self.now += .6
+            bpm = self.deck.tap()
+        self.assertAlmostEqual(bpm, 100, delta=1)
+        self.assertEqual(self.deck.heard()["from"], "tapped")
+
+    def test_the_listening_thread_of_the_sound_input(self):
+        from audio_input import AudioInput
+        from test_music_automation import RATE, song
+        sound, taken = song(120, 10), {}
+
+        class Backend:
+            def describe(self, device):
+                return {"name": "made up", "hostapi": 0, "max_input_channels": 2}
+
+            def open(self, settings, callback):
+                taken["callback"] = callback
+                return Stream(), RATE
+        clock = [0.0]
+        audio = AudioInput(Backend(), clock=lambda: clock[0])
+        audio.start(None, channels=(1, 2))
+        self.addCleanup(audio.stop)
+        for i in range(0, len(sound) - 1024, 1024):
+            clock[0] = (i + 1024) / RATE
+            taken["callback"](np.stack([sound[i:i + 1024]] * 2, 1), 1024, None, None)
+            end = time.monotonic() + 2
+            while (audio.last is None or audio.last[0] < clock[0]) and time.monotonic() < end:
+                time.sleep(.0002)
+        self.assertEqual((audio.overruns, audio.music_problem), (0, ""))
+        self.assertAlmostEqual(audio.heard[1]["bpm"], 120, delta=1)
+        self.assertIn("bass", audio.last[1])                                          # what the Director uses is still there
+
+    def test_it_is_kept_with_the_show_and_other_shows_are_written_as_before(self):
+        app = self.app
+        self.deck.change(order=[{"name": "Songs", "minutes": 20}, {"name": "Word", "scene": (1, 2), "minutes": 30}])
+        self.deck.choose("Automatic")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "show.json")
+            app.write_project(path)
+            with open(path, encoding="utf-8") as file:
+                data = json.load(file)
+            self.assertEqual((data["music"]["scenes"]["Praise"], data["music"]["order"][1]["scene"]), ([[1, 0]], [1, 2]))
+            kept = self.deck.settings
+            self.deck.use(auto_lights.check({}, app.cues, set()))
+            app.restore_project(path, recovery=False, confirm=False)
+            self.assertEqual((self.deck.settings, self.deck.auto.mode), (kept, "Off"))                     # never on by itself
+            data["music"].update(scenes={"Party": 5}, fade="soon")
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump(data, file)
+            app.restore_project(path, recovery=False, confirm=False)
+            self.assertEqual((self.deck.settings["scenes"], self.deck.settings["fade"], len(self.deck.settings["order"])), ({}, 4.0, 2))
+            self.deck.use(auto_lights.check({}, app.cues, set()))
+            app.write_project(path)
+            with open(path, encoding="utf-8") as file:
+                self.assertNotIn("music", json.load(file))
+
+    def test_a_deleted_scene_disappears_here_too(self):
+        self.deck.choose("Suggest")
+        self.hear(12)
+        self.assertEqual(self.deck.auto.offer[0], (1, 0))
+        self.app.delete_cue((1, 0))
+        self.deck.tick()
+        self.assertEqual((self.deck.auto.offer, self.deck.settings["scenes"]["Praise"]), (None, []))
+
+    # ----- the page -----
+    def pump(self, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self.root.update()
+            time.sleep(.01)
+
+    def test_the_page(self):
+        import music_workspace
+        app = self.app
+        app.select_workspace("Music and Automation", "Automation")
+        self.pump(.5)
+        page = app.music_page
+        page.choose("Suggest")
+        self.assertIn("Active", str(page.modes["Suggest"].cget("style")))
+        self.assertEqual(page.figures["Tempo"].value.cget("text"), "—")
+        page.tick("Prayer", (1, 3))
+        self.assertEqual(self.deck.settings["scenes"]["Prayer"], [(1, 3)])
+        self.assertEqual([w for w, _c in page.more_scenes("Prayer")], ["Fast praise", "Slow song", "Talk"])
+        page.untick("Prayer", (1, 3))
+        self.assertEqual(self.deck.settings["scenes"]["Prayer"], [])
+        page.set_follow(shape="Breathe", every="Every bar")
+        page.depth.set(45)
+        page.fade.set(2.5)
+        self.assertEqual((self.deck.settings["follow"]["depth"], self.deck.settings["fade"], self.deck.settings["follow"]["shape"]), (.45, 2.5, "Breathe"))
+        self.hear(12)
+        page.refresh()
+        self.assertEqual((page.figures["It sounds like"].value.cget("text"), page.figures["Tempo"].value.cget("text")), ("Praise", "120"))
+        page.take()
+        self.assertEqual(app.active_cue, (1, 0))
+        page.take_over()
+        self.assertEqual(page.over_key.cget("text"), "Give it back")
+        page.take_over()
+        self.assertEqual(self.deck.why_held(), "")
+        with mock.patch.object(app, "command_allowed", lambda *a, **k: False):
+            page.tick("Prayer", (1, 3))
+            page.next_part()
+        self.assertEqual((self.deck.settings["scenes"]["Prayer"], self.deck.auto.at), ([], None))
+        window = music_workspace.OrderWindow(app, page)
+        window.lines[0]["name"].set("Songs")
+        window.add()
+        window.lines[1]["name"].set("Word")
+        window.lines[1]["scene"].set("Talk")
+        window.lines[1]["minutes"].set("x")
+        self.assertFalse(window.keep())
+        window.lines[1]["minutes"].set("35")
+        self.assertTrue(window.keep())
+        page.next_part()
+        page.next_part()
+        self.assertEqual((self.deck.auto.at, self.deck.auto.offer[0]), (1, (1, 2)))
+        with mock.patch.object(app.audio, "devices", side_effect=ImportError("no sounddevice")):
+            window = music_workspace.InputWindow(app, page)
+        self.assertIn("no sound input part", window.words.cget("text"))
+        window.window.destroy()
+
+
+if __name__ == "__main__":
+    unittest.main()
