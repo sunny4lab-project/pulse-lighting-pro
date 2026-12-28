@@ -111,6 +111,27 @@ class SameBytes(unittest.TestCase):
                         for moment in (.3, 1.7, 2.9):
                             self.compare(installation, draw.random() + moment, f"{shape}, {grouping}, {direction}, segments {pixels}")
 
+    def test_a_fade_between_pixel_looks_gives_the_same_bytes(self):
+        import pixel_looks
+        app, draw, now = self.app, random.Random(11), [0.0]
+        installation, names = self.installation(), list(app.patch.fixtures)
+        app.patch.blackout = False
+        looks = [pixel_looks.check({"name": effect, "effect": effect, "speed": .3, "brightness": .9, "size": .7, "lights": lights}, app.patch.fixtures)
+                 for effect, lights in (("Ripple", names), ("Rainbow", names[::2]), ("Gradient", names[1::3]))]
+        self.addCleanup(setattr, app, "pixel_layer", None)
+        self.addCleanup(setattr, app, "pixel_player", None)
+        clock = lambda: now[0]
+        app.effects.add("Rainbow", names[:60], rate=.4, depth=50)
+        for look in [*looks, None, looks[0]]:
+            target = None if look is None else pixel_looks.Player(app, look, clock)
+            fade = pixel_looks.Fade(app, target, 2.0, now[0], clock)
+            app.pixel_player, app.pixel_layer = target, fade.layer
+            for _step in range(3):
+                self.shuffle(draw)
+                now[0] += .37
+                self.compare(installation, now[0], f"{look and look['name']}, {fade.progress():.2f}")
+                self.assertIs(app.pixel_layer.__self__, fade)
+
     def test_layers_on_layers_with_masters_faders_highlight_pixel_map_and_limits(self):
         app, draw = self.app, random.Random(11)
         plans = self.installation(), self.installation(narrow=True)

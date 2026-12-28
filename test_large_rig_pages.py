@@ -157,6 +157,101 @@ class Looks(unittest.TestCase):
         pixel_looks.cue_started(self.app, (1, 1))
         self.assertIsNotNone(self.app.pixel_layer)
 
+    def test_no_pattern_of_any_size_leaves_what_a_channel_can_hold(self):
+        """Gradient below full size gave 258 and -29: with few lights output stopped, with many a colour jumped from 0 to full."""
+        for effect in pixel_looks.EFFECTS[:-1]:
+            for size in (.05, .3, 1.0):
+                for module in (pixel_engine.np, None):
+                    with self.subTest(effect=effect, size=size, numpy=module is not None), mock.patch.object(pixel_engine, "np", module):
+                        pixels = pixel_engine.PixelMap(self.patch, list(self.patch.fixtures))
+                        pixels.size = size
+                        found = [v for energy in (0, 1) for phase in (0, .4) for row in pixels.colours(effect, phase, energy, 1.0) for v in row]
+                        self.assertGreaterEqual(min(found), 0)
+                        self.assertLessEqual(max(found), 255)
+
+    def faded(self, seconds, *cues, began=100.0):
+        """Looks on cues 1:0 (Slow) and 1:1 (Fast); 1:2 has none. The clock is ``self.now``."""
+        self.now = began
+        clock = mock.patch.object(pixel_looks.time, "monotonic", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        for made in (pixel_looks.Player, pixel_looks.Fade):              # both took the real clock when they were defined
+            defaults = tuple((lambda: self.now) if callable(d) else d for d in made.__init__.__defaults__)
+            patcher = mock.patch.object(made.__init__, "__defaults__", defaults)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.app.pixel_looks = {"looks": [self.look, dict(self.look, name="Fast", effect="Rainbow", speed=0, brightness=1)], "cues": {"1:0": "Slow", "1:1": "Fast"}}
+        for name, values in self.patch.levels.items():
+            values.update({k: 40 for k in ("Red", "Green", "Blue", "White") if k in values})
+        for slot in cues:
+            pixel_looks.cue_started(self.app, (1, slot), seconds, self.now)
+
+    def light(self, name="Head 0001"):
+        """The colours of one light as they go out now."""
+        import lighting_state
+        self.patch.blackout = False
+        found = lighting_state.resolve(self.patch, {}, 0, names=[name], pixel_layer=self.app.pixel_layer)[name][0]
+        return [found[c] for c in ("Red", "Green", "Blue", "White")]
+
+    def test_a_look_fades_in_from_the_colours_of_the_cue_and_out_again(self):
+        self.faded(4, 1)
+        self.assertEqual(self.light(), [40] * 4)
+        self.now += 2
+        half = self.light()
+        self.now += 2
+        full = self.light()
+        self.assertEqual(half, [round((40 + v) / 2) for v in full])
+        self.assertNotEqual(full, [40] * 4)
+        self.assertIs(self.app.pixel_layer.__self__, self.app.pixel_player)      # the look runs by itself now
+        pixel_looks.cue_started(self.app, (1, 2), 4, self.now)
+        self.assertEqual((self.light(), self.app.pixel_player), (full, None))
+        self.now += 2
+        self.assertEqual(self.light(), half)
+        self.now += 2
+        self.assertEqual((self.light(), self.app.pixel_layer), ([40] * 4, None))
+
+    def test_a_go_in_the_middle_of_a_fade_does_not_jump(self):
+        self.faded(4, 0)
+        self.now += 1.3
+        names = pixel_engine.colour_lights(self.patch, self.patch.fixtures)
+        for turn in range(30):                                          # far more than are mixed at once
+            before = [self.light(n) for n in names if n.startswith("Head")]
+            pixel_looks.cue_started(self.app, (1, (1, 2, 0)[turn % 3]), 4, self.now)
+            after = [self.light(n) for n in names if n.startswith("Head")]
+            self.assertLessEqual(max(abs(a - b) for x, y in zip(before, after) for a, b in zip(x, y)), 12 if turn > 6 else 0, turn)
+            self.assertLessEqual(len(self.app.pixel_layer.__self__.held), pixel_looks.Fade.MOST)
+            self.now += .5
+
+    def test_the_delay_and_hold_of_the_cue_count_for_its_look(self):
+        self.faded(2)
+        pixel_looks.cue_started(self.app, (1, 1), 2, self.now + 3)
+        self.now += 2.9
+        self.assertEqual(self.light(), [40] * 4)
+        self.now += 1.1
+        half = self.light()
+        self.assertNotEqual(half, [40] * 4)
+        self.app.hold_started = self.now
+        self.now += 60
+        self.assertEqual(self.light(), half)
+        self.app.hold_started = None
+        pixel_looks.held(self.app, 60)
+        self.assertEqual(self.light(), half)
+        self.now += 1
+        self.light()
+        self.assertFalse(pixel_looks.fading(self.app))
+
+    def test_the_same_look_in_the_next_cue_runs_on_and_stop_ends_a_fade(self):
+        self.faded(4, 1)
+        running = self.app.pixel_player
+        self.app.pixel_looks["cues"]["1:3"] = "Fast"
+        pixel_looks.cue_started(self.app, (1, 3), 4, self.now)
+        self.assertIs(self.app.pixel_player, running)
+        self.now += 1
+        self.assertTrue(pixel_looks.fading(self.app))
+        pixel_looks.cue_started(self.app, (1, 2), 4, self.now)          # fading out: nothing is "running", but there is a layer
+        pixel_looks.stop(self.app)
+        self.assertEqual((self.app.pixel_layer, self.light()), (None, [40] * 4))
+
     def test_what_is_kept_is_checked(self):
         kept = pixel_looks.check(dict(self.look, moved={"gone": [0, 0], "Head 0001": [.2, .3]}, lights=["Head 0001", "gone"]), self.patch.fixtures)
         self.assertEqual((kept["moved"], kept["lights"]), ({"Head 0001": [.2, .3]}, ["Head 0001"]))

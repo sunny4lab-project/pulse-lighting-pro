@@ -43,6 +43,7 @@ def pixel_values(effect, x, y, phase, energy, white=False):
         if effect == "Audio pulse":
             amplitude = max(0, min(1, energy))
         if effect == "Gradient":
+            x = max(0, min(1, x))                 # pixel_engine asks beyond the edge when a pattern is made smaller
             rgb = (x, 1-x, .6)
         else:
             rgb = tuple(component * amplitude for component in (.35, .8, 1))

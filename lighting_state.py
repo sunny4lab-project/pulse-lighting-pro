@@ -145,12 +145,16 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
                 except ValueError:
                     motion.clear()   # out-of-range effect settings: no movement rather than a fault
                     break
-    pixels = {}
+    pixels, fade = {}, None
     if pixel_layer is not None and not patch.blackout:
+        owner = getattr(pixel_layer, "__self__", None)
         try:
-            pixels = pixel_layer() or {}
+            if hasattr(owner, "over"):                    # pixel_looks.Fade: it mixes with the colours below, light by light
+                pixels, fade = owner.parts(), owner
+            else:
+                pixels = pixel_layer() or {}
         except Exception:
-            pixels = {}
+            pixels, fade = {}, None
     resolved = {}
     for name in names:
         values = dict(patch.levels[name])
@@ -168,7 +172,11 @@ def resolve(patch, intensities, elapsed, *, names=None, pattern="Static", rate=.
             elif effect in COLOR_EFFECTS and {"Red", "Green", "Blue"} <= values.keys():
                 values.update(color_effect(effect, rate, order.get(name, 0), elapsed))
                 changed |= {"Red", "Green", "Blue"}
-            if name in pixels:
+            if fade is not None:
+                colours = fade.over(pixels, name, values)
+                values.update(colours)
+                changed |= colours.keys()
+            elif name in pixels:
                 colours = {key: value for key, value in pixels[name].items() if key in values}
                 values.update(colours)
                 changed |= colours.keys()

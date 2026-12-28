@@ -134,7 +134,8 @@ class PixelMap:
             sector %= 6
             rgb = np.stack([np.choose(sector, (one, q, zero, zero, t, one)), np.choose(sector, (t, one, one, q, zero, zero)), np.choose(sector, (zero, zero, t, one, one, q))], 1)
         elif effect == "Gradient":
-            rgb = np.stack([x, 1 - x, np.full_like(x, .6)], 1)
+            shade = np.clip(x, 0, 1)                         # a small pattern ends before the map does: the last colour goes on
+            rgb = np.stack([shade, 1 - shade, np.full_like(x, .6)], 1)
         else:
             position = y if effect == "Vertical chase" else np.hypot(x - .5, y - .5) if effect == "Ripple" else x
             bright = (1 + np.cos(math.tau * (position - phase))) / 2

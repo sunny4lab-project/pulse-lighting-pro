@@ -24,6 +24,13 @@ InstallationOutput           a thread of its own at real-time priority sends 25 
 long was found by measurement and changed: packets go out without giving the lock away (`fast_udp`), the graphics card is waited for without
 it (`gpu_stage.wait_for_card`), memory is tidied in small steps (`quick_output.tidy_memory`), the set-up file is written before the first frame.
 
+**A sender of its own for each way out** (`output_lanes`, 27 December 2026). With two or more ways out, the output thread only keeps the timetable and lays
+the newest frame out; each USB interface, and all network lines of one network interface together, have a thread that sends. A stuck one holds up nobody.
+After 0.25 s without an answer it counts as lost and comes back held dark, with a new sender. Output off waits a second or so for it at the most.
+Blackout replaces whatever was waiting. The figures "late", "dropped" and "longest gap" are those of the worst line, so a slow interface still fails a
+qualification. With one way out, as at the church, or with "independent lines" off, the output thread sends by itself as before.
+Network lines without a named interface count as one way out, whatever card the system picks for them.
+
 **Rule 2: a large rig is drawn from what was sent**, not worked out a second time.
 
 ## Network lines (`network_route`, `network_interfaces`, `network_lines`)
@@ -74,8 +81,10 @@ Without numpy, or below 256 lights, the old way is used. The church's 8 lights a
   mentions a light: cues, palettes, effects, stage, pixel looks. `fixture_rename.rename_fixtures` does one step for any number; two lights may trade names.
 - **A network line** is replaced whole or not at all, and only while Output is off. What happens to lines is asked once a second and kept for the session.
 - **Pixel looks** stand in the show file under `pixel_looks`: the looks, and which cue begins which. A show without looks is written exactly as before; an older
-  Pulse reads past them. A look gives colours only. GO on a cue with a look begins it, GO on one without ends it; one begun by hand goes on until it is stopped.
+  Pulse reads past them. A look gives colours only. GO on a cue with a look fades it in, GO on one without fades it out; one begun by hand goes on until it is stopped.
 - **From 256 lights on the colours of the map are written straight into the tables of `vector_look`**, all dots at once, the same bytes as light by light.
+- **A cue fades its look** over its own fade-in time, after its delay, and Hold stops the fade (`pixel_looks.Fade`). A look that ends fades to the colours of
+  the cue. A GO in the middle starts from the mixture of that moment. The same look in the next cue runs on. "Run on the lights" and Stop act at once.
 - Other consoles are found by listening. An announcement does not say a priority, so the first universes of each console are joined for 1.5 s and read there.
 
 ## Files

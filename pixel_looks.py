@@ -156,6 +156,87 @@ class Player:
             self.map.into(look, *self.now())
 
 
+class Fade:
+    """From what the lights show now to another look, or to none, over the time of a cue.
+
+    It is a list of (source, weight): looks that go on moving while they fade, or None for the colours below the pixel map (cues,
+    programmer). A GO in the middle of a fade starts from the mixture of that moment, so nothing jumps. The engine asks it like a
+    look (``layer``, ``into``); because it needs the colours below, light by light it asks ``parts`` and ``over``."""
+    MOST = 8                                            # looks mixed at once; the faintest gives way when GO is pressed faster than looks fade
+
+    def __init__(self, app, target, seconds, began=None, clock=time.monotonic):
+        self.app, self.target, self.seconds, self.clock = app, target, max(0.0, seconds), clock
+        self.began = clock() if began is None else began
+        now = getattr(app, "pixel_layer", None)
+        owner = getattr(now, "__self__", None)
+        if isinstance(owner, Fade):
+            held = [(source, weight) for source, weight in owner.weights() if weight > 0]
+        else:
+            held = [(owner if isinstance(owner, Player) else None, 1.0)]
+        below = sum(weight for source, weight in held if source is None)
+        held = [(source, weight) for source, weight in held if source is not None] + ([(None, below)] if below else [])
+        if len(held) >= self.MOST:
+            held.sort(key=lambda part: part[1])
+            (_faint, little), rest = held[0], held[1:]
+            held = [*rest[:-1], (rest[-1][0], rest[-1][1] + little)]
+        self.held = held
+
+    def progress(self):
+        stopped = getattr(self.app, "hold_started", None)                      # Hold: the cue waits, and so does its look
+        now = self.clock() if stopped is None else stopped
+        if now < self.began:
+            return 0.0                                                         # the delay of the cue
+        return min(1.0, (now - self.began) / self.seconds) if self.seconds else 1.0
+
+    def weights(self):
+        done = self.progress()
+        return [*((source, weight * (1.0 - done)) for source, weight in self.held), (self.target, done)]
+
+    def moment(self):
+        """The weights now; at the end the look takes over by itself."""
+        found = [(source, weight) for source, weight in self.weights() if weight > 0]
+        if len(found) == 1 and found[0][0] is self.target and getattr(self.app, "pixel_layer", None) == self.layer:
+            self.app.pixel_layer = None if self.target is None else self.target.layer
+        return found
+
+    def parts(self):
+        """[({light: {channel: value}}, weight)] for ``over``."""
+        return [({} if source is None else source.layer(), weight) for source, weight in self.moment()]
+
+    @staticmethod
+    def over(parts, name, below):
+        """The colours of one light; ``below``: its values without a pixel map."""
+        mine = [(table.get(name, below), weight) for table, weight in parts]
+        keys = dict.fromkeys(key for table, _weight in parts for key in table.get(name, ()) if key in below)
+        result = {}
+        for key in keys:
+            total = 0.0
+            for values, weight in mine:
+                total += values.get(key, below[key]) * weight
+            result[key] = min(255, max(0, round(total)))
+        return result
+
+    def layer(self):
+        """As the layer of a look, over the values of the programmer."""
+        parts, levels = self.parts(), self.app.patch.levels
+        return {name: self.over(parts, name, levels[name]) for name in dict.fromkeys(n for table, _weight in parts for n in table) if name in levels}
+
+    def into(self, look):
+        """As ``over``, for all lights at once (vector_look): the same numbers."""
+        np = pixel_engine.np
+        below = [kind.values.copy() for kind in look.kinds]
+        sums = [np.zeros(table.shape) for table in below]
+        for source, weight in self.moment():
+            for kind, table in zip(look.kinds, below):
+                kind.values[:] = table
+            if source is not None:
+                source.into(look)
+            for kind, total in zip(look.kinds, sums):
+                total += kind.values * weight
+        for kind, total, table in zip(look.kinds, sums, below):
+            kind.values[:] = np.rint(total)
+
+
 def play(app, look):
     """Put a look on the lights. ValueError when it cannot be."""
     try:
@@ -169,8 +250,8 @@ def play(app, look):
 
 
 def stop(app):
-    player = getattr(app, "pixel_player", None)
-    if player is not None and app.pixel_layer == player.layer:
+    player, layer = getattr(app, "pixel_player", None), getattr(app, "pixel_layer", None)
+    if isinstance(getattr(layer, "__self__", None), Fade) or player is not None and layer == player.layer:
         app.pixel_layer = None
     app.pixel_player = None
 
@@ -195,14 +276,43 @@ def follow(app, names, gone=()):
             look["moved"] = {names.get(n, n): at for n, at in look["moved"].items() if n not in gone}
 
 
-def cue_started(app, key):
-    """GO on a cue: its look begins; a look that an earlier cue began ends when this one has none. One started by hand goes on."""
+def fading(app):
+    fade = getattr(getattr(app, "pixel_layer", None), "__self__", None)
+    return isinstance(fade, Fade) and fade.progress() < 1
+
+
+def held(app, offset):
+    """Hold was released after so many seconds: a look that was fading goes on from where it stood."""
+    fade = getattr(getattr(app, "pixel_layer", None), "__self__", None)
+    if isinstance(fade, Fade):
+        fade.began += offset
+
+
+def cue_started(app, key, seconds=0.0, began=None):
+    """GO on a cue: its look fades in over the time of the cue; a look that an earlier cue began fades out when this one has none. One
+    started by hand goes on. A cue with the look that runs already lets it run on: no restart."""
     name = app.pixel_looks["cues"].get(f"{key[0]}:{key[1]}")
     look = next((look for look in app.pixel_looks["looks"] if look["name"] == name), None) if name else None
+    running = getattr(app, "pixel_player", None)
     if look is not None:
+        if running is not None and running.look == look and app.pixel_layer is not None:
+            running.by_cue = True
+            return
+        fade = Fade(app, None, seconds, began)                   # from what is there now, before the new look takes its place
         try:
-            play(app, look).by_cue = True
+            fade.target = play(app, look)
         except ValueError:
-            stop(app)
-    elif getattr(getattr(app, "pixel_player", None), "by_cue", False):
-        stop(app)
+            if running is None:
+                stop(app)
+                return
+            app.pixel_player = None                              # its picture is gone: the old look ends as softly
+        else:
+            fade.target.by_cue = True
+    elif getattr(running, "by_cue", False):
+        fade, app.pixel_player = Fade(app, None, seconds, began), None
+    else:
+        return
+    if fade.progress() < 1:
+        app.pixel_layer = fade.layer
+    elif fade.target is None:
+        app.pixel_layer = None

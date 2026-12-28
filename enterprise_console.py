@@ -1517,12 +1517,13 @@ class EnterpriseConsole(FullStudio):
         self.transition=(start,fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
         self.pending_effects=(start,key,fade_in,fade_out) if key in self.cue_effects else None
         import pixel_looks
-        pixel_looks.cue_started(self,key)
+        pixel_looks.cue_started(self,key,fade_in,start)     # as the colours of the cue itself
         self.advance_transition()
     def hold_cue(self):
         self.timeline_hold()
+        import pixel_looks
         if (self.transition is None and getattr(self,"dynamic_playback",None) is None
-                and self.pending_effects is None and self.follow_at is None):
+                and self.pending_effects is None and self.follow_at is None and not pixel_looks.fading(self)):
             return
         now=time.monotonic()
         if self.hold_started is None:
@@ -1532,6 +1533,7 @@ class EnterpriseConsole(FullStudio):
             if self.transition is not None:
                 start,*transition=self.transition
                 self.transition=(start+offset,*transition)
+            pixel_looks.held(self,offset)
             if self.pending_effects is not None:
                 start,*rest=self.pending_effects
                 self.pending_effects=(start+offset,*rest)
