@@ -805,7 +805,8 @@ def install_chrome(app, tabs, programmer, collapse):
                     and app.operators.signed_in:
                 live.message = "Output off"     # the operator has signed in since
             waiting = getattr(live, "waiting", False)
-            state = (live.running, waiting, app.patch.blackout, live.message)
+            tight = getattr(getattr(app, "memory_watch", None), "words", "")
+            state = (live.running, waiting, app.patch.blackout, live.message, tight)
             if state == getattr(app, "_painted_output", None):
                 return                  # unchanged: no configure (each one repaints on macOS)
             app._painted_output = state
@@ -815,7 +816,7 @@ def install_chrome(app, tabs, programmer, collapse):
                                     "Wait.Bar.TButton" if waiting else "Bar.TButton")
             blackout_button.configure(text="BLACKOUT ACTIVE" if app.patch.blackout else "BLACKOUT",
                                       style="Active.Blackout.TButton" if app.patch.blackout else "Blackout.TButton")
-            text = live.message
+            text = f"{tight} · {live.message}" if tight else live.message
             output_message.configure(text=text if len(text) <= 60 else text[:59] + "…")
             app.output_message_full = text
             rehearsal.configure(text="Live output" if live.running else
@@ -922,6 +923,7 @@ def install_chrome(app, tabs, programmer, collapse):
             settings.after(500, show_renderer)
     app.stage_renderer.trace_add("write", show_renderer)
     settings.after(1500, show_renderer)
+    field(settings, "Color picker uses", textvariable=app.color_mixing, values=["Automatic", "All lamps", "Red, green and blue only"])
     field(settings, "3D detail for more than 64 lights", textvariable=app.stage_detail, values=["Automatic", "Low", "Medium", "High"])
     hint(settings, "Every light is always drawn. Automatic gives up sharpness before the picture may take time from the DMX output.", share=1)
     grid_row = ttk.Frame(settings)

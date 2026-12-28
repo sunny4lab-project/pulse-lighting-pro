@@ -506,7 +506,7 @@ class ReferenceDashboard(tk.Canvas):
         angle=math.atan2(699-y,x-1271)/math.tau
         saturation=min(1,math.hypot(x-1271,y-699)/75)
         rgb=tuple(round(v*255) for v in colorsys.hsv_to_rgb(angle%1,saturation,1))
-        self.app.program_attributes(dict(zip(("Red","Green","Blue"),rgb)))
+        self.app.program_colour(rgb)
 
     def pick_color(self):
         _,color=colorchooser.askcolor(parent=self.app.r)
@@ -514,8 +514,7 @@ class ReferenceDashboard(tk.Canvas):
             self.apply_color(color)
 
     def apply_color(self,color):
-        self.app.program_attributes(dict(zip(("Red","Green","Blue"),
-            (int(color[i:i+2],16) for i in (1,3,5)))))
+        self.app.program_colour(tuple(int(color[i:i+2],16) for i in (1,3,5)))
 
     def master_drag(self,event):
         x,_=self.position(event)

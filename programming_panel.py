@@ -155,9 +155,14 @@ def install_programming(app, tabs):
             before = app.programmer_state()
             import cue_playback
             cue_playback.edit_begins(app)
-            attrs = dict(zip(("Red", "Green", "Blue"), (round(part) for part in color)))
-            apply_attributes(app.patch, {name: attrs for name in app.programmer_targets()})
-            cue_playback.hold_in_fade(app, app.programmer_targets(), attrs)
+            import color_mix
+            rgb, mode = tuple(round(part) for part in color), app.color_mixing.get() if hasattr(app, "color_mixing") else "Automatic"
+            attrs = dict(zip(("Red", "Green", "Blue"), rgb))
+            rows = {name: color_mix.mix(app.patch.levels[name], rgb, mode) if color_mix.mixes(app.patch.levels[name], mode) else attrs
+                    for name in app.programmer_targets()}
+            apply_attributes(app.patch, rows)
+            for name, row in rows.items():
+                cue_playback.hold_in_fade(app, [name], row)
             app.history.record(before, app.programmer_state())
             app.refresh_table()
 

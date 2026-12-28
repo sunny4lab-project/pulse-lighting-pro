@@ -283,10 +283,10 @@ def to_palettes(app, scene):
     A palette is only stored, never recalled here; like everything of the studio it waits until output is off."""
     scene = scene.checked()
     require_output_off(app)
-    from programmer import PALETTE_ATTRIBUTES
+    from programmer import in_palette
     made = []
     for kind, word in (("Color", "colour"), ("Intensity", "brightness")):
-        values = {name: {k: v for k, v in scene.values(name, levels).items() if k in PALETTE_ATTRIBUTES[kind]} for name, levels in app.patch.levels.items()}
+        values = {name: {k: v for k, v in scene.values(name, levels).items() if in_palette(kind, k)} for name, levels in app.patch.levels.items()}
         values = {name: row for name, row in values.items() if row}
         if values:
             bank = app.palettes.setdefault(kind, {})

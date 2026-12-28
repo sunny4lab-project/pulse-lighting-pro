@@ -11,7 +11,7 @@ from patch_engine import Fixture
 from stage_layout import DEFAULT_DIMENSIONS, dimensions, mounting
 from show_storage import decode_show as decode_legacy_show
 from virtual_beams import calibration, optical_profile
-from programmer import validate_palettes, validate_timeline
+from programmer import join_palettes, split_palettes, validate_palettes, validate_timeline
 from cue_routes import decode_routes, encode_routes
 from dynamic_cues import validate_effect
 
@@ -144,7 +144,9 @@ def save_show(path, patch, cues, positions=None, *, stage_dimensions=DEFAULT_DIM
     if pixel_looks and pixel_looks["looks"]:                 # older versions read past them
         from pixel_looks import check_all
         data["pixel_looks"] = check_all(pixel_looks, patch.fixtures, cues)
-    data["palettes"] = validate_palettes(palettes or {})
+    data["palettes"], lamps = split_palettes(validate_palettes(palettes or {}))
+    if lamps:                                                # older versions read past them
+        data["palette_lamps"] = lamps
     data["timeline"] = validate_timeline(timeline or [], cues)
     data["integration_routes"]=encode_routes(integration_routes or {})
     if any(target not in cues for target in decode_routes(data["integration_routes"]).values()):
@@ -252,7 +254,7 @@ def load_show(path, include_positions=False, *, include_stage=False, include_pro
     optics = validate_optics(stage.get("optics", {}), patch)
     result = show_result(patch, cues, positions, (dims, mounts, calibrations, optics), include_positions, include_stage)
     if include_programming:
-        result=(*result,validate_palettes(data.get("palettes", {})),
+        result=(*result,join_palettes(validate_palettes(data.get("palettes", {})),data.get("palette_lamps")),
                 validate_timeline(data.get("timeline", []), cues))
     if include_cue_names:
         result=(*result,names)

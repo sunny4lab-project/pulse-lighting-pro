@@ -441,8 +441,7 @@ class AttributePanel(ttk.Frame):
             c.create_oval(x-6,y-6,x+6,y+6,fill=ACCENT,outline="")
 
     def color(self,rgb):
-        values={key:int(rgb[i:i+2],16) for key,i in zip(("Red","Green","Blue"),(1,3,5))}
-        self.app.program_attributes(values)
+        self.app.program_colour(tuple(int(rgb[i:i+2],16) for i in (1,3,5)))
 
 
 class Fader(tk.Canvas):

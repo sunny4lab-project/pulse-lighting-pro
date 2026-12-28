@@ -23,6 +23,8 @@ def validate_preferences(values):
         result["stage_quality"]=quality
     if values.get("stage_detail") in ("Low","Medium","High"):       # "Automatic" is what an older file without it means
         result["stage_detail"]=values["stage_detail"]
+    if values.get("color_mixing") in ("All lamps","Red, green and blue only"):       # "Automatic" (color_mix.MODES) likewise
+        result["color_mixing"]=values["color_mixing"]
     device=values.get("audio_device")
     if isinstance(device,str) and 0<len(device)<=256 and device.isprintable():
         result["audio_device"]=device

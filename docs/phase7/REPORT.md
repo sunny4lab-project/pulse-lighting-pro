@@ -95,10 +95,16 @@ The hour-long runs were **not** repeated with this code; they stand for `fa0f2fe
 |---|---|
 | A stuck interface no longer delays the others, nor the end of output. Before, one that never answered stopped all output and Output off for ever | `test_output_lanes.py`: a hanging port, 1 s, the others stay under 60 ms. With the senders switched off the same test never ended |
 | No cost: 128 to 16,384 lights, 0 late frames and 25 new values a second before and after, longest gap 47.9 ms (before 42.8) | `measure_capacity.py`, 10 s each, this Mac |
+| The colour picker uses every lamp of a light: white, warm and cool white, amber, lime. White lights go from cool to warm. Lights with red, green, blue and plain white stay as they were unless Settings says "All lamps" | `test_color_mix.py`: 125 colours on 5 kinds of light, at most 2 of 255 off by calculation. Not measured at a light |
+| Colour palettes keep amber, UV and named lamps (they were left out without a word). An older Pulse still opens the show | `test_color_mix.py` |
+| The stage views draw warm white warm, and amber, lime and UV also with 64 lights or fewer | same |
+| A warning in the header when the computer runs short of memory; the show is saved soon | `test_memory_watch.py` |
+| An undo step of 16,384 lights: 3 ms instead of 119, and 15 MB for 20 steps instead of 145 | measured on this Mac |
+| Raspberry Pi and ARM64: research | `ARM64_RESEARCH.md` |
 | Pixel looks fade with their cues | `test_large_rig_pages.py`, `test_vector_look.py` (the same bytes one by one and all at once) |
 | **Fault found in Trial 7 and Trial 8:** "Gradient" with a size below 100 % gave values outside 0 to 255. With fewer than 256 lights output stopped with an error, with more a colour jumped to full. The Sunday version has no size setting and is not affected | `test_no_pattern_of_any_size_leaves_what_a_channel_can_hold` |
 
-All 106 test files, each by itself: 981 tests, 0 failed, 6 skipped.
+All 108 test files, each by itself: 997 tests, 0 failed, 6 skipped. In the full run one old test still expected warm white to be drawn as plain white; it was changed on purpose and passes.
 
 ## Left to do
 | What | Why it is open |
@@ -111,9 +117,8 @@ All 106 test files, each by itself: 981 tests, 0 failed, 6 skipped.
 | Light on surfaces in 3D | From 64 lamps at most; all others are drawn with their own beam and colour |
 | Pixel maps with named colours; video | Not built |
 | Hour-long runs with the new pages | Only short runs so far |
-| Colour mixing for named emitters | They have knobs; a colour picker does not mix them in |
-| Memory of the whole computer running out | Only failures of saving were tried. Pulse does not yet warn before it happens |
-| The undo list | Each undo step of a rig this size takes about 0.1 s to store |
+| Memory of the whole computer running out | Pulse warns now (`memory_watch.py`). Tried with pretended readings, not by filling a computer |
+| Colour effects and pixel maps on lights with more lamps | They set red, green, blue (the map plain white too); warm white or amber that is on shines through. Changing it would change scenes of existing shows |
 | The look | The owner approved the five Figma frames on 26 December 2026. The pages built from them wait for the owner to look at them in the program |
 | Intel Macs | The Trial for the Mac is for Apple processors. The universal build has no fast way for large rigs |
 

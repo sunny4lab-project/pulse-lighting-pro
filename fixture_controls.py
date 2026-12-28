@@ -175,6 +175,23 @@ class FixtureControls(ttk.Frame):
         if self.names():
             self.app.program_attributes(values)
 
+    def program_colour(self, rgb):
+        if self.names():
+            self.app.program_colour(rgb)
+
+    def mixing(self):
+        return self.app.color_mixing.get() if hasattr(self.app, "color_mixing") else "Automatic"
+
+    def colour_now(self, names):
+        """What the picker shows: red, green and blue, with the other lamps of a light whose colours are mixed."""
+        import color_mix
+        levels = self.app.patch.levels
+        mixed = [levels[n] for n in names if color_mix.mixes(levels[n], self.mixing())]
+        if not mixed:
+            return tuple(_value_of(self.app, names, key)[0] for key in ("Red", "Green", "Blue"))
+        shown = {color_mix.seen(levels[n]) for n in names if color_mix.can(levels[n], self.mixing())}
+        return shown.pop() if len(shown) == 1 else (None, None, None)
+
     # -- layout ------------------------------------------------------------------------------
     def show_tab(self, name):
         if self.tab == name:
@@ -248,7 +265,7 @@ class FixtureControls(ttk.Frame):
         swatches.pack(side="left", padx=(10, 0))
         self.swatch_buttons = []
         for index, (label, value) in enumerate(SWATCHES):
-            swatch = LightSwatch(swatches, value, lambda v=value: self.program(self.rgb(v)), width=3, height=1,
+            swatch = LightSwatch(swatches, value, lambda v=value: self.program_colour(tuple(self.rgb(v).values())), width=3, height=1,
                                  highlightthickness=1, highlightbackground=CARD)
             swatch.bind("<Enter>", lambda _event, s=swatch: set_options(s, highlightbackground=ACCENT))
             swatch.bind("<Leave>", lambda _event, s=swatch: set_options(s, highlightbackground=CARD))
@@ -538,7 +555,7 @@ class FixtureControls(ttk.Frame):
         saturation = min(1, math.hypot(dx, dy) / (size / 2 - 1))
         hue = (math.atan2(dy, dx) / math.tau) % 1
         r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1)
-        self.program({"Red": round(r * 255), "Green": round(g * 255), "Blue": round(b * 255)})
+        self.program_colour((round(r * 255), round(g * 255), round(b * 255)))
 
     def show_color(self, rgb):
         if None in rgb:
@@ -652,7 +669,11 @@ class FixtureControls(ttk.Frame):
         for attribute, card in self.cards.items():
             needed = {"Pan", "Tilt"} if attribute == "Pan" else {"Red", "Green", "Blue"} if attribute == "Red" \
                 else {attribute}
-            card.set_enabled(bool(names) and needed <= supported,
+            usable = needed <= supported
+            if attribute == "Red" and not usable:                   # white lights that go from cool to warm
+                import color_mix
+                usable = any(color_mix.can(app.patch.fixtures[n].channels, self.mixing()) for n in names)
+            card.set_enabled(bool(names) and usable,
                              "Select fixtures" if not names else "Not in selection")
         if self.tab == "Attributes":
             self.attributes.refresh()
@@ -684,7 +705,7 @@ class FixtureControls(ttk.Frame):
         if self.cards["Pan"].enabled:
             calibrated = holder in getattr(app, "stage_calibrations", {})
             self.cards["Pan"].show("" if calibrated else "%")
-        self.show_color(tuple(_value_of(app, names, key)[0] for key in ("Red", "Green", "Blue")))
+        self.show_color(self.colour_now(names))
         for attribute in ("Beam", "Focus", "Zoom", "Prism", "Iris"):
             if self.cards[attribute].enabled:
                 self.cards[attribute].update_from(*_value_of(app, names, attribute))

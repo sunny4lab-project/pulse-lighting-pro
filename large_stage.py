@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 import fixture_pixels
 import stage3d
+import color_mix
 from virtual_beams import DEFAULT_CALIBRATION
 
 try:
@@ -206,14 +207,16 @@ class LargeStage:
                 return table[:, kind.cells[part]] if part in kind.cells else 0
             return table[:, kind.at[part]] if part in kind.at else 0
         coloured = any(c in (kind.cells if cells is not None else kind.at) for c in ("Red", "Green", "Blue", "White", "Amber", "UV"))
-        named = [key for key in kind.at if key[:8] == "Emitter "] if cells is None else []
+        named = [key for key in kind.at if key[:8] == "Emitter " or key == "Lime"] if cells is None else ["Lime"] if "Lime" in kind.cells else []
         shape = (len(table), len(kind.bars), 3) if cells is not None else (len(table), 3)
         if not coloured and not named:
             return np.ones(shape)
-        white, amber = get("White") + sum(table[:, kind.at[key]] for key in named), get("Amber")
+        white, amber = get("White"), get("Amber")
         violet = get("UV")
         rgb = np.empty(shape)
         rgb[..., 0], rgb[..., 1], rgb[..., 2] = get("Red") + white + amber + violet / 3, get("Green") + white + amber * .6, get("Blue") + white + violet
+        for key in named:
+            rgb += np.asarray(get(key))[..., None] * np.array(color_mix.tint(key) or color_mix.WHITE)
         return np.minimum(rgb / 255, 1)
 
     def scene(self, elapsed, strobe):

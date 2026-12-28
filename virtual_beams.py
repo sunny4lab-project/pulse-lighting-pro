@@ -2,6 +2,7 @@
 import math
 
 from functools import lru_cache
+import color_mix
 from light_colour import LightColour
 
 DEFAULT_CALIBRATION = (-180.0, 180.0, -90.0, 90.0)
@@ -85,10 +86,13 @@ def beam_state(values, intensity, motion=None, shutter=None, *, view="Top", yaw=
     width*=1+.6*frost
     brightness=max(0,min(255,intensity))/255
     if shutter=="closed" or projection < 1e-6:brightness=0
-    default=0 if any(channel in values for channel in ("Red","Green","Blue","White")) else 255
+    # Lamps beside red, green, blue and white. A light without them is drawn exactly as before.
+    others=[(value/255,color_mix.tint(channel) or color_mix.WHITE) for channel,value in values.items() if channel[:8]=="Emitter " or channel in ("Amber","Lime")]
+    violet=norm("UV",0)
+    default=0 if others or "UV" in values or any(channel in values for channel in ("Red","Green","Blue","White")) else 255
     rgb=[norm(channel,default) for channel in ("Red","Green","Blue")]
     white=norm("White",0)
-    rgb=[min(1,c+white) for c in rgb]
+    rgb=[min(1,c+white+share*violet+sum(value*tint[i] for value,tint in others)) for i,(c,share) in enumerate(zip(rgb,(1/3,0,1)))]
     wheel = mapped_value(optics, "ColorWheel", values)
     if wheel is not None:
         rgb = [component * filter_level / 255 for component, filter_level in zip(rgb, wheel)]

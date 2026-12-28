@@ -5,6 +5,7 @@ import fluid_text
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import json
 import colorsys
+import memory_watch
 import math
 from collections import deque
 from pathlib import Path
@@ -209,6 +210,7 @@ class EnterpriseConsole(FullStudio):
         design_system.SYSTEM.listeners.append(redraw_stage)
         self.stage_renderer=tk.StringVar(value="Auto")
         self.stage_detail=tk.StringVar(value=load_preferences().get("stage_detail","Automatic"))
+        self.color_mixing=tk.StringVar(value=load_preferences().get("color_mixing","Automatic"))
         self.large_stages=weakref.WeakKeyDictionary()     # canvas -> large_stage.LargeStage, for more than 64 lights
         self.stage_box_start=None
         self.stage_screen_image=None
@@ -385,6 +387,7 @@ class EnterpriseConsole(FullStudio):
         self.build_show_manager(shows)
         self.autosave_due=0
         self.session_due=0
+        self.memory_watch=memory_watch.Watch()
         self.r.after(800,self.offer_unsaved_session)
         self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
         self.r.after(1000,self.autosave_tick)
@@ -476,7 +479,7 @@ class EnterpriseConsole(FullStudio):
         try:
             quality=getattr(getattr(self,"reference_dashboard",None),"quality",
                             self.operator_preferences["stage_quality"])
-            values={**self.operator_preferences,"stage_quality":quality,"stage_detail":self.stage_detail.get(),"autosave_seconds":self.autosave_seconds.get(),
+            values={**self.operator_preferences,"stage_quality":quality,"stage_detail":self.stage_detail.get(),"color_mixing":self.color_mixing.get(),"autosave_seconds":self.autosave_seconds.get(),
                     "autosave_versions":self.autosave_versions.get(),"audio_device":self.audio_device.get()}
             if self.r.state()=="normal" and not self.r.attributes("-fullscreen"):
                 values["window"]=(self.r.winfo_width(),self.r.winfo_height(),self.r.winfo_x(),self.r.winfo_y())
@@ -765,6 +768,30 @@ class EnterpriseConsole(FullStudio):
                 set_position(self.patch,names,axis,values[axis],self.movement_limits)
         set_attributes(self.patch,names,{key:value for key,value in values.items() if key not in ("Pan","Tilt")})
         cue_playback.mark_overrides(self,names,values)
+        self.history.record(before,self.programmer_state())
+        self.refresh_table()
+    def program_colour(self,rgb,names=None):
+        """A colour, (r, g, b) 0-255, on the chosen lights: each makes it with the lamps it has (color_mix). One undo step."""
+        import color_mix
+        names=self.programmer_targets() if names is None else tuple(names)
+        mode=self.color_mixing.get()
+        levels=self.patch.levels
+        rows={name:color_mix.mix(levels[name],rgb,mode) for name in names if color_mix.mixes(levels[name],mode)}
+        plain=dict(zip(("Red","Green","Blue"),rgb))
+        if not rows:
+            self.program_attributes(plain,names)
+            return
+        rows.update({name:{key:value for key,value in plain.items() if key in levels[name]} for name in names if name not in rows})
+        rows={name:row for name,row in rows.items() if row}
+        if not rows or not self.command_allowed("play"):
+            return
+        before=self.programmer_state()
+        import cue_playback
+        self.dynamic_playback=None
+        cue_playback.edit_begins(self)
+        for name,row in rows.items():
+            set_attributes(self.patch,[name],row)
+            cue_playback.mark_overrides(self,[name],row)
         self.history.record(before,self.programmer_state())
         self.refresh_table()
     def program_fixture_positions(self,values):
@@ -1241,6 +1268,7 @@ class EnterpriseConsole(FullStudio):
             pass
         try:
             now=time.monotonic()
+            memory_watch.tick(self,now)
             interval,retain=self.autosave_seconds.get(),self.autosave_versions.get()
             if not (interval==0 or 15<=interval<=3600) or not 1<=retain<=20:
                 self.recovery_status.configure(text="Use 0 or 15–3600 seconds and 1–20 retained versions.")

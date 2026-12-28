@@ -87,6 +87,21 @@ Without numpy, or below 256 lights, the old way is used. The church's 8 lights a
   the cue. A GO in the middle starts from the mixture of that moment. The same look in the next cue runs on. "Run on the lights" and Stop act at once.
 - Other consoles are found by listening. An announcement does not say a priority, so the first universes of each console are joined for 1.5 s and read there.
 
+## Colours with more than three lamps (`color_mix`)
+A colour that is picked is made with every lamp the light has: the lamp that can make the largest part goes first, red, green and blue make the rest. White lights
+with a warm and a cool lamp follow the picker from cool to warm. Settings, "Color picker uses": *Automatic* leaves lights with red, green, blue and plain white
+as they always were (their white is a knob of its own), *All lamps* mixes there too, *Red, green and blue only* is the old way everywhere.
+- Not mixed, only by hand: UV, lamps whose name does not tell a colour, and cyan, magenta, yellow (lamps in one light, filters in another).
+- The look of each kind of lamp is a usual value, not measured at a light. The stage views use the same values.
+- Colour palettes keep every lamp. In the show file the additional ones stand under `palette_lamps`, because an older Pulse refuses a show whose palettes hold
+  channels it does not know; it reads past the new part.
+- Colour effects and the pixel map still set red, green and blue (the map plain white too): other lamps that are on shine through them.
+
+## Memory (`memory_watch`)
+Every 5 s: on macOS the system's own word for how tight memory is, elsewhere what a program could still get. After two looks in a row the header says so, and the
+show is saved soon. When it is nearly full, undo steps beyond the last 10 go. Output is never touched. An undo step shares every light that did not change with
+the step before it.
+
 ## Files
 | File | What for |
 |---|---|

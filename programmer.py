@@ -2,6 +2,8 @@
 from collections import deque
 from copy import deepcopy
 
+import fixture_pixels
+
 PALETTE_ATTRIBUTES = {
     "Color": {"Red", "Green", "Blue", "White", "ColorWheel"},
     "Position": {"Pan", "PanFine", "Tilt", "TiltFine"},
@@ -9,6 +11,36 @@ PALETTE_ATTRIBUTES = {
     "Intensity": {"Dimmer", "DimmerFine"},
     "Gobo": {"Gobo", "GoboRotation"},
 }
+
+
+def in_palette(kind, key):
+    """Does a palette of this kind keep this channel? Colour keeps every lamp colour a profile names, amber and UV as well."""
+    return key in PALETTE_ATTRIBUTES[kind] or kind == "Color" and fixture_pixels.is_colour(key)
+
+
+def split_palettes(palettes):
+    """(as every version of Pulse can read them, the other lamps). An older Pulse refuses a whole show for a palette with a channel it
+    does not know, so those stand apart in the show file, where it reads past them."""
+    plain, lamps = {}, {}
+    for kind, bank in palettes.items():
+        plain[kind] = {title: {name: {k: v for k, v in row.items() if k in PALETTE_ATTRIBUTES[kind]} for name, row in rows.items()} for title, rows in bank.items()}
+        for title, rows in bank.items():
+            extra = {name: found for name, row in rows.items() if (found := {k: v for k, v in row.items() if k not in PALETTE_ATTRIBUTES[kind]})}
+            if extra:
+                lamps[title] = extra                              # only colour palettes have any
+    return plain, lamps
+
+
+def join_palettes(palettes, lamps):
+    """The way back. What does not fit any more is left out; it must never stop a show from opening."""
+    bank = palettes.get("Color", {})
+    for title, rows in lamps.items() if isinstance(lamps, dict) else ():
+        if title not in bank or not isinstance(rows, dict):
+            continue
+        for name, row in rows.items():
+            if name in bank[title] and isinstance(row, dict):
+                bank[title][name].update({k: v for k, v in row.items() if in_palette("Color", k) and type(v) is int and 0 <= v <= 255})
+    return palettes
 
 
 def apply_attributes(patch, values, targets=None):
@@ -20,8 +52,7 @@ def apply_attributes(patch, values, targets=None):
 
 
 def capture_palette(kind, patch, names):
-    attributes = PALETTE_ATTRIBUTES[kind]
-    return {name: {key: value for key, value in patch.levels[name].items() if key in attributes}
+    return {name: {key: value for key, value in patch.levels[name].items() if in_palette(kind, key)}
             for name in names if name in patch.levels}
 
 
@@ -35,7 +66,7 @@ def validate_palettes(palettes):
             if not 1 <= len(title) <= 80 or not isinstance(fixtures, dict):
                 raise ValueError("Invalid palette name or fixture list")
             for attributes in fixtures.values():
-                if (not isinstance(attributes, dict) or set(attributes) - PALETTE_ATTRIBUTES[kind]
+                if (not isinstance(attributes, dict) or any(not in_palette(kind, key) for key in attributes)
                         or any(type(value) is not int or not 0 <= value <= 255 for value in attributes.values())):
                     raise ValueError("Invalid palette attributes")
     return palettes
@@ -140,19 +171,29 @@ class ProgrammerHistory:
         self.undo_stack = deque(maxlen=100)
         self.redo_stack = deque(maxlen=100)
 
+    def _kept(self, state):
+        """The state as it is kept. A light that is as it was one step ago is that same table, not a copy: with thousands of lights
+        a step costs what was changed. Nobody writes into a kept state (restore copies the values out)."""
+        if not (isinstance(state, tuple) and state and isinstance(state[0], dict)):
+            return deepcopy(state)
+        last = self.undo_stack[-1] if self.undo_stack else None
+        last = last[0] if isinstance(last, tuple) and last and isinstance(last[0], dict) else {}
+        levels = {name: old if (old := last.get(name)) == row and old is not None else dict(row) if type(row) is dict else deepcopy(row) for name, row in state[0].items()}
+        return levels, *deepcopy(state[1:])
+
     def record(self, before, after):
         if before != after:
-            self.undo_stack.append(deepcopy(before))
+            self.undo_stack.append(self._kept(before))
             self.redo_stack.clear()
 
     def undo(self, current):
         if self.undo_stack:
-            self.redo_stack.append(deepcopy(current))
+            self.redo_stack.append(self._kept(current))
             return self.undo_stack.pop()
         return None
 
     def redo(self, current):
         if self.redo_stack:
-            self.undo_stack.append(deepcopy(current))
+            self.undo_stack.append(self._kept(current))
             return self.redo_stack.pop()
         return None

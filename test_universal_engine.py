@@ -627,7 +627,7 @@ class EngineTests(unittest.TestCase):
         head, _, body = so.picture(places, colours, 900, 500, 2, [3]).partition(b"255\n")
         image = np.frombuffer(body, np.uint8).reshape(500, 900, 3)
         self.assertTrue((image == (255, *so.DARK[1:])).all(2).any() and (image == 255).all(2).any())
-        self.assertEqual(so.colour_of({"Red": 0, "Emitter Warm white": 90}), (90, 90, 90))
+        self.assertEqual(so.colour_of({"Red": 0, "Emitter Warm white": 90}), (90, 70, 47))        # warm since color_mix; it was drawn as plain white
         window = so.open_overview(app)
         self.addCleanup(lambda: window.window.destroy())
         end = time.monotonic() + 4

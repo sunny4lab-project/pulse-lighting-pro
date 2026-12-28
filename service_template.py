@@ -149,9 +149,14 @@ def look_values(look, levels):
     if look["intensity"] is not None and "Dimmer" in levels:
         values["Dimmer"] = round(look["intensity"] * 255 / 100)
     if look["colour"] is not None and {"Red", "Green", "Blue"} <= set(levels):
-        values.update(rgbw(look["colour"], "White" in levels))
-    elif look["intensity"] is not None and not {"Red", "Green", "Blue"} & set(levels):
-        values.update({lamp: 255 for lamp in ("White", "Amber") if lamp in levels})       # a white light: open, its dimmer sets how bright
+        import color_mix
+        values.update(color_mix.mix(levels, tuple(int(look["colour"][i:i + 2], 16) for i in (1, 3, 5))))     # rgbw() for a light with plain white
+    elif not {"Red", "Green", "Blue"} & set(levels):
+        import color_mix
+        if look["colour"] is not None:
+            values.update(color_mix.mix(levels, tuple(int(look["colour"][i:i + 2], 16) for i in (1, 3, 5))))         # from cool to warm, where it can
+        if look["intensity"] is not None and not color_mix.lamps(levels).keys() & {color_mix.tint(key) for key in values}:
+            values.update({lamp: 255 for names in color_mix.lamps(levels).values() for lamp in names})               # a white light: open, its dimmer sets how bright
     return values
 
 

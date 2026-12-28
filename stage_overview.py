@@ -7,6 +7,8 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+from color_mix import WHITE, tint
+
 BACK = (10, 17, 26)
 DARK = (44, 58, 74)
 PAUSE_MS, SHARE = 120, 4                                    # between pictures: at least this, and four times what one took
@@ -15,11 +17,13 @@ PAUSE_MS, SHARE = 120, 4                                    # between pictures: 
 def colour_of(values):
     """The light of these values, 0-255: white and named emitters light all three, amber and UV as they look. Lamps without colours: warm white."""
     get = values.get
-    emitters = [v for k, v in values.items() if k[:8] == "Emitter "]
-    if not emitters and not any(k in values for k in ("Red", "Green", "Blue", "White", "Amber", "UV")):
+    named = [(v, tint(k) or WHITE) for k, v in values.items() if k[:8] == "Emitter " or k == "Lime"]
+    if not named and not any(k in values for k in ("Red", "Green", "Blue", "White", "Amber", "UV")):
         return 255, 242, 224
-    white, amber, violet = get("White", 0) + sum(emitters), get("Amber", 0), get("UV", 0)
-    return (min(255, get("Red", 0) + white + amber + violet // 3), min(255, get("Green", 0) + white + round(amber * .6)), min(255, get("Blue", 0) + white + violet))
+    white, amber, violet = get("White", 0), get("Amber", 0), get("UV", 0)
+    extra = [sum(v * colour[i] for v, colour in named) for i in range(3)]
+    return (min(255, round(get("Red", 0) + white + amber + violet // 3 + extra[0])), min(255, round(get("Green", 0) + white + round(amber * .6) + extra[1])),
+            min(255, round(get("Blue", 0) + white + violet + extra[2])))
 
 
 def dots(app):
