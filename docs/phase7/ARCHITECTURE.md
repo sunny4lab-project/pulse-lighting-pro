@@ -97,6 +97,14 @@ as they always were (their white is a knob of its own), *All lamps* mixes there 
   channels it does not know; it reads past the new part.
 - Colour effects and the pixel map still set red, green and blue (the map plain white too): other lamps that are on shine through them.
 
+## Videos on the pixel map (`pixel_video`)
+A video is prepared once by a helper program (low priority, a process of its own): 25 pictures a second of 96 x 54 dots in one file under "videos" in the settings
+folder, about 23 MB for a minute. Playing reads that file only. macOS reads MOV, MP4 and M4V with its own AVFoundation; Pillow reads GIF, WebP and APNG everywhere;
+other kinds, and MOV or MP4 on Windows and Linux, need `ffmpeg` on the computer, and Pulse says so. At most 10 minutes, no sound, it begins again at the end.
+- The show keeps where the video is, not the video. On another computer it is prepared again when Pixel mapping is opened, if the original is there.
+- An older Pulse leaves out such a look and opens the rest of the show.
+- Prepared copies are never deleted by Pulse. Live camera or screen sources are not built.
+
 ## Memory (`memory_watch`)
 Every 5 s: on macOS the system's own word for how tight memory is, elsewhere what a program could still get. After two looks in a row the header says so, and the
 show is saved soon. When it is nearly full, undo steps beyond the last 10 go. Output is never touched. An undo step shares every light that did not change with

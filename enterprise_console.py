@@ -1893,7 +1893,11 @@ class EnterpriseConsole(FullStudio):
             self.next_readout=started+.25
         engine_busy=bool(self.transition or getattr(self,"dynamic_playback",None))
         period=self.preview_period(visible,dashboard_visible,engine_busy,cap)
-        delay=max(1,round(period-1000*(time.perf_counter()-started)))
+        now=time.perf_counter()
+        delay=max(1,round(period-1000*(now-started)))
+        if visible and self.stage_idle_frames<3 and self.next_stage_frame>now:
+            # The next picture is due between two ticks: come back then, not a whole tick later. That cost a large rig every second picture.
+            delay=min(delay,max(1,math.ceil(1000*(self.next_stage_frame-now))))
         self.r.after(delay,self.preview_tick)
     ADAPTIVE_FPS=15
     IDLE_CHECK_MS=200

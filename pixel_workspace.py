@@ -40,10 +40,15 @@ class PixelMapping:
                      [(960, ((0, 0, 1), (0, 1, 1), (0, 2, 1), (1, 0, 3)), (232, 0, 228), (0,)), (0, ((1, 0, 1), (0, 0, 2), (1, 1, 1), (2, 0, 2)), (0, 0), (0,))])
 
         self.effects = {}
-        for name in pixel_looks.EFFECTS:
-            words = f"{name}…" if name in (pixel_engine.PICTURE, pixel_engine.VIDEO) else name
-            key = self.effects[name] = ttk.Button(what, text=words, style="Compact.TButton", command=lambda n=name: self.show_effect(n))
+        for name in pixel_looks.PATTERNS:
+            key = self.effects[name] = ttk.Button(what, text=name, style="Compact.TButton", command=lambda n=name: self.show_effect(n))
             key.pack(fill="x", pady=(0, 6))
+        files = ttk.Frame(what)                              # one line for both, so the page keeps the height of the approved design
+        files.pack(fill="x", pady=(0, 6))
+        for column, name in enumerate((pixel_engine.PICTURE, pixel_engine.VIDEO)):
+            files.columnconfigure(column, weight=1, uniform="file")
+            key = self.effects[name] = ttk.Button(files, text=f"{name}…", width=0, style="Compact.TButton", command=lambda n=name: self.show_effect(n))
+            key.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else 6, 0))
         ttk.Label(what, text="Lights", style="Fact.TLabel").pack(anchor="w", pady=(6, 4))
         self.lights = Choices(what, ("Whole rig", "Selected", "Group…"), "Whole rig", self.choose_lights)
         room_for(ttk.Label(what, style="Muted.TLabel", text="White is taken out of red, green and blue where a light has a white lamp."), what).pack(fill="x")

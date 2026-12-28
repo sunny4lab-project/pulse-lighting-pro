@@ -101,10 +101,13 @@ The hour-long runs were **not** repeated with this code; they stand for `fa0f2fe
 | A warning in the header when the computer runs short of memory; the show is saved soon | `test_memory_watch.py` |
 | An undo step of 16,384 lights: 3 ms instead of 119, and 15 MB for 20 steps instead of 145 | measured on this Mac |
 | Raspberry Pi and ARM64: research | `ARM64_RESEARCH.md` |
+| Videos on the pixel map | `test_pixel_video.py`; a 4K video of 90 s at 240 pictures a second: 108 s to prepare, 77 MB of memory. With 34 lights, a video running and another being prepared: 25.0 frames a second, longest gap 40.6 ms, 0 late (30 s, simulated) |
+| 3D stage with 16,384 lights while the camera turns: 12.3 pictures a second (before 6.6), 0 late, longest gap 45.8 ms. 1,024 lights: 14.9, the limit is 15 | measured on this Mac, 10 s each |
+| The five approved Figma screens compared again with the program, frame by frame (90:1209, 1483, 1757, 2031, 2305) at 1536 x 1024 | Same cards, order, controls and words. Differences: those listed below under "on purpose", "Video…" beside "Picture…", and "3D room" on the stage |
 | Pixel looks fade with their cues | `test_large_rig_pages.py`, `test_vector_look.py` (the same bytes one by one and all at once) |
 | **Fault found in Trial 7 and Trial 8:** "Gradient" with a size below 100 % gave values outside 0 to 255. With fewer than 256 lights output stopped with an error, with more a colour jumped to full. The Sunday version has no size setting and is not affected | `test_no_pattern_of_any_size_leaves_what_a_channel_can_hold` |
 
-All 108 test files, each by itself: 997 tests, 0 failed, 6 skipped. In the full run one old test still expected warm white to be drawn as plain white; it was changed on purpose and passes.
+All 109 test files, each by itself: 1,004 tests, 0 failed, 6 skipped. The church show, all workspaces and the small-screen check pass (simulated). No installer was made from this code yet.
 
 ## Left to do
 | What | Why it is open |
@@ -115,7 +118,9 @@ All 108 test files, each by itself: 997 tests, 0 failed, 6 skipped. In the full 
 | Second port of a DMX USB Pro Mk2 | Needs the interface |
 | A lost line that never was used before | Output still refuses to start until it was plugged in once |
 | Light on surfaces in 3D | From 64 lamps at most; all others are drawn with their own beam and colour |
-| Pixel maps with named colours; video | Not built |
+| Pixel maps with named colours | Not built |
+| Video from a camera or another program | Not built; files only |
+| MOV and MP4 on Windows and Linux | Only when the computer has ffmpeg. That way is written but was not tried: this Mac has no ffmpeg |
 | Hour-long runs with the new pages | Only short runs so far |
 | Memory of the whole computer running out | Pulse warns now (`memory_watch.py`). Tried with pretended readings, not by filling a computer |
 | Colour effects and pixel maps on lights with more lamps | They set red, green, blue (the map plain white too); warm white or amber that is on shines through. Changing it would change scenes of existing shows |

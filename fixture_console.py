@@ -844,11 +844,18 @@ def build_fixture_console(page, app, open_patch):
         needles = query.get().casefold().split()
         ids = known["ids"]
         layers = getattr(app, "stage_layers", {})
-        records = [(ids[name], name, model_of(name), f.universe, f"{f.address:03}", f.footprint, f.group,
-                    statuses.get(name, "Patched"))
-                   for name, f in all_fixtures.items()
-                   if (groups.get() == "All" or inside(f.group, groups.get())) and kind.get() in ("All", types[name])
-                   and (not needles or found(needles, name, f, layers.get(name, MAIN_STAGE)))]
+        # This runs four times a second. With thousands of lights the list is only made again when something in it can be different.
+        group, wanted = groups.get(), kind.get()
+        rdm = getattr(app.patch, "rdm_fixtures", {})
+        same = known.get("records")
+        if same is None or same[0] is not statuses or same[1] is not ids or same[2:] != (group, wanted, needles, layers, rdm, list(all_fixtures), known["rows"]):
+            known["rows"] = [
+                (ids[name], name, model_of(name), f.universe, f"{f.address:03}", f.footprint, f.group, statuses.get(name, "Patched"))
+                for name, f in all_fixtures.items()
+                if (group == "All" or inside(f.group, group)) and wanted in ("All", types[name])
+                and (not needles or found(needles, name, f, layers.get(name, MAIN_STAGE)))]
+            known["records"] = statuses, ids, group, wanted, needles, dict(layers), dict(rdm), list(all_fixtures), known["rows"]
+        records = known["rows"]
         paging["records"] = records
         size = max(1, paging["size"])
         pages = max(1, -(-len(records) // size))

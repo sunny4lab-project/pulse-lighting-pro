@@ -378,7 +378,8 @@ class LargeStage:
         session = getattr(app, "installation_session", None)
         still = None
         if session is not None:                                          # the same frames as last time: nothing to draw
-            still = b"".join(session.last_written_frames.get(u, b"") for u in self.universes) if not strobe else None
+            sent = session.last_written_frames
+            still = b"".join(sent.get(u, b"") for u in self.universes) if not strobe else None
         elif not (app.effects.animating or strobe or app.transition or getattr(app, "pixel_layer", None) is not None or app.preview_effect_name):
             still = tuple(map(tuple, map(dict.values, app.patch.levels.values()))), app.master.get(), tuple(app.group_masters.items()), tuple(app.faders.items()), \
                 frozenset(app.flashes), str(app.director_look), app.auto_mode.get(), app.director_override.get(), app.director_group.get(), frozenset(getattr(app, "highlight", ()) or ())
