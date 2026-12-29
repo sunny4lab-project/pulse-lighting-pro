@@ -1812,15 +1812,16 @@ class EnterpriseConsole(FullStudio):
         design=ttk.Button(toolbar,text="Stage design…",style="Compact.TButton",width=0,
                           command=lambda:self.select_workspace("Stage Design","Visualizer"))
         design.pack(side="right")
-        ttk.Button(toolbar,text="3D room",style="Compact.TButton",width=0,command=self.open_room).pack(side="right",padx=(0,6))
+        room=ttk.Button(toolbar,text="3D room",style="Compact.TButton",width=0,command=self.open_room)
+        room.pack(side="right",padx=(0,6))
         self.stage_words=ttk.Label(camera_bar,style="Accent.TLabel")     # what the picture of a large rig shows (Visualizer only)
         caption=ttk.Label(camera_bar,style="Muted.TLabel")
         caption.pack(side="left",padx=8)
         # The Visualizer page (Figma 86:2165) puts these in one row: visualizer_panels.arrange_toolbar
         self.stage_toolbar_parts={"toolbar":toolbar,"grid":grid,"fit":fit,"zoom_out":zoom_out,
-                                  "zoom_in":zoom_in,"zoom_label":self.stage_zoom_label,"design":design}
+                                  "zoom_in":zoom_in,"zoom_label":self.stage_zoom_label,"design":design,"room":room}
         # a narrow stage pane (Programmer at 1366 px) keeps every control with shorter captions
-        fluid_text.short_texts(toolbar,{fit:"Fit",design:"Design…"},{buttons["3D"]:"3D"})
+        fluid_text.short_texts(toolbar,{fit:"Fit",design:"Design…"},{buttons["3D"]:"3D"},{room:"Room"})
         captions={"3D":"Perspective camera · drag to orbit · Shift-drag to pan · scroll to zoom",
                   "Top":"Top plan · drag fixtures to position · Shift-drag to pan",
                   "Front":"Front elevation · height from fixture mounting"}
@@ -2603,7 +2604,7 @@ if __name__=="__main__":
         import font_assets
         if getattr(sys, "frozen", False) and font_assets.register_fonts() != len(font_assets.FILES):
             app.quit()
-            raise RuntimeError("Bundled Inter font did not register")
+            raise RuntimeError("A bundled font (Inter or IBM Plex) did not register")
         if getattr(sys,"frozen",False):
             import serial
             from websockets.asyncio.server import serve

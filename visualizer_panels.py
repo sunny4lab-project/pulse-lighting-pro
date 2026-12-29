@@ -179,7 +179,7 @@ class VisualizerPanels:
                             for name in ("Automatic", "Low", "Medium", "High")}
         app.stage_detail.trace_add("write", lambda *_: self.show_detail())
         self.show_detail()
-        self.view_zoom = [ttk.Button(app.stage_toolbar_parts["toolbar"], text=text, width=2, style="Compact.TButton",
+        self.view_zoom = [ttk.Button(app.stage_toolbar_parts["toolbar"], text=text, width=0, style="Compact.TButton",
                                      command=lambda f=factor: app.zoom_stage(f))
                           for text, factor in (("−", 1 / 1.25), ("+", 1.25))]
 
@@ -189,7 +189,7 @@ class VisualizerPanels:
             ("Fit stage", app.fit_stage), ("Zoom in", lambda: app.zoom_stage(1.25)),
             ("Zoom out", lambda: app.zoom_stage(1 / 1.25)), None,
             ("Hide grid" if app.stage_grid.get() else "Show grid", lambda: app.stage_grid.set(not app.stage_grid.get())),
-            ("Stage design…", lambda: app.select_workspace("Stage Design", "Visualizer"))], style="Compact.TButton")
+            ("Stage design…", lambda: app.select_workspace("Stage Design", "Visualizer")), ("3D room…", app.open_room)], style="Compact.TButton")
         self.more.configure(width=0)
 
         self.saved = ui_kit.Panel(page, text="Camera views")
@@ -206,13 +206,14 @@ class VisualizerPanels:
         self.cards = ttk.Frame(self.saved)
         self.cards.pack(fill="x", pady=(4, 0))
         self.camera_bar = camera_bar
-        self.tiny = 0
+        self.tiny, self.tight = 0, False
         self.arrange_toolbar(False)
 
         def fit_toolbar(width):
             tiny = 2 if width < 700 else 1 if width < 1240 else 0
-            if tiny != self.tiny:
-                self.tiny = tiny
+            tight = width < 1400                             # the Programmer's pane is narrower than the Visualizer's
+            if (tiny, tight) != (self.tiny, self.tight):
+                self.tiny, self.tight = tiny, tight
                 self.arrange_toolbar(self.visible)
         responsive.on_room(self.tools, fit_toolbar)
         self.menu = tk.Menu(self.saved, tearoff=False)
@@ -248,12 +249,16 @@ class VisualizerPanels:
             parts[part].pack_forget()
         for widget in (self.detail_name, *self.detail_keys.values()):
             widget.pack_forget()
+        parts["room"].pack_forget()
+        few = self.tiny > 1 or not visualizer and (self.tiny or self.tight)
         if not visualizer:
             parts["design"].pack(side="right")
+        if not few:
+            parts["room"].pack(side="right", padx=(0, 6))
         for button in self.view_zoom:
             button.pack_forget()
         self.more.pack_forget()
-        if self.tiny and not visualizer:
+        if few:
             if self.tiny > 1:
                 parts["design"].pack_forget()
             else:

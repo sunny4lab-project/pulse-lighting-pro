@@ -4,6 +4,8 @@
 
 Opens the real console (simulated show, output disarmed, no hardware) in a fresh settings folder,
 visits Live, Setup and every Program workspace, and reports:
+  * no-room     - a key that its neighbours pushed out: it is not shown at all
+  * squeezed    - a key as narrow as its text, though it asks for more
   * truncated   - a button or label narrower or shorter than its own text
   * outside     - a control past the window edge that is not inside a scrolled area
   * h-overflow  - a page wider than the window (its right side needs sideways scrolling)
@@ -104,6 +106,10 @@ def child(size, scale, theme, out):
             stack.extend(wd.winfo_children())
             try:
                 if not wd.winfo_viewable():
+                    # Packed beside keys that took all the room: Tk then does not show it at all.
+                    if (isinstance(wd, (ttk.Button, ttk.Menubutton)) and wd.winfo_manager() == "pack" and wd.master.winfo_viewable()
+                            and text_of(wd).strip()):
+                        found.append(("no-room", f"{wd.winfo_class()} {str(wd)[-60:]} '{text_of(wd)[:40]}'", [0, 0, wd.winfo_reqwidth(), wd.winfo_reqheight()]))
                     continue
             except tk.TclError:
                 continue
@@ -123,6 +129,8 @@ def child(size, scale, theme, out):
                 need_w, need_h = text_need(wd)
                 if ww < need_w - 8 or wh < need_h - 6:
                     found.append(("truncated", name, [ww, wh, need_w, need_h]))
+                elif isinstance(wd, ttk.Button) and ww < need_w + 4 and ww < wd.winfo_reqwidth() - 6:
+                    found.append(("squeezed", name, [ww, wh, wd.winfo_reqwidth(), wd.winfo_reqheight()]))
             if canvas is not None:
                 # visible part of a scrolled item is fine, but a canvas that is itself cut by the window is not
                 pass
@@ -174,6 +182,8 @@ def child(size, scale, theme, out):
         else:
             app.nav_buttons[lab].invoke()
         pump(2.5)
+        if not root.winfo_viewable():
+            raise SystemExit("Not checked: the window was hidden or minimised while it was looked at")
         key = f"{kind}:{lab}"
         report["pages"][key] = {"problems": audit(), "essentials": check_essentials(),
                                 "workspace": app.current_workspace(), "mode": app.current_mode()}

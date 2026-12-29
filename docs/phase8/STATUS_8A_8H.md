@@ -10,7 +10,7 @@ real song, camera, other program or light was used, and no DMX was sent.
 | **8C** Show designer | Partly, from Phase 6 | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. Setlist to order of service | All eleven kinds of service part, choir and altar call among them; effects and cue times in a suggestion; a song as a reference; concerts and theatre |
 | **8D** Other programs | Partly | MIDI in, MIDI clock in, MTC in, LTC in, OSC in, learned signals, ProPresenter 7, OpenLP, FreeShow, Companion by OSC | MIDI out, keyboard triggers for any action, profiles that can be saved and shared, Pulse Studio. None tried with the real program |
 | **8E** Stage tracking | Not begun | | All of it. First step: pictures and proposals only, never movement |
-| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours and its keys as a look of its own in Settings, "Nocturne". The other looks stay | The typeface (IBM Plex Sans and Mono), the narrow rail and the new top and bottom bars, the 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
+| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, its keys and its typefaces as a look of its own in Settings, "Nocturne". The other looks stay | The narrow rail and the new top and bottom bars, the 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
 | **8G** Speed | Partly | Phase 7 capacity; an hour with music at 1,024 lights met every limit of the program but does not qualify (busy Mac) | The same table with music for 8 to 8,192 lights; 1, 3 and 8 hours; Windows, where hours at `f4f908b` failed |
 | **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, compatibility table, quick start, Codex's check |
 
@@ -56,8 +56,15 @@ All 114 test files, each by itself: 1,082 tests, 0 failed, 6 skipped. The worksp
 26 pages, 0 problems) pass. Five faults put in on purpose, in a copy, were each caught by the new tests. No endurance or speed run was made with the new parts.
 
 ## Nocturne, first step (29 December 2026)
-The colours and the five kinds of key of Figma `35:216`. Chosen under Settings, Theme; Midnight stays the look a new installation starts with. **Only colours: every page still has its old arrangement**
-and the Inter typeface. Two colours are not in the drawing: a dark violet behind a chosen row, and a lighter red for warnings that have to be read. The pictures of the 3D room keep their own colours.
+The colours and the five kinds of key of Figma `35:216`. Chosen under Settings, Theme; Midnight stays the look a new installation starts with. **Every page still has its old arrangement.** Two colours are not in the drawing: a dark violet behind a chosen row, and a lighter red for warnings that have to be read. The pictures of the 3D room keep their own colours.
 
 Found on the way: the look "Workbench" was never remembered from one start to the next, because the settings file had a list of looks of its own. Corrected; there is no second list any more.
 The small-screen check now stops when the look or text size it was asked for is not the one in use.
+
+**Typefaces (29 December, evening).** IBM Plex Sans and Mono, downloaded with the owner's approval from IBM's releases, unmodified, with their licence (`THIRD_PARTY_NOTICES.md`). Only Nocturne
+uses them; every other look keeps Inter. Mono is used for the status bar and the executor values so far. Tried on this Mac only, not on Windows or Linux, and in no installer yet.
+
+**A key that nobody could see.** On the Programmer page the "+" and, on narrower windows, the "−" or "More" of the stage preview had no room and were not shown, in every look, since "3D room" was added
+to that row. On narrower windows "3D room" is now in "More". The small-screen check did not notice, because it passed over what is not shown at all; it now reports keys without room and keys squeezed
+to their text. With that: Midnight at 1280 x 720, 1366 x 768, 1536 x 960 and 1920 x 1080; Nocturne at 1280 x 720 (100, 150 and 200 % text), 1366 x 768 and 1536 x 960: 26 pages each, 0 problems.
+This may be related to the clipped keys Codex saw on Windows, but those were other keys (the executors), so that finding stays open.

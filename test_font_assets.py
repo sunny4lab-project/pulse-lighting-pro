@@ -1,4 +1,4 @@
-"""The Figma typeface (Inter) ships with its licence and is registered for this process only."""
+"""The Figma typefaces (Inter, IBM Plex) ship with their licences and are registered for this process only."""
 import hashlib
 import os
 import sys
@@ -13,13 +13,29 @@ DIGESTS = {  # rsms/inter v4.1 release, extras/ttf
     "Inter-Bold.ttf": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f",
 }
 
+PLEX = {  # IBM/plex releases @ibm/plex-sans@1.3.6 and @ibm/plex-mono@2.5.0, fonts/complete/ttf
+    "IBMPlexMono-Medium.ttf": "98fbd727aae340b236955879dabed4d991aac9e8e90b3b2a67ce4a59221cc97c",
+    "IBMPlexMono-Regular.ttf": "7c6fbddca4b700be918f5f6183d9bd4464fa427fe435f0b480d77fe2bb8c5a43",
+    "IBMPlexSans-Bold.ttf": "22f59d358e8b9b9fb38ac6ee26a7ea7263ffa1c89a9056c101acff5add91f5d6",
+    "IBMPlexSans-Medium.ttf": "a494d5a69fa094f7071a9ffbc98e86c85337d1a29f3fc1ff7c2e1c46161ddf27",
+    "IBMPlexSans-Regular.ttf": "b47ebd72b5ce53b60f909033ff84d6fc12358cc147e2981f8c321ad3f36246b6",
+    "IBMPlexSans-SemiBold.ttf": "c51119b25f4a296da2b66edf3201b9aa1735091ed7efc1fca0313346f3851a4d",
+}
+
 
 class FontAssetTests(unittest.TestCase):
     def test_files_and_licence_are_bundled_unchanged(self):
         folder = font_assets.font_folder()
-        for name, digest in DIGESTS.items():
-            with open(os.path.join(folder, name), "rb") as source:
-                self.assertEqual(hashlib.sha256(source.read()).hexdigest(), digest, name)
+        plex = font_assets.font_folder("IBMPlex")
+        self.assertEqual({*DIGESTS, *PLEX}, set(font_assets.FILES))
+        for where, digests in ((folder, DIGESTS), (plex, PLEX)):
+            for name, digest in digests.items():
+                with open(os.path.join(where, name), "rb") as source:
+                    self.assertEqual(hashlib.sha256(source.read()).hexdigest(), digest, name)
+        with open(os.path.join(plex, "LICENSE.txt"), encoding="utf-8") as licence:
+            text = licence.read()
+        self.assertIn("SIL OPEN FONT LICENSE Version 1.1", text)
+        self.assertIn("IBM Corp.", text)
         with open(os.path.join(folder, "LICENSE.txt"), encoding="utf-8") as licence:
             text = licence.read()
         self.assertIn("SIL OPEN FONT LICENSE Version 1.1", text)
@@ -47,6 +63,14 @@ class FontAssetTests(unittest.TestCase):
         ds.install(root)
         self.assertEqual(root.tk.call("font", "actual", "Pulse.body", "-family"), "Inter")
         self.assertIn(root.tk.call("font", "actual", "Pulse.button", "-family"), ("Inter", "Inter SemiBold"))
+        # Nocturne has typefaces of its own, for figures too; every other look keeps Inter.
+        actual = lambda role: str(root.tk.call("font", "actual", f"Pulse.{role}", "-family"))
+        self.addCleanup(ds.SYSTEM.set_theme, ds.DEFAULT_THEME)
+        for theme in (*ds.THEMES, "Midnight"):
+            ds.SYSTEM.set_theme(theme)
+            for role in ds.TYPE:
+                wanted = "Inter" if theme != "Nocturne" else "IBM Plex Mono" if role.startswith("figure.") else "IBM Plex Sans"
+                self.assertTrue(actual(role).startswith(wanted), (theme, role, actual(role)))
 
 
 if __name__ == "__main__":

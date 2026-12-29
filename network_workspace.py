@@ -136,6 +136,8 @@ class NetworkRouting:
         pair.pack(fill="x", pady=(0, 9))
         pair.columnconfigure(0, weight=2, uniform="pair")
         pair.columnconfigure(1, weight=1, uniform="pair")
+        # Large text in a narrow pane: halves instead of two thirds and one, so that "Source priority" is whole.
+        pair.bind("<Configure>", lambda e: pair.columnconfigure(0, weight=1 if self.priority_box.box.winfo_reqwidth() + 10 > e.width / 3 else 2), add="+")
         field(pair, "Universes", self.universes, width=8).box.grid(row=0, column=0, sticky="ew")
         self.priority_box = field(pair, "Source priority", self.priority, width=5)
         self.priority_box.box.grid(row=0, column=1, sticky="ew", padx=(10, 0))

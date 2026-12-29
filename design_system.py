@@ -44,9 +44,18 @@ TYPE = {
     "metric": (24, "bold"),
     "page": (28, "bold"),
     "display": (28, "bold"),
+    # Figures and the words of the status bar: as the roles without "figure.", in a look with a typeface for figures in that one.
+    "figure.value": (17, "semibold"), "figure.label.bold": (14, "semibold"), "figure.secondary.bold": (13, "semibold"),
+    "figure.field": (14, "medium"),
 }
-# Inter's Medium and Semi Bold are families of their own to Tk, which only knows normal and bold.
-WEIGHT_FAMILY = {"medium": ("Inter Medium", "normal"), "semibold": ("Inter SemiBold", "bold")}
+# The Medium and Semi Bold are families of their own to Tk, which only knows normal and bold: (names it may go by, Tk weight).
+FACES = {
+    "Inter": {"medium": (("Inter Medium",), "normal"), "semibold": (("Inter SemiBold",), "bold")},
+    "IBM Plex Sans": {"medium": (("IBM Plex Sans Medm", "IBM Plex Sans Medium"), "normal"),
+                      "semibold": (("IBM Plex Sans SmBld", "IBM Plex Sans SemiBold"), "bold")},
+    # Every figure is Medium in the drawing; there is no Semi Bold and no Bold of it here.
+    "IBM Plex Mono": dict.fromkeys(("medium", "semibold", "bold"), (("IBM Plex Mono Medm", "IBM Plex Mono Medium"), "normal")),
+}
 
 # Font sizes the existing pages use (points) and the type role each becomes.
 LEGACY_SIZE_ROLE = {6: "secondary", 7: "secondary", 8: "secondary", 9: "secondary", 10: "body", 11: "label",
@@ -63,7 +72,8 @@ class Theme:
 
     def __init__(self, name, description, *, bg, panel, raised, control, border, muted, text,
                  accent, accent_text, accent_soft, accent_soft_text, good, warn, bad, bad_soft, blackout,
-                 light=False, primary=None, chosen=None, chosen_text=None, nav=None, solid_stop=False):
+                 light=False, primary=None, chosen=None, chosen_text=None, nav=None, solid_stop=False,
+                 family=None, figures=None, weights=None):
         self.name, self.description, self.light = name, description, light
         self.bg, self.panel, self.raised, self.control, self.border = bg, panel, raised, control, border
         self.muted, self.text = muted, text
@@ -73,6 +83,8 @@ class Theme:
         # Keys: the main one of a page, the chosen one of a row, the page one is on. As the accent unless a look says otherwise.
         self.primary, self.chosen, self.chosen_text = primary or accent, chosen or accent_soft, chosen_text or accent_soft_text
         self.nav, self.solid_stop = nav or accent_soft, solid_stop or light
+        self.weights = weights or {}                         # {role of the type scale: weight} where the look differs from TYPE
+        self.family, self.figures = family, figures          # typefaces of its own; else Inter for everything
         self.flat_keys = chosen is not None                  # chosen keys without an outline of their own
 
     def line(self):
@@ -131,7 +143,8 @@ THEMES = {
                       muted="#a8a3af", text="#f2eee9", accent="#c7b8fa", accent_text="#131117",
                       accent_soft="#383149", accent_soft_text="#ddd3fc", good="#a2d6bc", warn="#ffc18a",
                       bad="#f59aa3", bad_soft="#3f1c23", blackout="#b83240",
-                      primary="#f2eee9", chosen="#c7b8fa", chosen_text="#131117", nav="#29262e", solid_stop=True),
+                      primary="#f2eee9", chosen="#c7b8fa", chosen_text="#131117", nav="#29262e", solid_stop=True,
+                      family="IBM Plex Sans", figures="IBM Plex Mono", weights={"button": "medium"}),
     # Maximum contrast: black surfaces, white text and outlines, saturated status colours.
     "High Contrast": Theme("High Contrast", "Black and white",
                            bg="#000000", panel="#000000", raised="#101010", control="#141414", border="#ffffff",
@@ -360,7 +373,7 @@ class DesignSystem:
             existing = set(tk_app.splitlist(tk_app.call("font", "names")))
             for role, (size, weight) in TYPE.items():
                 name = f"Pulse.{role}"
-                family, weight = self._face(tk_app, weight)
+                family, weight = self._face(tk_app, weight, role)
                 options = ("-family", family, "-size", -self.px(size), "-weight", weight)
                 tk_app.call("font", "configure" if name in existing else "create", name, *options)
         except tk.TclError:
@@ -377,21 +390,28 @@ class DesignSystem:
         except tk.TclError:
             return "Helvetica"
 
-    def _face(self, tk_app, weight):
-        """(family, Tk weight): Inter's own Medium or Semi Bold when this system has it, else the nearest."""
-        base = self._family_for(tk_app)
-        if weight not in WEIGHT_FAMILY:
-            return base, weight
-        family, tk_weight = WEIGHT_FAMILY[weight]
+    def _has(self, tk_app, family):
+        """Does this system draw ``family``? macOS lists a newly registered font late, so the font itself is asked for."""
         known = self.__dict__.setdefault("_faces", {})
         if family not in known:
             try:
-                known[family] = str(tk_app.call("font", "actual", (family, 13), "-family")).startswith("Inter")
+                known[family] = str(tk_app.call("font", "actual", (family, 13), "-family")).startswith(family.split()[0])
             except tk.TclError:
                 known[family] = False
-        if base == "Inter" and known[family]:
-            return family, tk_weight
-        return base, "bold" if weight == "semibold" else "normal"
+        return known[family]
+
+    def _face(self, tk_app, weight, role="body"):
+        """(family, Tk weight): the typeface of the look when this system has it, in its own Medium or Semi Bold, else the nearest."""
+        weight = self.theme.weights.get(role, weight)
+        base = self._family_for(tk_app)
+        own = self.theme.figures if role.startswith("figure.") else self.theme.family
+        if own and self._has(tk_app, own):
+            base = own
+        names, tk_weight = FACES.get(base, {}).get(weight, ((), None))
+        for name in names:
+            if self._has(tk_app, name):
+                return name, tk_weight
+        return base, "normal" if weight == "medium" else "bold" if weight == "semibold" else weight
 
     def _configure_defaults(self, tk_app):
         for name, role in (("TkDefaultFont", "body"), ("TkTextFont", "body"), ("TkMenuFont", "body"),
@@ -435,7 +455,7 @@ class DesignSystem:
         for tk_app in list(self.interps):
             try:
                 for role, (size, weight) in TYPE.items():
-                    family, weight = self._face(tk_app, weight)
+                    family, weight = self._face(tk_app, weight, role)
                     tk_app.call("font", "configure", f"Pulse.{role}", "-family", family,
                                 "-size", -self.px(size), "-weight", weight)
             except tk.TclError:
@@ -629,8 +649,12 @@ class DesignSystem:
         began = time.perf_counter()
         self._beat(150)
         old = self.palette
+        faces = self.theme.family, self.theme.figures
         self.theme = THEMES[name]
         self.palette = Palette(self.theme)
+        other_faces = faces != (self.theme.family, self.theme.figures)
+        if other_faces:
+            self._resize_fonts()
         self._reapply_styles()
         try:
             import depth_theme
@@ -644,6 +668,11 @@ class DesignSystem:
                 listener("theme")
             except tk.TclError:
                 pass
+            if other_faces:                                  # words have another width: what is measured by them is measured again
+                try:
+                    listener("scale")
+                except tk.TclError:
+                    pass
         self._settle()
         return (time.perf_counter() - began) * 1000
 

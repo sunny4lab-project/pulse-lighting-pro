@@ -102,6 +102,7 @@ def configure_console_styles(root):
     # Navigation shell (Figma control bar, mode switch, sidebar). Colours are Midnight values; the
     # design system maps them to the selected theme. Fonts are type-scale roles.
     import design_system as ds
+    style.configure("ExecutorValue.TLabel", font=str(ds.font("figure.value")))
     style.configure("Bar.TFrame", background="#0d1823")
     style.configure("Modes.TFrame", background="#0a1119")
     style.configure("Sidebar.TFrame", background="#0d1823")
@@ -165,11 +166,11 @@ def configure_console_styles(root):
     # Page surface, footer (engine status) and the Live rehearsal note.
     style.configure("Page.TFrame", background=BACKGROUND)
     style.configure("Footer.TFrame", background="#0d1823")
-    style.configure("Footer.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("label.bold")))
-    style.configure("FooterMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("field")))
+    style.configure("Footer.TLabel", background="#0d1823", foreground=TEXT, font=str(ds.font("figure.label.bold")))
+    style.configure("FooterMuted.TLabel", background="#0d1823", foreground=SUBTLE, font=str(ds.font("figure.field")))
     for tone, colour in {"Live": "#5de1a0", "Armed": "#e9ba73", "Fault": "#ff8a9a", "Off": "#e9ba73"}.items():
         style.configure(f"Footer.{tone}.TLabel", background="#0d1823", foreground=colour,
-                        font=str(ds.font("secondary.bold")))
+                        font=str(ds.font("figure.secondary.bold")))
     style.configure("Rehearsal.TLabel", background=BACKGROUND, foreground="#e9ba73", font=str(ds.font("label.bold")))
     style.configure("Live.Rehearsal.TLabel", background=BACKGROUND, foreground="#5de1a0",
                     font=str(ds.font("label.bold")))

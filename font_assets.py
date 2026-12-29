@@ -1,8 +1,8 @@
-"""The interface typeface of the Figma frames (Inter: Regular, Medium, Semi Bold, Bold), bundled.
+"""The interface typefaces of the Figma frames, bundled: Inter, and IBM Plex Sans and Mono for the Nocturne look.
 
 Figma 80:1358, 80:1036 and 80:1485 set every text in Inter. The font files ship in ``fonts/Inter``
 with their licence (SIL Open Font License 1.1, ``fonts/Inter/LICENSE.txt``), and are registered for
-this process only, so the console renders the same type on Windows, macOS and Linux without
+this process only (``fonts/IBMPlex`` in the same way, with the same licence), so the console renders the same type on Windows, macOS and Linux without
 installing anything system-wide:
 
 - Windows: ``AddFontResourceExW(..., FR_PRIVATE)`` (private to the process).
@@ -18,18 +18,20 @@ import os
 import sys
 
 FAMILY = "Inter"
-FILES = ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf")
+FILES = ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf",
+         "IBMPlexSans-Regular.ttf", "IBMPlexSans-Medium.ttf", "IBMPlexSans-SemiBold.ttf", "IBMPlexSans-Bold.ttf",
+         "IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf")
 _registered = None
 
 
-def font_folder():
+def font_folder(family="Inter"):
     base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base, "fonts", "Inter")
+    return os.path.join(base, "fonts", family)
 
 
 def font_paths():
-    folder = font_folder()
-    return [os.path.join(folder, name) for name in FILES if os.path.isfile(os.path.join(folder, name))]
+    paths = [os.path.join(font_folder("Inter" if name.startswith("Inter") else "IBMPlex"), name) for name in FILES]
+    return [path for path in paths if os.path.isfile(path)]
 
 
 def _windows(paths):
