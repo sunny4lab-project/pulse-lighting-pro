@@ -98,13 +98,30 @@ class DesignSystemTests(unittest.TestCase):
             return (la + .05) / (lb + .05)
         for name, theme in ds.THEMES.items():
             for fg, bg in (("text", "bg"), ("text", "panel"), ("muted", "panel"), ("accent_text", "accent"),
-                           ("accent_soft_text", "accent_soft")):
+                           ("accent_soft_text", "accent_soft"), ("accent_text", "primary"), ("chosen_text", "chosen"),
+                           ("accent", "nav"), ("good", "panel"), ("warn", "panel"), ("bad", "panel")):
                 self.assertGreaterEqual(contrast(getattr(theme, fg), getattr(theme, bg)), 4.5, (name, fg, bg))
             self.assertGreaterEqual(contrast("#ffffff", theme.blackout), 4.5, name)
+
+    def test_nocturne_has_the_colours_that_were_approved(self):
+        """Figma Q3WOZ4nP40mqq7OaWre3Ae, 35:216. The other looks draw their keys in the accent, as before."""
+        import depth_theme
+        nocturne = ds.THEMES["Nocturne"]
+        for role, colour in {"bg": "#151417", "panel": "#211f25", "raised": "#29262e", "border": "#35323b", "muted": "#a8a3af", "text": "#f2eee9", "primary": "#f2eee9",
+                             "chosen": "#c7b8fa", "chosen_text": "#131117", "nav": "#29262e", "good": "#a2d6bc", "warn": "#ffc18a", "blackout": "#b83240"}.items():
+            self.assertEqual(getattr(nocturne, role), colour, role)
+        self.assertEqual(depth_theme.resolve(nocturne, "blackout_ready"), "#b83240")
+        for name, theme in ds.THEMES.items():
+            if name != "Nocturne":
+                self.assertEqual((theme.primary, theme.chosen, theme.chosen_text, theme.nav), (theme.accent, theme.accent_soft, theme.accent_soft_text, theme.accent_soft), name)
+                self.assertEqual(depth_theme.resolve(theme, "chosen_line"), theme.line(), name)
 
     def test_preferences_keep_theme_and_scale(self):
         values = validate_preferences({"theme": "Performance", "ui_scale": 175, "sidebar_collapsed": True})
         self.assertEqual((values["theme"], values["ui_scale"], values["sidebar_collapsed"]), ("Performance", 175, True))
+        for name in ds.THEMES:
+            self.assertEqual(validate_preferences({"theme": name})["theme"], name)
+        self.assertNotIn("theme", validate_preferences({"theme": ["Midnight"]}))
         self.assertEqual(validate_preferences({"ui_scale": 90})["ui_scale"], 100)      # older 80–150 % settings
         self.assertNotIn("theme", validate_preferences({"theme": "Neon"}))
 

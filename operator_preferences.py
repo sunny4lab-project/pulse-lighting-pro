@@ -45,8 +45,10 @@ def validate_preferences(values):
         # 100–200 % in steps of 25; settings saved by older versions (80–150 %) map to the nearest step.
         from design_system import normalise_scale
         result["ui_scale"]=normalise_scale(values["ui_scale"])
-    if values.get("theme") in ("Midnight","Graphite","Performance","Studio Light","High Contrast"):
-        result["theme"]=values["theme"]
+    if isinstance(values.get("theme"),str):
+        from design_system import THEMES                      # never a list of its own: Workbench was forgotten at every start
+        if values["theme"] in THEMES:
+            result["theme"]=values["theme"]
     if type(values.get("sidebar_collapsed")) is bool:
         result["sidebar_collapsed"]=values["sidebar_collapsed"]
     if type(values.get("compact_navigation")) is bool:

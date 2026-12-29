@@ -90,10 +90,12 @@ def resolve(theme, token):
     if token.startswith("#"):
         import design_system
         return design_system.SYSTEM.palette(token)          # a colour as the pages write it
+    if token in ("chosen_line", "nav_line"):
+        return getattr(theme, token[:-5]) if theme.flat_keys else theme.line()
     if token == "line":
         return theme.line()
     if token == "blackout_ready":        # on a light theme a mix is pink: the key stays full red, active adds the outline
-        return theme.blackout if theme.light else mix(theme.panel, theme.blackout, .72)
+        return theme.blackout if theme.solid_stop else mix(theme.panel, theme.blackout, .72)
     return getattr(theme, token)
 
 
@@ -168,15 +170,16 @@ def surface(master, fill, border, backdrop="panel", *, radius=6, size=CONTROL):
 NEUTRAL = ("raised", "border")
 QUIET = ("panel", "panel")
 SOFT = ("accent_soft", "line")
-STRONG = ("accent", "accent")
+CHOSEN = ("chosen", "chosen_line")                           # the key of a row that is on
+STRONG = ("primary", "primary")
 STOP = ("blackout_ready", "blackout")                        # ready: a red key
 STOPPED = ("blackout", "text")                               # blackout is on: full red with a bright outline
 BUTTONS = {
     "TButton": NEUTRAL, "Bar.TButton": NEUTRAL, "Mode.TButton": NEUTRAL, "Step.TButton": NEUTRAL,
     "Nav.TButton": QUIET, "Tile.TButton": ("control", "border"),
-    "Active.TButton": SOFT, "Active.Compact.TButton": SOFT, "Active.Nav.TButton": SOFT, "Selected.Tile.TButton": SOFT,
-    "Mixed.Tile.TButton": SOFT, "Active.Bar.TButton": SOFT, "Active.Mode.TButton": SOFT, "Active.Deck.TButton": SOFT,
-    "Tight.Active.Deck.TButton": SOFT, "Active.Key.TButton": SOFT, "Active.Step.TButton": SOFT,
+    "Active.TButton": CHOSEN, "Active.Compact.TButton": CHOSEN, "Active.Nav.TButton": ("nav", "nav_line"), "Selected.Tile.TButton": SOFT,
+    "Mixed.Tile.TButton": SOFT, "Active.Bar.TButton": CHOSEN, "Active.Mode.TButton": CHOSEN, "Active.Deck.TButton": CHOSEN,
+    "Tight.Active.Deck.TButton": CHOSEN, "Active.Key.TButton": CHOSEN, "Active.Step.TButton": CHOSEN,
     "Go.TButton": STRONG, "Big.Go.TButton": STRONG, "Primary.TButton": STRONG, "Primary.Big.TButton": STRONG,
     "Primary.Key.TButton": STRONG, "Primary.Compact.TButton": STRONG,
     "Blackout.TButton": STOP, "Active.Blackout.TButton": STOPPED, "Now.Compact.TButton": SOFT,

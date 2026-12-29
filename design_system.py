@@ -63,13 +63,17 @@ class Theme:
 
     def __init__(self, name, description, *, bg, panel, raised, control, border, muted, text,
                  accent, accent_text, accent_soft, accent_soft_text, good, warn, bad, bad_soft, blackout,
-                 light=False):
+                 light=False, primary=None, chosen=None, chosen_text=None, nav=None, solid_stop=False):
         self.name, self.description, self.light = name, description, light
         self.bg, self.panel, self.raised, self.control, self.border = bg, panel, raised, control, border
         self.muted, self.text = muted, text
         self.accent, self.accent_text, self.accent_soft, self.accent_soft_text = (
             accent, accent_text, accent_soft, accent_soft_text)
         self.good, self.warn, self.bad, self.bad_soft, self.blackout = good, warn, bad, bad_soft, blackout
+        # Keys: the main one of a page, the chosen one of a row, the page one is on. As the accent unless a look says otherwise.
+        self.primary, self.chosen, self.chosen_text = primary or accent, chosen or accent_soft, chosen_text or accent_soft_text
+        self.nav, self.solid_stop = nav or accent_soft, solid_stop or light
+        self.flat_keys = chosen is not None                  # chosen keys without an outline of their own
 
     def line(self):
         """Outline of an active or selected control: the accent, half as strong (Figma #39818d on Midnight)."""
@@ -119,6 +123,15 @@ THEMES = {
                           muted="#526256", text="#1f2d24", accent="#236647", accent_text="#ffffff",
                           accent_soft="#ddefe0", accent_soft_text="#205b3c", good="#1f6b3f", warn="#8b4b0c",
                           bad="#a01d33", bad_soft="#f6dde0", blackout="#a82036", light=True),
+    # Nocturne, approved by the owner on 29 December 2026 (Figma Q3WOZ4nP40mqq7OaWre3Ae, 35:216). Its names there: base, surface, surface2,
+    # rail, line, sub, text, violet, dark, ok, amber, red. Not drawn there: the dark violet behind a chosen row, and a red that can be
+    # read as text (its own red is for the Blackout key).
+    "Nocturne": Theme("Nocturne", "Carbon, ivory and lavender",
+                      bg="#151417", panel="#211f25", raised="#29262e", control="#1b191e", border="#35323b",
+                      muted="#a8a3af", text="#f2eee9", accent="#c7b8fa", accent_text="#131117",
+                      accent_soft="#383149", accent_soft_text="#ddd3fc", good="#a2d6bc", warn="#ffc18a",
+                      bad="#f59aa3", bad_soft="#3f1c23", blackout="#b83240",
+                      primary="#f2eee9", chosen="#c7b8fa", chosen_text="#131117", nav="#29262e", solid_stop=True),
     # Maximum contrast: black surfaces, white text and outlines, saturated status colours.
     "High Contrast": Theme("High Contrast", "Black and white",
                            bg="#000000", panel="#000000", raised="#101010", control="#141414", border="#ffffff",
@@ -201,7 +214,8 @@ class Palette:
     # Exact page colours with a fixed role: the Blackout button keeps the theme's blackout red.
     EXPLICIT = {"#a8283f": ("blackout", 0), "#a22940": ("blackout", 0), "#bd3a54": ("blackout", .14),
                 "#b73752": ("blackout", .1), "#4a2029": ("blackout", -.55), "#47d3dc": ("accent", 0),
-                "#4fdbe3": ("accent", 0), "#6aeef4": ("accent", .15), "#04222a": ("accent_text", 0)}
+                "#4fdbe3": ("accent", 0), "#6aeef4": ("accent", .15), "#04222a": ("accent_text", 0),
+                "#c8f5ec": ("chosen_text", 0)}
 
     def classify(self, value):
         """Role of a page colour: neutral ramp, accent, good, warn, bad, or data (left alone).

@@ -13,7 +13,7 @@ Each size runs in its own process."""
 import argparse, json, os, subprocess, sys, tempfile, time
 
 def child(size, scale, theme, out):
-    os.environ["XDG_CONFIG_HOME"] = cfg = tempfile.mkdtemp()
+    os.environ["XDG_CONFIG_HOME"] = os.environ["LOCALAPPDATA"] = cfg = tempfile.mkdtemp()
     os.makedirs(cfg + "/PulseLightingPro")
     json.dump({"theme": theme, "ui_scale": int(scale)}, open(cfg + "/PulseLightingPro/preferences.json", "w"))
     import tkinter as tk
@@ -25,6 +25,10 @@ def child(size, scale, theme, out):
     w, h = map(int, size.split("x"))
     root = tk.Tk(); root.geometry(f"{w}x{h}+0+0")
     app = enterprise_console.EnterpriseConsole(root); root.geometry(f"{w}x{h}+0+0"); root.update()
+    import design_system
+    used = design_system.SYSTEM.theme.name, round(design_system.SYSTEM.scale * 100)
+    if used != (theme, int(scale)):
+        raise SystemExit(f"Not checked: the console uses {used}, not {(theme, int(scale))}")
     d = tempfile.mkdtemp(); show = Path(d) / "Sunday Service.json"; write_church_demo(show)
     if os.environ.get("PULSE_CHECK_SHOW"):
         # a copy of another show (for example long fixture and cue names); the original is not opened

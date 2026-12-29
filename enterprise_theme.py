@@ -20,7 +20,7 @@ def configure_console_styles(root):
     style.map("TButton", background=[("active", "#35536c")])
     style.map("TCombobox",fieldbackground=[("readonly",CONTROL)],foreground=[("readonly",TEXT)],
               selectbackground=[("readonly",CONTROL)],selectforeground=[("readonly",TEXT)])
-    style.configure("Active.TButton", background="#245756", foreground="#c8f5eb")
+    style.configure("Active.TButton", background="#245756", foreground="#c8f5ec")
     style.configure("Compact.TButton",padding=(4,2),font=("Segoe UI",8))
     style.configure("Nav.TButton",padding=(6,2),font=("Segoe UI",9))
     style.configure("Active.Nav.TButton",background="#245756",foreground="#c8f5eb")
@@ -65,7 +65,7 @@ def configure_console_styles(root):
     style.map("Treeview", background=[("selected", "#245756")], foreground=[("selected", TEXT)])
     style.configure("Treeview.Heading", background=CONTROL, foreground=SUBTLE, borderwidth=0,
                     font=("Segoe UI", 8, "bold"), padding=(6, 6))
-    style.configure("Active.Compact.TButton", background="#245756", foreground="#c8f5eb")
+    style.configure("Active.Compact.TButton", background="#245756", foreground="#c8f5ec")
     style.map("Active.Compact.TButton", background=[("active", "#316764")])
     for name in ("Library.Compact.TButton", "Library.Active.Compact.TButton"):
         style.configure(name, anchor="w")
@@ -115,8 +115,8 @@ def configure_console_styles(root):
         style.configure(name, font=str(ds.font("button")), padding=(12, 6))
     style.configure("Nav.TButton", font=str(ds.font("label")), padding=(8, 5), anchor="w", foreground=SUBTLE)
     style.configure("Active.Nav.TButton", font=str(ds.font("label.bold")), anchor="w", foreground=ACCENT)
-    style.configure("Active.Bar.TButton", foreground="#c8f5eb")
-    style.configure("Active.Mode.TButton", foreground="#c8f5eb")
+    style.configure("Active.Bar.TButton", foreground="#c8f5ec")
+    style.configure("Active.Mode.TButton", foreground="#c8f5ec")
     style.configure("Go.TButton", font=str(ds.font("button")), padding=(14, 7))
     style.configure("Blackout.TButton", font=str(ds.font("label.bold")), padding=(16, 7))
     # An active key has the size of its neighbours (Figma 88:1411), so choosing one moves nothing.
@@ -133,35 +133,35 @@ def configure_console_styles(root):
     style.configure("Primary.Compact.TButton", font=str(ds.font("button")), padding=(14, 7), width=0)
     # Performance Deck (Figma 80:1358): large playback keys and quick-look tiles.
     style.configure("Deck.TButton", font=str(ds.font("section")), padding=(12, 10))
-    style.configure("Active.Deck.TButton", font=str(ds.font("section")), padding=(12, 10), foreground="#c8f5eb")
+    style.configure("Active.Deck.TButton", font=str(ds.font("section")), padding=(12, 10), foreground="#c8f5ec")
     style.configure("Deck.Big.Go.TButton", font=str(ds.font("page")), padding=(16, 12))
     style.configure("Look.TButton", font=str(ds.font("label.bold")), padding=(10, 10))
     # The same keys on a short window (1280 × 720, 1366 × 768): smaller type and padding, so the
     # playback keys and the quick looks fit side by side with nothing scrolled away.
     style.configure("Tight.Deck.TButton", font=str(ds.font("label.bold")), padding=(8, 6))
     style.configure("Tight.Active.Deck.TButton", font=str(ds.font("label.bold")), padding=(8, 6),
-                    foreground="#c8f5eb")
+                    foreground="#c8f5ec")
     style.configure("Tight.Big.Go.TButton", font=str(ds.font("subheading")), padding=(10, 8))
     style.configure("Tight.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6))
-    style.configure("Tight.Active.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6), foreground="#c8f5eb")
+    style.configure("Tight.Active.Bar.TButton", font=str(ds.font("body.bold")), padding=(8, 6), foreground="#c8f5ec")
     # Live quick-access tabs (Looks / Groups / Presets): small segmented buttons in a card heading.
     style.configure("Seg.Bar.TButton", font=str(ds.font("button")), padding=(10, 5))
     # Figma 87:2237: the second playback row (Stop, Release, Cue stack settings) is small on 1280 x 720.
     style.configure("Small.Bar.TButton", font=str(ds.font("button")), padding=(6, 5))
-    style.configure("Seg.Active.Bar.TButton", font=str(ds.font("button")), padding=(10, 5), foreground="#c8f5eb")
+    style.configure("Seg.Active.Bar.TButton", font=str(ds.font("button")), padding=(10, 5), foreground="#c8f5ec")
     style.configure("Tight.Look.TButton", font=str(ds.font("body.bold")), padding=(6, 6))
     style.configure("Row.Look.TButton", font=str(ds.font("button")), padding=(4, 4), justify="center")
     # Guided Setup (Figma 80:1485): primary actions, the step tabs.
     # Review frames 86:2426 and 87:1531: 36 px keys with 14 px captions.
     for name in ("Key.TButton", "Active.Key.TButton", "Primary.Key.TButton"):
         style.configure(name, font=str(ds.font("button")), padding=(12, 7), width=0)
-    style.configure("Active.Key.TButton", foreground="#c8f5eb")
+    style.configure("Active.Key.TButton", foreground="#c8f5ec")
     style.configure("Primary.Key.TButton", foreground="#04222a")
     style.configure("CueTitle.TLabel", font=str(ds.font("subheading")), foreground=ACCENT)
     style.configure("Primary.TButton", font=str(ds.font("button")), padding=(16, 5), foreground="#04222a")
     style.configure("Primary.Big.TButton", font=str(ds.font("subheading")), padding=(16, 10), foreground="#04222a")
     style.configure("Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10))
-    style.configure("Active.Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10), foreground="#c8f5eb")
+    style.configure("Active.Step.TButton", font=str(ds.font("label.bold")), padding=(12, 10), foreground="#c8f5ec")
     # Page surface, footer (engine status) and the Live rehearsal note.
     style.configure("Page.TFrame", background=BACKGROUND)
     style.configure("Footer.TFrame", background="#0d1823")
@@ -1162,7 +1162,7 @@ def install_chrome(app, tabs, programmer, collapse):
         for name, button in buttons.items():
             chosen = name == current[0]
             button.configure(image=ui_kit.icon(root, name, "accent" if chosen else "muted",
-                                               "accent_soft" if chosen else "panel", gap=0 if slim else 10))
+                                               "nav" if chosen else "panel", gap=0 if slim else 10))
     app.paint_nav_icons = paint_icons
     ui_kit.follow_scale(sidebar, paint_icons)
     lock_button = ttk.Button(side_tail, text="Lock console", style="Bar.TButton",
