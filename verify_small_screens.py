@@ -65,7 +65,6 @@ def child(size, scale, theme, out):
             return ""
 
     import tkinter.font as tkfont
-    _fonts = {}
     def text_need(wd):
         """Width/height the text itself needs (not the widget's minimum width in characters)."""
         try:
@@ -79,13 +78,14 @@ def child(size, scale, theme, out):
             except tk.TclError:
                 pass
             f = ttk.Style().lookup(style or wd.winfo_class(), "font") or "TkDefaultFont"
-        key = str(f)
-        if key not in _fonts:
-            try:
-                _fonts[key] = tkfont.Font(root=root, font=f)
-            except tk.TclError:
-                _fonts[key] = tkfont.nametofont("TkDefaultFont")
-        font = _fonts[key]
+        # Measured with the font itself. A tkinter Font made from it is a copy by family name, and on Windows the copy of
+        # "Inter Medium" was another font: "No operator accounts" is drawn 148 wide there, the copy said 157.
+        try:
+            root.tk.call("font", "metrics", f, "-linespace")
+        except tk.TclError:
+            f = "TkDefaultFont"
+        measure = lambda words: int(root.tk.call("font", "measure", f, words))
+        linespace = int(root.tk.call("font", "metrics", f, "-linespace"))
         lines = text_of(wd).split("\n")
         wrap = 0
         try:
@@ -93,8 +93,8 @@ def child(size, scale, theme, out):
         except (tk.TclError, ValueError):
             pass
         if wrap:
-            return 0, font.metrics("linespace") - 2      # wrapping text reflows; check one line of height
-        return max(font.measure(l) for l in lines) + 2, len(lines) * font.metrics("linespace") - 2
+            return 0, linespace - 2      # wrapping text reflows; check one line of height
+        return max(measure(l) for l in lines) + 2, len(lines) * linespace - 2
 
     def audit():
         rx, ry = root.winfo_rootx(), root.winfo_rooty()
@@ -129,7 +129,7 @@ def child(size, scale, theme, out):
                 need_w, need_h = text_need(wd)
                 if ww < need_w - 8 or wh < need_h - 6:
                     found.append(("truncated", name, [ww, wh, need_w, need_h]))
-                elif isinstance(wd, ttk.Button) and ww < need_w + 4 and ww < wd.winfo_reqwidth() - 6:
+                elif isinstance(wd, (ttk.Button, ttk.Menubutton)) and ww < need_w + 4 and ww < wd.winfo_reqwidth() - 6:
                     found.append(("squeezed", name, [ww, wh, wd.winfo_reqwidth(), wd.winfo_reqheight()]))
             if canvas is not None:
                 # visible part of a scrolled item is fine, but a canvas that is itself cut by the window is not

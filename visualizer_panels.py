@@ -206,12 +206,13 @@ class VisualizerPanels:
         self.cards = ttk.Frame(self.saved)
         self.cards.pack(fill="x", pady=(4, 0))
         self.camera_bar = camera_bar
-        self.tiny, self.tight = 0, False
+        self.tiny, self.tight = 0, 0
         self.arrange_toolbar(False)
 
         def fit_toolbar(width):
             tiny = 2 if width < 700 else 1 if width < 1240 else 0
-            tight = width < 1400                             # the Programmer's pane is narrower than the Visualizer's
+            # The Programmer's pane is narrower than the Visualizer's: 3 = a short menu key, 2 = the menu, 1 = only "3D room" in it.
+            tight = 3 if width < 1200 else 2 if width < 1300 else 1 if width < 1400 else 0
             if (tiny, tight) != (self.tiny, self.tight):
                 self.tiny, self.tight = tiny, tight
                 self.arrange_toolbar(self.visible)
@@ -250,10 +251,11 @@ class VisualizerPanels:
         for widget in (self.detail_name, *self.detail_keys.values()):
             widget.pack_forget()
         parts["room"].pack_forget()
-        few = self.tiny > 1 or not visualizer and (self.tiny or self.tight)
+        few = self.tiny > 1 or not visualizer and (self.tiny or self.tight > 1)
         if not visualizer:
             parts["design"].pack(side="right")
-        if not few:
+        tight = not visualizer and self.tight and not few     # every key of the approved row stays; "3D room" is in the menu beside them
+        if not few and not tight:
             parts["room"].pack(side="right", padx=(0, 6))
         for button in self.view_zoom:
             button.pack_forget()
@@ -263,13 +265,16 @@ class VisualizerPanels:
                 parts["design"].pack_forget()
             else:
                 parts["grid"].pack(side="left", padx=(0, 6))
-            self.more.configure(text="…" if self.tiny > 1 else "More  ▾")
+            self.more.configure(text="…" if self.tiny > 1 or self.tight > 2 else "More  ▾")
             self.more.pack(side="left", padx=(0, 6))
             return
         parts["grid"].pack(side="left", padx=(0, 6))
         parts["fit"].pack(side="left", padx=(0, 6))
         for button in self.view_zoom:
             button.pack(side="left", padx=(0, 6))
+        if tight:
+            self.more.configure(text="…")
+            self.more.pack(side="left", padx=(0, 6))
         if visualizer and self.large and not self.tiny:
             self.detail_name.pack(side="left", padx=(6, 6))
             for button in self.detail_keys.values():

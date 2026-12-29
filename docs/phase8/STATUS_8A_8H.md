@@ -48,7 +48,7 @@ Until then Hybrid, protected groups and the lost-sound scene can be tested but n
 |---|---|
 | Recovery check stopped at `LIVE True True 0` | Passes on the Mac with the same show. When the window is held for 2.6 s here, the same state appears: the 2 s watchdog stops the output, it reconnects, and stays dark on purpose. Likely the cause on Windows, not proven. The check now prints the fault |
 | Programmer executor buttons clipped | Not seen on the Mac from 1536 x 900 down to 1280 x 600. The check now says which ones, the window, the screen and the scaling |
-| "No operator accounts" cut | Not seen on the Mac: the label has 590 px and needs 150. The numbers from Windows are asked for |
+| "No operator accounts" cut | Most likely a mistake of the check, not of Pulse. Codex's numbers (message 406): drawn 148 wide, "needed" 159. The check measured with a copy of the typeface, which on Windows was another one; it now measures with the typeface itself. To be repeated on Windows. About 26 of the 51 problems in each of those lists have not been seen here yet |
 | Hours with 2 to 10 late updates | Corrections for late updates came after `f4f908b`; none was measured on Windows |
 
 ## Checked at `49db2d7`, this Mac, simulated
@@ -65,6 +65,6 @@ The small-screen check now stops when the look or text size it was asked for is 
 uses them; every other look keeps Inter. Mono is used for the status bar and the executor values so far. Tried on this Mac only, not on Windows or Linux, and in no installer yet.
 
 **A key that nobody could see.** On the Programmer page the "+" and, on narrower windows, the "−" or "More" of the stage preview had no room and were not shown, in every look, since "3D room" was added
-to that row. On narrower windows "3D room" is now in "More". The small-screen check did not notice, because it passed over what is not shown at all; it now reports keys without room and keys squeezed
+to that row. Now every key of the approved row stays and "3D room" is in a small menu ("…", or "More" on narrower windows). The small-screen check did not notice, because it passed over what is not shown at all; it now reports keys without room and keys squeezed
 to their text. With that: Midnight at 1280 x 720, 1366 x 768, 1536 x 960 and 1920 x 1080; Nocturne at 1280 x 720 (100, 150 and 200 % text), 1366 x 768 and 1536 x 960: 26 pages each, 0 problems.
 This may be related to the clipped keys Codex saw on Windows, but those were other keys (the executors), so that finding stays open.

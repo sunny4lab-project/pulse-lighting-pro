@@ -173,6 +173,11 @@ class ConsoleLayoutTests(unittest.TestCase):
             self.assertTrue(app.programmer_heading.winfo_manager())
             self.assertTrue(all(parts[p].winfo_manager() for p in ("design", "grid", "fit")))
             self.assertTrue(all(button.winfo_manager() for button in panels.view_zoom))
+            # "3D room" beside them pushed "+" out of the row: a key in the row is also on the screen, or it is in the menu.
+            row = [w for w in parts["toolbar"].winfo_children() if w.winfo_manager() == "pack"]
+            self.assertTrue(row and all(w.winfo_ismapped() and w.winfo_width() >= w.winfo_reqwidth() - 6 for w in row if isinstance(w, ttk.Button)),
+                            [(str(w.cget("text")), w.winfo_width(), w.winfo_reqwidth()) for w in row])
+            self.assertTrue(parts["room"].winfo_manager() or panels.more.winfo_manager())
 
     def test_a_narrow_stage_pane_keeps_every_key_in_a_menu(self):
         """200 % text on 1280 x 720: zoom, grid and stage design used to be missing from the Programmer."""
@@ -188,7 +193,7 @@ class ConsoleLayoutTests(unittest.TestCase):
                 panels.more.open_menu()
                 menu = opened[-1]
                 labels = {menu.entrycget(i, "label"): i for i in range(menu.index("end") + 1) if menu.type(i) == "command"}
-                self.assertLessEqual({"Fit stage", "Zoom in", "Zoom out", "Stage design…"}, set(labels))
+                self.assertLessEqual({"Fit stage", "Zoom in", "Zoom out", "Stage design…", "3D room…"}, set(labels))
                 grid, zoom = app.stage_grid.get(), app.stage_zoom
                 menu.invoke(labels["Hide grid" if grid else "Show grid"])
                 menu.invoke(labels["Zoom in"])
