@@ -53,6 +53,8 @@ class MusicListener:
         found = np.fft.rfftfreq(self.window) * self.window
         self.bands = np.stack([(found >= low) & (found < max(high, low + 1)) for low, high in zip(edges, edges[1:])]).astype(np.float32)
         self.middle = np.sqrt(edges[1:] * edges[:-1]) * rate / self.window
+        self.parts = np.stack([self.middle < 250, (self.middle >= 250) & (self.middle < 2500), self.middle >= 2500]).astype(np.float32)
+        self.tones = deque(maxlen=FRAMES)                   # the shares of bass, middle and high, a second
         self.sound = np.zeros(self.window, np.float32)
         self.waiting, self.carry = np.empty(0, np.float32), 0.0
         self.before = [np.zeros(BANDS, np.float32)] * 3
@@ -97,6 +99,7 @@ class MusicListener:
         loud = float(np.sqrt(np.mean(new * new)))
         self.levels.append(20 * math.log10(max(loud, 1e-5)))
         total = float((bands * bands).sum())
+        self.tones.append(self.parts @ (bands * bands) / total if total > 1e-9 else np.zeros(3, np.float32))
         speaking = (self.middle > 250) & (self.middle < 3500)
         self.voice.append(float((bands[speaking] ** 2).sum()) / total if total > 1e-9 else 0.0)
         self.seen += 1
@@ -254,6 +257,7 @@ class MusicListener:
     def report(self, now):
         beat = self.beat
         number, share = beat.at(now) if beat is not None else (None, None)
-        return {"the beat": beat, "bpm": 60 / beat.period if beat is not None else None, "sure": self.sure if beat is not None else 0.0, "beat": number, "phase": share,
+        bass, middle, high = (float(v) for v in np.mean(self.tones, axis=0)) if self.tones else (0.0, 0.0, 0.0)
+        return {"bass": bass, "middle": middle, "high": high, "the beat": beat, "bpm": 60 / beat.period if beat is not None else None, "sure": self.sure if beat is not None else 0.0, "beat": number, "phase": share,
                 "next": beat.next(now) if beat is not None else None, "level": self.level(), "strength": self.strength(), "pauses": self.pauses(),
                 "voice": float(np.mean(self.voice)) if self.voice else 0.0, "silent": self.level() < -55, "tapped": self.tapped is not None}

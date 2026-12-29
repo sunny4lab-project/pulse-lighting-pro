@@ -95,9 +95,9 @@ def settled_levels(app):
 def mark_overrides(app, names, keys):
     """Record hand-set attributes (only those the fixtures have), and keep them out of a running fade."""
     marks = app.manual_overrides
-    if getattr(app, "music", None) is not None:
-        app.music.touched("a value was changed by hand")
     names, keys = tuple(names), tuple(keys)
+    if getattr(app, "music", None) is not None:
+        app.music.touched("a value was changed by hand", names)
     hold_in_fade(app, names, keys)
     for name in names:
         levels = app.patch.levels.get(name)
@@ -143,11 +143,29 @@ def recall_effects(app, key, fade_in, fade_out):
     return True
 
 
+def part_effects(app):
+    """The effects that belong to the scene on stage when the automatic brought only a part of it (scene_part), else None."""
+    key, effects = getattr(app, "part_baseline", None) or (None, None)
+    return effects if key is not None and key == getattr(app, "active_cue", None) else None
+
+
 def effects_overridden(app):
     key = getattr(app, "active_cue", None)
+    if (part := part_effects(app)) is not None:
+        return recorded_effects(app) != part
     if key not in getattr(app, "cue_effects", {}):
         return False
     return recorded_effects(app) != app.cue_effects[key]
+
+
+def release_effects(app, key, fade_in, fade_out):
+    """Release: back to the effects the scene on stage has."""
+    part = part_effects(app)
+    if part is None:
+        return recall_effects(app, key, fade_in, fade_out)
+    quick = [item for item in app.effects.to_data() if item.get("source") == "programmer"]
+    app.effects.recall([*part, *quick], fade_in, fade_out)
+    return True
 
 
 def quick_settings(app, kind, count):

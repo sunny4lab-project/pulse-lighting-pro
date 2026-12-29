@@ -39,7 +39,7 @@ class MusicPage:
         page = self.page = Page(tabs, CAPTION, "Operate / automation", "Music and automation", "It listens and proposes scenes you made · you decide · blackout is never released by it", 760)
         self.over_key = page.key("Take over now", self.take_over, primary=True)
         self.modes = {}
-        for mode in reversed(auto_lights.MODES):
+        for mode in reversed(auto_lights.SHOWN):
             self.modes[mode] = page.key(mode, lambda m=mode: self.choose(m))
         body = page.body
         top = ttk.Frame(body)
@@ -277,7 +277,7 @@ class MusicPage:
             self.notice(self.offer_box, M.accent, *offer, ("Take it", self.take, True), ("Not now", self.dismiss, False))
         else:
             self.notice(self.offer_box, M.border, "Nothing now", {"Off": "Choose Suggest or Automatic above to begin.", "Suggest": "When the music changes, a scene you ticked is proposed here.",
-                                                                "Automatic": "When the music changes, it takes a scene you ticked."}[auto.mode] if not now[3] else now[3])
+                                                                "Automatic": "When the music changes, it takes a scene you ticked.", "Hybrid": "When the music changes, its own groups take a scene you ticked."}[auto.mode] if not now[3] else now[3])
         for colour, title, more in self.happened[:2]:
             self.notice(self.events, colour, title, more)
 

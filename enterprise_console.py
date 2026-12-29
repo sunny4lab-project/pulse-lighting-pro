@@ -222,6 +222,7 @@ class EnterpriseConsole(FullStudio):
         self.room_front=(0.0,0.0)      # where the stage begins in the room, and its height (room3d.py)
         self.pixel_looks={"looks":[],"cues":{}}      # pixel_looks.py: saved looks, and which cue begins which
         self.pixel_player=self.pixel_layer=None
+        self.part_transition,self.part_baseline=False,None    # scene_part: the running fade is only the automatic's own lights; its effects
         from music_deck import MusicDeck
         self.music=MusicDeck(self)     # listening, proposals and light with the music; off until a person turns it on
         self.stage_layers={}           # fixture -> stage layer (Fixtures inspector); unset = "Main stage"
@@ -1060,7 +1061,7 @@ class EnterpriseConsole(FullStudio):
         self.cue_effects[key]=cue_playback.recorded_effects(self)     # layers, targets, state, order
         self.patch.dynamic_cues.pop(key,None)
         # The recorded look is now the cue on stage: nothing is an override any more.
-        self.active_cue,self.cue_baseline=key,{n:dict(v) for n,v in self.cues[key].items()}
+        self.active_cue,self.cue_baseline,self.part_baseline=key,{n:dict(v) for n,v in self.cues[key].items()},None
         self.stack_positions[self.stack_of(key)]=key
         import pixel_looks
         pixel_looks.recorded(self,key)
@@ -1545,11 +1546,12 @@ class EnterpriseConsole(FullStudio):
         deck=getattr(self,"music",None)
         if deck is not None:
             deck.touched(what)
-    def go_cue(self,key,stack=None,scheduled=False,fade=None):
+    def go_cue(self,key,stack=None,scheduled=False,fade=None,names=None):
         """Recall a cue: the one playback path for Show Control, the Live decks, the Timeline,
         follow and remote GO. ``stack`` is the stack that fired it (default: the cue's bank).
         ``scheduled`` marks a cue the running show fires by itself (follow, Timeline, timecode): an
-        operator with permission started that playback, so a lock or an idle timeout never stops it."""
+        operator with permission started that playback, so a lock or an idle timeout never stops it.
+        ``names``: only these lights (the automatic never touches a protected group); None: all."""
         if self.cue_advance_paused() or not (scheduled or self.command_allowed("play",notify=False)):
             return
         target=self.cues.get(key)
@@ -1564,6 +1566,9 @@ class EnterpriseConsole(FullStudio):
         self.hold_started=None
         self.follow_at=None
         start=time.monotonic()+delay
+        if names is not None:
+            import scene_part
+            target=scene_part.only(self,target,names)
         baseline={n:dict(v) for n,v in target.items()}
         target=cue_playback.keep_overrides(self,target)      # hand edits stay until Release
         self.dynamic_playback=None
@@ -1578,9 +1583,14 @@ class EnterpriseConsole(FullStudio):
         self.cue_baseline=baseline
         self.refresh_executor_labels()
         self.transition=(start,fade_in,fade_out,{n:dict(v) for n,v in self.patch.levels.items()},target)
-        self.pending_effects=(start,key,fade_in,fade_out) if key in self.cue_effects else None
-        import pixel_looks
-        pixel_looks.cue_started(self,key,fade_in,start)     # as the colours of the cue itself
+        self.part_transition,self.part_baseline=False,None
+        self.pending_effects=(start,key,fade_in,fade_out) if key in self.cue_effects and names is None else None
+        if names is None:
+            import pixel_looks
+            pixel_looks.cue_started(self,key,fade_in,start)     # as the colours of the cue itself
+        else:
+            scene_part.effects(self,key,names,fade_in,fade_out)
+            self.part_baseline=(key,cue_playback.recorded_effects(self))
         self.advance_transition()
     def hold_cue(self):
         self.timeline_hold()
@@ -1651,6 +1661,10 @@ class EnterpriseConsole(FullStudio):
             if cleaning: gc.enable()
         if elapsed>=max(fade_in,fade_out):
             self.transition=None
+            if self.part_transition:                          # only the automatic's own lights: the scene on stage keeps its times
+                self.part_transition=False
+                self.refresh_table()
+                return
             import cue_playback
             follow=cue_playback.timing_for(self,self.active_cue)[3] if self.active_cue in self.cues else None
             if follow is not None and getattr(self,"fired_by",None)!="timeline":   # the Timeline times its own
@@ -1680,8 +1694,9 @@ class EnterpriseConsole(FullStudio):
                     target[name][attribute]=self.cue_baseline[name][attribute]
         self.manual_overrides={}
         self.transition=(time.monotonic(),fade_in,fade_out,current,target)
+        self.part_transition=False
         if effects:
-            cue_playback.recall_effects(self,key,fade_in,fade_out)
+            cue_playback.release_effects(self,key,fade_in,fade_out)
         self.history.record(before,self.programmer_state())
         return sum(len(keys) for keys in held.values())+(1 if effects else 0)
     def configure_stage(self):

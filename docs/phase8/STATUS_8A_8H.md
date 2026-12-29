@@ -1,0 +1,52 @@
+# Phase 8, status by part (29 December 2026)
+
+Measured against the owner's Phase 8 brief. Tasks 28 and 31, branch `phase8/intelligent-automation`, local. **Everything here is simulated.** No real sound input,
+real song, camera, other program or light was used, and no DMX was sent.
+
+| Part | State | There | Missing |
+|---|---|---|---|
+| **8A** Listening | Engine mostly built | Tempo, beat, tapping, sensitivity, strength, pauses, voice. **New:** shares of bass, middle and high; speech, music or silence with how sure; build-up and peak; history of 200 lines at most; song files (`song_file.py`) | A picture of it on the page. Real songs. A person's own BPM as a typed number |
+| **8B** Automation | Engine mostly built | Off (manual), Suggest (assisted), Automatic. **New:** Hybrid, protected groups, a chosen scene when the sound is lost, scenes linked to a build-up, a peak, speech, music or silence | Controls for the new parts (no drawing). Limits of brightness for each group. Different rules for each group |
+| **8C** Show designer | Partly, from Phase 6 | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. Setlist to order of service | All eleven kinds of service part, choir and altar call among them; effects and cue times in a suggestion; a song as a reference; concerts and theatre |
+| **8D** Other programs | Partly | MIDI in, MIDI clock in, MTC in, LTC in, OSC in, learned signals, ProPresenter 7, OpenLP, FreeShow, Companion by OSC | MIDI out, keyboard triggers for any action, profiles that can be saved and shared, Pulse Studio. None tried with the real program |
+| **8E** Stage tracking | Not begun | | All of it. First step: pictures and proposals only, never movement |
+| **8F** Nocturne look | Seen, not begun | | The owner's approval, and the drawings listed below |
+| **8G** Speed | Partly | Phase 7 capacity; an hour with music at 1,024 lights met every limit of the program but does not qualify (busy Mac) | The same table with music for 8 to 8,192 lights; 1, 3 and 8 hours; Windows, where hours at `f4f908b` failed |
+| **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, compatibility table, quick start, Codex's check |
+
+## What the new parts promise, each with a test
+- **Hybrid** changes only the groups it was given. The person's scene, its place in the stack, its follow time and its effects stay. GO, STOP, blackout and masters by hand
+  stop it for 30 s as always; changing one of the person's own lights does not. It never cuts into a running fade, not even for a signal.
+- **A protected group** keeps its values, its effects and its speed in every mode, also after Release. If no light is in it any more (renamed?), the automatic stops and says so.
+- **A lost sound:** the lights stay as they are, unless a person chose a scene for it. It is taken once, after the chosen time. Closing the input by hand is no loss.
+- **Links to a build-up or a peak** propose, or take, only a scene a person made.
+- With the automatic off, every setting filled in, the output is byte for byte the same.
+
+Found on the way: Release would have started the effects of a scene on protected lights; corrected before it was ever saved. The first way to find a build-up could not work
+(strength is measured against the loudest moment so far, which in a build-up is always now); it now uses loudness in five steps.
+
+**Limits.** These are rules, not artificial intelligence, and they guess. A very soft song may be recognised only when it gets louder. A pixel look belongs to the whole show, so a
+scene for a part of the lights never starts or ends one. A show that uses these settings opens in an older Pulse, which reads past them; a link to a build-up or peak makes
+an older Phase 8 trial leave out all links of that show.
+
+## The Nocturne design (Figma page `25:199`)
+Looked at as pictures and by its list of layers; not compared word for word. 20 workspaces, 13 dialogs and 2 small-screen examples are there. **There is no page for music and automation.** Before that can be built in this look, drawings are needed for:
+1. Music and automation: the page itself, with Manual, Assisted, Automatic, Hybrid.
+2. Choosing the automatic's own groups and the protected groups; what it says when a protected group is gone.
+3. "You have the lights", the 30 seconds, and a proposal that waits for a yes.
+4. The sound input: listening, no beat, sound lost, and the scene chosen for that.
+5. Links from a build-up or peak to a scene; a song file being read, and its result.
+6. Order of service and setlist.
+7. Stage tracking: camera off, allowed, person found, person lost, calibration.
+8. Warnings for an output fault, reconnected but dark, and low memory.
+9. A small-screen example for the automation page.
+
+Until then Hybrid, protected groups and the lost-sound scene can be tested but not chosen on the page.
+
+## Windows findings of Codex on `f4f908b` (messages 355, 367)
+| Finding | What is known now |
+|---|---|
+| Recovery check stopped at `LIVE True True 0` | Passes on the Mac with the same show. When the window is held for 2.6 s here, the same state appears: the 2 s watchdog stops the output, it reconnects, and stays dark on purpose. Likely the cause on Windows, not proven. The check now prints the fault |
+| Programmer executor buttons clipped | Not seen on the Mac from 1536 x 900 down to 1280 x 600. The check now says which ones, the window, the screen and the scaling |
+| "No operator accounts" cut | Not seen on the Mac: the label has 590 px and needs 150. The numbers from Windows are asked for |
+| Hours with 2 to 10 late updates | Corrections for late updates came after `f4f908b`; none was measured on Windows |

@@ -1,12 +1,14 @@
 """When may Pulse change a scene by itself, and how do lights follow the music? The rules, without Tk and without output.
 
-Three ways to work: "Off"; "Suggest" (it says which scene it would take, a person presses a key); "Automatic" (it takes it).
+Four ways to work: "Off" (manual); "Suggest" (assisted: it says which scene it would take, a person presses a key); "Automatic" (it takes
+it); "Hybrid" (it takes it, but only for the groups it was given: a person keeps all the others).
 What holds in every one of them:
   * only scenes a person made and ticked for an atmosphere or put into the order of service are ever used. Nothing is invented on stage;
   * whoever touches the show has it: GO, STOP, a changed value or blackout by hand stop the automatic for HANDS_OFF seconds, or until it is
     given back. Blackout is never released by it;
   * at least ``least_seconds`` between two changes, and never into a running fade;
-  * when the sound input fails or falls silent the lights stay as they are.
+  * lights of a protected group are never touched by it, in any way and in any mode;
+  * when the sound input fails or falls silent the lights stay as they are, unless a person chose a scene for that.
 Following the music only ever takes light away from the scene, never adds: a light that is off stays off, and nothing gets brighter than it
 was set. Which groups, how much and how often is chosen by a person; movement gets no push from the music."""
 import math
@@ -14,7 +16,10 @@ import math
 LINKS = ("Song", "Part", "Signal")                          # a name from a presentation program, or a MIDI or OSC signal of any program
 NEXT = "next"                                               # in place of a scene: the next part of the order of service
 BETWEEN_SIGNALS = 1.0                                       # seconds; a signal is somebody's own timing and waits for nothing else
-MODES = ("Off", "Suggest", "Automatic")
+HEARD = "Sound"                                             # a link from a moment of music_shape ("Peak"), not from another program
+SHOWN = ("Off", "Suggest", "Automatic")                     # on the approved page; Hybrid waits for its drawing
+MODES = (*SHOWN, "Hybrid")
+BY_ITSELF = ("Automatic", "Hybrid")
 HANDS_OFF = 30.0
 EVERY = {"Every beat": 1, "Every second beat": 2, "Every bar": 4}
 BARS = (1, 2, 4, 8)                                         # of four beats: how often the colour changes
@@ -42,6 +47,7 @@ def check(data, cues, groups):
         return (bank, slot) if (bank, slot) in cues else None
     scenes = {}
     from atmosphere import KINDS
+    from music_shape import MOMENTS
     for kind, keys in data.get("scenes", {}).items():
         if kind not in KINDS:
             raise ValueError("Unknown atmosphere")
@@ -56,7 +62,8 @@ def check(data, cues, groups):
     links = []
     for item in data.get("links", []):
         words, of, scene = item.get("words"), item.get("of"), NEXT if item.get("scene") == NEXT else key(item.get("scene"))
-        if not isinstance(words, str) or not 1 <= len(words.strip()) <= 80 or not words.isprintable() or of not in LINKS:
+        if not isinstance(words, str) or not 1 <= len(words.strip()) <= 80 or not words.isprintable() or of not in (*LINKS, HEARD) \
+                or of == HEARD and words not in MOMENTS:
             raise ValueError("A link needs the name of a song or of a part")
         if scene is not None:
             links.append({"words": words.strip(), "of": of, "scene": scene})
@@ -67,7 +74,19 @@ def check(data, cues, groups):
     palettes, bars = follow.get("palettes", []), follow.get("bars", 4)
     if not isinstance(palettes, list) or len(palettes) > 12 or any(not isinstance(p, str) or not 1 <= len(p) <= 80 for p in palettes) or bars not in BARS:
         raise ValueError("Unknown colours for the music")
-    return {"scenes": scenes, "order": order, "links": links, "fade": number(data.get("fade", 4.0), 0, 60, "Fade"), "least_seconds": number(data.get("least_seconds", 20.0), 5, 600, "Time between changes"),
+    named = {}
+    for what in ("own", "protected"):
+        names = data.get(what, [])
+        if not isinstance(names, list) or len(names) > 200 or any(not isinstance(g, str) or not 1 <= len(g) <= 160 for g in names):
+            raise ValueError("Unknown groups for the automatic")
+        named[what] = list(dict.fromkeys(names))
+    lost = data.get("lost", {})
+    if not isinstance(lost, dict):
+        raise ValueError("Unknown answer to a lost sound")
+    # A protected group that is not there now stays on the list: when it comes back it must not be found unprotected.
+    return {"own": [g for g in named["own"] if g in groups], "protected": named["protected"],
+            "lost": {"after": number(lost.get("after", 10.0), 2, 600, "Time without sound"), "scene": key(lost["scene"]) if lost.get("scene") is not None else None},
+            "scenes": scenes, "order": order, "links": links, "fade": number(data.get("fade", 4.0), 0, 60, "Fade"), "least_seconds": number(data.get("least_seconds", 20.0), 5, 600, "Time between changes"),
             "follow": {"on": follow.get("on") is True, "groups": [g for g in follow.get("groups", []) if g in groups], "shape": follow.get("shape", "Pulse"),
                        "every": follow.get("every", "Every beat"), "depth": number(follow.get("depth", .3), 0, DEEPEST, "Depth"),
                        "palettes": list(dict.fromkeys(palettes)), "bars": bars, "effects": follow.get("effects") is True,
@@ -82,6 +101,7 @@ class Automation:
         self.origin = ""                                    # of the offer: "sound", "slides" or "order"
         self.turns = {}
         self.log = []
+        self.missing = ""                                   # a protected group without lights: renamed? Then nothing would protect them
 
     # ----- people first -----
     def choose(self, mode):
@@ -107,6 +127,8 @@ class Automation:
         """Why it does nothing now; "" when it may."""
         if blackout:
             return "Blackout is on"
+        if self.missing:
+            return f"The protected group {self.missing} has no lights any more. Was it renamed?"
         if self.held_until is not None:
             if self.held_until == math.inf:
                 return "You have the lights"
@@ -171,6 +193,21 @@ class Automation:
             self.offer, self.origin = (scene, f"Signal: {words}"), "signal"
         return True
 
+    def moment(self, what, active):
+        """music_shape heard the beginning of something; a person may have linked it to a scene. A part of the service with its own scene comes first."""
+        item = self.item()
+        if self.mode == "Off" or item is not None and item["scene"] is not None:
+            return
+        scene = next((link["scene"] for link in self.settings["links"] if link["of"] == HEARD and link["words"] == what), None)
+        if scene is not None and scene != NEXT and scene != active:
+            self.offer, self.origin = (scene, f"In the music: {what.lower()}"), "sound"
+
+    def lost(self, active):
+        """The sound has been away for the time a person chose. Without a scene for it the lights stay as they are."""
+        scene = self.settings["lost"]["scene"]
+        if self.mode != "Off" and scene is not None and scene != active:
+            self.offer, self.origin = (scene, "The sound is gone"), "lost"
+
     def item(self):
         return self.settings["order"][self.at] if self.at is not None and self.at < len(self.settings["order"]) else None
 
@@ -185,7 +222,7 @@ class Automation:
     def due(self, now, *, blackout=False, fading=False, active=None):
         """The scene to take now, by itself; None nearly always. Whoever calls this fires it and then says ``took``."""
         by_signal = self.origin == "signal"
-        if self.mode != "Automatic" or self.offer is None or fading and not by_signal or self.held(now, blackout):
+        if self.mode not in BY_ITSELF or self.offer is None or fading and (not by_signal or self.mode == "Hybrid") or self.held(now, blackout):
             return None
         if self.offer[0] == active:
             self.offer = None

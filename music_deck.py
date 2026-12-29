@@ -7,6 +7,7 @@ import time
 
 import auto_lights
 from atmosphere import Atmosphere
+from music_shape import Shape
 from music_listen import Beat, FASTEST, SLOWEST
 
 FRESH = .6                                                  # seconds; older sound is no sound
@@ -24,7 +25,7 @@ def load(path, cues, groups):
     if not isinstance(raw, dict):
         return auto_lights.check(EMPTY, cues, groups)
     kept = {}
-    for name in ("scenes", "order", "links", "fade", "least_seconds", "follow"):
+    for name in ("scenes", "order", "links", "fade", "least_seconds", "follow", "own", "protected", "lost"):
         if name in raw:
             try:
                 auto_lights.check({name: raw[name]}, cues, groups)
@@ -39,6 +40,8 @@ class MusicDeck:
         self.app, self.clock = app, clock
         self.auto = auto_lights.Automation(auto_lights.check(EMPTY, {}, set()))
         self.guess, self.next_guess = Atmosphere(), 0.0
+        self.shape, self._heard_at, self._part = Shape(), None, None        # _part: the scene the automatic's own lights have, in Hybrid
+        self._sets = {}
         self.taps, self.tapped = [], None
         self._share, self._share_at, self._names = 1.0, None, None
         self._cues = None
@@ -61,11 +64,12 @@ class MusicDeck:
         """Another show, or other settings: the automatic is off afterwards when it is another show."""
         self.auto = auto_lights.Automation(settings)
         self.guess, self._cues, self._names = Atmosphere(), None, None
+        self.shape, self._heard_at, self._part, self._sets = Shape(), None, None, {}
 
     def change(self, **more):
         """Settings chosen by a person; ValueError when they cannot be."""
         self.auto.settings = auto_lights.check({**self.settings, **more}, self.app.cues, self.groups())
-        self._names = None
+        self._names, self._sets = None, {}
 
     def tidy(self):
         """Scenes that were deleted and groups that are gone disappear here too."""
@@ -105,7 +109,7 @@ class MusicDeck:
         sound, (beat, where) = self._sound(now), self.beat(now)
         if sound is None and beat is None:
             return None
-        found = dict(sound) if sound is not None else {"sure": 0.0, "level": -100.0, "strength": 1.0, "pauses": 0.0, "voice": 0.0, "silent": False, "tapped": where == "tapped"}
+        found = dict(sound) if sound is not None else {"sure": 0.0, "level": -100.0, "strength": 1.0, "pauses": 0.0, "voice": 0.0, "bass": 0.0, "middle": 0.0, "high": 0.0, "silent": False, "tapped": where == "tapped"}
         found.pop("the beat", None)
         if beat is None:
             return {**found, "bpm": None, "beat": None, "phase": None, "next": None, "from": ""}
@@ -133,7 +137,10 @@ class MusicDeck:
             audio.asked.append(("forget", 0))
 
     # ----- people -----
-    def touched(self, what):
+    def touched(self, what, lights=None):
+        """``lights``: which ones a person changed, when that is known. In Hybrid the others are his anyway."""
+        if self.auto.mode == "Hybrid" and lights is not None and self.own().isdisjoint(lights):
+            return
         if not self.firing:
             self.auto.touched(self.clock(), what)
 
@@ -142,6 +149,7 @@ class MusicDeck:
         if mode != "Off" and not self.app.command_allowed("play"):
             return False
         self.auto.choose(mode)
+        self._part = None
         if mode != "Off":
             self.think_again()
         return True
@@ -151,9 +159,9 @@ class MusicDeck:
         slide = self.slide()
         if slide is not None:
             self._slide = slide
-            self.auto.slides(slide[0], slide[1], True, self.app.active_cue)
+            self.auto.slides(slide[0], slide[1], True, self.active())
         if self.guess.kind is not None and self.auto.offer is None:
-            self.auto.heard(self.guess.kind, self.guess.reason, self.clock(), self.app.active_cue)
+            self.auto.heard(self.guess.kind, self.guess.reason, self.clock(), self.active())
 
     def give_back(self):
         self.auto.give_back()
@@ -183,7 +191,7 @@ class MusicDeck:
         if self.learning:
             self.learning, self.learned = False, words
             return True
-        return self.auto.signal(words, self.app.active_cue)
+        return self.auto.signal(words, self.active())
 
     def why_held(self, now=None):
         paused = getattr(self.app, "cue_advance_paused", lambda: False)()
@@ -196,39 +204,62 @@ class MusicDeck:
         return self._go(self.auto.offer[0], False)
 
     def _go(self, scene, by_itself):
+        import scene_part
         self.firing = True
         try:
-            self.app.go_cue(scene, scheduled=by_itself, fade=self.settings["fade"])
+            if self.auto.mode == "Hybrid":
+                if not scene_part.take(self.app, scene, self.own(), self.settings["fade"]):
+                    return False
+                self._part = scene
+            else:
+                kept = self.protected()
+                self.app.go_cue(scene, scheduled=by_itself, fade=self.settings["fade"], names=frozenset(self.app.patch.fixtures) - kept if kept else None)
         finally:
             self.firing = False
-        if self.app.active_cue != scene:
+        if self.active() != scene:
             return False
         self.auto.took(scene, self.clock(), by_itself)
         return True
+
+    def active(self):
+        """The scene of the lights the automatic has: in Hybrid only its own ones."""
+        return self._part if self.auto.mode == "Hybrid" else self.app.active_cue
 
     # ----- time -----
     def tick(self):
         """Some times a second, on whatever page the console is."""
         now = self.clock()
         self.tidy()
+        self.auto.missing = self._unprotected()
         levels = dict(self.app.group_masters), dict(self.app.faders), frozenset(self.app.flashes)
         if self._levels is not None and levels != self._levels:
             self.touched("a level was moved")
         self._levels = levels
         sound = self._sound(now)
+        audio = getattr(self.app, "audio", None)
+        if sound is not None:
+            self._heard_at = now
+        elif audio is None or audio.stream is None:
+            self._heard_at = None                           # a person closed the input: that is no failure
+        elif self._heard_at is not None and now - self._heard_at >= self.settings["lost"]["after"]:
+            self._heard_at = None                           # once for each time the sound goes away
+            self.auto.lost(self.active())
         if sound is not None and now >= self.next_guess:
             self.next_guess = now + .25
-            changed = self.guess.hear(self.heard(now), now)
-            if changed:
-                self.auto.heard(changed, self.guess.reason, now, self.app.active_cue)
+            heard = self.heard(now)
+            changed, moments = self.guess.hear(heard, now), self.shape.hear(heard, now)
+            for moment in moments:
+                self.auto.moment(moment, self.active())
+            if changed and not (moments and self.auto.offer is not None):
+                self.auto.heard(changed, self.guess.reason, now, self.active())
         elif sound is None and self.guess.past and now - self.guess.past[-1][0] > 5:
             self.guess = Atmosphere()                       # the input is away: nothing is known, and the lights stay as they are
         slide = self.slide()
         if slide is not None and slide[:2] != (self._slide or (None, None))[:2]:
             new = self._slide is None or slide[0] != self._slide[0]
             self._slide = slide
-            self.auto.slides(slide[0], slide[1], new, self.app.active_cue)
-        automatic = self.auto.mode == "Automatic"
+            self.auto.slides(slide[0], slide[1], new, self.active())
+        automatic = self.auto.mode in auto_lights.BY_ITSELF
         stale = self.auto.offer is not None and (self.auto.origin == "sound" and sound is None or self.auto.origin == "slides" and slide is None)
         self.with_tempo(now)
         if self.why_held(now) or stale:
@@ -236,7 +267,7 @@ class MusicDeck:
             if automatic:
                 self.auto.dismiss()
             return
-        scene = self.auto.due(now, fading=self.app.transition is not None or self.app.hold_started is not None, active=self.app.active_cue)
+        scene = self.auto.due(now, fading=self.app.transition is not None or self.app.hold_started is not None, active=self.active())
         if scene is not None and not self._go(scene, True):
             self.auto.dismiss()
 
@@ -283,11 +314,47 @@ class MusicDeck:
 
     def pace(self, layer):
         """Asked by the effect engine for every step."""
-        return layer.rate if self._bpm is None or self.auto.mode == "Off" else self.auto.pace(layer, self._bpm)
+        if self._bpm is None or self.auto.mode == "Off":
+            return layer.rate
+        hybrid, kept = self.auto.mode == "Hybrid", self.protected()
+        if hybrid or kept:                                  # an effect that reaches a light of somebody else keeps its own speed
+            found = self.app.effects.targets_of(layer, self.app.patch)
+            if not kept.isdisjoint(found) or hybrid and not self.own().issuperset(found):
+                return layer.rate
+        return self.auto.pace(layer, self._bpm)
 
     # ----- the light -----
+    def _of(self, what):
+        """The lights of a list of groups in the settings, kept until the patch changes."""
+        groups, lights = self.settings[what], list(self.app.patch.fixtures.values())
+        if not groups:
+            return frozenset()
+        if what not in self._sets or self._sets[what][0] != lights:
+            from group_paths import inside
+            self._sets[what] = lights, frozenset(f.name for f in lights if any(inside(f.group, g) for g in groups))
+        return self._sets[what][1]
+
+    def protected(self):
+        return self._of("protected")
+
+    def _unprotected(self):
+        """The first protected group that no light is in; "" when all are there."""
+        if not self.settings["protected"]:
+            return ""
+        from group_paths import inside
+        there = {f.group for f in self.app.patch.fixtures.values()}
+        return next((g for g in self.settings["protected"] if not any(inside(name, g) for name in there)), "")
+
+    def own(self):
+        """Hybrid: the lights the automatic has."""
+        return self._of("own") - self.protected()
+
     def names(self):
-        """The lights of the chosen groups."""
+        """The lights of the chosen groups that may follow the music."""
+        names = self._chosen() - self.protected()
+        return names & self.own() if self.auto.mode == "Hybrid" else names
+
+    def _chosen(self):
         fixtures = self.app.patch.fixtures
         now = list(fixtures.values())
         if self._names is None or self._names[0] != now:

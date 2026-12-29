@@ -1,4 +1,5 @@
 """Phase 8 in the console: what is heard becomes proposals, people come first, and the music only takes light away. No sound input is opened."""
+import dataclasses
 import json
 import os
 import tempfile
@@ -530,6 +531,185 @@ class Automatic(unittest.TestCase):
         self.assertEqual((self.deck.auto.offer, self.deck.settings["scenes"]["Praise"]), (None, []))
 
     # ----- the page -----
+    # ----- Hybrid, protected groups, a lost sound (Phase 8B) -----
+    def lights(self):
+        return {n: v["Dimmer"] for n, v in self.app.patch.levels.items()}
+
+    def test_hybrid_has_only_its_own_groups(self):
+        app = self.app
+        app.go_cue((1, 3))
+        app.advance_transition()
+        app.transition = None
+        app.patch.levels = {**app.cues[1, 3], **{n: dict(v) for n, v in app.cues[1, 3].items()}}
+        self.deck.change(own=["Heads > Left"])
+        self.deck.choose("Hybrid")
+        self.hear(12, bpm=128.0)
+        self.assertEqual(self.lights(), {"Head 0": 200, "Head 1": 200, "Head 2": 60, "Head 3": 60, "Front": 60})
+        self.assertEqual((app.active_cue, app.stack_positions[1], self.deck.active()), ((1, 3), (1, 3), (1, 0)))     # the person's scene stays the scene
+        app.program_attributes({"Dimmer": 99}, ["Head 3"])
+        self.deck.tick()
+        self.assertIsNone(self.deck.auto.held_until)                              # his own light: nobody has to step back
+        app.program_attributes({"Dimmer": 11}, ["Head 0"])
+        self.assertIsNotNone(self.deck.auto.held_until)                           # a light of the automatic
+        self.hear(20, bpm=70.0)
+        self.assertEqual((self.lights()["Head 0"], self.lights()["Head 3"]), (11, 99))
+        app.manual_overrides = {}
+        app.go_cue((1, 2))                                                        # GO by hand is for every light, and stops it
+        app.advance_transition()
+        self.assertIn("GO", self.deck.auto.why_held)
+
+    def test_hybrid_without_groups_or_in_a_fade_does_nothing(self):
+        app, before = self.app, None
+        self.deck.choose("Hybrid")
+        before = self.lights()
+        self.hear(30)
+        self.assertEqual((self.lights(), app.active_cue), (before, None))
+        self.deck.change(own=["Heads"], links=[{"words": "MIDI Note 1", "of": "Signal", "scene": (1, 2)}])
+        app.fade_seconds.set(30)
+        self.addCleanup(app.fade_seconds.set, 0)
+        self.deck.firing = True
+        app.go_cue((1, 1))
+        self.deck.firing = False
+        running = app.transition
+        self.assertTrue(self.deck.signal("MIDI", "Note 1"))
+        self.now += .25
+        self.deck.tick()
+        self.assertIs(app.transition, running)                                    # not even a signal cuts into the fade of the person
+        app.transition = None
+
+    def test_the_follow_time_of_the_persons_scene_survives(self):
+        app = self.app
+        app.cue_timing[1, 2] = {"follow": 500.0, "fade_in": 0, "fade_out": 0}
+        self.addCleanup(app.cue_timing.clear)
+        self.addCleanup(setattr, app, "follow_at", None)
+        app.go_cue((1, 2))
+        app.advance_transition()
+        waiting = app.follow_at
+        self.assertEqual(waiting[1], (1, 2))
+        self.deck.change(own=["Heads"])
+        self.deck.choose("Hybrid")
+        self.hear(12)
+        self.assertEqual((self.deck.active(), app.follow_at), ((1, 0), waiting))
+
+    def test_a_protected_group_is_never_touched(self):
+        app = self.app
+        self.deck.change(protected=["Front"], follow={"on": True, "groups": ["Heads", "Front"], "depth": .5})
+        app.patch.levels["Front"]["Dimmer"] = 222
+        app.effects.add("Pulse", ["Head 1", "Front"])
+        app.effects.add("Pulse", ["Head 1"])
+        self.addCleanup(app.effects.load, [])
+        app.cue_effects[1, 0] = [{**layer, "id": n + 50} for n, layer in enumerate(app.effects.to_data())]
+        for mode in ("Automatic", "Hybrid"):
+            with self.subTest(mode=mode):
+                app.effects.load([])
+                self.deck.choose("Off")
+                app.go_cue((1, 3))                                                # the person's scene
+                app.advance_transition()
+                app.transition = None
+                app.patch.levels["Front"]["Dimmer"] = 222
+                self.deck.change(own=["Front", "Heads"])
+                self.deck.choose(mode)
+                self.hear(30)                                                    # 20 s lie between two scenes
+                self.assertEqual((self.deck.active(), self.lights()["Front"], self.lights()["Head 1"]), ((1, 0), 222, 200))
+                self.assertEqual([layer.targets for layer in app.effects.layers], [("Head 1",)])      # not the effect that reaches the front light
+                self.assertNotIn("Front", self.deck.names())
+                self.assertEqual(app.release_overrides(), 0)                      # nobody changed anything: nothing to release
+                app.effects.add("Pulse", ["Head 2"])                              # a person did
+                self.assertEqual(app.release_overrides(), 1)
+                app.transition = None
+                self.assertEqual((self.lights()["Front"], [layer.targets for layer in app.effects.layers if not layer.ending]), (222, [("Head 1",)]))
+        self.deck._bpm = 97.0
+        both, one = app.effects.add("Pulse", ["Head 1", "Front"]), app.effects.add("Pulse", ["Head 1"])
+        layers = {layer.targets: layer for layer in app.effects.layers}
+        self.assertEqual(self.deck.pace(layers["Head 1", "Front"]), layers["Head 1", "Front"].rate)
+        self.assertNotEqual(self.deck.pace(layers["Head 1",]), layers["Head 1",].rate)
+
+    def test_a_renamed_protected_group_stops_the_automatic(self):
+        app = self.app
+        self.deck.change(protected=["Front"])
+        self.deck.choose("Automatic")
+        old = app.patch.fixtures["Front"]
+        app.patch.fixtures["Front"] = dataclasses.replace(old, group="Pulpit")
+        self.hear(30)
+        self.assertEqual(app.active_cue, None)
+        self.assertIn("Front", self.deck.why_held())
+        app.patch.fixtures["Front"] = old
+        self.hear(30)
+        self.assertEqual((self.deck.why_held(), app.active_cue), ("", None))       # free again, but nothing has waited for that moment
+        self.deck.choose("Automatic")
+        self.hear(1)
+        self.assertEqual(app.active_cue, (1, 0))
+
+    def test_a_lost_sound_leads_to_the_chosen_scene_once(self):
+        app = self.app
+        for scene in (None, (1, 3)):
+            with self.subTest(scene=scene):
+                app.active_cue = None
+                self.deck.change(lost={"after": 5, "scene": scene}, least_seconds=5)
+                self.deck.choose("Automatic")
+                self.hear(12)
+                self.assertEqual(app.active_cue, (1, 0))
+                for _ in range(200):                                              # the input still stands there, but nothing comes
+                    self.now += .1
+                    self.deck.tick()
+                    app.advance_transition()
+                self.assertEqual(app.active_cue, scene or (1, 0))
+                if scene:
+                    app.active_cue = (1, 1)
+                    for _ in range(200):
+                        self.now += .1
+                        self.deck.tick()
+                    self.assertEqual(app.active_cue, (1, 1))                      # once
+        self.hear(8)
+        app.active_cue = (1, 1)
+        app.audio.stream = None                                                   # closed by a person: no failure
+        for _ in range(200):
+            self.now += .1
+            self.deck.tick()
+        self.assertEqual(app.active_cue, (1, 1))
+
+    def test_a_peak_may_lead_to_a_scene(self):
+        self.deck.change(links=[{"words": "Peak", "of": "Sound", "scene": (1, 1)}], scenes={})
+        self.deck.choose("Suggest")
+        for n in range(100):
+            self.hear(.25, level=-40 + min(30, n * .75), strength=1.0)
+        self.assertEqual((self.deck.auto.offer[0], self.deck.auto.offer[1]), ((1, 1), "In the music: peak"))
+        with self.assertRaises(ValueError):
+            self.deck.change(links=[{"words": "Anything", "of": "Sound", "scene": (1, 1)}])
+
+    def test_the_new_settings_are_kept_with_the_show(self):
+        import tempfile
+        self.deck.change(own=["Heads"], protected=["Front"], lost={"after": 7, "scene": (1, 2)})
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "Show.json")
+            self.app.write_project(path)
+            found = music_deck.load(path, self.app.cues, self.deck.groups())
+        self.assertEqual((found["own"], found["protected"], found["lost"]), (["Heads"], ["Front"], {"after": 7.0, "scene": (1, 2)}))
+        self.deck.choose("Off")
+        self.assertNotIn("Hybrid", auto_lights.SHOWN)
+
+    def test_switched_off_the_frames_are_the_same_bytes(self):
+        """Phase 7 and Phase 8 with the automatic off: every setting filled in, and no byte of the output differs."""
+        from installation_output import Installation
+        from quick_output import auto_config
+        app = self.app
+        app.go_cue((1, 1))
+        app.advance_transition()
+        route = {"1": {"protocol": "ENTTEC", "port": "P1", "case_serial": "00000001", "firmware": "2.4"}}
+        installation = Installation(app.patch, auto_config(app.patch, route, {}, [], holds={}))
+        def frames():
+            return {u: bytes(f) for u, f in installation.frames(app).items()}
+        deck, app.music = app.music, None
+        try:
+            before = frames()
+        finally:
+            app.music = deck
+        self.deck.change(own=["Heads"], protected=["Front"], lost={"after": 5, "scene": (1, 2)})
+        self.deck.choose("Off")
+        self.hear(30)
+        self.assertEqual(frames(), before)
+        self.assertTrue(any(before[1]))
+
     def pump(self, seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
