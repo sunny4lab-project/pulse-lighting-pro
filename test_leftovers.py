@@ -30,10 +30,20 @@ class LeftoverTests(unittest.TestCase):
         for name in ours + kept:
             self.make(name)
         self.make(".pulse-fresh123.tmp", age=30)                     # another copy may be writing it now
-        os.symlink(os.path.join(self.folder, "Sunday.json"), os.path.join(self.folder, ".pulse-linklink.tmp"))
         self.assertEqual(sorted(leftovers.clean(self.folder)), sorted(ours))
-        self.assertEqual(sorted(os.listdir(self.folder)), sorted([*kept, ".pulse-fresh123.tmp", ".pulse-linklink.tmp"]))
+        self.assertEqual(sorted(os.listdir(self.folder)), sorted([*kept, ".pulse-fresh123.tmp"]))
         self.assertEqual(leftovers.clean(os.path.join(self.folder, "missing")), [])
+
+    def test_an_old_link_with_such_a_name_stays(self):
+        show, link = self.make("Sunday.json"), os.path.join(self.folder, ".pulse-linklink.tmp")
+        try:
+            os.symlink(show, link)
+        except OSError as error:
+            if getattr(error, "winerror", None) != 1314:             # Windows lets only some accounts make links
+                raise
+            self.skipTest("this Windows account may not make links")
+        self.assertEqual(leftovers.clean(self.folder, now=time.time() + 3600), [])       # old enough: it stays for being a link
+        self.assertEqual(sorted(os.listdir(self.folder)), [".pulse-linklink.tmp", "Sunday.json"])
 
     def test_a_snapshot_folder_goes_only_when_nothing_else_is_in_it(self):
         for name, extra in ((".write-ab12cd34", None), (".write-zz12cd34", "mine.txt")):

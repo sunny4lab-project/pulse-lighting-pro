@@ -21,6 +21,7 @@ def listener(universes, extra=()):
     """A receiver that joined the groups of these universes, as a node does."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)     # tests read after sending: Windows' own 64 KB lost packets
     sock.bind(("", 5568))
     sock.settimeout(.5)
     for group in [*(nr.group(u) for u in universes), *extra]:
