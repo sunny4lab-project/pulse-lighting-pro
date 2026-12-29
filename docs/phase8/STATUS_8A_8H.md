@@ -50,3 +50,7 @@ Until then Hybrid, protected groups and the lost-sound scene can be tested but n
 | Programmer executor buttons clipped | Not seen on the Mac from 1536 x 900 down to 1280 x 600. The check now says which ones, the window, the screen and the scaling |
 | "No operator accounts" cut | Not seen on the Mac: the label has 590 px and needs 150. The numbers from Windows are asked for |
 | Hours with 2 to 10 late updates | Corrections for late updates came after `f4f908b`; none was measured on Windows |
+
+## Checked at `49db2d7`, this Mac, simulated
+All 114 test files, each by itself: 1,082 tests, 0 failed, 6 skipped. The workspace check, the crash recovery check (at `7badd08`) and the small-screen check (1280 x 720 and 1366 x 768,
+26 pages, 0 problems) pass. Five faults put in on purpose, in a copy, were each caught by the new tests. No endurance or speed run was made with the new parts.
