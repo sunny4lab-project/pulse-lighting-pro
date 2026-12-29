@@ -49,7 +49,10 @@ def play(show, profiles):
     rig.run(3)
     name = next(iter(app.patch.fixtures))
     app.program_attributes({"Dimmer": EDIT}, names=[name])
-    print("LIVE", app.live_output.running, app.patch.blackout, len(app.effects.layers), flush=True)
+    live = app.live_output                                 # running but dark means: a fault, then the automatic reconnect
+    print("LIVE", live.running, app.patch.blackout, len(app.effects.layers),
+          f"reconnects={live.reconnects} fault={getattr(live, 'interrupted', None) or app.installation_fault or 'none'}"
+          f" message={live.message}", flush=True)
     while True:
         rig.run(1)
         if os.path.isdir(show + ".recovery") and any(n.startswith("snapshot-") for n in os.listdir(show + ".recovery")):

@@ -245,8 +245,11 @@ def verify():
         app.sync_faders()
         controls["Programmer"].invoke()
         root.update()
-        require(all(widget.winfo_ismapped() for widget in all_widgets(app.executor)
-                    if isinstance(widget,ttk.Button)),"Programmer executor buttons are clipped")
+        clipped=[widget.cget("text") for widget in all_widgets(app.executor)
+                 if isinstance(widget,ttk.Button) and not widget.winfo_ismapped()]
+        require(not clipped,f"Programmer executor buttons are clipped: {len(clipped)} ({', '.join(sorted(set(clipped)))}) in a window of "
+                f"{root.winfo_width()}x{root.winfo_height()}, screen {root.winfo_screenwidth()}x{root.winfo_screenheight()}, "
+                f"Tk scaling {float(root.tk.call('tk','scaling')):.2f}, strip on screen: {bool(app.executor_shell.winfo_ismapped())}")
         other=Fixture("Head 2",2,1,16,app.patch.fixtures[fixture].channels,"Rear")
         app.patch.add(other)
         app.refresh_table()
