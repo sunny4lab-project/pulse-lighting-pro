@@ -96,6 +96,7 @@ All simulated: 1,024 lights, `--music`, no DMX. Limits unchanged. None of these 
 | 12:39 | `12e4955` | 0 late, but the folder was not clean |
 | 13:40 | `12e4955`, clean | FAILED: 1 late (68.5 ms, minute 41) |
 | 16:02 | `82b776b`, clean | FAILED: 2 late (70.3 ms at minute 20, 71.5 ms at minute 52); other programs 15.2 % (limit 15) |
+| 19:22 | `c0b0693`, clean | NOT QUALIFYING: the program met every limit (0 late, 0 dropped of 90,249; longest gap 49.9 ms; 179 of 179 blackout checks), but other programs used 17.3 % (limit 15) |
 
 Three causes were found. The output needs Python's lock, and each of these kept it away:
 1. The fixture library was read in one piece at the first opening of Fixtures: 26-31 ms, now about 2 ms (`82b776b`).
@@ -105,6 +106,11 @@ Three causes were found. The output needs Python's lock, and each of these kept 
    window's level. Against 12 busy programs of a level in between, three runs of 12 s each: 14 late and 111 ms at worst before, 0 late and 40.0 ms after.
 
 The late updates of the two failed hours were not seen from inside, so that cause 3 made them is likely, not proven.
+
+After the third correction (`c0b0693`): the same 40-minute test at four times the pace had 0 late of 60,544 (longest gap 49.6 ms; 2 late before), and all
+113 test files passed (1,063 tests, 6 skipped). The hour's memory growth was 20.7 MB (limit 32), against 3.3 MB in the 16:02 hour; the difference was not
+looked into. The record is `results/hour-music-1024-c0b0693-busy-mac.json`. Just after the hour the busiest other programs were macOS's own photo analysis
+(`mediaanalysisd`) and search index (`mds_stores`). A qualifying hour still needs a quieter Mac.
 
 ## Next
 1. A trial installer, then a check with real songs and with the church's ProPresenter outside a service.

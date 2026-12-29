@@ -19,7 +19,7 @@ While output runs, this module:
   pushed back for having worked, so it gives the lock back in time: 58-68 ms at worst before, 40-43 ms after, with 24 busy
   programs on 10 processors. Every thread gets the level of an ordinary front window, far below audio and the system. The
   helpers had a lower one at first (31): the thread that listens to music then lost the processor to other front programs for
-  20 to 50 ms while it held the lock, once or twice an hour (caught in the act on 28 December 2026);
+  20 to 50 ms while it held the lock (seen twice in a 40-minute test on 28 December 2026, docs/phase8/REPORT.md);
 * asks Windows for 1 ms timer resolution (``timeBeginPeriod(1)``); and
 * tells macOS the app is doing latency-critical, user-initiated work, so App Nap and timer
   coalescing leave it alone (``NSProcessInfo beginActivityWithOptions:reason:``).
