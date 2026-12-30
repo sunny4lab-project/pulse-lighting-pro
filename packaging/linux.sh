@@ -2,7 +2,7 @@
 set -euo pipefail
 # TRIAL=1 makes the Phase 7 trial: a package, a folder and a command of its own, so it installs beside the console.
 package=pulse-lighting-pro; title="Pulse Lighting Pro"; file=PulseLightingPro-Ubuntu-x64.deb
-if [ -n "${TRIAL:-}" ]; then package=pulse-lighting-pro-trial9; title="Pulse Lighting Pro Trial 9"; file=PulseLightingPro-Trial9-Ubuntu-x64.deb; fi
+if [ -n "${TRIAL:-}" ]; then package=pulse-lighting-pro-trial10; title="Pulse Lighting Pro Trial 10"; file=PulseLightingPro-Trial10-Ubuntu-x64.deb; fi
 build=$(mktemp -d)
 trap 'rm -rf -- "$build"' EXIT
 install -d "$build/DEBIAN" "$build/opt/$package" "$build/usr/bin" "$build/usr/share/applications" installers

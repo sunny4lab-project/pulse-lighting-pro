@@ -18,7 +18,7 @@ class TrialTests(unittest.TestCase):
             for windows, key, usual in ((False, "XDG_CONFIG_HOME", ".config"), (True, "LOCALAPPDATA", "AppData/Local")):
                 environment = {}
                 base = separate(environment, windows, home)
-                self.assertEqual(Path(environment[key]), home / usual / "PulseLightingPro-Trial9")
+                self.assertEqual(Path(environment[key]), home / usual / "PulseLightingPro-Trial10")
                 self.assertFalse((home / usual / "PulseLightingPro").exists())
                 self.assertEqual(json.loads((base / "PulseLightingPro" / "preferences.json").read_text()), {"auto_rdm_discovery": False})
                 before = dict(environment)
@@ -27,9 +27,9 @@ class TrialTests(unittest.TestCase):
 
     def test_every_package_has_a_name_of_its_own(self):
         mac, windows, linux = ((HERE / "packaging" / name).read_text(encoding="utf-8") for name in ("build_local_macos.sh", "windows.iss", "linux.sh"))
-        self.assertIn("com.sunny4lab.pulselightingpro.trial9", mac)
+        self.assertIn("com.sunny4lab.pulselightingpro.trial10", mac)
         self.assertEqual(len({line for line in windows.splitlines() if line.startswith("#define ProductID")}), 3)
-        self.assertIn("package=pulse-lighting-pro-trial9", linux)
+        self.assertIn("package=pulse-lighting-pro-trial10", linux)
 
 
 if __name__ == "__main__":

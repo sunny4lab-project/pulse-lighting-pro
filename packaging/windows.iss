@@ -3,9 +3,9 @@
 #define ProductID "{{E7E9F7EE-CC8A-45EE-906D-A5B91D1E2572}"
 #define PackageName "PulseLightingPro-Commissioning-Windows-x64"
 #elif defined(TrialEdition)
-#define ProductName "Pulse Lighting Pro Trial 9"
+#define ProductName "Pulse Lighting Pro Trial 10"
 #define ProductID "{{5D0B7C9E-3A42-4F6E-9B1D-7E27C4A8F107}"
-#define PackageName "PulseLightingPro-Trial9-Windows-x64"
+#define PackageName "PulseLightingPro-Trial10-Windows-x64"
 #else
 #define ProductName "Pulse Lighting Pro"
 #define ProductID "{{7C1860B5-5B45-4FF0-AEC3-BDA4A538289B}"
