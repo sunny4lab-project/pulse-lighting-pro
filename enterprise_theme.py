@@ -1071,9 +1071,13 @@ def install_chrome(app, tabs, programmer, collapse):
     build_advanced_step(advanced_step, app)
 
     from integration_center import build_integration_center
-    build_integration_center(scroll_workspace(tabs, "Integration Center"), app,
-                             lambda caption: __import__("joystick_window").open_window(app) if caption == "Joystick"
-                             else app.select_workspace(caption, "Integrations"))
+
+    def from_center(caption):
+        if caption == "Joystick":
+            import joystick_window                    # an import the build tool can see: else the window is not in the app
+            return joystick_window.open_window(app)
+        return app.select_workspace(caption, "Integrations")
+    build_integration_center(scroll_workspace(tabs, "Integration Center"), app, from_center)
 
     # The large-rig pages (Figma 90:1209 to 90:2031): each is reached from the workspace it belongs to.
     from bulk_patch import build_bulk_patch

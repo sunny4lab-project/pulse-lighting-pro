@@ -31,6 +31,23 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(len({line for line in windows.splitlines() if line.startswith("#define ProductID")}), 3)
         self.assertIn("package=pulse-lighting-pro-trial10", linux)
 
+    def test_the_build_tool_sees_every_module_of_ours(self):
+        """It follows ``import`` but not ``__import__("name")``: Trial 10 was first built without the joystick window."""
+        import ast
+        ours, static, hidden = {p.stem for p in HERE.glob("*.py")}, set(), {}
+        for path in HERE.glob("*.py"):
+            if path.stem.startswith(("test_", "verify_", "benchmark")):
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Import):
+                    static |= {n.name.split(".")[0] for n in node.names}
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    static.add(node.module.split(".")[0])
+                elif (isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) in ("__import__", "import_module")
+                      and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value in ours):
+                    hidden[node.args[0].value] = path.name
+        self.assertEqual({name: where for name, where in hidden.items() if name not in static}, {})
+
 
 if __name__ == "__main__":
     unittest.main()
