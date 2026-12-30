@@ -36,7 +36,7 @@ DESIGNS = ("By hand", "Suggestions", "With Claude")      # what the studio offer
 
 def empty():
     return {"photos": [], "zones": [], "angles": {}, "lengths": {}, "sizes": studio_structures.ESTIMATED, "places": {}, "structures": [],
-            "viewpoints": [], "scenes": [], "design": DESIGNS[1],
+            "viewpoints": [], "scenes": [], "roles": {}, "design": DESIGNS[1],
             "render": {"haze": .35, "air": AIRS[0], "room": .08, "quality": "Automatic", "engine": ENGINES[0]}}
 
 
@@ -151,6 +151,9 @@ def validate(data, dims, fixtures):
                 result["scenes"].append(check_kept(item))
             except (ValueError, KeyError, TypeError):           # one damaged scene does not cost the marks and zones
                 continue
+        import light_roles
+        roles = data.get("roles", {})
+        result["roles"] = {g: r for g, r in list(roles.items())[:500] if isinstance(g, str) and r in light_roles.ROLES} if isinstance(roles, dict) else {}
         bases = (studio_structures.ESTIMATED, studio_structures.MEASURED)
         result["sizes"] = data.get("sizes") if data.get("sizes") in bases else bases[0]
         result["places"] = {n: {"basis": p["basis"] if p["basis"] in bases else bases[0], "error": _number(p["error"], 0, 100, "Error")}
@@ -223,7 +226,7 @@ def load(path, dims, fixtures):
 
 
 def is_empty(data):
-    return not data or not any(data.get(part) for part in ("photos", "zones", "angles", "lengths", "structures", "viewpoints", "scenes", "places"))
+    return not data or not any(data.get(part) for part in ("photos", "zones", "angles", "lengths", "structures", "viewpoints", "scenes", "places", "roles"))
 
 
 def measured(photo, dims):

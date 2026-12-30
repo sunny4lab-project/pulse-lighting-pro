@@ -1,8 +1,8 @@
 """Pulse AI Stage Studio (Phase 6, experimental): the window. Nothing here is ever sent to the lights.
 
 Left, the stage: a photo with the show's light calculated onto it, or a 3D stage seen from any side. Right, six steps:
-Photos (marks and sizes), Find (what is in the photo), Zones (pulpit, choir, stage parts), Scenes (suggestions and
-sequences), Check (what a scene means for this rig), View (viewpoints, haze, quality). The steps are in studio_photo_steps.py
+Photos (marks and sizes), Find (what is in the photo), Zones (pulpit, choir, stage parts), Scenes (suggestions,
+sequences and a whole show, studio_show_steps.py), Check (what a scene means for this rig), View (viewpoints, haze, quality). The steps are in studio_photo_steps.py
 and studio_scene_steps.py; this file holds the window, the mouse, undo and the drawing.
 
 Scenes play on COPIES of the show: never the programmer, the cues or the output, so looking is safe whatever the console does.
@@ -26,6 +26,7 @@ from studio_photo_steps import ABOVE, CORNERS, LIGHT_KINDS, PhotoSteps, short
 from studio_claude import MODE_WORDS, MODES, ClaudeHelp
 from studio_players import ScenePlayer
 from studio_scene_steps import NOW, SUGGESTIONS, VIEWPOINTS, SceneSteps  # noqa: F401
+from studio_show_steps import ShowSteps
 
 STEPS = ("Photos", "Find", "Zones", "Scenes", "Check", "View")
 TITLES = {"Photos": "Photos and sizes", "Find": "Find in the photo", "Zones": "Zones and stage parts", "Scenes": "Scenes and sequences",
@@ -60,7 +61,7 @@ def bar_beams(segments, count):
     return result
 
 
-class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
+class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps, ShowSteps):
     def __init__(self, app):
         self.app = app
         if not getattr(app, "studio_layout", None):
@@ -73,6 +74,7 @@ class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
         self.source, self.added, self.turns, self.service = SUGGESTIONS, False, {}, {}
         self.undone, self.done_before, self.restarts, self.engine, self.keyed, self.last_photo = [], [], 0, "", None, None
         self.scenes, self.chosen, self.compare = [], None, False
+        self.begin_show()
         self.panes, self.rate, self.busy, self.problem = [Pane(), Pane()], [], None, None
         self.worker, self.dirty, self.drawn = None, True, None
         import ai_answers
@@ -247,6 +249,7 @@ class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
                 self.tell("Undo needs an operator who can run playback.")
                 return
             stack.pop()
+            self.show_undone(what, back)
             other.append((kind, (what, app.history.undo_stack[-1] if not back else None)))
             self.tell(f"The {what} is " + ("taken away again." if back else "back."))
         else:
@@ -337,6 +340,7 @@ class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
         ttk.Label(self.panel, text=text, style="Muted.TLabel", wraplength=self.wrap, justify="left").pack(anchor="w", pady=(0, 4))
 
     def show_step(self, step, stay=False):
+        self.keep_text()
         at = self.holder.yview()[0] if stay or step == self.step else 0
         self.step = step
         for name, button in self.step_buttons.items():
@@ -842,6 +846,7 @@ class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
             if self.worker is not None:
                 self.worker.poll()
             self.advance_sequence(time.monotonic())
+            self.tick_song()
             if self.asking:
                 self.paint_asking()
             if self.window.winfo_viewable():                # hidden or closed: no drawing at all
@@ -857,6 +862,7 @@ class StageStudio(ClaudeHelp, PhotoSteps, SceneSteps):
         self.app.stage_studio = None
         if self.timer:
             self.window.after_cancel(self.timer)
+        self.end_song()
         if self.worker is not None:
             self.worker.close()
         self.window.destroy()

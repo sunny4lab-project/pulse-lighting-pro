@@ -7,7 +7,7 @@ real song, camera, other program or light was used, and no DMX was sent.
 |---|---|---|---|
 | **8A** Listening | Engine mostly built | Tempo, beat, tapping, sensitivity, strength, pauses, voice. **New:** shares of bass, middle and high; speech, music or silence with how sure; build-up and peak; history of 200 lines at most; song files (`song_file.py`) | A picture of it on the page. Real songs. A person's own BPM as a typed number |
 | **8B** Automation | Engine mostly built | Off (manual), Suggest (assisted), Automatic. **New:** Hybrid, protected groups, a chosen scene when the sound is lost, scenes linked to a build-up, a peak, speech, music or silence | Controls for the new parts (no drawing). Limits of brightness for each group. Different rules for each group |
-| **8C** Show designer | Partly, from Phase 6 | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. Setlist to order of service | All eleven kinds of service part, choir and altar call among them; effects and cue times in a suggestion; a song as a reference; concerts and theatre |
+| **8C** Show designer | Engine and page built, 30 December 2026 | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. **New:** a whole show in one go for a church service, special event, concert or theatre; every part of the brief; light on people apart from colour; lights left alone; colours of a whole show; a song file as a reference; cue times; order of service | A drawing of the page. Its look on real lights. A whole show by an AI model (single scenes only) |
 | **8D** Other programs | Partly | MIDI in, MIDI clock in, MTC in, LTC in, OSC in, learned signals, ProPresenter 7, OpenLP, FreeShow, Companion by OSC | MIDI out, keyboard triggers for any action, profiles that can be saved and shared, Pulse Studio. None tried with the real program |
 | **8E** Stage tracking | Not begun | | All of it. First step: pictures and proposals only, never movement |
 | **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces its frame (rail, bar above, bar below) and its Performance and Programming pages as a look of its own in Settings, "Nocturne". The other looks stay | 18 of the 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
@@ -152,3 +152,21 @@ The sign-in was remembered only after a setting under Settings, Workstation & si
   in the Keychain (macOS), protected by Windows, or in a file of this user only (Linux). Blackout and Output off never need a sign-in.
 
 Tried on this Mac with a throwaway account: sign in, restart, restore, lock. Windows and Linux only with made-up data. There is no drawing for the sign-in window.
+
+## The show designer (30 December 2026)
+`show_designer.py` (rules), `light_roles.py` (what a group is for), `studio_show_steps.py` (page), `verify_show_designer.py` (check with a real show file). Stage Studio, Scenes, "Design a whole show…".
+**Fixed rules, not AI, and the page says so.** The same words always give the same show.
+- **The parts:** a usual order for each of four kinds of show, or own lines with minutes, a tempo and wishes after a comma. A name without a known part is taken as a song, and the card says that it is a guess.
+  Words that are not understood are named, not passed over.
+- **Lights:** a group lights people, makes colour and movement, or is left alone. The person chooses; without a choice a group protected from the automatic is left alone, and a group that cannot move counts as
+  light on people when its own name says so ("Key lights"). That guess is shown. Lights left alone are not in the new cues at all, so they stay as they are when one plays.
+- **Lights without red, green and blue** are held at 35 % of the brightness in scenes of strong colour, and named.
+- **Aim** is never made up: a stored position with Pulpit, Choir or Altar in its name is used, otherwise the heads keep the aim of the Programmer, and the page says so.
+- **A song file** is read in a process of its own on this computer; the scenes of that part then change where it grows and peaks. They fit when GO is pressed as the song begins.
+- **Into the show:** ordinary cues in empty banks, all or nothing, one undo step, only with output off. Every part waits for GO. The order of service is set only when the show has none; Undo takes it away too.
+
+Found with the owner's second show: a light with a **lime** lamp made Stage Studio refuse every suggestion, since the colour mixing of Phase 7. Corrected; the picture shows such lamps too.
+
+**Limits.** Simulated only, no light was seen. Channels that are not colour, brightness or aim (shutter, zoom, colour wheel, cyan/magenta/yellow) are recorded as they stand in the Programmer; a closed shutter stays closed. How a
+strobe, wheel or filter channel should stand is not guessed. An older Pulse opens the show and its cues; single scenes kept in the studio from a designed show are left out there.
+There is no drawing for this page; it uses the cards and keys the studio has.

@@ -262,6 +262,11 @@ class Work:
             most = None
         return {"cpu_seconds": time.process_time(), "most_memory_mb": most}, b""
 
+    def do_song(self, m, _body):
+        """Tempo and moments of a song file on this computer; for the show designer, in a worker of its own."""
+        import song_file
+        return {"heard": song_file.analyse(m["path"])}, b""
+
     def do_people(self, m, _body):
         import studio_ai
         return {"people": studio_ai.people(self.photo(m["path"], m.get("bend", 0.0)))}, b""

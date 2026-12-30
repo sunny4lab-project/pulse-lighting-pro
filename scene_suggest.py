@@ -8,9 +8,15 @@ same recipe, so all of them can be edited the same way and pass the same checks 
     {"part", "name", "colours": [first, second] or None (keep), "intensity": % or None (keep), "movement": 0-3,
      "colour_motion": 0-2, "breathing": bool, "fade": seconds, "symmetry": bool, "grouping", "position",
      "keep": {"zone", "colour", "intensity"} or None}
+
+Two more settings stand in a recipe only when they are used, so that an older Pulse still reads the others:
+    "front": {"colour", "intensity", "zone"}   the light on people (light_roles.py), apart from colour and movement
+    "plain": 0-100                             share of the brightness for lights that cannot make colours, in a scene of strong colour
+    "bpm": 40-240                              movement and colour take whole bars of a song with this tempo
 """
 import colorsys
 import copy
+import math
 import re
 
 import fixture_pixels
@@ -32,6 +38,32 @@ def _part(words, takes, intensity, fade, why, movement=0, colour_motion=0, breat
 
 # The order matters: the first part whose words appear in a sentence wins.
 PARTS = {
+    "Pre-service": _part(("pre-service", "preservice", "pre service", "before the service", "walk-in", "guests arrive", "doors open", "countdown"),
+                         (("#ffb070", "#8060d0"), ("#ffb84a", "#ffb070"), ("#30a0ff", "#8060d0")), 40, 6,
+                         "A soft, friendly room while people arrive", colour_motion=1, grouping="Every other light"),
+    "Post-service": _part(("post-service", "postservice", "post service", "after the service", "walk-out", "guests leave"),
+                          (("#ffd2a0", "#ffb070"), ("#ffb070", "#ffd2a0"), ("#ffe6c8", "#8060d0")), 60, 5,
+                          "Warm and bright enough to leave safely"),
+    "Opening prayer": _part(("opening prayer", "invocation"), (("#8a5a30", "#4b2bd0"), ("#ffb070", "#3a48b8"), ("#4b2bd0", "#8a5a30")), 40, 5,
+                            "Low, warm and still, with room to grow into praise"),
+    "Closing prayer": _part(("closing prayer",), (("#8060d0", "#ffb070"), ("#ffb070", "#8060d0"), ("#3a48b8", "#ffb070")), 45, 6,
+                            "Quiet and still, a little warmer than the opening, before people leave"),
+    "Announcements": _part(("announcement", "announcements", "welcome", "greeting", "notices"),
+                           (("#fff2e0", "#ffd9b0"), ("#ffe9cf", "#fff2e0"), ("#f2f0ff", "#ffe6c8")), 80, 2.5, "Bright, friendly and still for somebody who speaks"),
+    "Concert ballad": _part(("concert ballad", "ballad of the concert"), (("#1c3cc8", "#8a2f70"), ("#5a2bd8", "#b05090"), ("#8a2f70", "#1c3cc8")), 45, 5,
+                            "Dark, deep colour with a slow sway, so the voice carries it", movement=1, breathing=True, grouping="Every other light"),
+    "Concert opener": _part(("concert opener", "show opener", "concert finale", "encore"), (("#ff1a10", "#ff9a30"), ("#2040ff", "#30a0ff"), ("#ff008c", "#2040ff")),
+                            100, 1, "Everything at once: full light, movement and changing colour", movement=3, colour_motion=2, grouping="Every other light"),
+    "Concert song": _part(("concert",), (("#2040ff", "#ff7a18"), ("#ff008c", "#30a0ff"), ("#6a2bd8", "#ffb84a")), 85, 2,
+                          "Strong colour in contrast, with a medium sweep", movement=2, colour_motion=1, grouping="Every other light"),
+    "Theatre day": _part(("theatre day", "theater day", "daylight", "morning scene", "outdoors"), (("#fff2e0", "#ffd9b0"), ("#ffe9cf", "#dce8ff"), ("#f2f0ff", "#ffe6c8")),
+                         85, 6, "Daylight: warm white from one side, cooler from the other, and still", grouping="Every other light"),
+    "Theatre evening": _part(("theatre evening", "theater evening", "evening scene", "sunset", "candlelight"), (("#ff9a30", "#8a5a30"), ("#ffb070", "#b05090"), ("#ff7a18", "#3a48b8")),
+                             55, 8, "Low, warm light of an evening, and still", grouping="Every other light"),
+    "Theatre night": _part(("theatre night", "theater night", "night scene", "moonlight"), (("#3a48b8", "#30a0ff"), ("#1c3cc8", "#4a5a90"), ("#4a5a90", "#3a48b8")),
+                           25, 8, "Moonlight: dim and blue, but faces can still be seen", grouping="Every other light"),
+    "Curtain call": _part(("curtain call", "bows", "applause"), (("#fff2e0", "#ffb84a"), ("#ffd9b0", "#fff2e0"), ("#fff2e0", "#30a0ff")), 100, 1.5,
+                          "Full, warm light for the bows"),
     "Conference": _part(("conference", "seminar", "panel discussion", "presentation", "lecture"),
                         (("#f2f0ff", "#dce8ff"), ("#fff2e0", "#30a0ff"), ("#ffe9cf", "#2a50ff")), 85, 3,
                         "Even, near-white light for speakers and cameras, with a calm colour on the other lights", grouping="Every other light"),
@@ -88,15 +120,19 @@ def rig_of(app):
         entry = zones.setdefault(zone["kind"], [])
         entry += [n for n in zone["fixtures"] if n in app.patch.fixtures and n not in entry]
     import position_presets
+    import light_roles
+    roles = light_roles.of(app)
     heads = [n for n in order if {"Pan", "Tilt"} <= set(app.patch.fixtures[n].channels)]
     stored = getattr(app, "movement_limits", {}) or {}
     return {"order": order, "bars": [n for n in order if fixture_pixels.segments(app.patch.fixtures[n].channels)], "groups": groups, "zones": zones, "placed": len(placed),
             "positions": list(app.palettes.get("Position") or {}),
             "room": {n: room_to_move(app.patch.levels[n], position_presets.limits_for(app, n)) for n in heads},
+            **{role: [n for n in order if n in roles[role]] for role in ("front", "alone")},
+            "plain": [n for n in order if not {"Red", "Green", "Blue"} <= set(app.patch.fixtures[n].channels)],
             "unproven": [n for n in heads if n not in app.stage_calibrations and n not in stored]}
 
 
-EMPTY_RIG = {"order": [], "groups": {}, "zones": {}, "placed": 0, "positions": [], "room": {}, "unproven": []}
+EMPTY_RIG = {"order": [], "groups": {}, "zones": {}, "placed": 0, "positions": [], "room": {}, "unproven": [], "front": [], "alone": [], "plain": []}
 
 
 def room_to_move(levels, limits):
@@ -118,7 +154,7 @@ def _sides(names, symmetry):
 def check_recipe(recipe, positions=None):
     """A complete, checked copy of a recipe; raises ProposalError. Every maker of recipes passes here: rules, models, files."""
     known = {"part", "name", "colours", "intensity", "movement", "colour_motion", "breathing", "fade", "symmetry", "grouping",
-             "position", "keep"}
+             "position", "keep", "front", "plain", "bpm"}
     if not isinstance(recipe, dict) or set(recipe) - known:
         raise ProposalError("A scene's settings are damaged")
     r = {"part": "", "name": "Scene", "colours": None, "intensity": None, "movement": 0, "colour_motion": 0, "breathing": False,
@@ -134,6 +170,20 @@ def check_recipe(recipe, positions=None):
         raise ProposalError("A scene has one or two colours")
     if r["keep"] is not None and (not isinstance(r["keep"], dict) or set(r["keep"]) - {"zone", "colour", "intensity"}):
         raise ProposalError("A scene's settings are damaged")
+    front, bpm = r.get("front"), r.get("bpm")
+    if front is None:
+        r.pop("front", None)
+    elif not isinstance(front, dict) or set(front) != {"colour", "intensity", "zone"} or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(front["colour"])) \
+            or type(front["intensity"]) not in (int, float) or not 0 <= front["intensity"] <= 100:
+        raise ProposalError("The light on people needs a colour and a brightness from 0 to 100 %")
+    if r.get("plain") is None:
+        r.pop("plain", None)
+    elif type(r["plain"]) not in (int, float) or not 0 <= r["plain"] <= 100:
+        raise ProposalError("The share for lights without colours is 0 to 100 %")
+    if bpm is None:
+        r.pop("bpm", None)
+    elif type(bpm) not in (int, float) or not 40 <= bpm <= 240:
+        raise ProposalError("A tempo is 40 to 240 beats a minute")
     if positions is not None and r["position"] is not None and r["position"] not in positions:
         raise ProposalError(f"This show has no position called {r['position']}. Aim and store it first.")
     r["name"] = str(r["name"] or r["part"] or "Scene")[:40]
@@ -148,31 +198,46 @@ def cook(recipe, rig=None, reasons=(), source="rules"):
     parts, still, effects, reasons = [], [], [], [w for w in reasons if not w.startswith(LIMIT_WORDS)]
     fixed, limits_said = [], []
     first, second = (colours[0], colours[-1]) if colours else (None, None)
+    alone, front, faces = set(rig["alone"]), r.get("front"), []
+    if front:
+        chosen = [n for n in rig["zones"].get(front["zone"]) or [] if n not in alone]
+        faces = chosen or [n for n in rig["front"] if n not in alone]
+    apart = alone | set(faces)
     if colours and second != first and r["grouping"] != GROUPINGS[0]:
         if r["grouping"] == GROUPINGS[1]:
-            sides = _sides(rig["order"], r["symmetry"])
+            sides = _sides([n for n in rig["order"] if n not in apart], r["symmetry"])
         else:
-            sides = {n: i % 2 for i, names in enumerate(rig["groups"].values()) for n in names}
+            groups = [[n for n in names if n not in apart] for names in rig["groups"].values()]
+            sides = {n: i % 2 for i, names in enumerate(filter(None, groups)) for n in names}
         other = [n for n, side in sides.items() if side]
         if other:
             parts.append({"names": other, "colour": second, "intensity": None})
+    if "plain" in r and colours and r["intensity"] is not None and not any(_pale(c) for c in colours):
+        white = [n for n in rig["plain"] if n not in apart]
+        if white:
+            parts.append({"names": white, "colour": None, "intensity": round(r["intensity"] * r["plain"] / 100, 1)})
+    if faces:
+        parts.append({"names": list(faces), "colour": front["colour"], "intensity": front["intensity"]})
+        still = list(faces)
     if r["keep"]:
         zone = r["keep"].get("zone")
         names = rig["zones"].get(zone) or []
         if not names:
             raise ProposalError(f"No lights are chosen for the {str(zone).lower()} yet. Draw that zone under Zones and tick its lights.")
         parts.append({"names": list(names), "colour": r["keep"].get("colour"), "intensity": r["keep"].get("intensity")})
-        still = list(names)
+        still = [*still, *(n for n in names if n not in still)]
     grouping = "Mirror" if r["symmetry"] else "Sequential"
     if r["movement"]:
         rate, depth = MOVEMENT[r["movement"]]
-        depth, fixed, words = fit_movement(depth, rig, still)
+        depth, fixed, words = fit_movement(depth, rig, [*still, *alone])
         if words:
             limits_said.append(words)
+        rate = in_bars(rate, r.get("bpm"))
         if depth:
             effects.append({"shape": "Wave", "rate": rate, "depth": depth, "spread": 360.0, "grouping": grouping})
     if r["colour_motion"] and colours:
         rate, depth = COLOUR_MOTION[r["colour_motion"]]
+        rate = in_bars(rate, r.get("bpm"))
         effects.append({"shape": "Color Wave", "rate": rate, "depth": depth, "spread": 360.0, "grouping": grouping,
                         "colors": (rgb(first), rgb(second if second != first else shift(first, .08))),
                         **({"pixels": True} if rig.get("bars") else {})})
@@ -182,7 +247,19 @@ def cook(recipe, rig=None, reasons=(), source="rules"):
     look = {"name": str(r.get("name") or r["part"] or "Scene")[:40], "colour": first,
             "intensity": float(intensity) if type(intensity) in (int, float) else intensity, "position": r["position"],
             "effect": None, "rate": 0.0, "depth": 0.0, "fade": r["fade"], "note": ""}
-    return Scene(look, effects, [*reasons[:7], *limits_said], source, parts, still, list(rig["order"]), r, fixed).checked()
+    return Scene(look, effects, [*reasons[:7], *limits_said], source, parts, still, list(rig["order"]), r, fixed, sorted(alone)).checked()
+
+
+def _pale(colour):
+    return colorsys.rgb_to_hsv(*(c / 255 for c in rgb(colour)))[1] < .35
+
+
+def in_bars(rate, bpm):
+    """The usual speed (rounds a second), moved to the nearest whole number of bars of a song; never much faster than usual."""
+    if not bpm:
+        return rate
+    choices = [bpm / 60 / beats for beats in (4, 8, 16, 32, 64, 128)]
+    return round(min((c for c in choices if c <= rate * 1.45), key=lambda c: abs(math.log(c / rate)), default=rate), 4)
 
 
 LIMIT_WORDS = "Movement limit: "

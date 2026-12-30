@@ -5,6 +5,7 @@ Each player gives frame(now) -> {fixture: (colour, brightness 0-1, sway x, sway 
 """
 from types import SimpleNamespace
 
+import color_mix
 import fixture_pixels
 import lighting_state
 from effect_layers import EffectEngine
@@ -21,7 +22,9 @@ def _frame(patch, moves, now, dimmers=None, bars=None):
             bars[name] = fixture_pixels.segment_colours(values, level, channels)
         white, amber = values.get("White", 0), values.get("Amber", 0)
         colour = tuple(min(255, round(values.get(k, 0) + white + amber * share)) for k, share in (("Red", 1), ("Green", .6), ("Blue", 0)))
-        if not {"Red", "Green", "Blue"} & set(levels):
+        if any(k not in ("White", "Amber") for k in values if color_mix.tint(k)):
+            colour = tuple(min(255, round(c)) for c in color_mix.seen(values))         # lime, warm and cool white shine too
+        elif not {"Red", "Green", "Blue"} & set(levels):
             colour = (255, 244, 229)                             # a lamp without colour channels shines white
         sway = moves.get(name, {}).get("move", (0, 0))
         result[name] = (colour, level / 255, sway[0] / 127, sway[1] / 127)

@@ -205,7 +205,10 @@ class AssistantTests(unittest.TestCase):
         import scene_suggest
         self.assertEqual(set(scene_suggest.PARTS), {"Fast praise", "Slow praise", "Worship", "Prayer", "Choir", "Sermon",
                                                     "Scripture reading", "Offering", "Altar call", "Closing", "Deep worship",
-                                                    "Conference", "Special celebration"})
+                                                    "Conference", "Special celebration",
+                                                    "Pre-service", "Post-service", "Opening prayer", "Closing prayer", "Announcements",
+                                                    "Concert opener", "Concert song", "Concert ballad", "Theatre day", "Theatre evening",
+                                                    "Theatre night", "Curtain call"})
         for part in scene_suggest.PARTS:
             scenes = scene_suggest.generate(part, self.RIG)
             self.assertEqual(len({tuple(s.recipe["colours"]) for s in scenes}), 3, part)
@@ -437,7 +440,7 @@ class AccountTests(unittest.TestCase):
     def test_the_online_part_knows_nothing_of_the_output(self):
         """Read from the code: neither the model's side nor its process can reach the show, the DMX thread or an interface."""
         import ast
-        allowed = {"studio_ai", "studio_worker", "stage_render", "stage_gpu", "fixture_finder", "photo_lens", "ai_answers", "stage3d"}
+        allowed = {"studio_ai", "studio_worker", "stage_render", "stage_gpu", "fixture_finder", "photo_lens", "ai_answers", "stage3d", "song_file"}
         here = pathlib.Path(__file__).parent
         ours = {p.stem for p in here.glob("*.py")}
         for name in ("studio_ai", "studio_worker", "ai_costs", "ai_answers"):

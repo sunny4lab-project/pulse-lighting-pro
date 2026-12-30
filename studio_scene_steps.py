@@ -27,6 +27,8 @@ WEIGHT = {"warn": "Check", "note": "Note", "good": "Good"}
 class SceneSteps:
     # ----- step 4: scenes -----------------------------------------------------------------------------------------------
     def panel_scenes(self):
+        if self.show_open:
+            return self.panel_show()
         row = self.row()
         ttk.Label(row, text="Show", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         cues = {self.cue_words(key): key for key in sorted(self.app.cues)}
@@ -55,6 +57,8 @@ class SceneSteps:
             self.note("Suggest uses fixed word rules on this computer, not AI, and works without internet. "
                       + ("Claude gets your sentence and what kinds of lights there are: no names, no photo. " + self.service_words() + " " if online else "")
                       + "Neither changes the running show.")
+        self.heading("A whole show")
+        self.button(self.row(), "Design a whole show…", lambda: self.open_show(True))
         earlier = self.answers.all("scenes", True)[:8]
         if earlier:
             self.heading("Earlier answers you used (free, no internet)")
@@ -331,7 +335,12 @@ class SceneSteps:
             self.change(scene, colours=colours)
 
     def replace(self, scene, new):
-        self.scenes[self.scenes.index(scene)] = new
+        if scene in self.scenes:
+            self.scenes[self.scenes.index(scene)] = new
+        for item in self.show_items:
+            for step in item.steps:
+                if step[0] is scene:
+                    step[0] = new
         for pane in self.panes:
             if pane.scene is scene:
                 pane.play(self.app.patch, new)

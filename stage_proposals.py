@@ -59,6 +59,7 @@ class Scene:
     order: list = field(default_factory=list)       # lights from stage left to right, for effects that travel
     recipe: dict = None                             # what it was made from (scene_suggest.py), to edit it again
     fixed: list = field(default_factory=list)       # heads that may not move: no room inside their limits
+    left: list = field(default_factory=list)        # lights that are left alone: no value, no effect, not in the cue at all
 
     def checked(self):
         """A validated copy; raises ProposalError. Every suggestion passes here, whoever made it."""
@@ -95,23 +96,27 @@ class Scene:
                 raise ProposalError(str(error)) from error
             parts.append({"names": [str(n) for n in part["names"]], "colour": piece["colour"], "intensity": piece["intensity"]})
         return Scene(look, effects, [str(r)[:160] for r in self.reasons][:8], self.source, parts, list(self.still),
-                     list(self.order), self.recipe, list(self.fixed))
+                     list(self.order), self.recipe, list(self.fixed), list(self.left))
 
     def values(self, name, levels):
         """The channel values this scene sets on one light (never a service channel)."""
+        if name in self.left:
+            return {}
         look = dict(self.look)
         for part in self.parts:
             if name in part["names"]:
                 look.update({k: part[k] for k in ("colour", "intensity") if part[k] is not None})
         values = service_template.look_values(look, levels)
-        if not set(values) <= ATTRIBUTES:
-            raise ProposalError(f"A suggestion may not set {sorted(set(values) - ATTRIBUTES)}")
+        import color_mix
+        other = sorted(k for k in values if k not in ATTRIBUTES and color_mix.tint(k) is None)      # lime, warm white: lamps that make the colour
+        if other:
+            raise ProposalError(f"A suggestion may not set {other}")
         return values
 
     def effect_targets(self, shape, fixtures):
         """Lights an effect of this shape runs on, from left to right where that is known."""
         order = [n for n in self.order if n in fixtures] + [n for n in fixtures if n not in self.order]
-        held = set(self.still) | (set(self.fixed) if KIND_OF[shape] == "movement" else set())
+        held = set(self.still) | set(self.left) | (set(self.fixed) if KIND_OF[shape] == "movement" else set())
         return [n for n in order if n not in held and all(a in fixtures[n].channels for a in NEEDS[KIND_OF[shape]])]
 
 
@@ -132,12 +137,19 @@ def _apply(app, scene):
     for name, levels in app.patch.levels.items():
         levels.update(scene.values(name, levels))
     if look["position"]:
-        _recall(app, look["position"])
+        _recall(app, look["position"], scene.left)
     _add_effects(app, scene)
 
 
-def _recall(app, position):
-    """The operator's own stored aim: a palette of this show, or a preset worked out from calibration."""
+def _recall(app, position, left=()):
+    """The operator's own stored aim: a palette of this show, or a preset worked out from calibration. Not for lights left alone."""
+    kept = {name: dict(app.patch.levels[name]) for name in left if name in app.patch.levels}
+    _aim(app, position)
+    for name, levels in kept.items():
+        app.patch.levels[name].update(levels)
+
+
+def _aim(app, position):
     stored = (app.palettes.get("Position") or {}).get(position)
     if not stored:
         service_template.recall_position(app, position)
@@ -260,7 +272,7 @@ def to_programmer(app, scene):
         for values, names in by_values.items():
             app.program_attributes(dict(values), names=names)
         if scene.look["position"]:
-            _recall(app, scene.look["position"])
+            _recall(app, scene.look["position"], scene.left)
         for layer in [layer.id for layer in app.effects.layers if layer.name.startswith(LAYER)]:
             app.effects.remove(layer)
         return _add_effects(app, scene, LAYER)
@@ -318,7 +330,9 @@ def accept(app, scene, key):
         raise ProposalError(f"Cue {key[0]}.{key[1] + 1} already exists. Choose an empty one.")
     with preview(app, scene) as checked:
         import cue_playback
-        levels = {name: dict(values) for name, values in app.patch.levels.items()}
+        levels = {name: dict(values) for name, values in app.patch.levels.items() if name not in checked.left}
+        if not levels:
+            raise ProposalError("Every light of this show is left alone, so there is nothing to record")
         layers = cue_playback.recorded_effects(app)
     before = app.programmer_state()
     app.cues[key], app.cue_effects[key] = levels, layers
