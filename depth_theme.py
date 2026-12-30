@@ -183,11 +183,18 @@ BUTTONS = {
     "Go.TButton": STRONG, "Big.Go.TButton": STRONG, "Primary.TButton": STRONG, "Primary.Big.TButton": STRONG,
     "Primary.Key.TButton": STRONG, "Primary.Compact.TButton": STRONG,
     "Blackout.TButton": STOP, "Active.Blackout.TButton": STOPPED, "Now.Compact.TButton": SOFT,
+    # The frame of the Nocturne look, on its rail and its base.
+    "Rail.TButton": ("control", "control"), "Active.Rail.TButton": ("nav", "nav"), "Active.Sub.Rail.TButton": ("panel", "panel"),
+    "Title.TButton": ("bg", "bg"), "Foot.TButton": ("raised", "raised"), "Go.Foot.TButton": STRONG, "Cue.Foot.TButton": ("bg", "bg"),
     "On.Bar.TButton": (("panel", "good", .22), "good"), "Wait.Bar.TButton": (("panel", "warn", .18), "warn"),
 }
 # The surface a button's corners are blended into.
 ON_BAR = {"Bar.TButton", "Active.Bar.TButton", "Mode.TButton", "Active.Mode.TButton", "Go.TButton", "Blackout.TButton", "Active.Blackout.TButton", "On.Bar.TButton", "Wait.Bar.TButton",
           "Nav.TButton", "Active.Nav.TButton"}
+
+
+BACKDROP = {"Rail.TButton": "control", "Active.Rail.TButton": "control", "Active.Sub.Rail.TButton": "control",
+            "Title.TButton": "bg", "Foot.TButton": "bg", "Go.Foot.TButton": "bg", "Cue.Foot.TButton": "bg"}
 
 
 def apply_depth(root, style, **_legacy):
@@ -212,12 +219,13 @@ def apply_depth(root, style, **_legacy):
 
     for style_name, (fill, border) in BUTTONS.items():
         name = f"Surface{len(images)}.border"
+        behind = BACKDROP.get(style_name, "panel")
         hover = "raised" if fill == "panel" else (fill, "text", .10)
-        element(name, {"normal": surface(root, fill, border),
-                       "active": surface(root, hover, border if fill != "panel" else "raised"),
-                       "pressed": surface(root, (fill if fill != "panel" else "raised", "bg", .35), border),
+        element(name, {"normal": surface(root, fill, border, behind),
+                       "active": surface(root, hover, border if fill != "panel" else "raised", behind),
+                       "pressed": surface(root, (fill if fill != "panel" else "raised", "bg", .35), border, behind),
                        "disabled": surface(root, "panel" if fill == "panel" else ("panel", "raised", .5),
-                                           "panel" if fill == "panel" else ("panel", "border", .55))},
+                                           "panel" if fill == "panel" else ("panel", "border", .55), behind)},
                 BORDER, padding=(3, 2, 3, 2))
         style.layout(style_name, [(name, {"sticky": "nsew", "children": [
             ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])

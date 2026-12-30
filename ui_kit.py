@@ -174,6 +174,7 @@ def field_row(parent, label, kind, *, unit="", height=39, gap=10, **options):
     control.pack(side="right", fill="x", expand=True, padx=(8, 0))
     control.row, control.name_label = row, name
     row._high = height
+    follow_scale(row, lambda: (row.configure(height=ds.px(height)), row.pack_configure(pady=(0, ds.px(gap)))) if row.winfo_manager() == "pack" else row.configure(height=ds.px(height)))
     for widget in (row, name):
         widget.bind("<Button-1>", lambda _e: (control.focus_set(), control.event_generate("<Down>")
                                               if isinstance(control, ttk.Combobox) else None))

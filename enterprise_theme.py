@@ -188,6 +188,20 @@ def configure_console_styles(root):
         style.configure(name, foreground="#04222a")
         style.map(name, foreground=[("disabled", "#5b7083")])
     style.map("TButton", foreground=[("disabled", "#5b7083")])
+    # The frame of the Nocturne look (nocturne_frame).
+    style.configure("Rail.TButton", font=str(ds.font("frame.group")), foreground="#dbe7f1", padding=(6, 6), anchor="w")
+    style.configure("Active.Rail.TButton", font=str(ds.font("frame.group.on")), foreground=ACCENT, padding=(6, 6), anchor="w")
+    style.configure("Sub.Rail.TButton", font=str(ds.font("frame.page")), foreground=SUBTLE, padding=(5, 3, 0, 3), anchor="w")
+    style.configure("Active.Sub.Rail.TButton", font=str(ds.font("frame.page.on")), foreground=ACCENT, padding=(5, 3, 0, 3), anchor="w")
+    for name in ("Frame.Blackout.TButton", "Frame.Active.Blackout.TButton"):
+        style.configure(name, font=str(ds.font("frame.stop")), padding=(8, 4), foreground="#ffffff")
+    for name in ("Small.Blackout.TButton", "Small.Active.Blackout.TButton"):
+        style.configure(name, font=str(ds.font("button")), padding=(3, 3), foreground="#ffffff")
+    style.configure("Title.TButton", font=str(ds.font("frame.title")), foreground=TEXT, padding=(0, 0), anchor="w")
+    style.configure("Small.Title.TButton", font=str(ds.font("value")), foreground=TEXT, padding=(0, 0), anchor="w")
+    style.configure("Foot.TButton", font=str(ds.font("frame.key")), foreground=TEXT, padding=(6, 0))
+    style.configure("Go.Foot.TButton", font=str(ds.font("frame.key")), foreground="#04222a", padding=(6, 0))
+    style.configure("Cue.Foot.TButton", font=str(ds.font("secondary")), foreground=SUBTLE, padding=(2, 0))
     return style
 
 
@@ -840,6 +854,7 @@ def install_chrome(app, tabs, programmer, collapse):
     app.master_spin = ttk.Spinbox(header, from_=0, to=100, textvariable=app.master, width=4,
                                   state="readonly")
     app.master_spin.pack(side="right", padx=(6, 12))
+    master_spin = app.master_spin             # this bar's own; app.master_spin is the one on the screen (nocturne_frame)
     master_label = ttk.Label(header, text="Master", style="BarMuted.TLabel")
     master_label.pack(side="right")
     # The Figma control bar has no separate output badge: the Output button and the footer show the
@@ -1174,6 +1189,33 @@ def install_chrome(app, tabs, programmer, collapse):
     switch_button.pack(fill="x", pady=(4, 0))
     app.sidebar, app.lock_button, app.switch_button = sidebar, lock_button, switch_button
 
+    from nocturne_frame import Frame as NocturneFrame
+    frame = app.nocturne_frame = NocturneFrame(app, {
+        "body": body, "blackout": toggle_blackout, "output": toggle_output, "show items": show_items,
+        "go": next_cue, "hold": app.hold_cue, "stop": stop_playback, "cues": lambda letters: cue_captions(app, letters),
+        "lock": lambda: app.lock_console() if hasattr(app, "lock_console") else None,
+        "switch": lambda: app.switch_operator() if hasattr(app, "switch_operator") else None,
+        "help": lambda: __import__("guided_setup").help_window(app), "version": built["revision"][:7],
+        "caption": lambda: tabs.tab(tabs.select(), "text"), "output words": lambda: getattr(app, "output_message_full", "Output off"),
+        "interface words": lambda: interface_text()[1],
+        "clock": lambda: {"Audio": "Internal clock"}.get(app.sync.source, app.sync.source)})
+
+    def dress(_kind=None):
+        """The frame that belongs to the look: Nocturne has its own, all others share the older one."""
+        wanted = design.theme.name == "Nocturne"
+        if wanted:
+            for part in (header, modes_row, sidebar, footer):
+                part.pack_forget()
+            frame.show()
+        elif frame.on:
+            frame.hide()
+            header.pack(fill="x", before=body)
+            modes_row.pack(fill="x", before=body)
+            footer.pack(side="bottom", fill="x", before=body)
+            if shell["mode"] == "Program":
+                sidebar.pack(in_=body, side="left", fill="y", before=main)
+    app.dress_frame = dress
+
     def apply_shell(mode):
         """Figma shell per mode: Live (80:1358) and Setup (80:1485) have no sidebar; Program
         (80:1036) has the Workspaces sidebar. Blackout, Output and Master never move."""
@@ -1186,7 +1228,7 @@ def install_chrome(app, tabs, programmer, collapse):
             elif side.winfo_manager():
                 side.pack_forget()
         if mode == "Program":
-            if not sidebar.winfo_manager():
+            if not sidebar.winfo_manager() and not frame.on:
                 sidebar.pack(in_=body, side="left", fill="y", before=main)
                 # Coming from Live or Setup the workspace list stayed blank on macOS, like the pages below.
                 if sys.platform == "darwin":
@@ -1229,6 +1271,7 @@ def install_chrome(app, tabs, programmer, collapse):
             if button.cget("style") != wanted:
                 button.configure(style=wanted)
         paint_icons()
+        frame.paint_page()
         try:                                 # keep the active workspace visible in a scrolled sidebar
             button = buttons[label]
             total = max(1, side_nav.winfo_height())
@@ -1364,7 +1407,7 @@ def install_chrome(app, tabs, programmer, collapse):
                 session_status.pack_forget()         # still shown in Settings and by Switch operator
             else:
                 brand.pack(side="left", before=show_pill)
-                master_label.pack(side="right", after=app.master_spin)
+                master_label.pack(side="right", after=master_spin)
                 session_status.pack(side="right")
             show_limit[0] = 9 if tiny else 16 if tight else 28
             paint_show()
@@ -1529,4 +1572,6 @@ def install_chrome(app, tabs, programmer, collapse):
         select_mode(start)
     elif app.operator_preferences.get("workspace_page") in caption_of:
         select_mode("Program")
+    dress()
+    design.listeners.append(dress)
     update_status()

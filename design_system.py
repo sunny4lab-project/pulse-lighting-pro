@@ -47,6 +47,11 @@ TYPE = {
     # Figures and the words of the status bar: as the roles without "figure.", in a look with a typeface for figures in that one.
     "figure.value": (17, "semibold"), "figure.label.bold": (14, "semibold"), "figure.secondary.bold": (13, "semibold"),
     "figure.field": (14, "medium"),
+    # The frame of the Nocturne look (nocturne_frame).
+    "frame.brand": (25, "bold"), "frame.title": (22, "semibold"), "frame.stop": (18, "medium"), "frame.group": (15, "normal"), "frame.group.on": (15, "semibold"),
+    "frame.page": (12.5, "normal"), "frame.page.on": (12.5, "medium"), "frame.key": (15, "medium"),
+    "figure.frame.brand": (10, "medium"), "figure.frame.tag": (12, "medium"), "figure.frame.state": (13, "medium"), "figure.frame.level": (20, "medium"),
+    "figure.frame.status": (14, "medium"),
 }
 # The Medium and Semi Bold are families of their own to Tk, which only knows normal and bold: (names it may go by, Tk weight).
 FACES = {
@@ -73,7 +78,7 @@ class Theme:
     def __init__(self, name, description, *, bg, panel, raised, control, border, muted, text,
                  accent, accent_text, accent_soft, accent_soft_text, good, warn, bad, bad_soft, blackout,
                  light=False, primary=None, chosen=None, chosen_text=None, nav=None, solid_stop=False,
-                 family=None, figures=None, weights=None):
+                 family=None, figures=None, weights=None, exact=False):
         self.name, self.description, self.light = name, description, light
         self.bg, self.panel, self.raised, self.control, self.border = bg, panel, raised, control, border
         self.muted, self.text = muted, text
@@ -83,6 +88,7 @@ class Theme:
         # Keys: the main one of a page, the chosen one of a row, the page one is on. As the accent unless a look says otherwise.
         self.primary, self.chosen, self.chosen_text = primary or accent, chosen or accent_soft, chosen_text or accent_soft_text
         self.nav, self.solid_stop = nav or accent_soft, solid_stop or light
+        self.exact = exact                                   # the surfaces come out exactly as named here (Palette)
         self.weights = weights or {}                         # {role of the type scale: weight} where the look differs from TYPE
         self.family, self.figures = family, figures          # typefaces of its own; else Inter for everything
         self.flat_keys = chosen is not None                  # chosen keys without an outline of their own
@@ -144,7 +150,7 @@ THEMES = {
                       accent_soft="#383149", accent_soft_text="#ddd3fc", good="#a2d6bc", warn="#ffc18a",
                       bad="#f59aa3", bad_soft="#3f1c23", blackout="#b83240",
                       primary="#f2eee9", chosen="#c7b8fa", chosen_text="#131117", nav="#29262e", solid_stop=True,
-                      family="IBM Plex Sans", figures="IBM Plex Mono", weights={"button": "medium"}),
+                      family="IBM Plex Sans", figures="IBM Plex Mono", weights={"button": "medium"}, exact=True),
     # Maximum contrast: black surfaces, white text and outlines, saturated status colours.
     "High Contrast": Theme("High Contrast", "Black and white",
                            bg="#000000", panel="#000000", raised="#101010", control="#141414", border="#ffffff",
@@ -207,8 +213,12 @@ class Palette:
         legacy = _MIDNIGHT
         roles = ("bg", "panel", "control", "raised", "border", "muted", "text")
         self.neutral = sorted((_lightness(getattr(legacy, r)), _rgb(getattr(theme, r))) for r in roles)
-        self.neutral[0] = (0.0, self.neutral[0][1])
-        self.neutral[-1] = (1.0, self.neutral[-1][1])
+        if theme.exact:
+            # In the older looks the page came out a step above their darkest colour, because the ramp begins at black; they stay as they are.
+            self.neutral = [(0.0, self.neutral[0][1]), *self.neutral, (1.0, self.neutral[-1][1])]
+        else:
+            self.neutral[0] = (0.0, self.neutral[0][1])
+            self.neutral[-1] = (1.0, self.neutral[-1][1])
         soft = lambda role: _lightness(getattr(legacy, role))
         self.accent = [(0.0, _rgb(theme.bg)), (soft("accent_soft"), _rgb(theme.accent_soft)),
                        (soft("accent"), _rgb(theme.accent)), (soft("accent_soft_text"), _rgb(theme.accent_soft_text)),

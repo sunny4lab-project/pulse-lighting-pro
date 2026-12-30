@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import capacity
+import design_system as ds
 import network_interfaces
 import network_route
 import ui_kit
@@ -136,8 +137,11 @@ class NetworkRouting:
         pair.pack(fill="x", pady=(0, 9))
         pair.columnconfigure(0, weight=2, uniform="pair")
         pair.columnconfigure(1, weight=1, uniform="pair")
-        # Large text in a narrow pane: halves instead of two thirds and one, so that "Source priority" is whole.
-        pair.bind("<Configure>", lambda e: pair.columnconfigure(0, weight=1 if self.priority_box.box.winfo_reqwidth() + 10 > e.width / 3 else 2), add="+")
+        # Large text: halves instead of two thirds and one, so that "Source priority" is whole. By the text size, never by the width of the
+        # pane: the shares change what the pane asks for, and it flipped for ever (verify_layout_settles).
+        shares = lambda: pair.columnconfigure(0, weight=1 if ds.SYSTEM.scale > 1.7 else 2)
+        shares()
+        ui_kit.follow_scale(pair, shares)
         field(pair, "Universes", self.universes, width=8).box.grid(row=0, column=0, sticky="ew")
         self.priority_box = field(pair, "Source priority", self.priority, width=5)
         self.priority_box.box.grid(row=0, column=1, sticky="ew", padx=(10, 0))

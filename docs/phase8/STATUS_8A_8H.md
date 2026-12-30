@@ -10,7 +10,7 @@ real song, camera, other program or light was used, and no DMX was sent.
 | **8C** Show designer | Partly, from Phase 6 | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. Setlist to order of service | All eleven kinds of service part, choir and altar call among them; effects and cue times in a suggestion; a song as a reference; concerts and theatre |
 | **8D** Other programs | Partly | MIDI in, MIDI clock in, MTC in, LTC in, OSC in, learned signals, ProPresenter 7, OpenLP, FreeShow, Companion by OSC | MIDI out, keyboard triggers for any action, profiles that can be saved and shared, Pulse Studio. None tried with the real program |
 | **8E** Stage tracking | Not begun | | All of it. First step: pictures and proposals only, never movement |
-| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, its keys and its typefaces as a look of its own in Settings, "Nocturne". The other looks stay | The narrow rail and the new top and bottom bars, the 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
+| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces and its frame (rail, bar above, bar below) as a look of its own in Settings, "Nocturne". The other looks stay | The 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
 | **8G** Speed | Partly | Phase 7 capacity; an hour with music at 1,024 lights met every limit of the program but does not qualify (busy Mac) | The same table with music for 8 to 8,192 lights; 1, 3 and 8 hours; Windows, where hours at `f4f908b` failed |
 | **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, compatibility table, quick start, Codex's check |
 
@@ -68,3 +68,26 @@ uses them; every other look keeps Inter. Mono is used for the status bar and the
 to that row. Now every key of the approved row stays and "3D room" is in a small menu ("…", or "More" on narrower windows). The small-screen check did not notice, because it passed over what is not shown at all; it now reports keys without room and keys squeezed
 to their text. With that: Midnight at 1280 x 720, 1366 x 768, 1536 x 960 and 1920 x 1080; Nocturne at 1280 x 720 (100, 150 and 200 % text), 1366 x 768 and 1536 x 960: 26 pages each, 0 problems.
 This may be related to the clipped keys Codex saw on Windows, but those were other keys (the executors), so that finding stays open.
+
+## The frame of Nocturne (29 December, night), `nocturne_frame.py`
+After Figma `26:199`, `26:432`, `41:460` and, for small windows, `43:449` and `43:635`. It stands only in the look Nocturne; another look brings the older frame back, also while output runs.
+
+**Pulse has things that are not in the drawing. They have a place, and the owner may want them elsewhere:**
+| What | Where |
+|---|---|
+| Automation | Perform, last |
+| Lock, Switch operator, Help | Foot of the rail |
+| Open, save and the other show commands | A click on the name of the show |
+| What the output says | Under the name of the show, where the drawing has the name of the church: a show does not hold one |
+| The cue on stage and the next one | Beside Stop |
+| GO, Hold, Stop | On every page but Live and Setup. The drawing has them on the four Program pages only; before, they were on all of these |
+| Version | The first letters of the source revision; the drawing says 2.0 |
+| Very large text on a small screen | "Menu" in the bar above in place of the rail |
+
+A click beside the thumb of the master moves it 5 %, never all the way: a slip of the hand must not make the stage jump.
+
+**Two mistakes found by the layout check, `verify_layout_settles.py`.** "Source priority" (this morning's correction, `7df8f19`) could make Network Routing change its widths for ever, which freezes the
+program; it now goes by the text size. And the one-piece rows kept their height when the text size was changed, in every look, until the next start. The check has `--theme`; before, windows were only resized in Midnight.
+
+Checked, simulated: 26 pages at 1280 x 720, 1366 x 768, 1536 x 960 and 1920 x 1080, and with 150, 175 and 200 % text, 0 problems; the layout check in Nocturne (all sizes) and its text-size and look changes from Midnight;
+changing the look while a pretended interface gets DMX: no interruption; blackout and output from the new bar. Not tried on Windows or Linux.

@@ -1,6 +1,6 @@
 """Layout check: every page comes to rest at every window width, text size and theme.
 
-    python verify_layout_settles.py [--quick] [--show COPY.json] [--json OUT]
+    python verify_layout_settles.py [--quick] [--theme NAME] [--show COPY.json] [--json OUT]
 
 A layout callback that changes what it measures can flip for ever. Tk then never returns from
 update_idletasks: the console freezes and, on macOS, crashes. Such bands can be a few pixels wide, so
@@ -32,7 +32,7 @@ DONT_WAIT = 2             # Tcl: take one event if there is any
 SIZES = ((1280, 720), (1366, 768), (1536, 1024), (1920, 1080))
 
 
-def child(kind, value, step, show, out):
+def child(kind, value, step, show, theme, out):
     import faulthandler
     os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
     import tkinter as tk
@@ -83,6 +83,10 @@ def child(kind, value, step, show, out):
             sys.stderr.flush()
             os._exit(3)
     root.bind_all("<Configure>", moved, add="+")
+    ds.SYSTEM.set_theme(theme)
+    root.update()
+    if ds.SYSTEM.theme.name != theme:
+        raise SystemExit(f"Not checked: the look is {ds.SYSTEM.theme.name}, not {theme}")
 
     def do(where, action, quiet=.05):
         """Run one step and wait until no layout event has come for ``quiet`` seconds."""
@@ -130,8 +134,8 @@ def child(kind, value, step, show, out):
             do(f"{name}: open", open_page)
             for scale in (*ds.SCALES, 100):
                 do(f"{name}: {value} to {scale} %", lambda: ds.SYSTEM.set_scale(scale))
-            for theme in (*ds.THEMES, "Midnight"):
-                do(f"{name}: {value} {theme}", lambda: ds.SYSTEM.set_theme(theme))
+            for look in (*ds.THEMES, theme):
+                do(f"{name}: {value} {look}", lambda: ds.SYSTEM.set_theme(look))
             rest(f"{name}: {value} after text sizes and themes")
     with open(out, "w") as handle:
         json.dump(report, handle)
@@ -139,10 +143,10 @@ def child(kind, value, step, show, out):
 
 
 def run(job):
-    kind, value, step, show = job
+    kind, value, step, show, theme = job
     out = tempfile.mktemp(suffix=".json")
     result = subprocess.run([sys.executable, os.path.abspath(__file__), "--child", kind, str(value), str(step),
-                             show or "", out], capture_output=True, text=True,
+                             show or "", theme, out], capture_output=True, text=True,
                             timeout=2400)
     if os.path.exists(out):
         with open(out) as handle:
@@ -158,17 +162,18 @@ def main():
     parser.add_argument("--jobs", type=int, default=max(1, min(4, (os.cpu_count() or 2) // 2)))
     parser.add_argument("--show", help="a COPY of a show to use instead of the demo")
     parser.add_argument("--json")
+    parser.add_argument("--theme", default="Midnight", help="the look the windows are resized in")
     parser.add_argument("--only", help="run only jobs whose name contains this, e.g. 'resize 125'")
-    parser.add_argument("--child", nargs=5, help=argparse.SUPPRESS)
+    parser.add_argument("--child", nargs=6, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.child:
-        kind, value, step, show, out = args.child
-        child(kind, value, int(step), show, out)
+        kind, value, step, show, theme, out = args.child
+        child(kind, value, int(step), show, theme, out)
         return 0
     import design_system as ds
     step = 48 if args.quick else args.step
-    jobs = [("resize" + state, scale, step, args.show) for state in ("", " selected") for scale in ds.SCALES]
-    jobs += [("change" + state, f"{w}x{h}", step, args.show) for state in ("", " selected") for w, h in SIZES]
+    jobs = [("resize" + state, scale, step, args.show, args.theme) for state in ("", " selected") for scale in ds.SCALES]
+    jobs += [("change" + state, f"{w}x{h}", step, args.show, args.theme) for state in ("", " selected") for w, h in SIZES]
     jobs = [job for job in jobs if not args.only or args.only in f"{job[0]} {job[1]}"]
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         reports = list(pool.map(run, jobs))
