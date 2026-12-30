@@ -193,5 +193,5 @@ check looks for such keys; it reports them on the version before. Whether that s
 on the Performance page.
 
 ## Trial 10 (30 December 2026)
-macOS, Apple chip, from `4e620de`: 119 test files, 1,170 tests, 0 failed, 6 skipped. The finished app started, drew light, read a song file in its own helper process, and both of the owner's shows opened, were designed for and
-aimed on copies; the check of the church show passed. All simulated. Its settings and its sign-in, in the Keychain too, are apart from the installed console's. No installer for Windows, Ubuntu or Intel Macs was made.
+macOS, Apple chip, from `21868d2`: 119 test files, 1,171 tests, 0 failed, 6 skipped. The finished app started, drew light, read a song file in its own helper process, and both of the owner's shows opened, were designed for and
+aimed on copies; the check of the church show passed. All simulated. Its settings and its sign-in, in the Keychain too, are apart from the installed console's. A first build, from `4e620de`, lacked the joystick window, was never installed and is deleted; a test now finds modules the build tool cannot see. No installer for Windows, Ubuntu or Intel Macs was made.
