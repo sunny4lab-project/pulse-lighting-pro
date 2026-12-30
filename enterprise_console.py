@@ -155,6 +155,7 @@ class EnterpriseConsole(FullStudio):
         ttk.Button(actions,text="Release programmer",style="Compact.TButton",
                    command=lambda:self.programmer_message(self.release_overrides())).pack(side="right",padx=(0,8))
         self.programmer_heading=heading
+        self.programmer_actions=actions                       # "Simple view" of the Nocturne look stands here (nocturne_programming)
         actions_crumb=actions.master.winfo_children()[0].winfo_children()[0]
         panel.rowconfigure(1,weight=1)
         panel.columnconfigure(0,weight=1)
@@ -189,6 +190,7 @@ class EnterpriseConsole(FullStudio):
         self.stage_optics={}
         self.stage_render_key=None
         self.stage_geometry_key=None
+        self.stage_plots={}                                   # canvas -> stage_plot.Plot
         self.stage_markers={}
         self.stage_view=tk.StringVar(value='3D')
         self.stage_grid=tk.BooleanVar(value=True)
@@ -816,12 +818,12 @@ class EnterpriseConsole(FullStudio):
         cue_playback.mark_overrides(self,list(values),("Pan","Tilt"))
         self.history.record(before,self.programmer_state())
         self.refresh_table()
-    def program_palette(self,category,name):
+    def program_palette(self,category,name,only=None):
         """Recall a stored palette on every fixture it holds (Live › Presets): each fixture gets its own
         values, through the programmer's permission, movement limits and one undo step. Returns the names."""
         stored=(self.palettes.get(category,{}) or {}).get(name) or {}
         rows={fixture:values for fixture,values in stored.items()
-              if any(key in self.patch.levels.get(fixture,{}) for key in values)}
+              if (only is None or fixture in only) and any(key in self.patch.levels.get(fixture,{}) for key in values)}
         if not rows or not self.command_allowed("play"):
             return []
         before=self.programmer_state()
@@ -1913,7 +1915,7 @@ class EnterpriseConsole(FullStudio):
         # report winfo_ismapped, which sent every frame to the hidden Dashboard preview and
         # left the Visualizer blank until the operator switched tabs. The Live deck's preview and
         # the Dashboard's draw when shown; otherwise the Visualizer's stage.
-        target = next((canvas for canvas in (getattr(self, "deck_stage", None), getattr(self, "dashboard_stage", None))
+        target = next((canvas for canvas in (getattr(self, "deck_stage", None), getattr(self, "programming_stage", None), getattr(self, "dashboard_stage", None))
                        if canvas is not None and canvas.winfo_viewable()), self.stage)
         window_shown = self.window_shown()
         visible=window_shown and not dashboard_visible and target.winfo_viewable()
@@ -2078,6 +2080,8 @@ class EnterpriseConsole(FullStudio):
         dashboard = c is getattr(self, "dashboard_stage", None)
         override = self.stage_canvas_override.get(c)
         grid=self.stage_grid.get()
+        if override is not None and override[0]=="Plot":         # the flat map of the Nocturne pages
+            return self.stage_plots[c].draw(w,h)
         if override is not None:
             view,camera,hidden,room,beams=override
         elif dashboard:

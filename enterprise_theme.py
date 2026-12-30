@@ -1086,6 +1086,9 @@ def install_chrome(app, tabs, programmer, collapse):
     from music_workspace import build_music                                # Phase 8, Figma 95:1340
     build_music(tabs, app)
 
+    programming_page = ttk.Frame(tabs, padding=0, style="Page.TFrame")      # the simple Programmer of the Nocturne look
+    tabs.add(programming_page, text="Nocturne programming")
+
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     # Program sidebar (Figma 80:1036 "Workspaces"): every workspace, grouped. "Live" opens the Live
     # mode (Performance Deck). "Executors" keeps the executor fader bank of the former Live page
@@ -1200,6 +1203,11 @@ def install_chrome(app, tabs, programmer, collapse):
         "interface words": lambda: interface_text()[1],
         "clock": lambda: {"Audio": "Internal clock"}.get(app.sync.source, app.sync.source)})
 
+    from nocturne_live import Live as NocturneLive
+    live_page = app.nocturne_live = NocturneLive(deck_page, app)
+    from nocturne_programming import Programming as NocturneProgramming
+    programming = app.nocturne_programming = NocturneProgramming(programming_page, app)
+
     def dress(_kind=None):
         """The frame that belongs to the look: Nocturne has its own, all others share the older one."""
         wanted = design.theme.name == "Nocturne"
@@ -1207,7 +1215,16 @@ def install_chrome(app, tabs, programmer, collapse):
             for part in (header, modes_row, sidebar, footer):
                 part.pack_forget()
             frame.show()
+            live_page.show()
+            programming.show()
+            if current[0] == "Programmer" and shell["mode"] == "Program":
+                select("Programmer", by_caption["Enterprise programmer"])
         elif frame.on:
+            programming.on = False
+            if current[0] == "Programmer" and shell["mode"] == "Program":
+                select("Programmer", by_caption["Enterprise programmer"])
+            programming.hide()
+            live_page.hide()
             frame.hide()
             header.pack(fill="x", before=body)
             modes_row.pack(fill="x", before=body)
@@ -1257,6 +1274,7 @@ def install_chrome(app, tabs, programmer, collapse):
             mode = "Live" if label == "Live" else "Setup" if label == "Guided Setup" else "Program"
         apply_shell(mode)
         collapse(label == "Visualizer")
+        tab = programming.tab(tab, label)
         tabs.select(tab)
         current[0] = label
         if mode == "Program":

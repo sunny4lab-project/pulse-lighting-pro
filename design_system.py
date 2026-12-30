@@ -51,7 +51,9 @@ TYPE = {
     "frame.brand": (25, "bold"), "frame.title": (22, "semibold"), "frame.stop": (18, "medium"), "frame.group": (15, "normal"), "frame.group.on": (15, "semibold"),
     "frame.page": (12.5, "normal"), "frame.page.on": (12.5, "medium"), "frame.key": (15, "medium"),
     "figure.frame.brand": (10, "medium"), "figure.frame.tag": (12, "medium"), "figure.frame.state": (13, "medium"), "figure.frame.level": (20, "medium"),
-    "figure.frame.status": (14, "medium"),
+    "figure.frame.status": (14, "medium"), "figure.frame.group": (16, "medium"),
+    "nocturne.page": (34, "semibold"), "nocturne.dock": (24, "semibold"), "nocturne.section": (20, "semibold"), "nocturne.cue": (26, "semibold"),
+    "figure.nocturne.number": (34, "medium"), "figure.nocturne.level": (24, "medium"),
 }
 # The Medium and Semi Bold are families of their own to Tk, which only knows normal and bold: (names it may go by, Tk weight).
 FACES = {

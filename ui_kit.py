@@ -204,6 +204,8 @@ def on_page(widget, _depth=0):
     stack = [widget]
     while stack:
         current = stack.pop()
+        if getattr(current, "_own_colours", False):          # a page that is drawn in its own surfaces (nocturne_live, nocturne_programming)
+            continue
         kind = current.winfo_class()
         if kind in ("TFrame", "TLabel", "TCheckbutton", "TRadiobutton"):
             name = str(current.cget("style")) or kind

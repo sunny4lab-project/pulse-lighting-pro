@@ -274,8 +274,10 @@ class StageDesign:
             c.create_line(left, top + y * scale, right, top + y * scale, fill=M.border)
             y += step
         c.create_rectangle(left, top, right, bottom, outline=M.muted)
-        c.create_text((left + right) / 2, top - px(12), text="UPSTAGE", fill=M.muted)
-        c.create_text((left + right) / 2, bottom + px(12), text="AUDIENCE / DOWNSTAGE", fill=M.muted)
+        # Depth is counted from the audience in every show, in 3D and for the aiming, and 0 is at the top of this plan. The two words stood the
+        # other way round, so a light placed "upstage" here was at the audience's edge everywhere else.
+        c.create_text((left + right) / 2, top - px(12), text="AUDIENCE / DOWNSTAGE", fill=M.muted)
+        c.create_text((left + right) / 2, bottom + px(12), text="UPSTAGE", fill=M.muted)
         if not many:
             self.hits = []
         from stage3d import place_label, short_label

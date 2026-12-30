@@ -144,7 +144,8 @@ def child(size, scale, theme, out):
         controls = [("blackout", app.blackout_button), ("output", app.output_button), ("master", app.master_spin)]
         mode = app.current_mode()
         if mode == "Live":
-            controls += [("GO", app.performance_deck.go_button), ("HOLD", app.performance_deck.hold_button)]
+            go, hold = getattr(app, "live_keys", None) or (app.performance_deck.go_button, app.performance_deck.hold_button)
+            controls += [("GO", go), ("HOLD", hold)]
         elif mode == "Program":
             controls += list(zip(("GO", "HOLD", "STOP"), app.program_keys))
         for key, wd in controls:

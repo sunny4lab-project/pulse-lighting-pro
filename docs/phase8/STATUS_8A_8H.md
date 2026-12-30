@@ -10,7 +10,7 @@ real song, camera, other program or light was used, and no DMX was sent.
 | **8C** Show designer | Partly, from Phase 6 | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. Setlist to order of service | All eleven kinds of service part, choir and altar call among them; effects and cue times in a suggestion; a song as a reference; concerts and theatre |
 | **8D** Other programs | Partly | MIDI in, MIDI clock in, MTC in, LTC in, OSC in, learned signals, ProPresenter 7, OpenLP, FreeShow, Companion by OSC | MIDI out, keyboard triggers for any action, profiles that can be saved and shared, Pulse Studio. None tried with the real program |
 | **8E** Stage tracking | Not begun | | All of it. First step: pictures and proposals only, never movement |
-| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces and its frame (rail, bar above, bar below) as a look of its own in Settings, "Nocturne". The other looks stay | The 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
+| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces its frame (rail, bar above, bar below) and its Performance and Programming pages as a look of its own in Settings, "Nocturne". The other looks stay | 18 of the 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
 | **8G** Speed | Partly | Phase 7 capacity; an hour with music at 1,024 lights met every limit of the program but does not qualify (busy Mac) | The same table with music for 8 to 8,192 lights; 1, 3 and 8 hours; Windows, where hours at `f4f908b` failed |
 | **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, compatibility table, quick start, Codex's check |
 
@@ -91,3 +91,35 @@ program; it now goes by the text size. And the one-piece rows kept their height 
 
 Checked, simulated: 26 pages at 1280 x 720, 1366 x 768, 1536 x 960 and 1920 x 1080, and with 150, 175 and 200 % text, 0 problems; the layout check in Nocturne (all sizes) and its text-size and look changes from Midnight;
 changing the look while a pretended interface gets DMX: no interruption; blackout and output from the new bar. Not tried on Windows or Linux.
+
+## Performance and Programming of Nocturne (29 December, late)
+`nocturne_live.py` after Figma `26:199` and `43:449`, with the group levels of `45:477`; `nocturne_programming.py` after `26:432` and `43:635`; `stage_plot.py`, the flat map both use.
+Performance gives every order to the Performance Deck of the other looks, so cues, looks and the keyboard are the same. Programming sends values through the ordinary programmer: permission,
+movement limits, one undo step for each move of a slider.
+
+**Different from the drawing, on purpose**
+| Drawing | Here | Why |
+|---|---|---|
+| The stage fills the map | It keeps the shape of the real stage; the grid is a true metre | A stretched stage would show false distances |
+| "Drums", "Pulpit", "Keys" | Only stage targets that were set in the show | Nothing on the map is invented |
+| | "not placed yet, shown in order" where lights have no place. The Sunday show has none | The same |
+| | Front and 3D beside Plot; Presets, tempo and Release beside the quick looks; "More looks" | The deck has them |
+| 3 upcoming cues | The whole stack: scroll up for earlier cues, click to jump | The deck can jump to any cue |
+| Six values | "More" where the lights can do more | A light must not lose a function |
+| | "Detailed view": the Programmer of the other looks, with tiles, aiming pad, knobs and executors, and "Simple view" back | Nothing is gone |
+| Dialogs "Record cue" and others | Not built yet: Record cue stores into the first free place of the bank, as "Store cue" did | Next |
+
+With no light chosen, a change goes to all lights, as before; the page now says so.
+
+**Found on the way.** On the Stage Design page the words "Upstage" and "Audience" stood the wrong way round: depth is counted from the audience in every show, in 3D and for the aiming, so a light placed
+"upstage" there was at the audience's edge everywhere else. The words are corrected and no show is changed; whoever has placed lights by those words should look at them once in 3D.
+
+**Measured** (this Mac, a pretended interface, 20 s for each page, not a qualifying run): 0 late in every case.
+| Lights | Page | Before: longest gap, processor | Nocturne |
+|---|---|---|---|
+| 34 | Performance | 40.8 ms, 36 % | 40.1 ms, 33 % |
+| 34 | Programming | 40.9 ms, 58 % | 40.2 ms, 34 % |
+| 1,024 | Performance | 40.6 ms, 40 % | 43.9 ms, 32 % |
+| 1,024 | Programming | 41.2 ms, 65 % | 44.8 ms, 32 % |
+
+The map draws up to 1,024 lights, over 64 as dots and in parts; for more the 3D view is taken.
