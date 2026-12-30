@@ -8,6 +8,7 @@ import tempfile
 import time
 import tkinter as tk
 import unittest
+import unittest.mock
 from unittest import mock
 
 from enterprise_pool import EnterprisePatch
@@ -303,7 +304,13 @@ class PerformanceDeckTests(unittest.TestCase):
                   "Tempo and sync": ("Apply sync", "Tap tempo"), "Timecode": ("Apply LTC",),
                   "Browser remote": ("Start HTTPS", "Start WebSocket", "Revoke all pairings"),
                   "Audio input": ("Detect inputs", "Start audio input"), "Slides": ("Programs…",)}
-        self.assertEqual(set(center.cards), set(wanted))
+        self.assertEqual(set(center.cards), {*wanted, "Joystick"})
+        self.assertEqual(center.cards["Joystick"]["value"].cget("text"), "Off")
+        center.cards["Joystick"]["settings"].invoke()                    # a window of its own, not a page
+        self.assertTrue(app.joystick_window.window.winfo_exists())
+        self.assertEqual(app.current_workspace(), "Integrations")
+        with unittest.mock.patch("operator_preferences.save_preferences"):
+            app.joystick_window.window.destroy()
 
         def buttons(page):
             stack, found = [page], {}
