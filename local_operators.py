@@ -4,6 +4,8 @@ Trusted Workstation Mode (off until an Administrator turns it on):
 - the signed-in operator is remembered on this OS account and restored after a restart, without a
   password, through a random token: the database keeps only its SHA-256, the token itself is in the
   OS secret store (macOS Keychain, Windows DPAPI, or a user-only file);
+- the tick box "Keep me signed in on this computer" in the sign-in window switches it on (an Administrator, once);
+  the sign-in ends by itself only when the console was not used for 30 days;
 - the idle timeout is configurable and off by default on a trusted workstation;
 - Lock console and Switch operator end the session and forget the token, so a locked console
   needs a password again, also after a restart;
@@ -19,6 +21,7 @@ import os
 from pathlib import Path
 import secrets
 import sqlite3
+import subprocess
 import time
 
 
@@ -48,6 +51,8 @@ class LocalOperators:
         self.retry_at=0
         self.restored=False
         self.admin_until=None
+        self.this_time_only=False       # signed in without staying signed in, although the workstation is trusted
+        self.remembered_at=None         # when the remembered sign-in was last renewed; None: this session is not remembered
         if secrets_store is None:
             from secret_store import SecretStore
             secrets_store=SecretStore(self.path.parent/"secrets")
@@ -90,6 +95,8 @@ class LocalOperators:
         if self.explicit_timeout is not None:
             return self.explicit_timeout
         minutes=self.settings.get("timeout_minutes")
+        if self.this_time_only and not minutes:
+            return UNTRUSTED_TIMEOUT
         if minutes is None:
             return 0 if self.trusted else UNTRUSTED_TIMEOUT
         return minutes*60
@@ -120,22 +127,41 @@ class LocalOperators:
         self._log("workstation settings",self.session[0] if self.session else None)
 
     # ---- remembered operator
+    @property
+    def stays(self):
+        """The operator signed in now is still signed in after a restart."""
+        return self.session is not None and self.trusted and self.remembered_at is not None
+
+    def _renew(self):
+        """The 30 days count from the last use, not from the password. Written at most once a day."""
+        if self.remembered_at is None or 0<=self.wall()-self.remembered_at<86400:
+            return
+        self.remembered_at=self.wall()
+        try:
+            with self._database() as database:
+                database.execute("UPDATE remembered SET created=?",(int(self.remembered_at),))
+        except (OSError,sqlite3.Error):
+            pass                        # tried again tomorrow; the session itself goes on
+
     def _remember(self,name,role):
+        self.remembered_at=None
         if not self.trusted:
             return
         token=secrets.token_bytes(32)
         digest=hashlib.sha256(token).digest()
         try:
             self.secrets.save(TOKEN_ACCOUNT,token)
-        except OSError:
+        except (OSError,subprocess.SubprocessError):
             return
         with self._database() as database:
             database.execute("DELETE FROM remembered")
             database.execute("INSERT INTO remembered VALUES (?, ?, ?)",(digest,name,int(self.wall())))
+        self.remembered_at=self.wall()
         self._save_setting("remembered_name",name)
 
     def forget_workstation(self):
         """Drop the remembered session (token and its hash)."""
+        self.remembered_at=None
         try:
             self.secrets.delete(TOKEN_ACCOUNT)
         except OSError:
@@ -162,6 +188,8 @@ class LocalOperators:
             self.forget_workstation()
             return False
         self.session=(row[0],row[1],self.clock())
+        self.remembered_at=row[2]
+        self._renew()
         self.restored=True
         self.admin_until=None
         self._log("session restored",row[0])
@@ -240,8 +268,12 @@ class LocalOperators:
             raise ValueError("That account already exists") from exc
         self._log("create account",name.strip().casefold())
 
-    def login(self,name,password):
-        self.lock()
+    def login(self,name,password,keep=None):
+        """keep: True stays signed in on this computer (an Administrator switches that on for the computer; others
+        stay signed in once it is on), False only this time, None as the computer is set. A wrong password never
+        signs out the person who is signed in."""
+        if self.session is not None and self._expired(self.session[2]):
+            self.lock()
         if not self.enabled or self.clock()<self.retry_at or not isinstance(password,str) or len(password)>256:
             return False
         name=name.strip().casefold()
@@ -253,12 +285,17 @@ class LocalOperators:
             self.retry_at=self.clock()+1
             self._log("login rejected",name)
             return False
+        self.lock()
         self.session=(name,role,self.clock())
         self.restored=False
+        self.this_time_only=keep is False
         # A password sign-in by an Administrator counts as the step-up for five minutes.
         self.admin_until=self.clock()+STEP_UP_SECONDS if role=="Administrator" else None
         self._log("login",name)
-        self._remember(name,role)
+        if keep and not self.trusted and role=="Administrator":
+            self.configure_workstation(trusted=True,timeout_minutes=0)      # remembers this sign-in too
+        elif keep is not False:
+            self._remember(name,role)
         return True
 
     def lock(self,*,forget=True):
@@ -267,6 +304,7 @@ class LocalOperators:
         previous,self.session=self.session,None
         self.admin_until=None
         self.restored=False
+        self.this_time_only=False
         if forget and previous and self.enabled:
             self.forget_workstation()
         if previous:
@@ -282,6 +320,7 @@ class LocalOperators:
             return
         name,role,_=self.session
         self.session=(name,role,self.clock())
+        self._renew()
 
     @property
     def signed_in(self):

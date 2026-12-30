@@ -596,24 +596,39 @@ class EnterpriseConsole(FullStudio):
         name_entry=ttk.Entry(frame,textvariable=name,width=24); name_entry.grid(row=1,column=1,pady=2)
         ttk.Label(frame,text="Password").grid(row=2,column=0,sticky="w")
         ttk.Entry(frame,textvariable=password,show="*",width=24).grid(row=2,column=1,pady=2)
-        ttk.Label(frame,textvariable=status,style="Muted.TLabel").grid(row=3,column=0,columnspan=2,sticky="w")
+        from operator_form import KEEP_WORDS
+        keep=tk.BooleanVar(window,self.operators.trusted)
+        if not step_up:
+            ttk.Checkbutton(frame,text=KEEP_WORDS,variable=keep).grid(row=3,column=0,columnspan=2,sticky="w",pady=(6,0))
+        ttk.Label(frame,textvariable=status,style="Muted.TLabel",wraplength=300,justify="left").grid(
+            row=4,column=0,columnspan=2,sticky="w",pady=(4,0))
+        def done(_event=None):
+            window.destroy(); self.sign_in_window=None
+            self.paint_session()
+            if on_success:
+                self.r.after_idle(on_success)
         def submit(_event=None):
             try:
                 ok=(self.operators.step_up(name.get(),password.get()) if step_up
-                    else self.operators.login(name.get(),password.get()))
+                    else self.operators.login(name.get(),password.get(),keep=keep.get()))
             except (OSError,sqlite3.Error) as exc:
                 status.set(f"Sign-in failed: {exc}"); return
             password.set("")
             if not ok:
                 status.set("Sign-in failed. Wait briefly before retrying."); return
-            window.destroy(); self.sign_in_window=None
-            if on_success:
-                self.r.after_idle(on_success)
+            if not step_up and keep.get() and not self.operators.stays:
+                # Signed in, but only until Pulse closes: say so instead of asking for a password tomorrow without a word.
+                status.set("You are signed in. "+("This computer could not store the sign-in, so Pulse asks again after a restart."
+                           if self.operators.trusted else "To stay signed in, an Administrator has to sign in once with this box ticked."))
+                enter.configure(text="Go on",command=done); window.bind("<Return>",done)
+                window.protocol("WM_DELETE_WINDOW",done); leave.destroy(); self.paint_session()
+                return
+            done()
         def cancel(_event=None):
             window.destroy(); self.sign_in_window=None
-        buttons=ttk.Frame(frame); buttons.grid(row=4,column=0,columnspan=2,sticky="e",pady=(10,0))
-        ttk.Button(buttons,text="Cancel",command=cancel).pack(side="right")
-        ttk.Button(buttons,text="Sign in",style="Go.TButton",command=submit).pack(side="right",padx=6)
+        buttons=ttk.Frame(frame); buttons.grid(row=5,column=0,columnspan=2,sticky="e",pady=(10,0))
+        leave=ttk.Button(buttons,text="Cancel",command=cancel); leave.pack(side="right")
+        enter=ttk.Button(buttons,text="Sign in",style="Go.TButton",command=submit); enter.pack(side="right",padx=6)
         window.bind("<Return>",submit); window.bind("<Escape>",lambda e:(self.set_black(True),cancel()))
         if name.get():
             window.after_idle(lambda: frame.grid_slaves(row=2,column=1)[0].focus_set())

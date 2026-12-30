@@ -141,3 +141,14 @@ The map draws up to 1,024 lights, over 64 as dots and in parts; for more the 3D 
 **No real stick was used yet**: made-up ones in 21 tests, and the questions to macOS's own game controller and HID parts, which answered that none is there. That a real USB stick can be opened and read on
 macOS is therefore written after Apple's description and not proven. At 200 % text on a screen of 720 pixels the window is higher than the screen. Windows and Linux were tried with made-up data on this Mac.
 With output to a pretended interface, 20 s: 17 heads of 34 lights moving, longest gap 40.1 ms; 256 of 1,024, 42.5 ms; 0 late. There is no drawing for the window.
+
+## Staying signed in (29 December, night; asked for by the owner)
+The sign-in was remembered only after a setting under Settings, Workstation & sign-in, was found and switched on; it never was, so Pulse asked for the password after every start and after 15 idle minutes.
+- The sign-in window and the form for the first account have the box **Keep me signed in on this computer**. It is off until somebody ticks it. An Administrator ticking it switches it on for the
+  computer: no idle lock, and signed in again after a restart. Others can use it from then on; before that the window tells them who can switch it on. Unticked on such a computer: only this time.
+- The 30 days now count from the last use, not from the password.
+- A wrong password no longer signs out the person who is signed in.
+- "Lock console", "Switch operator" and "Forget this workstation" still end it. Accounts and workstation settings still ask an Administrator for the password. No password is stored, only a random token
+  in the Keychain (macOS), protected by Windows, or in a file of this user only (Linux). Blackout and Output off never need a sign-in.
+
+Tried on this Mac with a throwaway account: sign in, restart, restore, lock. Windows and Linux only with made-up data. There is no drawing for the sign-in window.

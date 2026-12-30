@@ -192,3 +192,82 @@ class TrustedWorkstationTests(unittest.TestCase):
                 database.execute("DELETE FROM users WHERE name='admin'")
                 database.commit()
             self.assertFalse(self.make(directory, now, wall=lambda: wall[0]).restore())
+
+    def test_the_box_keeps_an_administrator_signed_in(self):
+        with TemporaryDirectory() as directory:
+            now, wall = [0], [1_000_000]
+            service = self.make(directory, now, wall=lambda: wall[0])
+            service.add("admin", "administrator-pass", "Administrator")
+            self.assertTrue(service.login("admin", "administrator-pass", keep=False))
+            self.assertFalse(service.stays)
+            self.assertEqual(service.timeout, 900)
+            self.assertTrue(service.login("admin", "administrator-pass", keep=True))
+            self.assertTrue(service.stays)
+            now[0] += 10 ** 6
+            self.assertTrue(service.signed_in, "never signed out for being idle")
+            for _ in range(4):                                      # used every 20 days: the 30 days start again each time
+                wall[0] += 20 * 86400
+                service = self.make(directory, now, wall=lambda: wall[0])
+                self.assertTrue(service.restore())
+                self.assertTrue(service.stays)
+            for _ in range(3):                                      # the same with a console that is never closed
+                wall[0] += 20 * 86400
+                service.touch()
+            self.assertTrue(self.make(directory, now, wall=lambda: wall[0]).restore())
+            service.lock()                                          # locking on purpose still asks for the password
+            self.assertFalse(self.make(directory, now, wall=lambda: wall[0]).restore())
+
+    def test_only_this_time_on_a_trusted_computer(self):
+        with TemporaryDirectory() as directory:
+            now = [0]
+            service = self.make(directory, now)
+            service.add("admin", "administrator-pass", "Administrator")
+            self.assertTrue(service.login("admin", "administrator-pass", keep=True))
+            self.assertTrue(service.login("admin", "administrator-pass", keep=False))
+            self.assertTrue(service.trusted)
+            self.assertFalse(service.stays)
+            self.assertFalse(self.make(directory, now).restore())
+            now[0] += 901
+            self.assertFalse(service.signed_in)
+            self.assertTrue(service.login("admin", "administrator-pass", keep=True))
+            self.assertEqual(service.timeout, 0)
+
+    def test_an_operator_cannot_switch_it_on_but_uses_it_once_it_is_on(self):
+        with TemporaryDirectory() as directory:
+            now = [0]
+            service = self.make(directory, now)
+            service.add("admin", "administrator-pass", "Administrator")
+            service.login("admin", "administrator-pass")
+            service.add("volunteer", "volunteer-password", "Operator")
+            self.assertTrue(service.login("volunteer", "volunteer-password", keep=True))
+            self.assertFalse(service.trusted)
+            self.assertFalse(service.stays)
+            self.assertFalse(self.make(directory, now).restore())
+            service.login("admin", "administrator-pass", keep=True)
+            service.login("volunteer", "volunteer-password", keep=True)
+            again = self.make(directory, now)
+            self.assertTrue(again.restore())
+            self.assertEqual(again.session[:2], ("volunteer", "Operator"))
+            self.assertFalse(again.allows("hardware", audit=False))
+
+    def test_a_wrong_password_signs_nobody_out(self):
+        with TemporaryDirectory() as directory:
+            now = [0]
+            service = self.make(directory, now)
+            service.add("admin", "administrator-pass", "Administrator")
+            service.login("admin", "administrator-pass", keep=True)
+            self.assertFalse(service.login("admin", "not the password"))
+            self.assertTrue(service.stays)
+            self.assertTrue(self.make(directory, now).restore())
+
+    def test_a_computer_that_cannot_store_it_says_so(self):
+        import subprocess
+        with TemporaryDirectory() as directory:
+            service = self.make(directory, [0])
+            def refuse(*_args):
+                raise subprocess.TimeoutExpired("security", 10)
+            service.secrets.save = refuse
+            service.add("admin", "administrator-pass", "Administrator")
+            self.assertTrue(service.login("admin", "administrator-pass", keep=True))
+            self.assertTrue(service.signed_in)
+            self.assertFalse(service.stays)

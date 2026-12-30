@@ -9,6 +9,7 @@ from tkinter import ttk
 from local_operators import ROLE_PERMISSIONS
 
 LEAST = 12
+KEEP_WORDS = "Keep me signed in on this computer"
 GOOD, WARN = "#3ddc97", "#f5b84b"
 ROLE_WORDS = {"Administrator": "everything, accounts too", "Lighting Engineer": "programming, patch and output", "Operator": "running the show", "Trainee": "practice only"}
 
@@ -65,10 +66,13 @@ class CreateAccount:
             tell()
         self.shown = tk.BooleanVar(window, False)
         ttk.Checkbutton(frame, text="Show the password", variable=self.shown, command=self.reveal).grid(row=7, column=1, sticky="w", pady=(4, 0))
+        self.keep = tk.BooleanVar(window, False)
+        if self.first:
+            ttk.Checkbutton(frame, text=KEEP_WORDS, variable=self.keep).grid(row=8, column=1, sticky="w", pady=(4, 0))
         self.status = ttk.Label(frame, wraplength=380, justify="left")
-        self.status.grid(row=8, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.status.grid(row=9, column=0, columnspan=2, sticky="w", pady=(10, 0))
         ends = ttk.Frame(frame)
-        ends.grid(row=9, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ends.grid(row=10, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(ends, text="Cancel", command=window.destroy).pack(side="right")
         self.button = ttk.Button(ends, text="Create and sign in" if self.first else "Add", style="Go.TButton", command=self.submit)
         self.button.pack(side="right", padx=6)
@@ -96,7 +100,7 @@ class CreateAccount:
         app, name, password = self.app, self.values["name"].get(), self.values["password"].get()
         try:
             app.operators.add(name, password, self.role.get())
-            if self.first and not app.operators.login(name, password):
+            if self.first and not app.operators.login(name, password, keep=self.keep.get()):
                 raise ValueError("The account exists. Sign in with it")
         except (ValueError, OSError, sqlite3.Error) as error:         # PermissionError is an OSError
             self.say(str(error) + ".", WARN)

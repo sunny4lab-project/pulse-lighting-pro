@@ -38,7 +38,8 @@ class FormTests(unittest.TestCase):
     def setUp(self):
         from local_operators import LocalOperators
         path = Path(tempfile.mkdtemp(dir=self.folder.name)) / "operators.sqlite3"
-        self.app.operators = LocalOperators(path)                      # a computer without accounts
+        from secret_store import SecretStore                           # a file here, never this computer's own Keychain
+        self.app.operators = LocalOperators(path, secrets_store=SecretStore(path.parent / "secrets", platform="linux"))
         held = getattr(self.app, "create_account_form", None)
         if held is not None and held.window.winfo_exists():
             held.window.destroy()
@@ -91,6 +92,69 @@ class FormTests(unittest.TestCase):
         form.submit()
         self.assertTrue(form.window.winfo_exists())
         self.assertFalse(self.app.operators.login("kim", "another long one"))
+
+    def widgets(self, window):
+        found, line = {}, [window]
+        while line:
+            widget = line.pop()
+            line += widget.winfo_children()
+            if widget.winfo_class() in ("TButton", "TCheckbutton"):
+                found[str(widget.cget("text"))] = widget
+            elif widget.winfo_class() == "TEntry":
+                found["password" if str(widget.cget("show")) else "name"] = widget
+        return found
+
+    def restarted(self):
+        from local_operators import LocalOperators
+        held = self.app.operators
+        return LocalOperators(held.path, secrets_store=held.secrets)
+
+    def test_the_first_account_can_stay_signed_in(self):
+        form = self.app.operator_accounts()
+        self.assertFalse(form.keep.get(), "never without being asked for")
+        self.widgets(form.window)[operator_form.KEEP_WORDS].invoke()
+        self.fill(form, "sam", "a long enough one")
+        form.submit()
+        self.assertTrue(self.app.operators.stays)
+        self.assertTrue(self.restarted().restore())
+
+    def test_the_sign_in_window_keeps_one_signed_in(self):
+        self.app.operators.add("sam", "a long enough one", "Administrator")
+        done = []
+        window = self.app.sign_in(on_success=lambda: done.append(1))
+        parts = self.widgets(window)
+        parts["name"].insert(0, "sam")
+        parts["password"].insert(0, "a long enough one")
+        parts[operator_form.KEEP_WORDS].invoke()
+        parts["Sign in"].invoke()
+        self.root.update()
+        self.assertEqual(done, [1])
+        self.assertFalse(window.winfo_exists())
+        self.assertTrue(self.restarted().restore())
+        self.assertNotIn(operator_form.KEEP_WORDS, self.widgets(self.app.sign_in(step_up=True)), "not for one restricted change")
+        self.app.sign_in_window.destroy()
+
+    def test_a_volunteer_is_told_who_can_switch_it_on(self):
+        held = self.app.operators
+        held.add("sam", "a long enough one", "Administrator")
+        held.login("sam", "a long enough one")
+        held.add("kim", "another long one", "Operator")
+        held.lock()
+        done = []
+        window = self.app.sign_in(on_success=lambda: done.append(1))
+        parts = self.widgets(window)
+        parts["name"].insert(0, "kim")
+        parts["password"].insert(0, "another long one")
+        parts[operator_form.KEEP_WORDS].invoke()
+        parts["Sign in"].invoke()
+        self.root.update()
+        self.assertTrue(held.signed_in)
+        self.assertTrue(window.winfo_exists())
+        self.assertEqual(done, [])
+        self.widgets(window)["Go on"].invoke()
+        self.root.update()
+        self.assertEqual(done, [1])
+        self.assertFalse(window.winfo_exists())
 
     def test_escape_is_blackout(self):
         self.app.set_black(False)
