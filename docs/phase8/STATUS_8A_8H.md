@@ -191,3 +191,7 @@ Simulated only: no real head was taught or moved. 20 s of dragging with output t
 **The clipped FLASH keys, Codex's finding on Windows, now seen on the Mac too:** at 1440 x 900 the word was cut to "FLAS". The key had room only if the margin of its style was counted. Corrected, and the small-screen
 check looks for such keys; it reports them on the version before. Whether that settles it on Windows has to be seen there. Still open, and older than this: Nocturne at 150 % text on 1536 x 960 has 7 cut texts, 6 of them
 on the Performance page.
+
+## Trial 10 (30 December 2026)
+macOS, Apple chip, from `4e620de`: 119 test files, 1,170 tests, 0 failed, 6 skipped. The finished app started, drew light, read a song file in its own helper process, and both of the owner's shows opened, were designed for and
+aimed on copies; the check of the church show passed. All simulated. Its settings and its sign-in, in the Keychain too, are apart from the installed console's. No installer for Windows, Ubuntu or Intel Macs was made.
