@@ -10,6 +10,7 @@ of the database alone cannot restore a session, and a stolen token is revoked by
 Switch operator or Forget this workstation.
 """
 import base64
+import hashlib
 import os
 import subprocess
 import sys
@@ -18,11 +19,20 @@ from pathlib import Path
 SERVICE = "Pulse Lighting Pro trusted workstation"
 
 
+def service_of(folder):
+    """The Keychain's name for the token. The Keychain is one for the whole Mac, but a trial version has a settings folder of its own: with one
+    name for both, signing in or locking in the trial would sign out the installed console. That one keeps the name it always had."""
+    usual = Path.home() / ".config" / "PulseLightingPro" / "secrets"
+    folder = Path(os.path.abspath(folder))
+    return SERVICE if folder == usual else f"{SERVICE} ({hashlib.sha256(str(folder).encode()).hexdigest()[:10]})"
+
+
 class SecretStore:
     def __init__(self, folder, *, platform=None, runner=subprocess.run):
         self.folder = Path(folder)
         self.platform = platform or sys.platform
         self.runner = runner
+        self.service = service_of(self.folder)
 
     @property
     def backend(self):
@@ -41,7 +51,7 @@ class SecretStore:
         encoded = base64.b64encode(secret).decode("ascii")
         backend = self.backend
         if backend == "macOS Keychain":
-            result = self.runner(["/usr/bin/security", "add-generic-password", "-U", "-a", account, "-s", SERVICE,
+            result = self.runner(["/usr/bin/security", "add-generic-password", "-U", "-a", account, "-s", self.service,
                                   "-w", encoded], capture_output=True, text=True, timeout=10, close_fds=False)
             if result.returncode == 0:
                 return backend
@@ -56,7 +66,7 @@ class SecretStore:
     def load(self, account):
         if self.backend == "macOS Keychain":
             try:
-                result = self.runner(["/usr/bin/security", "find-generic-password", "-a", account, "-s", SERVICE,
+                result = self.runner(["/usr/bin/security", "find-generic-password", "-a", account, "-s", self.service,
                                       "-w"], capture_output=True, text=True, timeout=10, close_fds=False)
             except (OSError, subprocess.SubprocessError):
                 result = None
@@ -82,7 +92,7 @@ class SecretStore:
     def delete(self, account):
         if self.backend == "macOS Keychain":
             try:
-                self.runner(["/usr/bin/security", "delete-generic-password", "-a", account, "-s", SERVICE],
+                self.runner(["/usr/bin/security", "delete-generic-password", "-a", account, "-s", self.service],
                             capture_output=True, text=True, timeout=10, close_fds=False)
             except (OSError, subprocess.SubprocessError):
                 pass

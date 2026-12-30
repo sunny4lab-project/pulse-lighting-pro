@@ -193,6 +193,30 @@ class TrustedWorkstationTests(unittest.TestCase):
                 database.commit()
             self.assertFalse(self.make(directory, now, wall=lambda: wall[0]).restore())
 
+    def test_a_trial_never_touches_the_sign_in_of_the_installed_console(self):
+        from types import SimpleNamespace
+        from secret_store import SERVICE, SecretStore
+        chain = {}
+
+        def security(command, **_more):
+            if "find" in command[1]:
+                kept = chain.get(command[command.index("-s") + 1])
+                return SimpleNamespace(returncode=0 if kept else 44, stdout=kept or "")
+            name = command[command.index("-s") + 1]
+            chain.pop(name, None) if "delete" in command[1] else chain.update({name: command[-1]})
+            return SimpleNamespace(returncode=0, stdout="")
+        home = Path.home() / ".config"
+        console, trial = (SecretStore(home / name / "PulseLightingPro" / "secrets" if name else home / "PulseLightingPro" / "secrets", platform="darwin", runner=security)
+                          for name in ("", "PulseLightingPro-Trial10"))
+        if console.backend != "macOS Keychain":
+            self.skipTest("a Mac's Keychain")
+        console.save("operator-session", b"sunday")
+        self.assertEqual(set(chain), {SERVICE}, "the installed console finds what it stored before")
+        trial.save("operator-session", b"trial")
+        self.assertEqual((console.load("operator-session"), trial.load("operator-session")), (b"sunday", b"trial"))
+        trial.delete("operator-session")
+        self.assertEqual(console.load("operator-session"), b"sunday")
+
     def test_the_box_keeps_an_administrator_signed_in(self):
         with TemporaryDirectory() as directory:
             now, wall = [0], [1_000_000]
