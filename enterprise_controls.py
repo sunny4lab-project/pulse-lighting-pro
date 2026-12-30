@@ -3,7 +3,6 @@ import math
 import re
 import tkinter as tk
 import ui_kit
-from widget_updates import LightSwatch
 import tkinter.font as tkfont
 from tkinter import ttk
 
@@ -27,7 +26,6 @@ def fixture_pixels_colour(name):
     return fixture_pixels.is_colour(name)
 
 
-COLOR_SWATCHES = ("#f1f4fb", "#fb6969", "#f8bf53", "#5ed39e", "#5189e8", "#ac87ee")
 
 
 def channel_max(name):
@@ -298,7 +296,9 @@ class AttributePanel(ttk.Frame):
         self.app=app
         self.controls={}
         self.category="Position"
-        self.xy=tk.Canvas(self,height=150,background=WELL,highlightthickness=1,highlightbackground=RING)
+        from aim_colour import AimCard,ColourCard
+        self.aim,self.tint=AimCard(self,app),ColourCard(self,app)
+        self.xy,self.field=self.aim.pad,self.tint.pad
         selectors=ttk.Frame(self)
         selectors.pack(fill="x",pady=(0,4))
         for index,category in enumerate(CATEGORIES):
@@ -307,11 +307,7 @@ class AttributePanel(ttk.Frame):
             button.grid(row=index//3,column=index%3,sticky="ew",padx=3,pady=3)
             selectors.columnconfigure(index%3,weight=1,uniform="attribute")
             self.controls[category]=button
-        self.xy.pack(fill="x",pady=2)
-        self.xy.bind("<Configure>",lambda _:self.draw_pad())
-        self.xy.bind("<Button-1>",self.preview_pointer)
-        self.xy.bind("<B1-Motion>",self.preview_pointer)
-        self.xy.bind("<ButtonRelease-1>",self.commit_pointer)
+        self.aim.pack(fill="x",pady=2)
         column=getattr(parent,"master",None)
         if isinstance(column,tk.Canvas):
             def fit_pad(event):
@@ -319,21 +315,16 @@ class AttributePanel(ttk.Frame):
                 import design_system as ds
                 room=event.height/ds.SYSTEM.scale
                 height=ds.px(96 if room<400 else 130 if room<500 else 170)
-                if int(self.xy.cget("height"))!=height:
-                    self.xy.configure(height=height)
+                for pad in (self.xy,self.field):
+                    if int(pad.cget("height"))!=height:
+                        pad.configure(height=height)
             column.bind("<Configure>",fit_pad,add="+")
-        self.positions=(None,None)
-        self.pending=None
         self.dials=ttk.Frame(self)
         self.dials.pack(fill="x",pady=(2,0))
         self.knobs={}
-        colors=ttk.Frame(self)
-        colors.pack(fill="x",pady=(3,4))
-        for index,color in enumerate(COLOR_SWATCHES):
-            swatch=LightSwatch(colors,color,lambda rgb=color:self.color(rgb),width=2,height=2,
-                               highlightthickness=2,highlightbackground=PANEL,highlightcolor=ACCENT)
-            swatch.grid(row=0,column=index,padx=2,sticky="ew")
-            colors.columnconfigure(index,weight=1,uniform="swatch")
+        foot=ttk.Frame(self)
+        foot.pack(fill="x",pady=(3,4))
+        ttk.Button(foot,text="Larger, with colour…",style="Compact.TButton",width=0,command=self.larger).pack(side="left")
         self.readout=ttk.Label(self,style="Muted.TLabel")
         self.readout.pack(anchor="w")
         self.select_category(self.category)
@@ -370,6 +361,10 @@ class AttributePanel(ttk.Frame):
         self.category=category
         for name,button in self.controls.items():
             button.configure(style="Active.Compact.TButton" if name==category else "Compact.TButton")
+        shown,hidden=(self.tint,self.aim) if category=="Color" else (self.aim,self.tint)
+        if not shown.winfo_manager():
+            hidden.pack_forget()
+            shown.pack(fill="x",pady=2,before=self.dials)
         for child in self.dials.winfo_children():
             child.destroy()
         self.knobs.clear()
@@ -401,10 +396,7 @@ class AttributePanel(ttk.Frame):
                 if value is not None:
                     return value
             return None
-        positions=(selected_value("Pan"),selected_value("Tilt"))
-        if positions!=self.positions:
-            self.positions=positions
-            self.draw_pad()
+        (self.tint if self.category=="Color" else self.aim).refresh()
         for name,dial in self.knobs.items():
             dial.update_value(selected_value(name))
         text=f"First of {len(names)} targets · 16-bit position" if len(names)>1 else (
@@ -412,36 +404,12 @@ class AttributePanel(ttk.Frame):
         if text!=self.readout.cget("text"):
             self.readout.configure(text=text)
 
-    def preview_pointer(self,event):
-        if None in self.positions:
-            return
-        w,h=max(1,self.xy.winfo_width()-16),max(1,self.xy.winfo_height()-16)
-        self.pending=tuple(round(65535*min(1,max(0,fraction))) for fraction in
-                           ((event.x-8)/w,1-(event.y-8)/h))
-        self.draw_pad()
-
-    def commit_pointer(self,_):
-        if self.pending is not None:
-            (pan,tilt),self.pending=self.pending,None
-            self.app.program_attributes({"Pan":pan,"Tilt":tilt})
-            self.draw_pad()
-
-    def draw_pad(self):
-        c=self.xy
-        w,h=c.winfo_width(),c.winfo_height()
-        c.delete("all")
-        for part in (1,2,3):
-            colour=RING if part==2 else "#1d2d3f"
-            c.create_line(8,8+(h-16)*part/4,w-8,8+(h-16)*part/4,fill=colour)
-            c.create_line(8+(w-16)*part/4,8,8+(w-16)*part/4,h-8,fill=colour)
-        pan,tilt=self.pending if self.pending is not None else self.positions
-        if pan is not None and tilt is not None:
-            x,y=8+pan/65535*(w-16),8+(1-tilt/65535)*(h-16)
-            c.create_oval(x-13,y-13,x+13,y+13,outline=ACCENT,width=2)
-            c.create_oval(x-6,y-6,x+6,y+6,fill=ACCENT,outline="")
+    def larger(self):
+        from aim_colour import open_window
+        open_window(self.app)
 
     def color(self,rgb):
-        self.app.program_colour(tuple(int(rgb[i:i+2],16) for i in (1,3,5)))
+        self.tint.take(tuple(int(rgb[i:i+2],16) for i in (1,3,5)))
 
 
 class Fader(tk.Canvas):
@@ -591,7 +559,7 @@ def build_deck(parent,app,compact=False):
         percent=ttk.Label(card,text=f"{variable.get()}%",style="ExecutorValue.TLabel")
         percent.pack()
         variable.trace_add("write",lambda *_,v=variable,label=percent:label.configure(text=f"{v.get()}%"))
-        flash=ttk.Button(card,text="FLASH",style="Compact.TButton",**narrow)
+        flash=ttk.Button(card,text="FLASH",style="Tight.Compact.TButton" if compact else "Compact.TButton",**narrow)
         flash.pack(fill="x",pady=(1,0))
         for press,release in (("<ButtonPress-1>","<ButtonRelease-1>"),("<KeyPress-space>","<KeyRelease-space>")):
             flash.bind(press,lambda _,i=index:app.flash_on(i))

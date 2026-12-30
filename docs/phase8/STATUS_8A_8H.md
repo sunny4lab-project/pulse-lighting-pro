@@ -170,3 +170,24 @@ Found with the owner's second show: a light with a **lime** lamp made Stage Stud
 **Limits.** Simulated only, no light was seen. Channels that are not colour, brightness or aim (shutter, zoom, colour wheel, cyan/magenta/yellow) are recorded as they stand in the Programmer; a closed shutter stays closed. How a
 strobe, wheel or filter channel should stand is not guessed. An older Pulse opens the show and its cues; single scenes kept in the studio from a designed show are left out there.
 There is no drawing for this page; it uses the cards and keys the studio has.
+
+## Aiming and colours by hand (30 December 2026, asked for by the owner)
+`live_hand.py` (what a drag does to the lights), `aim_colour.py` (the two pads, their cards and the window), `stage_teach.py` (the corners of the stage). On the Programmer under Position and Color, on
+Fixtures, on Nocturne's Programming page, and large in a window: "Aim & colour" at the top of the Programmer.
+
+**What was wrong.** The aim pad moved the lights only when the finger let go, and sent every chosen head to one direction, so a fan collapsed. Nocturne had only sliders for pan, tilt, red, green and blue.
+And a colour left the separate white lamp as it was: with the white on, as in both of the owner's shows, blue came out pale.
+- **Aim:** the lights move while the finger moves; one drag is one step to undo. *Together*: each from its own place. *All the same*: one direction, as before. One light alone goes where the finger is. *Fine*, and the arrow keys.
+- **On stage:** the pad is the floor of the stage and the light goes where the finger is; in Nocturne the large stage picture does the same. For that a hanging head is shown three or four corners of the stage once. From these the
+  program works out where it hangs, how high and how it is turned; it says how many metres it is off, and refuses corners that do not fit. Made-up heads aimed up to 15 cm beside the corners then hit other spots within 0.15 m in
+  99 of 100 cases, 0.66 m at worst. Heads that stand on the floor or hang tilted cannot be taught. Kept with the show; an older Pulse reads past it.
+- **Colour:** one field, across the colour, down from white to strong, whites from warm to cool below, twelve named colours, the last eight chosen. The lights change while the finger moves. With "Color picker uses: Automatic"
+  the pickers of these pages now use the white lamp as well; "Red, green and blue only" still leaves it alone. Lights that cannot make a colour are named.
+- **More:** save an aim under a name, faces instead of floor, swap left and right or up and down (the same setting as for a joystick).
+
+**A change for people who know the old pad:** with several lights chosen a tap no longer sends all of them to one direction; that is now the key "All the same".
+Simulated only: no real head was taught or moved. 20 s of dragging with output to a pretended interface: 34, 256 and 1,024 lights, 0 late, longest gap 45.0 ms. There is no drawing for these pads.
+
+**The clipped FLASH keys, Codex's finding on Windows, now seen on the Mac too:** at 1440 x 900 the word was cut to "FLAS". The key had room only if the margin of its style was counted. Corrected, and the small-screen
+check looks for such keys; it reports them on the version before. Whether that settles it on Windows has to be seen there. Still open, and older than this: Nocturne at 150 % text on 1536 x 960 has 7 cut texts, 6 of them
+on the Performance page.

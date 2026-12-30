@@ -154,6 +154,10 @@ class EnterpriseConsole(FullStudio):
                    command=self.store_next_cue).pack(side="right")
         ttk.Button(actions,text="Release programmer",style="Compact.TButton",
                    command=lambda:self.programmer_message(self.release_overrides())).pack(side="right",padx=(0,8))
+        def aim_and_colour():
+            from aim_colour import open_window
+            open_window(self)
+        ttk.Button(actions,text="Aim & colour",style="Compact.TButton",command=aim_and_colour).pack(side="right",padx=(0,8))
         self.programmer_heading=heading
         self.programmer_actions=actions                       # "Simple view" of the Nocturne look stands here (nocturne_programming)
         actions_crumb=actions.master.winfo_children()[0].winfo_children()[0]

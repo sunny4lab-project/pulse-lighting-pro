@@ -176,11 +176,14 @@ class FixtureControls(ttk.Frame):
             self.app.program_attributes(values)
 
     def program_colour(self, rgb):
-        if self.names():
-            self.app.program_colour(rgb)
+        if self.names() and self.tint.begin():
+            self.tint.to(rgb)
+            self.tint.finish()
 
     def mixing(self):
-        return self.app.color_mixing.get() if hasattr(self.app, "color_mixing") else "Automatic"
+        """As the picker sets colours (live_hand.Tint): Automatic means here that the white lamp takes part."""
+        mode = self.app.color_mixing.get() if hasattr(self.app, "color_mixing") else "Automatic"
+        return "All lamps" if mode == "Automatic" else mode
 
     def colour_now(self, names):
         """What the picker shows: red, green and blue, with the other lamps of a light whose colours are mixed."""
@@ -230,14 +233,10 @@ class FixtureControls(ttk.Frame):
         position = self.cards["Pan"] = Card(row, "Pan / Tilt", "Pan")
         position.grid(row=0, column=1, sticky="nsew", padx=(0, 6))
         position.body.columnconfigure(0, weight=1)
-        self.pad = tk.Canvas(position.body, height=104, background=WELL, highlightthickness=0, takefocus=True)
+        from aim_colour import AimPad
+        self.pad = AimPad(position.body, self.app, 104)
+        self.pad.allowed = lambda: bool(self.names()) and self.cards["Pan"].enabled
         self.pad.grid(row=0, column=0, rowspan=3, sticky="nsew", padx=(0, 8))
-        self.pad.bind("<Configure>", lambda _: self.draw_pad())
-        self.pad.bind("<Button-1>", self.pad_pointer)
-        self.pad.bind("<B1-Motion>", self.pad_pointer)
-        self.pad.bind("<ButtonRelease-1>", lambda _: self.pad_commit())
-        self.pad_values = (None, None)
-        self.pad_pending = None
         self.readouts = {}
         self.readout_boxes = []
         for index, axis in enumerate(("Pan", "Tilt")):
@@ -260,7 +259,12 @@ class FixtureControls(ttk.Frame):
         self.wheel_image = self.paint_wheel(self.wheel_size)      # corners stay clear: any theme shows through
         self.wheel.create_image(0, 0, image=self.wheel_image, anchor="nw")
         self.wheel_marker = self.wheel.create_oval(0, 0, 0, 0, outline="white", width=2)
-        self.wheel.bind("<Button-1>", self.wheel_pick)
+        import live_hand
+        self.tint = live_hand.Tint(self.app)
+        self.wheel.bind("<Button-1>", self.wheel_press)
+        self.wheel.bind("<B1-Motion>", self.wheel_pick)
+        self.wheel.bind("<ButtonRelease-1>", lambda _e: self.tint.finish())
+        self.wheel.bind("<Destroy>", lambda _e: self.tint.finish(), add="+")
         swatches = tk.Frame(color.body, background=CARD)
         swatches.pack(side="left", padx=(10, 0))
         self.swatch_buttons = []
@@ -491,34 +495,6 @@ class FixtureControls(ttk.Frame):
         start, end = calibration[:2] if axis == "Pan" else calibration[2:]
         return start + (end - start) * value / 65535
 
-    def pad_pointer(self, event):
-        if None in self.pad_values or not self.cards["Pan"].enabled:
-            return
-        self.pad.focus_set()
-        w, h = max(1, self.pad.winfo_width() - 16), max(1, self.pad.winfo_height() - 16)
-        self.pad_pending = tuple(round(65535 * min(1, max(0, f))) for f in ((event.x - 8) / w, 1 - (event.y - 8) / h))
-        self.draw_pad()
-
-    def pad_commit(self):
-        if self.pad_pending is not None:
-            (pan, tilt), self.pad_pending = self.pad_pending, None
-            self.program({"Pan": pan, "Tilt": tilt})
-
-    def draw_pad(self):
-        c = self.pad
-        w, h = c.winfo_width(), c.winfo_height()
-        c.delete("all")
-        for i in range(1, 6):
-            c.create_line(8 + (w - 16) * i / 6, 8, 8 + (w - 16) * i / 6, h - 8, fill="#16283a")
-            c.create_line(8, 8 + (h - 16) * i / 6, w - 8, 8 + (h - 16) * i / 6, fill="#16283a")
-        c.create_line(8, h / 2, w - 8, h / 2, fill=RING)
-        c.create_line(w / 2, 8, w / 2, h - 8, fill=RING)
-        pan, tilt = self.pad_pending if self.pad_pending is not None else self.pad_values
-        if pan is not None and tilt is not None:
-            x, y = 8 + pan / 65535 * (w - 16), 8 + (1 - tilt / 65535) * (h - 16)
-            c.create_oval(x - 8, y - 8, x + 8, y + 8, outline=ACCENT, width=2)
-            c.create_oval(x - 4, y - 4, x + 4, y + 4, fill=ACCENT, outline="")
-
     # -- colour --------------------------------------------------------------------------------
     @staticmethod
     def rgb(value):
@@ -547,15 +523,22 @@ class FixtureControls(ttk.Frame):
                 image.tk.call(image, "transparency", "set", x, y, 1)
         return image
 
+    def wheel_press(self, event):
+        if self.cards["Red"].enabled and self.names() and self.tint.begin():
+            self.wheel_pick(event)
+
     def wheel_pick(self, event):
-        if not self.cards["Red"].enabled:
+        """The lights change while the finger moves; one step to undo when it lets go."""
+        if not self.tint.busy:
             return
         size = self.wheel_size
         dx, dy = event.x - size / 2, event.y - size / 2
         saturation = min(1, math.hypot(dx, dy) / (size / 2 - 1))
         hue = (math.atan2(dy, dx) / math.tau) % 1
         r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1)
-        self.program_colour((round(r * 255), round(g * 255), round(b * 255)))
+        rgb = round(r * 255), round(g * 255), round(b * 255)
+        self.tint.to(rgb)
+        self.show_color(rgb)
 
     def show_color(self, rgb):
         if None in rgb:
@@ -693,9 +676,7 @@ class FixtureControls(ttk.Frame):
             self.fader_value = value
             self.draw_fader()
         values = (_value_of(app, names, "Pan")[0], _value_of(app, names, "Tilt")[0])
-        if values != self.pad_values:
-            self.pad_values = values
-            self.draw_pad()
+        self.pad.refresh()
         holder = next((n for n in names if "Pan" in app.patch.fixtures[n].channels), primary)
         for axis, value in zip(("Pan", "Tilt"), values):
             angle = self.degrees(holder, axis, value)

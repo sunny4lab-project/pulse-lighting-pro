@@ -36,7 +36,7 @@ DESIGNS = ("By hand", "Suggestions", "With Claude")      # what the studio offer
 
 def empty():
     return {"photos": [], "zones": [], "angles": {}, "lengths": {}, "sizes": studio_structures.ESTIMATED, "places": {}, "structures": [],
-            "viewpoints": [], "scenes": [], "roles": {}, "design": DESIGNS[1],
+            "viewpoints": [], "scenes": [], "roles": {}, "taught": {}, "design": DESIGNS[1],
             "render": {"haze": .35, "air": AIRS[0], "room": .08, "quality": "Automatic", "engine": ENGINES[0]}}
 
 
@@ -152,6 +152,8 @@ def validate(data, dims, fixtures):
             except (ValueError, KeyError, TypeError):           # one damaged scene does not cost the marks and zones
                 continue
         import light_roles
+        import stage_teach
+        result["taught"] = stage_teach.check(data.get("taught", {}), fixtures)
         roles = data.get("roles", {})
         result["roles"] = {g: r for g, r in list(roles.items())[:500] if isinstance(g, str) and r in light_roles.ROLES} if isinstance(roles, dict) else {}
         bases = (studio_structures.ESTIMATED, studio_structures.MEASURED)
@@ -200,7 +202,7 @@ def rename(data, old, new):
 def rename_all(data, names):
     """Follow fixtures that got new names: {old: new}."""
     if data:
-        for part in ("angles", "lengths", "places"):
+        for part in ("angles", "lengths", "places", "taught"):
             data[part] = {names.get(n, n): v for n, v in data.get(part, {}).items()}
         for photo in data["photos"]:
             for item in photo["items"]:
@@ -226,7 +228,7 @@ def load(path, dims, fixtures):
 
 
 def is_empty(data):
-    return not data or not any(data.get(part) for part in ("photos", "zones", "angles", "lengths", "structures", "viewpoints", "scenes", "places", "roles"))
+    return not data or not any(data.get(part) for part in ("photos", "zones", "angles", "lengths", "structures", "viewpoints", "scenes", "places", "roles", "taught"))
 
 
 def measured(photo, dims):

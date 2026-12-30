@@ -5,6 +5,7 @@
 Opens the real console (simulated show, output disarmed, no hardware) in a fresh settings folder,
 visits Live, Setup and every Program workspace, and reports:
   * no-room     - a key that its neighbours pushed out: it is not shown at all
+  * cut         - a key with room for its words only in the margin its look keeps free
   * squeezed    - a key as narrow as its text, though it asks for more
   * truncated   - a button or label narrower or shorter than its own text
   * outside     - a control past the window edge that is not inside a scrolled area
@@ -96,6 +97,11 @@ def child(size, scale, theme, out):
             return 0, linespace - 2      # wrapping text reflows; check one line of height
         return max(measure(l) for l in lines) + 2, len(lines) * linespace - 2
 
+    def side_room(button):
+        """What the style of a key keeps free on each side of its words."""
+        padding = root.tk.splitlist(ttk.Style(root).lookup(button.cget("style") or "TButton", "padding") or 0)
+        return int(float(str(padding[0]))) if padding else 0
+
     def audit():
         rx, ry = root.winfo_rootx(), root.winfo_rooty()
         rw, rh = root.winfo_width(), root.winfo_height()
@@ -129,6 +135,8 @@ def child(size, scale, theme, out):
                 need_w, need_h = text_need(wd)
                 if ww < need_w - 8 or wh < need_h - 6:
                     found.append(("truncated", name, [ww, wh, need_w, need_h]))
+                elif isinstance(wd, ttk.Button) and ww - 2 * side_room(wd) < need_w - 3:      # the look keeps this room free: the word is cut there
+                    found.append(("cut", name, [ww, wh, need_w + 2 * side_room(wd), need_h]))
                 elif isinstance(wd, (ttk.Button, ttk.Menubutton)) and ww < need_w + 4 and ww < wd.winfo_reqwidth() - 6:
                     found.append(("squeezed", name, [ww, wh, wd.winfo_reqwidth(), wd.winfo_reqheight()]))
             if canvas is not None:

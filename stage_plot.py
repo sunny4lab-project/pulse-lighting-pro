@@ -246,6 +246,12 @@ class Plot:
                 c.create_rectangle(x - r, y - r, x + r, y + r, outline=CHOSEN, width=px(2) if r > px(10) else 1, tags="chosen")
 
     # ----- pointing -----
+    def metres(self, x, y):
+        """(across, deep) of a place on the picture, in metres; a little beside the stage counts too."""
+        left, top, metre = self.frame
+        width, depth, _height = self.app.stage_dims
+        return max(-3.0, min(width + 3.0, (x - left) / metre)), max(-6.0, min(depth + 3.0, depth - (y - top) / metre))
+
     def light_at(self, x, y):
         """The nearest light within reach of a finger, or None."""
         near = min(self.hits, key=lambda hit: (hit[1] - x) ** 2 + (hit[2] - y) ** 2, default=None)

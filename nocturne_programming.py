@@ -92,6 +92,7 @@ class Programming:
         self.on, self.simple, self.family, self.first = False, True, "All controls", 0
         self.box, self.job, self.shown, self.size, self.box_from = None, None, None, None, None
         self.message, self.until = "", 0.0
+        self.card, self.points_with = None, None             # the pad for aiming or for colours, on the page with that name
         self.back_key = ttk.Button(app.programmer_actions, text="Simple view", style="Compact.TButton", command=self.back)
 
     # ----- with the look -----
@@ -242,7 +243,20 @@ class Programming:
         self.app.set_selection(names)
         self.refresh()
 
+    def aiming(self):
+        """The aim pad while "On stage" is on: then a finger on the large stage aims too, instead of choosing lights."""
+        from aim_colour import WAYS
+        card = self.card if self.family == "Position" else None
+        return card.pad if card is not None and card.winfo_exists() and card.pad.way == WAYS[2] and self.chosen() else None
+
     def press(self, event):
+        pad = self.aiming()
+        if pad is not None and self.stage.plot.light_at(event.x, event.y) is None:
+            self.box_from = None
+            if pad.hand.begin():
+                self.points_with = pad
+                pad.on_stage(*self.stage.plot.metres(event.x, event.y))
+            return
         name = self.stage.plot.light_at(event.x, event.y)
         self.box_from = None
         if name is None:
@@ -252,12 +266,17 @@ class Programming:
             self.refresh()
 
     def drag(self, event):
+        if self.points_with is not None:
+            return self.points_with.on_stage(*self.stage.plot.metres(event.x, event.y))
         if self.box_from is not None:
             from stage_plot import CHOSEN
             self.stage.delete("reach")
             self.stage.create_rectangle(*self.box_from, event.x, event.y, outline=CHOSEN, dash=(4, 3), tags="reach")
 
     def release(self, event):
+        pad, self.points_with = self.points_with, None
+        if pad is not None:
+            return pad.release()
         if self.box_from is None:
             return
         (x, y), self.box_from = self.box_from, None
@@ -396,25 +415,46 @@ class Programming:
         if len(found) > most:
             most = max(1, most - 1) if self.size == 2 else most
         self.first = self.first if self.first < len(found) else 0
-        shape = self.family, tuple(found), self.first, most
+        pad = self.family if self.family in ("Color", "Position") and found and self.can_pad(targets) else None
+        if pad:
+            most = 0 if self.size == 2 else max(1, most - 3)
+        shape = self.family, tuple(found), self.first, most, pad
         if shape != self.shown:
             self.shown = shape
             for child in self.strip.winfo_children():
                 child.destroy()
-            self.controls = {}
+            self.controls, self.card, before = {}, None, 0
             here = found[self.first:self.first + most]
-            for column in range(8):
-                self.strip.columnconfigure(column, weight=1 if column < most else 0, uniform="value" if column < most else "")
-            for column, name in enumerate(here):
+            if pad:
+                before = 3
+                self.build_pad(pad)
+            for column in range(12):
+                here_too = column < most + before
+                self.strip.columnconfigure(column, weight=1 if here_too else 0, uniform="value" if here_too else "")
+            for column, name in enumerate(here, before):
                 control = self.controls[name] = Control(self.strip, name, self.family == "Raw DMX", self.commit)
-                control.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else px(12), 0))
+                control.grid(row=0, column=column, sticky="new" if pad else "nsew", padx=(0 if column == 0 else px(12), 0))
             if not found:
                 words(self.strip, "The chosen lights have nothing of this kind." if targets else "This show has no lights yet. Add them on the Fixtures page.", "body", MUTED, CARD).grid(row=0, column=0, columnspan=6, sticky="w", pady=px(24))
-            if len(found) > most:
+            if most and len(found) > most:
                 pages, at = -(-len(found) // most), self.first // most + 1
-                ttk.Button(self.strip, text=f"More\n{at} / {pages}", style="Compact.TButton", width=0, command=self.turn).grid(row=0, column=7, sticky="ns", padx=(px(12), 0))
+                ttk.Button(self.strip, text=f"More\n{at} / {pages}", style="Compact.TButton", width=0, command=self.turn).grid(row=0, column=11, sticky="ns" if not pad else "n", padx=(px(12), 0))
         for name, control in self.controls.items():
             control.show(*self.value_of(name, targets))
+        if self.card is not None:
+            self.card.refresh()
+
+    def can_pad(self, targets):
+        import color_mix
+        fixtures = self.app.patch.fixtures
+        return any("Pan" in fixtures[n].channels or "Tilt" in fixtures[n].channels if self.family == "Position" else color_mix.can(fixtures[n].channels, "All lamps") for n in targets)
+
+    def build_pad(self, family):
+        from aim_colour import AimCard, ColourCard
+        px = ds.SYSTEM.px
+        make = AimCard if family == "Position" else ColourCard
+        self.card = make(self.strip, self.app, px((130, 96, 110)[self.size]), **({"columns": 12} if family == "Color" else {}))
+        self.card.grid(row=0, column=0, columnspan=3, sticky="nsew")
 
     def turn(self):
         self.first += self.shown[3]
