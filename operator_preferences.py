@@ -49,6 +49,9 @@ def validate_preferences(values):
         from design_system import THEMES                      # never a list of its own: Workbench was forgotten at every start
         if values["theme"] in THEMES:
             result["theme"]=values["theme"]
+    if isinstance(values.get("joystick"),dict):
+        from joystick import clean
+        result["joystick"]=clean(values["joystick"])
     if type(values.get("sidebar_collapsed")) is bool:
         result["sidebar_collapsed"]=values["sidebar_collapsed"]
     if type(values.get("compact_navigation")) is bool:

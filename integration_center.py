@@ -78,6 +78,11 @@ def integration_states(app):
         rows.append(("Control mappings", f"{count} mapped" if count else "None", "good" if count else "muted",
                      ("Mapped blackout allowed" if profiles.allow_blackout else "Mapped blackout denied")
                      + " · learn a trigger from MIDI or OSC", "Integrations"))
+    stick = getattr(app, "joystick", None)
+    if stick is not None:
+        on = stick.settings["pad"] or stick.settings["midi_on"]
+        rows.append(("Joystick", stick.words if on else "Off", "good" if on and stick.words[:5] in ("Ready", "Movin") else "warn" if on else "muted",
+                     "Aims the chosen moving lights: a game controller or a MIDI joystick", "Joystick"))
     sync = getattr(app, "sync", None)
     if sync is not None:
         tempo = sync.tempo(getattr(app, "detected_bpm", None))

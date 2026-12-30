@@ -227,6 +227,10 @@ class EnterpriseConsole(FullStudio):
         self.part_transition,self.part_baseline=False,None    # scene_part: the running fade is only the automatic's own lights; its effects
         from music_deck import MusicDeck
         self.music=MusicDeck(self)     # listening, proposals and light with the music; off until a person turns it on
+        if not hasattr(self,"operator_preferences"):
+            self.operator_preferences=load_preferences()
+        from joystick import Joystick
+        self.joystick=Joystick(self)   # aims the chosen lights; off until a person switches it on
         self.stage_layers={}           # fixture -> stage layer (Fixtures inspector); unset = "Main stage"
         self.stage_targets={}          # position preset targets: name -> (plan x, plan y, height m)
         self.reviewed_ranges=None      # Installation Output review: name -> attribute -> [low, high]
@@ -395,6 +399,7 @@ class EnterpriseConsole(FullStudio):
         self.memory_watch=memory_watch.Watch()
         self.master.trace_add("write",lambda *_:self.by_hand("the master was moved"))
         self.r.after(1500,self.music_tick)
+        self.r.after(1500,self.joystick_tick)
         self.r.after(800,self.offer_unsaved_session)
         self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
         self.r.after(1000,self.autosave_tick)
@@ -1269,6 +1274,21 @@ class EnterpriseConsole(FullStudio):
             operators.touch()
             return True
         return False
+    def joystick_tick(self):
+        """25 times a second while a joystick is switched on, else it only looks whether it was."""
+        stick,wait=self.joystick,500
+        try:
+            stick.tick()
+            if stick.settings["pad"] or stick.settings["midi_on"]:
+                wait=40
+        except (ValueError,KeyError,AttributeError,TypeError,tk.TclError) as exc:
+            stick.push=None                               # whatever happens there, the lights stay where they are and the console goes on
+            stick.settings={**stick.settings,"pad":False,"midi_on":False}
+            stick.words=f"Switched off after a fault: {type(exc).__name__}"
+        try:
+            self.r.after(wait,self.joystick_tick)
+        except tk.TclError:
+            pass
     def music_tick(self):
         """Ten times a second: what is heard, and what the automatic may do about it."""
         try:

@@ -383,6 +383,7 @@ def install_workspaces(app,tabs):
     app.midi_input.clock_receiver=app.sync.midi_tick
     app.midi_input.event_receiver=app.outside_signal
     app.midi_input.transport_receiver=app.sync.midi_transport
+    app.midi_input.stick_receiver=app.joystick.midi
     midi_status=tk.StringVar(value="MIDI disconnected")
     midi_device=tk.StringVar()
     midi_channel=tk.StringVar(value="Omni")
@@ -433,7 +434,7 @@ def install_workspaces(app,tabs):
             except (OSError,RuntimeError,ValueError) as exc:
                 close_midi()
                 midi_status.set(f"MIDI disconnected · {exc}")
-        app.r.after(100,poll_midi)
+        app.r.after(20 if app.midi_input.port is not None and app.joystick.wants_midi else 100,poll_midi)
     ttk.Button(midi_row,text="Find MIDI",command=scan_midi).pack(side="left")
     ttk.Button(midi_row,text="Open MIDI",command=open_midi).pack(side="left")
     ttk.Button(midi_row,text="Close MIDI",command=close_midi).pack(side="left")

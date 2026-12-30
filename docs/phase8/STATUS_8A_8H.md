@@ -123,3 +123,16 @@ With no light chosen, a change goes to all lights, as before; the page now says 
 | 1,024 | Programming | 41.2 ms, 65 % | 44.8 ms, 32 % |
 
 The map draws up to 1,024 lights, over 64 as dots and in parts; for more the 3D view is taken.
+
+## A joystick aims the chosen lights (29 December, night; asked for by the owner)
+`joystick.py`, `gamepad.py`, `joystick_window.py`; Connect, card "Joystick". Off until it is switched on.
+- **The stick says how fast, not where to.** Let go and the lights stay, although the stick springs back. Each light moves from its own place, in 65,536 steps. Slow, Normal, Fast: the whole range in
+  24, 12 or 6 seconds at a full push; half a push is a fifth of that; the left shoulder key of a game controller makes a quarter of it.
+- **Only lights that were chosen**, at most 256. Without a choice nothing moves. It never touches a cue, brightness, blackout or output.
+- Permission to play, the movement limits of the show, one undo step for each push. It stands still when the stick is unplugged, when the console is locked, and when a MIDI stick was silent for 10 s.
+- **Sticks:** the left stick of a game controller (macOS: Apple's GameController; Windows: XInput; Linux: `/dev/input/js*`; nothing to install) and any MIDI stick that sends pitch bend or
+  control changes, learned by pushing it in the four directions. On a Mac a game controller works only while Pulse is the window in front.
+- "Right" is a higher pan value. For heads that hang the other way round there is "Swap left and right"; a choice with both kinds moves them against each other.
+
+**No real stick was used yet**: made-up ones in 16 tests, and the question to macOS's own framework, which answered that no controller is there. Windows and Linux were tried with made-up data on this Mac.
+With output to a pretended interface, 20 s: 17 heads of 34 lights moving, longest gap 40.1 ms; 256 of 1,024, 42.5 ms; 0 late. There is no drawing for the window.

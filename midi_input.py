@@ -38,6 +38,7 @@ class MidiInput:
         self.clock_receiver = None
         self.event_receiver = None
         self.transport_receiver = None
+        self.stick_receiver = None                           # joystick.Joystick.midi: the messages of a stick go nowhere else
         self._incoming = None
 
     def _backend(self):
@@ -96,6 +97,8 @@ class MidiInput:
         self.messages += 1
         channel=getattr(message,"channel",None)
         if channel is not None and self.channel is not None and channel!=self.channel:
+            return
+        if self.stick_receiver is not None and channel is not None and self.stick_receiver(message):
             return
         if self.event_receiver is not None and channel is not None:
             if message.type == "note_on" and message.velocity:
