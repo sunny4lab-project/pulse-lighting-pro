@@ -132,7 +132,12 @@ The map draws up to 1,024 lights, over 64 as dots and in parts; for more the 3D 
 - Permission to play, the movement limits of the show, one undo step for each push. It stands still when the stick is unplugged, when the console is locked, and when a MIDI stick was silent for 10 s.
 - **Sticks:** the left stick of a game controller (macOS: Apple's GameController; Windows: XInput; Linux: `/dev/input/js*`; nothing to install) and any MIDI stick that sends pitch bend or
   control changes, learned by pushing it in the four directions. On a Mac a game controller works only while Pulse is the window in front.
+- **Ordinary USB joysticks** (`usb_joystick.py`): flight sticks and the desk joysticks of camera operators, read with IOKit on macOS, winmm on Windows, `/dev/input/js*` on Linux; never a
+  keyboard or a mouse. A person pushes it in the four directions once. It is known by its name: another one does nothing until it was taught. On Windows the name is only a number, so there two
+  different sticks in the same place cannot be told apart.
+- **Zoom:** "Learn zoom" takes a twist or a knob that springs back, of a USB or a MIDI stick. A throttle or a dial that stays where it is left is refused: it would move the lights for ever.
 - "Right" is a higher pan value. For heads that hang the other way round there is "Swap left and right"; a choice with both kinds moves them against each other.
 
-**No real stick was used yet**: made-up ones in 16 tests, and the question to macOS's own framework, which answered that no controller is there. Windows and Linux were tried with made-up data on this Mac.
+**No real stick was used yet**: made-up ones in 21 tests, and the questions to macOS's own game controller and HID parts, which answered that none is there. That a real USB stick can be opened and read on
+macOS is therefore written after Apple's description and not proven. At 200 % text on a screen of 720 pixels the window is higher than the screen. Windows and Linux were tried with made-up data on this Mac.
 With output to a pretended interface, 20 s: 17 heads of 34 lights moving, longest gap 40.1 ms; 256 of 1,024, 42.5 ms; 0 late. There is no drawing for the window.

@@ -1279,11 +1279,11 @@ class EnterpriseConsole(FullStudio):
         stick,wait=self.joystick,500
         try:
             stick.tick()
-            if stick.settings["pad"] or stick.settings["midi_on"]:
+            if stick.on:
                 wait=40
         except (ValueError,KeyError,AttributeError,TypeError,tk.TclError) as exc:
             stick.push=None                               # whatever happens there, the lights stay where they are and the console goes on
-            stick.settings={**stick.settings,"pad":False,"midi_on":False}
+            stick.settings={**stick.settings,"pad":False,"midi_on":False,"usb_on":False}
             stick.words=f"Switched off after a fault: {type(exc).__name__}"
         try:
             self.r.after(wait,self.joystick_tick)

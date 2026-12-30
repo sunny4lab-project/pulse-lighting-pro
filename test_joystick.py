@@ -26,6 +26,17 @@ class Pad:
         return self.state
 
 
+class Usb:
+    """Stands for usb_joystick.UsbStick."""
+    name, problem, axes = "Desk stick", "", None
+
+    def read(self):
+        return dict(self.axes) if self.axes is not None else None
+
+    def close(self):
+        self.closed = True
+
+
 class Pieces(unittest.TestCase):
     def test_the_middle_is_still_and_the_push_begins_gently(self):
         self.assertEqual([joystick.bend(v) for v in (0, .1, -.12, 1, -1)], [0, 0, 0, 1, -1])
@@ -101,6 +112,57 @@ class Pieces(unittest.TestCase):
             self.assertEqual((up, fine), (1.0, True))
             os.close(linux.file)
 
+    def test_usb_sticks_of_windows_and_linux(self):
+        import usb_joystick
+        windows = usb_joystick.Windows.__new__(usb_joystick.Windows)
+        windows.number = None
+
+        def call(number, pointer):
+            state = pointer._obj
+            self.assertEqual((state.size, state.flags), (52, 0xFF))
+            if number != 2:
+                return 167
+            state.x, state.y, state.rz = 65535, 0, 32767
+            return 0
+        windows.call = call
+        stick = usb_joystick.UsbStick(windows)
+        found = stick.read()
+        self.assertEqual((stick.name, found["x"], found["y"], round(found["rz"], 2)), ("USB joystick 3", 1.0, 0.0, .5))
+        if sys.platform == "win32":
+            return
+        with tempfile.TemporaryDirectory() as folder:
+            event = lambda value, kind, number: struct.pack("IhBB", 0, value, kind, number)
+            with open(os.path.join(folder, "js0"), "wb") as out:
+                out.write(event(32767, 0x82, 0) + event(-32768, 2, 1) + event(1, 1, 0) + event(0, 2, 5))
+            stick = usb_joystick.UsbStick(usb_joystick.Linux(os.path.join(folder, "js*")))
+            found = stick.read()
+            self.assertEqual((found["a0"], found["a1"], round(found["a5"], 2), set(found)), (1.0, 0.0, .5, {"a0", "a1", "a5"}))
+            stick.close()
+            self.assertEqual((stick.name, stick.system.file), ("", None))
+
+    def test_a_usb_stick_that_goes_or_cannot_be_read(self):
+        import usb_joystick
+        now, system = [0.0], mock.Mock()
+        system.find.return_value = None
+        stick = usb_joystick.UsbStick(system, lambda: now[0])
+        self.assertIsNone(stick.read())
+        stick.read()
+        self.assertEqual(system.find.call_count, 1)
+        now[0], system.find.return_value, system.read.return_value = 3, "Stick", {"x": 1.4, "y": -.2}
+        self.assertEqual((stick.read(), stick.name), ({"x": 1.0, "y": 0.0}, "Stick"))
+        system.read.side_effect = OSError("gone")
+        self.assertEqual((stick.read(), stick.name), (None, ""))
+        self.assertIn("gone", stick.problem)
+
+    @unittest.skipUnless(sys.platform == "darwin", "the Mac's own part")
+    def test_the_joystick_list_of_macos_answers(self):
+        import usb_joystick
+        stick = usb_joystick.UsbStick()
+        self.assertEqual(stick.problem, "")
+        found = stick.read()
+        self.assertTrue(found is None or len(found) >= 2)
+        stick.close()
+
     @unittest.skipUnless(sys.platform == "darwin", "the Mac's own framework")
     def test_the_framework_of_macos_answers(self):
         """Without a controller it says so; with one it gives three numbers. Both are read from the real framework."""
@@ -135,8 +197,8 @@ class Moving(unittest.TestCase):
         app.cues.clear()
         app.refresh_table()
         app.set_selection([])
-        self.now, self.pad = 100.0, Pad()
-        self.stick = joystick.Joystick(app, self.pad, lambda: self.now)
+        self.now, self.pad, self.usb = 100.0, Pad(), Usb()
+        self.stick = joystick.Joystick(app, self.pad, lambda: self.now, self.usb)
         self.stick.settings = joystick.clean({"pad": True, "speed": "Normal"})
         was, app.joystick = app.joystick, self.stick
         self.addCleanup(setattr, app, "joystick", was)
@@ -312,11 +374,124 @@ class Moving(unittest.TestCase):
         self.assertIn("Made up", window.pad_words.cget("text"))
         window.speeds["Slow"].invoke()
         self.assertEqual((self.stick.settings["speed"], app.operator_preferences["joystick"]["speed"]), ("Slow", "Slow"))
-        window.learn()
-        self.assertIn("open its MIDI port", window.midi_words.cget("text"))
+        window.learn("midi")
+        self.assertIn("open its MIDI port", window.words["midi"].cget("text"))
+        window.learn("usb")
+        self.assertIn("RIGHT", window.words["usb"].cget("text"))           # the made-up one has a name, so it is there
+        for way, axis, value in (("right", "x", 1.0), ("left", "x", 0.0), ("up", "y", 0.0), ("down", "y", 1.0)):
+            self.assertEqual(window.steps[0], way)
+            self.push_usb(axis, value, window.beat)
+        self.assertEqual((window.steps, window.switches["usb"].get(), self.stick.settings["usb_on"]), ([], True, True))
+        self.assertIn("all four", window.words["usb"].cget("text"))
+        self.usb.name = "Another stick"
+        window.paint()
+        self.assertIn("another joystick", window.words["usb"].cget("text"))
+        self.usb.name = "Desk stick"
         with mock.patch("operator_preferences.save_preferences") as kept:
             window.window.destroy()
             kept.assert_called_once()
+
+    def push_usb(self, axis, value, look):
+        """One push of the made-up USB stick, looked at as the window does."""
+        self.usb.axes = {"x": .5, "y": .5, "rz": .5, "slider": .2}
+        look()
+        for part in (.5, 1.0, .5, 0.0):
+            self.usb.axes[axis] = .5 + (value - .5) * part
+            self.now += .1
+            look()
+        self.now += 1
+        look()
+
+    def teach(self, ways):
+        for way, axis, value in ways:
+            self.stick.learn(way, "usb")
+            self.push_usb(axis, value, lambda: self.learned.append(self.stick.learned()))
+
+    def test_a_usb_stick_is_taught_and_aims_and_zooms(self):
+        app, stick = self.app, self.stick
+        app.patch.add_many([Fixture("Zoomer", 1, 80, 6, {**FINE, "Zoom": 6}, "Heads")])
+        app.patch.levels["Zoomer"].update({"Pan": 100, "Tilt": 100, "Zoom": 100})
+        stick.settings, self.learned = joystick.clean({}), []
+        # Up is a falling y here, as on most sticks; the twist is an axis of its own.
+        self.teach((("right", "x", 1.0), ("left", "x", 0.0), ("up", "y", 0.0), ("down", "y", 1.0), ("wider", "rz", 1.0), ("narrower", "rz", 0.0)))
+        self.assertEqual([w for w in self.learned if w], ["right", "left", "up", "down", "wider", "narrower"])
+        self.assertEqual((stick.settings["usb"]["up"][0], stick.settings["usb_name"]), ("usb:y", "Desk stick"))
+        stick.change(usb_on=True)
+        app.set_selection(["Zoomer", "Head 0"])
+        rest = {"x": .5, "y": .5, "rz": .5, "slider": .9}
+        pan, tilt, zoom = self.at("Zoomer"), self.at("Zoomer", "Tilt"), app.patch.levels["Zoomer"]["Zoom"]
+
+        def hold(seconds, **axes):
+            self.usb.axes = {**rest, **axes}
+            for _ in range(round(seconds / .04)):
+                self.now += .04
+                stick.tick()
+        hold(.1)
+        hold(1, x=1.0, y=0.0)
+        self.assertGreater(self.at("Zoomer"), pan + 3000)
+        self.assertGreater(self.at("Zoomer", "Tilt"), tilt + 3000)
+        self.assertEqual(app.patch.levels["Zoomer"]["Zoom"], zoom)
+        self.assertNotIn("Zoom", app.manual_overrides["Zoomer"])
+        hold(1)
+        place = self.at("Zoomer")
+        hold(1.2, rz=0.0)
+        self.assertAlmostEqual(app.patch.levels["Zoomer"]["Zoom"], zoom - 25.5, delta=2)
+        self.assertEqual(self.at("Zoomer"), place)
+        self.assertIn("Zoom", app.manual_overrides["Zoomer"])
+        hold(1)
+        app.undo_programming()
+        self.assertEqual(app.patch.levels["Zoomer"]["Zoom"], zoom)
+        hold(1, slider=0.0)                                                       # the throttle was not taught: it does nothing
+        self.assertEqual(self.at("Zoomer"), place)
+        # Another joystick in its place, and one that was pulled out.
+        self.usb.name = "Another stick"
+        hold(1, x=1.0)
+        self.assertEqual(self.at("Zoomer"), place)
+        self.assertIn("taught", stick.words)
+        kept = dict(stick.settings)
+        self.teach((("right", "x", 1.0),))                                        # teaching the new one forgets the old one
+        self.assertEqual((list(stick.settings["usb"]), stick.settings["usb_name"]), (["right"], "Another stick"))
+        stick.settings = kept
+        self.usb.name = "Desk stick"
+        hold(1)
+        place = self.at("Zoomer")
+        hold(.2, x=1.0)
+        place, self.usb.axes = self.at("Zoomer"), None
+        for _ in range(30):
+            self.now += .04
+            stick.tick()
+        self.assertEqual((self.at("Zoomer"), stick.push), (place, None))
+        stick.change(usb_on=False)
+        self.assertTrue(self.usb.closed)
+
+    def test_what_stays_where_it_is_left_is_never_learned(self):
+        """A throttle would push the lights for ever."""
+        stick, self.learned = self.stick, []
+        stick.learn("right", "usb")
+        self.usb.axes = {"x": .5, "slider": 0.0}
+        stick.learned()
+        for value in (.2, .5, .8, 1.0):
+            self.now += .1
+            self.usb.axes["slider"] = value
+            stick.learned()
+        self.now += 1
+        self.assertIsNone(stick.learned())
+        self.assertEqual(stick.settings["usb"], {})
+        stick.learn("right", "usb")                                               # moved both ways, and left at the other end
+        self.usb.axes = {"x": .5, "slider": .5}
+        stick.learned()
+        for value in (.3, 0.0, .4, .8, 1.0):
+            self.now += .1
+            self.usb.axes["slider"] = value
+            stick.learned()
+        self.now += 1
+        self.assertIsNone(stick.learned())
+        self.assertEqual(stick.settings["usb"], {})
+        stick.learn("right")
+        for value in (.1, .4, .7, 1.0, 1.0):
+            stick.learner.hear("cc:1:7", value)
+        self.now += 1
+        self.assertIsNone(stick.learned())
 
     def test_a_fault_switches_it_off_and_the_console_goes_on(self):
         with mock.patch.object(self.stick, "tick", side_effect=ValueError("x")), mock.patch.object(self.app.r, "after") as after:
