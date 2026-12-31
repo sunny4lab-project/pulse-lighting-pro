@@ -109,10 +109,10 @@ class Pieces(unittest.TestCase):
         self.assertEqual((other.routes, other.scales), (profile.routes, profile.scales))
 
     def test_settings_that_make_no_sense_are_left_out(self):
-        good = {"port": "Desk", "channel": 3, "cues": False, "clock": True, "osc": True, "osc_port": 9100,
+        good = {"port": "Desk", "channel": 3, "cues": False, "clock": True, "code": True, "code_rate": 25, "osc": True, "osc_port": 9100,
                 "messages": [{"bank": 1, "slot": 2, "kind": "Note", "channel": 1, "number": 60, "value": 100}]}
         self.assertEqual(signal_output.clean(good), good)
-        for wrong in (None, [], {"channel": 0}, {"channel": True}, {"osc_port": 80}, {"messages": [{"bank": 1}]}, {"port": "a\nb"}, {"messages": 5}):
+        for wrong in (None, [], {"channel": 0}, {"channel": True}, {"osc_port": 80}, {"messages": [{"bank": 1}]}, {"port": "a\nb"}, {"messages": 5}, {"code": 1}, {"code_rate": 29}, {"code_rate": "30"}):
             self.assertEqual(signal_output.clean(wrong), signal_output.clean({}))
 
     def test_osc_is_written_as_the_standard_says(self):
@@ -151,6 +151,55 @@ class Pieces(unittest.TestCase):
         self.assertLess(sender.ticks - before, 12)
         sender.close()
         self.assertEqual((midi.words()[-1], midi.closed), ("stop", 1))
+
+    def test_timecode_is_understood_by_a_receiver_and_never_a_burst(self):
+        """Read back by Pulse's own receiver, which is written after the same standard."""
+        for rate in signal_output.CODES:
+            midi, receiver = Midi(), MidiInput(CommandQueue())
+            sender = signal_output.MidiSender(midi, "Desk")
+            began, start = time.monotonic(), 3599.2                                # over the hour
+            sender.code = start, began, rate
+            self.assertTrue(until(lambda: sender.codes > 5 * rate))                # 1.25 s
+            sender.code = None
+            time.sleep(.1)
+            count = sender.codes
+            time.sleep(.1)
+            self.assertEqual(sender.codes, count)                                  # it stops at once
+            sent = list(midi.sent)
+            sender.close()
+            self.assertEqual([m.type for _t, m in sent].count("sysex"), 1)
+            self.assertEqual(sent[0][1].type, "sysex")
+            read = []
+            for at, message in sent:
+                receiver.accept(message, 1, at)
+                if receiver.timecode is not None and (not read or read[-1][1] != receiver.timecode):
+                    read.append((at, receiver.timecode, message.type))
+            self.assertGreater(len(read), rate // 2)
+            for at, code, kind in read:
+                late = 0 if kind == "sysex" else 1.75 / rate                       # the eighth message comes that much after the first, by the standard
+                self.assertAlmostEqual(code.seconds() + late, start + at - began, delta=1 / rate + .03, msg=(rate, str(code)))
+            self.assertEqual(read[-1][1].hour, 1)
+            self.assertEqual(int(read[-1][1].rate), rate)
+        gap = [0.0]                                                                # a computer that was held up says anew where it is
+        midi = Midi()
+        sender = signal_output.MidiSender(midi, "Desk", lambda: time.monotonic() + gap[0])
+        sender.code = 10.0, time.monotonic(), 30
+        self.assertTrue(until(lambda: sender.codes > 10))
+        before, gap[0] = sender.codes, 30.0
+        time.sleep(.2)
+        self.assertLess(sender.codes - before, 30)
+        sender.close()
+        again = [m.data for _t, m in midi.sent if m.type == "sysex"]
+        self.assertEqual((len(again), again[1][6]), (2, 40))
+
+    def test_every_timecode_of_a_day(self):
+        self.assertEqual(signal_output.timecode(0, 30), (0, 0, 0, 0))
+        self.assertEqual(signal_output.timecode(86399.99, 25), (23, 59, 59, 24))
+        self.assertEqual(signal_output.timecode(86400, 24), (0, 0, 0, 0))
+        for rate, number in signal_output.CODES.items():
+            pieces = [signal_output.quarter(n, (23, 59, 58, rate - 1), rate) for n in range(8)]
+            self.assertTrue(all(0 <= p < 16 for p in pieces))
+            self.assertEqual([pieces[n] | pieces[n + 1] << 4 for n in (0, 2, 4, 6)], [rate - 1, 58, 59, 23 | number << 5])
 
     def test_stop_is_told_whenever_the_port_is_closed(self):
         for wait in (0, .004, .011, .017, .023, .031):
@@ -381,6 +430,32 @@ class Console(unittest.TestCase):
         now[0] += .3                                         # a person presses the same pad
         app.midi_input.accept(back, 1)
         self.assertEqual(len(list(app.commands.drain())), 1)
+
+    def test_timecode_follows_the_timeline_and_jumps_with_it(self):
+        app, out = self.app, self.desk.out
+        out.change(port="Desk", code=True, code_rate=25, cues=False)
+        out.open()
+        self.addCleanup(setattr, app, "timeline_status", app.timeline_status)
+        self.addCleanup(setattr, out, "clock", time.monotonic)
+        now, state = [100.0], {"running": False, "paused": False, "position": 0.0, "clock": "Internal"}
+        out.clock, app.timeline_status = lambda: now[0], lambda: state
+        out.tick()
+        self.assertIsNone(out.sender.code)
+        state["running"] = True
+        out.tick()
+        first = out.sender.code
+        self.assertEqual(first, (0.0, 100.0, 25))
+        now[0], state["position"] = 105.0, 5.01
+        out.tick()
+        self.assertIs(out.sender.code, first)                                      # it runs on: nothing is said anew
+        state["position"] = 60.0
+        out.tick()
+        self.assertEqual(out.sender.code, (60.0, 105.0, 25))
+        for wrong in ({"paused": True}, {"clock": "MIDI Timecode"}, {"running": False}):
+            out.sender.code = first
+            app.timeline_status = lambda: {**state, **wrong}
+            out.tick()
+            self.assertIsNone(out.sender.code, wrong)                              # above all not back to the program it comes from
 
     def test_clock_follows_the_tempo_but_never_a_clock_pulse_follows(self):
         app, out = self.app, self.desk.out

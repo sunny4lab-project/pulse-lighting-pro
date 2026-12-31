@@ -5,9 +5,12 @@ Sent on a change, never asked for:
                   same messages Pulse understands, so a program can record them and play them back, and the keys of a controller can light up.
   own messages    for chosen cues any note, control or program change: start a song, a video, another desk.
   clock           24 ticks for each beat of the tempo Pulse uses, with start and stop. Tempo only: where a song is, Pulse does not know.
+  timecode        MIDI timecode (MTC) while the timeline plays by its own clock: where it stands, four messages for each frame. A program that follows
+                  timecode then plays along, also after a jump. Never while Pulse itself follows timecode.
   OSC             /pulse/state/cue (bank, place 1-10; 0 0: none), /pulse/state/blackout (0/1), /pulse/state/master (0-100), to 127.0.0.1 only.
 The port is written to by a thread of its own: a stuck interface can delay neither the console nor DMX. What does not fit its queue is dropped and counted.
 """
+import math
 import queue
 import socket
 import struct
@@ -18,7 +21,9 @@ NOTE = 36
 ECHO = .25                       # seconds in which the same message coming back is an echo, not a person
 KINDS = {"Note": "note_on", "Control": "control_change", "Program": "program_change"}
 MOST = 200
-DEFAULTS = {"port": "", "channel": 16, "cues": True, "clock": False, "osc": False, "osc_port": 9011, "messages": []}
+CODES = {24: 0, 25: 1, 30: 3}    # frames a second: their number in MIDI timecode
+JUMP = .04                       # seconds: the timeline stands elsewhere than the timecode that is being sent
+DEFAULTS = {"port": "", "channel": 16, "cues": True, "clock": False, "code": False, "code_rate": 30, "osc": False, "osc_port": 9011, "messages": []}
 
 
 def _whole(value, low, high):
@@ -43,7 +48,9 @@ def clean(values):
         result["channel"] = values["channel"]
     if _whole(values.get("osc_port"), 1024, 65535):
         result["osc_port"] = values["osc_port"]
-    for name in ("cues", "clock", "osc"):
+    if values.get("code_rate") in CODES and type(values["code_rate"]) is int:
+        result["code_rate"] = values["code_rate"]
+    for name in ("cues", "clock", "code", "osc"):
         if type(values.get(name)) is bool:
             result[name] = values[name]
     for entry in values.get("messages", []) if isinstance(values.get("messages"), list) else []:
@@ -60,6 +67,20 @@ def osc(address, *numbers):
         data = words.encode("ascii") + b"\0"
         return data + b"\0" * (-len(data) % 4)
     return text(address) + text("," + "i" * len(numbers)) + struct.pack(f">{len(numbers)}i", *numbers)
+
+
+def timecode(seconds, rate):
+    """(hours, minutes, seconds, frames); it starts again after 24 hours."""
+    frames = int(seconds * rate + 1e-6) % (24 * 3600 * rate)
+    whole, frames = divmod(frames, rate)
+    return whole // 3600, whole // 60 % 60, whole % 60, frames
+
+
+def quarter(piece, code, rate):
+    """The value of one of the eight messages that together say one timecode."""
+    hours, minutes, seconds, frames = code
+    number = (frames, seconds, minutes, hours | CODES[rate] << 5)[piece // 2]
+    return number >> 4 if piece % 2 else number & 15
 
 
 class PortWatch:
@@ -99,6 +120,7 @@ class MidiSender:
         self.backend, self.name, self.clock = backend, name, clock
         self.port = backend.open_output(name)     # here, so that a wrong name is told to the person at once
         self.waiting, self.sent, self.dropped, self.problem = queue.Queue(maxsize=256), 0, 0, ""
+        self.code, self.code_late, self.codes = None, 0.0, 0         # code: (seconds of the timeline, at which time, frames a second), or None
         self.bpm, self.ticking, self.ticks, self.closing, self.late = None, False, 0, False, 0.0
         self.thread = threading.Thread(target=self.run, daemon=True, name="MIDI out")
         self.thread.start()
@@ -110,12 +132,39 @@ class MidiSender:
             except queue.Full:
                 self.dropped += 1
 
+    def code_at(self, now):
+        """The seconds that the timecode being sent says now."""
+        code = self.code
+        return None if code is None else code[0] + now - code[1]
+
+    def _code(self, now, running):
+        """MIDI timecode that is due. ``running``: (what is sent, number of the next quarter frame). Returns the same, and when to come back."""
+        code = None if self.closing else self.code
+        if code is None:
+            return None, None
+        start, at, rate = code
+        if running is None or running[0] is not code:
+            # A new place: the whole code at once, then quarter frames from the next pair of frames on.
+            hours, minutes, seconds, frames = timecode(max(0.0, start + now - at), rate)
+            self._write(self.backend.Message("sysex", data=(0x7F, 0x7F, 1, 1, hours | CODES[rate] << 5, minutes, seconds, frames)))
+            running = code, (int(max(0.0, start + now - at) * rate / 2) + 1) * 8
+        due = lambda number: at - start + number / (4 * rate)
+        number = running[1]
+        if now >= due(number):
+            self.code_late = max(self.code_late * .99, now - due(number))
+            if now - due(number) > .1:                    # held up: say anew where it stands, never a burst of old ones
+                return None, now
+            piece, pair = number % 8, number // 8
+            self._write(self.backend.Message("quarter_frame", frame_type=piece, frame_value=quarter(piece, timecode(pair * 2 / rate, rate), rate)))
+            number, self.codes = number + 1, self.codes + 1
+        return (code, number), due(number)
+
     def _write(self, message):
         self.port.send(message)
         self.sent += 1
 
     def run(self):
-        make, due = self.backend.Message, 0.0
+        make, due, coding = self.backend.Message, 0.0, None
         try:
             while True:
                 now = self.clock()
@@ -132,8 +181,10 @@ class MidiSender:
                     due += 60 / (24 * bpm)
                     if due < now:                 # held up: go on from now, never catch up with a burst
                         due = now + 60 / (24 * bpm)
+                coding, next_code = self._code(self.clock(), coding)
+                wait = min(due if self.ticking else math.inf, next_code if next_code is not None else math.inf) - self.clock()
                 try:
-                    message = self.waiting.get(timeout=max(0, min(due - self.clock(), .05)) if self.ticking else .05)
+                    message = self.waiting.get(timeout=max(0, min(wait, .05)))
                 except queue.Empty:
                     if self.closing and not self.ticking:      # "stop" is told before the port closes
                         break
@@ -261,6 +312,7 @@ class SignalOutput:
             own = app.sync.source == "MIDI Clock"
             # Without a beat for a while the last tempo goes on: stop and start again would throw the other program back to the beginning.
             self.sender.bpm = (tempo or self.sender.bpm) if self.settings["clock"] and not own else None
+            self.sender.code = self._timeline(self.sender)
             if self.sender.alive and not self.words.startswith("Open again"):
                 self.words = "Open. No clock is sent, because Pulse itself follows one" if self.settings["clock"] and own else "Open"
         if self.settings["osc"]:
@@ -268,6 +320,19 @@ class SignalOutput:
         elif self.socket is not None:
             self.socket.close()
             self.socket = None
+
+    def _timeline(self, sender):
+        """Where the timeline stands, for the timecode; the same object as before for as long as it runs on without a jump."""
+        status = getattr(self.app, "timeline_status", None)
+        if not self.settings["code"] or status is None:
+            return None
+        found, now = status(), self.clock()
+        if not found["running"] or found["paused"] or found["clock"] != "Internal":
+            return None                           # other programs that follow timecode stop when no more comes
+        before = sender.code
+        if before is not None and before[2] == self.settings["code_rate"] and abs(sender.code_at(now) - found["position"]) < JUMP:
+            return before
+        return found["position"], now, self.settings["code_rate"]
 
     def osc(self, active):
         now, port = self.clock(), self.settings["osc_port"]

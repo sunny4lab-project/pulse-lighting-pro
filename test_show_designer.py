@@ -1,5 +1,7 @@
 """Phase 8C: a whole show by fixed rules. Nothing here is sent anywhere; the console is the one of the studio's tests."""
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 from tk_pump import pump
@@ -128,6 +130,22 @@ class RuleTests(unittest.TestCase):
 
     def test_the_same_answer_every_time(self):
         self.assertEqual(made(designer.usual("Concert"), kind="Concert", several=True), made(designer.usual("Concert"), kind="Concert", several=True))
+
+
+    def test_another_version_of_one_part_leaves_the_others(self):
+        items = made(designer.usual("Church service"))
+        for theme in designer.THEMES:
+            first = designer.design(items, RIG, theme)
+            versions = [first]
+            for _ in range(3):
+                versions.append(designer.another(versions[-1], 2, RIG, theme))
+            looks = [v[2].steps[0][0].recipe["colours"] for v in versions]
+            self.assertNotEqual(looks[0], looks[1], theme)
+            self.assertEqual(looks[0], looks[3], theme)                            # three of them, always the same
+            for v in versions[1:]:
+                self.assertEqual([i for n, i in enumerate(v) if n != 2], [i for n, i in enumerate(first) if n != 2])
+                self.assertEqual((v[2].name, v[2].part, v[2].minutes), (first[2].name, first[2].part, first[2].minutes))
+            self.assertEqual(first[2].take, 0)
 
 
 class Console:
@@ -302,6 +320,77 @@ class PageTests(Console, unittest.TestCase):
         self.assertEqual((len(app.cues), len(app.music.settings["order"])), (12, 12))
         studio.undo()
         self.assertEqual((app.cues, app.music.settings["order"]), ({}, []))
+
+    def test_other_versions_and_the_way_back(self):
+        studio = self.studio
+        self.press("Design the show")
+        self.assertNotIn("Undo this change", [str(k.cget("text")) for k in self.keys()])
+        look = lambda: [(i.steps[0][0].look["intensity"], tuple(i.steps[0][0].recipe["colours"])) for i in studio.show_items]
+        first = look()
+        studio.open_item(2)
+        self.press("Another version")
+        second = look()
+        self.assertNotEqual(first[2], second[2])
+        self.assertEqual(first[:2] + first[3:], second[:2] + second[3:])
+        studio.change(studio.show_items[2].steps[0][0], intensity=21.0)            # by hand, in the settings
+        edited = look()
+        studio.change_show("dimmer")
+        studio.drop_part(11)
+        for wanted in (11, 12):
+            self.assertEqual(len(studio.show_items), wanted)
+            self.press("Undo this change")
+        self.assertEqual(look(), edited)
+        self.press("Undo this change")
+        self.assertEqual(look(), first)
+        self.assertEqual((studio.show_before, self.app.cues), ([], {}))
+        for _ in range(30):
+            studio.another_version(0)
+        self.assertEqual(len(studio.show_before), 20)
+
+    def test_the_keys_of_an_open_part_do_what_they_say(self):
+        """Remove and the list of kinds did nothing useful: the photo steps of the studio have functions of the same names."""
+        import inspect
+        studio = self.studio
+        self.press("Design the show")
+        studio.open_item(3)
+        self.press("Remove")
+        self.assertEqual(len(studio.show_items), 11)
+        studio.open_item(3)
+        studio.other_kind(3, "Theatre night")
+        self.assertEqual(studio.show_items[3].part, "Theatre night")
+        seen = {}
+        for part in type(studio).__mro__[:-1]:
+            for name, _f in inspect.getmembers(part, inspect.isfunction):
+                if name in vars(part) and not name.startswith("__"):
+                    self.assertNotIn(name, seen, f"{name} is in {seen.get(name)} and in {part.__name__}")
+                    seen[name] = part.__name__
+
+    def test_own_orders_are_kept_on_this_computer(self):
+        import show_orders
+        studio = self.studio
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(show_orders, "path", lambda: Path(folder) / "orders.json"):
+            studio.take_kind("Conference")
+            studio.show_text, studio.show_box, studio.show_theme, studio.show_several = "Doors\nKeynote 30 min", None, "Gold and red", True
+            with mock.patch("tkinter.simpledialog.askstring", return_value="Our day"):
+                studio.save_order()
+            self.assertIn("Our day", studio.message_text.get())
+            studio.take_kind("Theatre")
+            studio.show_theme, studio.show_several = "As the part asks", False
+            studio.take_order("Our day")
+            self.assertEqual((studio.show_kind, studio.show_text, studio.show_theme, studio.show_several), ("Conference", "Doors\nKeynote 30 min", "Gold and red", True))
+            with mock.patch("tkinter.messagebox.askyesno", return_value=False):
+                studio.delete_order("Our day")
+            self.assertEqual(list(show_orders.load()), ["Our day"])
+            with mock.patch("tkinter.messagebox.askyesno", return_value=True):
+                studio.delete_order("Our day")
+            self.assertEqual(show_orders.load(), {})
+            for wrong in ({}, {"kind": "Party", "text": "A", "theme": "Gold and red", "several": True}, {"kind": "Concert", "text": " ", "theme": "Gold and red", "several": True}, 5):
+                with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                    show_orders.save("X", wrong)
+            show_orders.path().write_text('{"Bad": 5, "Good": {"kind": "Concert", "text": "Song", "theme": "Gold and red", "several": false}}')
+            self.assertEqual(list(show_orders.load()), ["Good"])
+            show_orders.path().write_text("[")
+            self.assertEqual(show_orders.load(), {})
 
     def test_the_text_a_person_wrote_is_never_lost(self):
         studio = self.studio

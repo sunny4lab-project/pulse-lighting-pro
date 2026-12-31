@@ -70,6 +70,7 @@ class Item:
     guess: str = ""                 # why the kind of part is only a guess; "" when it is known
     steps: list = field(default_factory=list)
     song: str = ""                  # the file the times were taken from
+    take: int = 0                   # which of the versions of its scene; each part has three
 
 
 def usual(kind):
@@ -194,7 +195,7 @@ def design(items, rig, theme="As the part asks", several=False):
         turn = seen.get(item.part, 0)
         seen[item.part] = turn + 1
         try:
-            made, reasons = recipe(item, rig, turn, pair)
+            made, reasons = recipe(item, rig, turn + item.take, pair)
             scene = cook(made, rig, reasons)
             compared = " ".join(_COMPARE.findall(item.wish.lower()))
             if compared:                         # "warmer than usual": measured from what the rules would take
@@ -208,6 +209,16 @@ def design(items, rig, theme="As the part asks", several=False):
             item.steps = [list(step) for step in scene_sequences.sequence(scene, rig)]
         result.append(item)
     return result
+
+
+def another(items, index, rig, theme="As the part asks", several=False):
+    """The items with another version of one part: other colours of the same character. The third step leads back to the first.
+
+    Always the same three, since these are rules. What was changed by hand in that part, or taken from a song, is replaced."""
+    changed = [copy.copy(item) for item in items]
+    changed[index].take = (changed[index].take + 1) % 3
+    fresh = design(changed, rig, theme, several)[index]     # with the parts before it, so that it still differs from those of its kind
+    return [fresh if n == index else item for n, item in enumerate(items)]
 
 
 LEAST_GAP, LONGEST = 12.0, 10               # seconds between two scenes of a song; scenes in one bank

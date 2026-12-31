@@ -33,7 +33,7 @@ for line in sys.stdin:
         for _t, m in list(got):
             if m.type == "note_on": pads.send(m)
     elif word == "read":
-        print(json.dumps([(t, m.type, getattr(m, "note", getattr(m, "program", None))) for t, m in got]), flush=True)
+        print(json.dumps([(t, m.type, m.frame_type * 16 + m.frame_value if m.type == "quarter_frame" else list(m.data) if m.type == "sysex" else getattr(m, "note", getattr(m, "program", None))) for t, m in got]), flush=True)
         got.clear()
     elif word == "end":
         break
@@ -115,6 +115,25 @@ def main():
         check("the clock has the tempo of Pulse, 128", abs(bpm - 128) < .1, f"{bpm:.3f}")
         beats = [60 / (b - a) for a, b in zip(ticks[::24], ticks[24::24])]
         print(f"        {len(ticks)} ticks; a tick is off by {1000 * statistics.pstdev(gaps):.2f} ms on average, longest gap {1000 * max(gaps):.1f} ms (exact: {1000 * 60 / 24 / 128:.1f}); beat for beat {min(beats):.2f} to {max(beats):.2f} BPM")
+        app.cue_stack = [(1, 0, 2.0), (1, 3, 5.0)]
+        desk.out.change(code=True, code_rate=30)
+        app.timeline_play()
+        run(4)
+        place, at = app.timeline_status()["position"], time.monotonic()
+        app.timeline_stop()
+        run(.5)
+        codes = [(t, k, n) for t, k, n in other.read() if k in ("quarter_frame", "sysex")]
+        from midi_input import MidiInput
+        import mido
+        reader, read = MidiInput(app.commands), None
+        for t, k, n in codes:
+            reader.accept(mido.Message("sysex", data=n) if k == "sysex" else mido.Message("quarter_frame", frame_type=n // 16, frame_value=n % 16), 1, t)
+            read = (t, reader.timecode) if reader.timecode is not None and (read is None or read[1] != reader.timecode) else read
+        off = read[1].seconds() + 1.75 / 30 - (place - (at - read[0])) if read else 99
+        check("the timeline goes out as timecode and is read back at the right place", abs(off) < .07, f"{read[1] if read else 'nothing'}, {1000 * off:.0f} ms off, {len(codes)} messages")
+        desk.out.change(code=False)
+        app.active_cue = None
+        app.transition = None
         other.say("note")
         check("a note comes in and plays its cue", run(3, lambda: app.active_cue == (1, 2)), app.active_cue)
         run(.5)

@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import sync_desk
-from signal_output import KINDS, MOST, clean_message
+from signal_output import CODES, KINDS, MOST, clean_message
 from workspace_layout import M, label, px, set_text
 
 FILES = [("Pulse synchronization profile", "*.json")]
@@ -61,6 +61,13 @@ class Window:
         self.cues, self.clock, self.osc = (tk.BooleanVar(window, out[n]) for n in ("cues", "clock", "osc"))
         ttk.Checkbutton(right, text="Tell which cue started (notes 36 to 45)", variable=self.cues, command=lambda: self.change(cues=self.cues.get())).pack(anchor="w", pady=(px(6), 0))
         ttk.Checkbutton(right, text="Send Pulse's tempo as MIDI clock", variable=self.clock, command=lambda: self.change(clock=self.clock.get())).pack(anchor="w")
+        row = tk.Frame(right, background=M.panel)
+        row.pack(anchor="w")
+        self.code, self.rate = tk.BooleanVar(window, out["code"]), tk.StringVar(window, str(out["code_rate"]))
+        ttk.Checkbutton(row, text="Send the timeline as MIDI timecode, frames", variable=self.code, command=lambda: self.change(code=self.code.get())).pack(side="left", padx=(0, px(6)))
+        rate = ttk.Combobox(row, textvariable=self.rate, values=[str(n) for n in CODES], state="readonly", width=3)
+        rate.pack(side="left")
+        rate.bind("<<ComboboxSelected>>", lambda _e: self.change(code_rate=int(self.rate.get())))
         self.state = label(right, "", role="secondary", fg=M.muted, wraplength=self.wide)
         self.state.pack(anchor="w", pady=(0, px(10)))
 
@@ -119,8 +126,9 @@ class Window:
         self.port.set(out["port"])
         self.channel.set(str(out["channel"]))
         self.osc_port.set(str(out["osc_port"]))
-        for variable, name in ((self.cues, "cues"), (self.clock, "clock"), (self.osc, "osc")):
+        for variable, name in ((self.cues, "cues"), (self.clock, "clock"), (self.code, "code"), (self.osc, "osc")):
             variable.set(out[name])
+        self.rate.set(str(out["code_rate"]))
         self.keys_on.set(desk.keys.on)
         self.list.delete(0, "end")
         for m in out["messages"]:

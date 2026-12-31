@@ -1,4 +1,5 @@
 """Stage Studio, Scenes: a whole show in one go (Phase 8C). The rules are in show_designer.py; everything here plays on copies until "Add the show"."""
+import dataclasses
 import os
 import tkinter as tk
 from tkinter import filedialog, ttk
@@ -18,6 +19,7 @@ class ShowSteps:
         self.show_theme, self.show_several, self.show_order = "As the part asks", False, True
         self.show_items, self.show_at, self.show_keys, self.show_song = [], None, [], None
         self.show_box, self.show_lights, self.show_words = None, False, "a bit warmer"
+        self.show_before = []                                           # the versions before each change here, the last one at the end
         self.show_added, self.show_taken = [], []                       # shows that were added, and those that Undo took away
 
     # ----- the page -----------------------------------------------------------------------------------------------------
@@ -50,6 +52,7 @@ class ShowSteps:
         kind.pack(side="left", padx=(0, 6))
         kind.bind("<<ComboboxSelected>>", lambda _e: self.take_kind(kind.get()))
         self.button(row, "Usual order", self.usual_order)
+        self.panel_orders()
         self.show_box = tk.Text(self.panel, height=9, width=20, wrap="word", undo=True, relief="flat", font="TkDefaultFont", padx=8, pady=6, highlightthickness=1,
                                 background=self.colour("control"), foreground=self.colour("text"), insertbackground=self.colour("text"), highlightbackground=self.colour("border"))
         self.show_box.insert("1.0", self.show_text)
@@ -72,6 +75,18 @@ class ShowSteps:
             row = self.row()
             for name in ("Scenes", "Show Control"):
                 self.button(row, name, lambda n=name: self.go_to(n))
+
+    def panel_orders(self):
+        import show_orders
+        row, own = self.row(), show_orders.load()
+        names = sorted(own, key=str.casefold)
+        box = ttk.Combobox(row, values=names, state="readonly" if names else "disabled", width=17)
+        box.set("My orders" if names else "No own order yet")
+        box.pack(side="left", padx=(0, 6))
+        box.bind("<<ComboboxSelected>>", lambda _e: self.take_order(box.get()))
+        self.button(row, "Save as…", self.save_order)
+        if names:
+            self.button(row, "Delete…", lambda: self.delete_order(box.get()))
 
     def panel_lights(self):
         self.heading("2. Your lights")
@@ -105,6 +120,8 @@ class ShowSteps:
             self.note(sentence)
         for index, item in enumerate(items):
             self.item_card(index, item)
+        if self.show_before:
+            self.button(self.row(), "Undo this change", self.step_back)
         self.heading("Change all scenes")
         words = tk.StringVar(self.window, value=self.show_words)
         entry = ttk.Entry(self.panel, textvariable=words)
@@ -151,8 +168,9 @@ class ShowSteps:
         part = ttk.Combobox(row, values=tuple(sorted(scene_suggest.PARTS)), state="readonly", width=18)
         part.set(item.part)
         part.pack(side="left", padx=(0, 6))
-        part.bind("<<ComboboxSelected>>", lambda _e: self.change_part(index, part.get()))
-        self.button(row, "Remove", lambda: self.drop_item(index))
+        part.bind("<<ComboboxSelected>>", lambda _e: self.other_kind(index, part.get()))
+        self.button(row, "Another version", lambda: self.another_version(index))
+        self.button(row, "Remove", lambda: self.drop_part(index))
         row = ttk.Frame(card)
         row.pack(anchor="w")
         self.button(row, "Reading a song…" if self.show_song else "Follow a song file…", lambda: self.pick_song(index))
@@ -206,6 +224,7 @@ class ShowSteps:
         except (ProposalError, ValueError) as error:
             self.tell(str(error))
             return False
+        self.remember_items()
         self.show_items, self.chosen, self.show_keys = items, None, []
         self.tell(said)
         return True
@@ -223,13 +242,70 @@ class ShowSteps:
             self.panes[0].play(self.app.patch, self.show_items[0].steps[0][0])
         self.redraw_show()
 
+    def remember_items(self):
+        if self.show_items:
+            self.show_before = [*self.show_before[-19:], [dataclasses.replace(i, steps=[list(s) for s in i.steps]) for i in self.show_items]]
+
+    def step_back(self):
+        """The designed show as it was before the last change here. Cues that were added are the console's own undo."""
+        if self.show_before:
+            self.show_items, self.chosen, self.show_keys = self.show_before.pop(), None, []
+            if self.show_at is not None and self.show_at >= len(self.show_items):
+                self.show_at = None
+            self.panes[0].play(self.app.patch, self.show_items[self.show_at or 0].steps[0][0])
+            self.tell("As it was before.")
+            self.redraw_show()
+
+    def another_version(self, index):
+        had = self.show_items[index].song
+        if self.show_design(lambda rig: designer.another(self.show_items, index, rig, self.show_theme, self.show_several),
+                            "Another version of this part." + (" The times of the song are gone; read it again if you want them." if had else "")):
+            self.panes[0].play(self.app.patch, self.show_items[index].steps[0][0])
+        self.redraw_show()
+
+    # ----- own orders ------------------------------------------------------------------------------------------------------
+    def save_order(self):
+        import show_orders
+        from tkinter import simpledialog
+        self.keep_text()
+        name = simpledialog.askstring("Save this order", "Name of the order", parent=self.window)
+        if not name:
+            return
+        try:
+            self.tell(f"Saved on this computer as {show_orders.save(name, {'kind': self.show_kind, 'text': self.show_text, 'theme': self.show_theme, 'several': self.show_several})}.")
+        except (ProposalError, ValueError, OSError) as error:
+            self.tell(str(error))
+        self.redraw_show()
+
+    def take_order(self, name):
+        import show_orders
+        entry = show_orders.load().get(name)
+        if entry is None:
+            return
+        self.show_box, self.show_kind, self.show_text = None, entry["kind"], entry["text"]
+        self.show_theme, self.show_several = entry["theme"], entry["several"]
+        self.show_step("Scenes")
+        self.tell(f"{name}. Press “Design" + (" again" if self.show_items else " the show") + "” to use it.")
+
+    def delete_order(self, name):
+        import show_orders
+        from tkinter import messagebox
+        if name in show_orders.load() and messagebox.askyesno("Delete this order?", f"{name} is deleted from this computer. Shows and cues stay as they are.", parent=self.window):
+            try:
+                show_orders.delete(name)
+            except OSError as error:
+                self.tell(str(error))
+            self.redraw_show()
+        elif name not in show_orders.load():
+            self.tell("Choose one of your orders first.")
+
     def open_item(self, index):
         self.show_at, self.chosen = index, None
         if index is not None:
             self.panes[0].play(self.app.patch, self.show_items[index].steps[0][0])
         self.redraw_show()
 
-    def change_part(self, index, part):
+    def other_kind(self, index, part):
         def make(rig):
             items = list(self.show_items)
             item = designer.Item(items[index].name, part, items[index].minutes, items[index].bpm, items[index].wish)
@@ -239,8 +315,9 @@ class ShowSteps:
             self.panes[0].play(self.app.patch, self.show_items[index].steps[0][0])
         self.redraw_show()
 
-    def drop_item(self, index):
+    def drop_part(self, index):
         if len(self.show_items) > 1:
+            self.remember_items()
             self.show_items, self.show_at, self.chosen = [i for n, i in enumerate(self.show_items) if n != index], None, None
             self.redraw_show()
 
