@@ -62,7 +62,7 @@ class Look:
         where = {group: i for i, group in enumerate(groups)}
         self.groups, self.group = groups, np.array([where[f.group] for _n, f in fixtures], np.int64)
         self._slots = {}
-        self._music = None, None
+        self._music = {}                                      # {lights of a part: their numbers}
 
     # ----- values as programmed -----
     def _read(self, levels):
@@ -201,11 +201,16 @@ class Look:
         if not dark and getattr(app, "music", None) is not None:                      # as at the end of lighting_state.resolve_app
             from music_deck import share_of
             found = share_of(app)
-            if found is not None:
-                if self._music[0] is not found[0]:
-                    self._music = found[0], np.array([self.number[name] for name in found[0] if name in self.number], np.int64)
-                mine = np.setdiff1d(self._music[1], lit) if len(lit) else self._music[1]
-                level[mine] = np.trunc(level[mine] * found[1]).astype(np.int64)
+            for lights, left, lowest in found or ():
+                mine = self._music.get(lights)
+                if mine is None:
+                    if len(self._music) > 400:                # groups were chosen anew many times
+                        self._music.clear()
+                    mine = self._music[lights] = np.array([self.number[name] for name in lights if name in self.number], np.int64)
+                if len(lit):
+                    mine = np.setdiff1d(mine, lit)
+                was = level[mine]
+                level[mine] = np.maximum(np.trunc(was * left).astype(np.int64), np.minimum(was, lowest))
         for kind in self.kinds:
             kind.level = level[kind.order]
         self._merge(cells, lit)

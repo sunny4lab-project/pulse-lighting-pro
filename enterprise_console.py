@@ -1591,12 +1591,13 @@ class EnterpriseConsole(FullStudio):
         deck=getattr(self,"music",None)
         if deck is not None:
             deck.touched(what)
-    def go_cue(self,key,stack=None,scheduled=False,fade=None,names=None):
+    def go_cue(self,key,stack=None,scheduled=False,fade=None,names=None,limits=None):
         """Recall a cue: the one playback path for Show Control, the Live decks, the Timeline,
         follow and remote GO. ``stack`` is the stack that fired it (default: the cue's bank).
         ``scheduled`` marks a cue the running show fires by itself (follow, Timeline, timecode): an
         operator with permission started that playback, so a lock or an idle timeout never stops it.
-        ``names``: only these lights (the automatic never touches a protected group); None: all."""
+        ``names``: only these lights (the automatic never touches a protected group); None: all.
+        ``limits``: {light: (lowest, highest brightness)} for a scene the automatic takes (scene_part.limited)."""
         if self.cue_advance_paused() or not (scheduled or self.command_allowed("play",notify=False)):
             return
         target=self.cues.get(key)
@@ -1611,6 +1612,9 @@ class EnterpriseConsole(FullStudio):
         self.hold_started=None
         self.follow_at=None
         start=time.monotonic()+delay
+        if limits:
+            import scene_part
+            target=scene_part.limited(target,limits,names)
         if names is not None:
             import scene_part
             target=scene_part.only(self,target,names)

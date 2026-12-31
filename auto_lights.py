@@ -10,7 +10,9 @@ What holds in every one of them:
   * lights of a protected group are never touched by it, in any way and in any mode;
   * when the sound input fails or falls silent the lights stay as they are, unless a person chose a scene for that.
 Following the music only ever takes light away from the scene, never adds: a light that is off stays off, and nothing gets brighter than it
-was set. Which groups, how much and how often is chosen by a person; movement gets no push from the music."""
+was set. Which groups, how much and how often is chosen by a person; movement gets no push from the music.
+A group may have rules of its own: how it follows the music, and between which brightnesses it stays in scenes the automatic takes. The limits
+are for the automatic alone: a fader, a value or a GO by hand is never held back by them."""
 import math
 
 LINKS = ("Song", "Part", "Signal")                          # a name from a presentation program, or a MIDI or OSC signal of any program
@@ -26,6 +28,36 @@ BARS = (1, 2, 4, 8)                                         # of four beats: how
 SHAPES = ("Pulse", "Breathe", "Steps")
 DEEPEST = .6                                                # at the very most this share of the light goes away
 FASTEST_BLOWS = 3.0                                         # a second. Flashing lights faster than that can cause seizures
+
+
+OWN_WAYS = ("shape", "every", "depth")                     # of following the music, that a group may have for itself
+
+
+def rules_of(data):
+    """{group: rule}, checked. A rule holds only what differs: "least" and "most" in percent, and OWN_WAYS."""
+    if not isinstance(data, dict) or len(data) > 200:
+        raise ValueError("Unknown rules for groups")
+    found = {}
+    for group, rule in data.items():
+        if not isinstance(group, str) or not 1 <= len(group) <= 160 or not isinstance(rule, dict) or set(rule) - {"least", "most", *OWN_WAYS}:
+            raise ValueError("Unknown rule for a group")
+        least, most = number(rule.get("least", 0), 0, 100, "The lowest brightness"), number(rule.get("most", 100), 0, 100, "The highest brightness")
+        if least > most:
+            raise ValueError(f"{group}: the lowest brightness is above the highest")
+        clean = {**({"least": least} if least else {}), **({"most": most} if most < 100 else {})}
+        if "shape" in rule:
+            if rule["shape"] not in SHAPES:
+                raise ValueError("Unknown way to follow the music")
+            clean["shape"] = rule["shape"]
+        if "every" in rule:
+            if rule["every"] not in EVERY:
+                raise ValueError("Unknown way to follow the music")
+            clean["every"] = rule["every"]
+        if "depth" in rule:
+            clean["depth"] = number(rule["depth"], 0, DEEPEST, "Depth")
+        if clean:
+            found[group] = clean
+    return found
 
 
 def number(value, low, high, what):
@@ -83,8 +115,9 @@ def check(data, cues, groups):
     lost = data.get("lost", {})
     if not isinstance(lost, dict):
         raise ValueError("Unknown answer to a lost sound")
+    # Rules stay for the same reason as protected groups, below.
     # A protected group that is not there now stays on the list: when it comes back it must not be found unprotected.
-    return {"own": [g for g in named["own"] if g in groups], "protected": named["protected"],
+    return {"own": [g for g in named["own"] if g in groups], "protected": named["protected"], "rules": rules_of(data.get("rules", {})),
             "lost": {"after": number(lost.get("after", 10.0), 2, 600, "Time without sound"), "scene": key(lost["scene"]) if lost.get("scene") is not None else None},
             "scenes": scenes, "order": order, "links": links, "fade": number(data.get("fade", 4.0), 0, 60, "Fade"), "least_seconds": number(data.get("least_seconds", 20.0), 5, 600, "Time between changes"),
             "follow": {"on": follow.get("on") is True, "groups": [g for g in follow.get("groups", []) if g in groups], "shape": follow.get("shape", "Pulse"),
@@ -261,9 +294,9 @@ class Automation:
         fits = [beat * 2.0 ** n for n in range(-7, 3) if beat * 2.0 ** n <= most]
         return max(fits) if fits else rate
 
-    def share(self, heard, now, *, blackout=False):
-        """What is left of the light of the chosen groups, 1 or less. ``heard``: MusicListener.report of this moment."""
-        follow = self.settings["follow"]
+    def share(self, heard, now, *, blackout=False, rule=None):
+        """What is left of the light of the chosen groups, 1 or less. ``heard``: MusicListener.report of this moment; ``rule``: of a group that has its own."""
+        follow = {**self.settings["follow"], **{k: rule[k] for k in OWN_WAYS if k in rule}} if rule else self.settings["follow"]
         if not follow["groups"] or not self.follows(heard, now, blackout):
             return 1.0
         beats = EVERY[follow["every"]]

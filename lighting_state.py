@@ -245,9 +245,9 @@ def resolve_app(app, intensities, elapsed, names=None):
     if getattr(app, "music", None) is not None and not app.patch.blackout:
         from music_deck import share_of
         found = share_of(app)                  # with the music: light is only taken away, last of all
-        if found is not None:
-            for name in found[0]:
+        for lights, left, lowest in found or ():
+            for name in lights:
                 if name in resolved and name not in highlight:
                     values, level, changed = resolved[name]
-                    resolved[name] = values, int(level * found[1]), changed | {"Dimmer"}
+                    resolved[name] = values, max(int(level * left), min(level, lowest)), changed | {"Dimmer"}
     return resolved

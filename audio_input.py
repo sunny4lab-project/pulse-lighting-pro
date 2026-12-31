@@ -90,7 +90,10 @@ class AudioInput:
                         try:
                             while self.asked:
                                 what, at = self.asked.popleft()
-                                music.tap(at) if what == "tap" else music.forget_taps()
+                                if what == "tempo":
+                                    music.told(at, stamp)
+                                else:
+                                    music.tap(at) if what == "tap" else music.forget_taps()
                             music.sensitivity = self.sensitivity
                             music.feed(block[0], stamp)
                             if stamp - told >= .1:

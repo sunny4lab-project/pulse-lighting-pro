@@ -162,8 +162,8 @@ class SameBytes(unittest.TestCase):
         for turn in range(20):
             self.shuffle(draw)
             chosen = draw.sample(groups, 2)
-            names = frozenset(n for n, f in app.patch.fixtures.items() if any(inside(f.group, g) for g in chosen))
-            deck.share = lambda names=names, left=draw.random(): (names, left)
+            parts = tuple((frozenset(n for n, f in app.patch.fixtures.items() if inside(f.group, g)), draw.random(), draw.choice((0, 20, 128, 255))) for g in chosen)
+            deck.share = lambda parts=parts: parts
             app.highlight = set(draw.sample(sorted(app.patch.fixtures), 5)) if turn % 3 == 0 else set()
             self.compare(installation, turn * .11, f"turn {turn}")
 

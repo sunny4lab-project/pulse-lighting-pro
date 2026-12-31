@@ -13,6 +13,7 @@ from music_listen import Beat, FASTEST, SLOWEST
 FRESH = .6                                                  # seconds; older sound is no sound
 AHEAD = .05                                                 # a frame needs that long to become light
 TICK_MS = 100
+NOBODY = frozenset()                                        # always the same one, see _less
 KEY = "music"                                               # in the show file; an older Pulse reads past it
 EMPTY = {"scenes": {}, "order": []}
 
@@ -25,7 +26,7 @@ def load(path, cues, groups):
     if not isinstance(raw, dict):
         return auto_lights.check(EMPTY, cues, groups)
     kept = {}
-    for name in ("scenes", "order", "links", "fade", "least_seconds", "follow", "own", "protected", "lost"):
+    for name in ("scenes", "order", "links", "fade", "least_seconds", "follow", "own", "protected", "lost", "rules"):
         if name in raw:
             try:
                 auto_lights.check({name: raw[name]}, cues, groups)
@@ -43,7 +44,8 @@ class MusicDeck:
         self.shape, self._heard_at, self._part = Shape(), None, None        # _part: the scene the automatic's own lights have, in Hybrid
         self._sets = {}
         self.taps, self.tapped = [], None
-        self._share, self._share_at, self._names = 1.0, None, None
+        self._share, self._share_at, self._names = 1.0, None, None      # _share: of the lights without a rule of their own
+        self._shares, self._found, self._split = {}, None, None        # the same for each rule; the answer for this frame; who has which rule
         self._cues = None
         self.firing, self._levels = False, None
         from presenter_link import SlideLink
@@ -130,6 +132,15 @@ class MusicDeck:
                 return 60 / period
         return None
 
+    def set_tempo(self, bpm, now=None):
+        """The tempo typed as a number; ValueError when no song goes at it."""
+        bpm = auto_lights.number(bpm, SLOWEST, FASTEST, "Beats a minute")
+        self.taps, self.tapped = [], Beat(60 / bpm, self.clock() if now is None else now)
+        audio = getattr(self.app, "audio", None)
+        if audio is not None and audio.stream is not None and hasattr(audio, "asked"):
+            audio.asked.append(("tempo", bpm))
+        return bpm
+
     def forget_taps(self):
         self.taps, self.tapped = [], None
         audio = getattr(self.app, "audio", None)
@@ -208,12 +219,13 @@ class MusicDeck:
         self.firing = True
         try:
             if self.auto.mode == "Hybrid":
-                if not scene_part.take(self.app, scene, self.own(), self.settings["fade"]):
+                if not scene_part.take(self.app, scene, self.own(), self.settings["fade"], self.limits()):
                     return False
                 self._part = scene
             else:
                 kept = self.protected()
-                self.app.go_cue(scene, scheduled=by_itself, fade=self.settings["fade"], names=frozenset(self.app.patch.fixtures) - kept if kept else None)
+                self.app.go_cue(scene, scheduled=by_itself, fade=self.settings["fade"], names=frozenset(self.app.patch.fixtures) - kept if kept else None,
+                                limits=self.limits())
         finally:
             self.firing = False
         if self.active() != scene:
@@ -328,7 +340,7 @@ class MusicDeck:
         """The lights of a list of groups in the settings, kept until the patch changes."""
         groups, lights = self.settings[what], list(self.app.patch.fixtures.values())
         if not groups:
-            return frozenset()
+            return NOBODY
         if what not in self._sets or self._sets[what][0] != lights:
             from group_paths import inside
             self._sets[what] = lights, frozenset(f.name for f in lights if any(inside(f.group, g) for g in groups))
@@ -347,12 +359,19 @@ class MusicDeck:
 
     def own(self):
         """Hybrid: the lights the automatic has."""
-        return self._of("own") - self.protected()
+        return self._less("own lights", self._of("own"), self.protected())
 
     def names(self):
         """The lights of the chosen groups that may follow the music."""
-        names = self._chosen() - self.protected()
-        return names & self.own() if self.auto.mode == "Hybrid" else names
+        names = self._less("names", self._chosen(), self.protected())
+        return self._less("names in hybrid", names, self.own(), both=True) if self.auto.mode == "Hybrid" else names
+
+    def _less(self, what, lights, others, both=False):
+        """``lights`` without ``others`` (``both``: only those in both), as the same set for as long as nothing changes: it is asked for every frame."""
+        kept = self._sets.get(what)
+        if kept is None or kept[0] is not lights or kept[1] is not others:
+            kept = self._sets[what] = lights, others, lights & others if both else lights - others
+        return kept[2]
 
     def _chosen(self):
         fixtures = self.app.patch.fixtures
@@ -363,20 +382,64 @@ class MusicDeck:
             self._names = now, frozenset(f.name for f in now if any(inside(f.group, g) for g in groups))
         return self._names[1]
 
+    def _rules(self):
+        """[(group or "", its lights)]: every light belongs to the rule nearest to it. "" are the lights without one. Kept until patch or settings change."""
+        rules, lights = self.settings["rules"], list(self.app.patch.fixtures.values())
+        if self._split is None or self._split[0] is not rules or self._split[1] != lights:
+            from group_paths import inside
+            nearest = sorted(rules, key=len, reverse=True)          # "Bars > Left" before "Bars"
+            parts = {}
+            for f in lights:
+                parts.setdefault(next((g for g in nearest if inside(f.group, g)), ""), []).append(f.name)
+            self._split = rules, lights, {group: frozenset(names) for group, names in parts.items()}
+        return self._split[2]
+
+    def limits(self):
+        """{light: (lowest, highest brightness)}, 0 to 255, for a scene the automatic takes; protected lights are not touched at all."""
+        found, kept = {}, self.protected()
+        for group, names in self._rules().items():
+            rule = self.settings["rules"].get(group, {})
+            if "least" in rule or "most" in rule:
+                pair = round(rule.get("least", 0) * 2.55), round(rule.get("most", 100) * 2.55)
+                found.update((name, pair) for name in names - kept)
+        return found
+
+    def _parts(self):
+        """[(group or "", its rule or None, its lights that follow the music, lowest brightness)]"""
+        names, rules = self.names(), self.settings["rules"]
+        if not rules:
+            return [("", None, names, 0)]
+        key = names, rules, self._rules()
+        if self._sets.get("parts", (None,))[0] != key:
+            self._sets["parts"] = key, [(group, rules.get(group), names & lights, round(rules.get(group, {}).get("least", 0) * 2.55))
+                                        for group, lights in key[2].items() if names & lights]
+        return self._sets["parts"][1]
+
     def share(self):
-        """(names, what is left of their light) for the frame that is made now; None when nothing is taken away."""
+        """((lights, what is left of their light, a brightness it never goes below), ...) for the frame that is made now; None when nothing is taken away."""
         now = self.clock()
         if self._share_at is not None and 0 <= now - self._share_at < .002:           # the same frame, asked twice
-            return (self.names(), self._share) if self._share < 1 else None
-        follow, wanted = self.settings["follow"], 1.0
-        if self.auto.mode != "Off" and follow["on"] and follow["groups"]:
-            wanted = self.auto.share(self.heard(now + AHEAD + follow["timing"]), now, blackout=self.app.patch.blackout)
+            return self._found
+        follow, heard = self.settings["follow"], None
+        on = self.auto.mode != "Off" and follow["on"] and bool(follow["groups"])
+        if on:
+            heard = self.heard(now + AHEAD + follow["timing"])
         passed = min(.2, now - self._share_at) if self._share_at is not None else .04
-        # Quick on the beat; when the music or the automatic ends the light comes back within half a second, not at once.
-        most = passed * (12.0 if wanted < 1 else 2.5)
-        self._share = min(1.0, self._share + most) if wanted > self._share + most else max(0.0, self._share - passed * 12.0, wanted)
-        self._share_at = now
-        return (self.names(), self._share) if self._share < 1 else None
+        found, before = [], {**self._shares, "": self._share}
+        self._share, self._shares = 1.0, {}
+        for group, rule, names, lowest in self._parts():
+            wanted, was = self.auto.share(heard, now, blackout=self.app.patch.blackout, rule=rule) if on else 1.0, before.get(group, 1.0)
+            # Quick on the beat; when the music or the automatic ends the light comes back within half a second, not at once.
+            most = passed * (12.0 if wanted < 1 else 2.5)
+            left = min(1.0, was + most) if wanted > was + most else max(0.0, was - passed * 12.0, wanted)
+            if group:
+                self._shares[group] = left
+            else:
+                self._share = left
+            if left < 1 and names:
+                found.append((names, left, lowest))
+        self._share_at, self._found = now, tuple(found) or None
+        return self._found
 
 
 def share_of(app):
@@ -388,4 +451,4 @@ def share_of(app):
         found = deck.share()
     except Exception:
         return None
-    return found if found is not None and found[0] and math.isfinite(found[1]) else None
+    return tuple(part for part in found if part[0] and math.isfinite(part[1])) or None if found else None

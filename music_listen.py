@@ -225,7 +225,16 @@ class MusicListener:
         self.beat, self.heard, self.sure = Beat(period, self.taps[-1], len(self.taps) - 1), now, max(self.sure, SURE)
         return self.tapped
 
+    def told(self, bpm, now):
+        """A person typed the tempo: from now on it is looked for in the sound. Where the beat falls is still heard."""
+        self.tapped, self.taps = float(bpm), []
+        if self.beat is None or abs(math.log2(60 / self.beat.period / bpm)) > .06:
+            self.beat, self.heard = Beat(60 / bpm, now), now
+        self.sure = max(self.sure, SURE)
+
     def forget_taps(self):
+        if self.tapped is not None:                         # judge anew: else the count of the person would hold itself, see _tempo
+            self.beat = None
         self.tapped, self.taps = None, []
 
     # ----- what it says -----

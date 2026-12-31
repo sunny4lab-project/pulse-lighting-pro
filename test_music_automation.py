@@ -124,6 +124,19 @@ class Listening(unittest.TestCase):
         for n in range(6):
             self.assertIsNone(listener.tap(200 + n * .05))                      # nobody taps a tempo that fast
 
+    def test_a_typed_tempo_is_looked_for_in_the_sound(self):
+        from music_listen import MusicListener
+        listener = MusicListener(RATE)
+        self.hear(song(150), listener=listener)
+        self.assertAlmostEqual(60 / listener.beat.period, 150, delta=1)
+        listener.told(75, 20.0)
+        self.assertAlmostEqual(60 / listener.beat.period, 75, delta=.01)           # at once
+        self.hear(song(150), listener=listener, start=20.0)
+        self.assertAlmostEqual(60 / listener.beat.period, 75, delta=1)             # and it stays
+        listener.forget_taps()
+        self.hear(song(150), listener=listener, start=40.0)
+        self.assertAlmostEqual(60 / listener.beat.period, 150, delta=2)
+
     def test_strength_follows_the_song_not_the_knob(self):
         for gain in (1.0, .1):
             sound = np.concatenate([song(100, 12) * .08, song(100, 12)]) * gain

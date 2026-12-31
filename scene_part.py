@@ -14,6 +14,22 @@ def only(app, target, names):
     return {name: dict(target[name]) if name in names and name in target else values for name, values in now.items()}
 
 
+def limited(target, limits, names=None):
+    """``target`` with the brightness of some lights kept between two values. ``limits``: {name: (lowest, highest)}, 0 to 255.
+
+    Only for scenes the automatic takes. A light that is off in the scene stays off, whatever its lowest brightness is."""
+    if not limits:
+        return target
+    result = dict(target)
+    for name, (low, high) in limits.items():
+        values = target.get(name)
+        level = values.get("Dimmer", 0) if values is not None and (names is None or name in names) else 0
+        kept = min(high, max(low, level)) if level > 0 else level
+        if kept != level:
+            result[name] = {**values, "Dimmer": kept, **({"DimmerFine": 0} if "DimmerFine" in values else {})}
+    return result
+
+
 def effects(app, key, names, fade_in, fade_out):
     """The scene's effects, as far as every light of them is in ``names``. Running ones that reach any other light are left alone."""
     if key not in app.cue_effects:
@@ -27,12 +43,13 @@ def effects(app, key, names, fade_in, fade_out):
     app.effects.recall([*new, *kept], fade_in, fade_out)
 
 
-def take(app, key, names, fade):
+def take(app, key, names, fade, limits=None):
     """Hybrid: the scene for ``names``. The active scene, its stack and its follow time stay the person's. False when nothing was done."""
     from cue_playback import effects_overridden, keep_overrides, recorded_effects
     target = app.cues.get(key)
     if target is None or not names or app.cue_advance_paused() or app.transition is not None or app.hold_started is not None:
         return False
+    target = limited(target, limits, names)
     start = time.monotonic()
     before = {name: dict(values) for name, values in app.patch.levels.items()}
     wanted = keep_overrides(app, only(app, target, names))

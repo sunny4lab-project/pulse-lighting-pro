@@ -41,6 +41,7 @@ class MusicPage:
         self.modes = {}
         for mode in reversed(auto_lights.SHOWN):
             self.modes[mode] = page.key(mode, lambda m=mode: self.choose(m))
+        self.modes["Hybrid"] = ttk.Button(page.actions, text="Hybrid", style="Compact.TButton", command=lambda: self.choose("Hybrid"))       # shown when a group is Pulse's own
         body = page.body
         top = ttk.Frame(body)
         top.grid(row=0, column=0, columnspan=3, sticky="ew")
@@ -51,6 +52,7 @@ class MusicPage:
             (0, ((0, 0, 2), (1, 0, 1), (1, 1, 1), (2, 0, 2), (3, 0, 2)), (0, 0), (2,))], row=1)
 
         # What it proposes
+        ttk.Button(offers.head, text="Groups and safety…", width=0, style="Compact.TButton", command=self.open_groups).pack(side="right")
         self.offer_box = ttk.Frame(offers)
         self.offer_box.pack(fill="x")
         self.fade = tk.DoubleVar(body, 4.0)
@@ -89,6 +91,7 @@ class MusicPage:
         self.scene_box.pack(fill="both", expand=True)
 
         # Sound and other programs
+        ttk.Button(sound.head, text="What Pulse hears…", width=0, style="Compact.TButton", command=self.open_hearing).pack(side="right")
         self.level = tk.Canvas(sound, height=ds.px(12), width=1, background=M.canvas if hasattr(M, "canvas") else "#0b1323", highlightthickness=0, borderwidth=0)
         self.level_words = ui_kit.fact_row(sound, "Sound level")
         self.level.pack(fill="x", pady=(0, 4))
@@ -183,6 +186,11 @@ class MusicPage:
         heard, held = deck.heard(now), deck.why_held(now)
         for mode, key in self.modes.items():
             say(key, mode, style="Active.Compact.TButton" if mode == auto.mode else "Compact.TButton")
+        hybrid, wanted = self.modes["Hybrid"], bool(settings["own"]) or auto.mode == "Hybrid"
+        if wanted and not hybrid.winfo_manager():
+            hybrid.pack(side="right", padx=(8, 0), before=self.modes["Automatic"])
+        elif not wanted and hybrid.winfo_manager():
+            hybrid.pack_forget()
         say(self.over_key, "Give it back" if auto.held_until is not None else "Take over now", state="normal" if auto.mode != "Off" else "disabled")
         # the figures
         if heard is None:
@@ -199,7 +207,7 @@ class MusicPage:
         self.figure("Strength of the music", f"{heard['strength'] * 100:.0f} %" if deck._sound(now) is not None else "—", "against the last minute")
         wait = settings["least_seconds"] - (now - auto.changed_at) if auto.changed_at is not None else 0
         self.figure("Next change", "Off" if auto.mode == "Off" else "By you" if auto.mode == "Suggest" else "Stopped" if held else f"Not before {wait:.0f} s" if wait > 0 else "Any time",
-                    held or ("It does nothing" if auto.mode == "Off" else f"at least {settings['least_seconds']:.0f} s between two scenes" if auto.mode == "Automatic" else "It only proposes"))
+                    held or ("It does nothing" if auto.mode == "Off" else f"at least {settings['least_seconds']:.0f} s between two scenes" if auto.mode in auto_lights.BY_ITSELF else "It only proposes"))
         # what is chosen
         self.loading = True
         for variable, value in ((self.fade, settings["fade"]), (self.depth, round(settings["follow"]["depth"] * 100))):
@@ -339,6 +347,14 @@ class MusicPage:
         state = self.deck.slides.state if self.deck.slides.on else " · ".join(w for w in slide[:2] if w) if slide else "Not connected"
         say(self.facts["Slides"], state if len(state) <= 30 else state[:29] + "…")
 
+    def open_groups(self):
+        import automation_windows
+        return automation_windows.GroupsWindow(self.app, self)
+
+    def open_hearing(self):
+        import automation_windows
+        return automation_windows.HearingWindow(self.app, self)
+
     def choose_input(self):
         InputWindow(self.app, self)
 
@@ -461,6 +477,8 @@ class ProgramsWindow:
         self.lines, self.rows = [], ttk.Frame(box)
         self.rows.pack(fill="x")
         for link in self.deck.settings["links"]:
+            if link["of"] == auto_lights.HEARD:                  # those have their own place: Groups and safety
+                continue
             self.lines.append(self.line(link["words"], link["of"], link["scene"]))
         keys = ttk.Frame(box)
         keys.pack(fill="x", pady=(4, 12))
@@ -573,6 +591,7 @@ class ProgramsWindow:
         if not self.app.command_allowed("record"):
             return False
         links = [{"words": line["words"].get(), "of": line["of"].get(), "scene": self.scenes.get(line["scene"].get())} for line in self.lines if line["words"].get().strip()]
+        links += [link for link in self.deck.settings["links"] if link["of"] == auto_lights.HEARD]
         try:
             self.deck.change(links=links, least_seconds=float(self.least.get()))
         except ValueError as error:

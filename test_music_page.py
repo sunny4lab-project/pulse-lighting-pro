@@ -721,7 +721,97 @@ class Automatic(unittest.TestCase):
             found = music_deck.load(path, self.app.cues, self.deck.groups())
         self.assertEqual((found["own"], found["protected"], found["lost"]), (["Heads"], ["Front"], {"after": 7.0, "scene": (1, 2)}))
         self.deck.choose("Off")
-        self.assertNotIn("Hybrid", auto_lights.SHOWN)
+        self.assertNotIn("Hybrid", auto_lights.SHOWN)                            # its key comes when a group is Pulse's own
+
+    def test_a_group_keeps_its_brightness_between_two_values(self):
+        """Only in scenes the automatic takes: a person is never held back, and a light that is off stays off."""
+        app = self.app
+        app.cues[1, 0]["Head 3"]["Dimmer"] = 0
+        self.deck.change(rules={"Heads": {"most": 50}, "Heads > Right": {"least": 90}, "Front": {"most": 20}}, follow={"on": False})
+        low, high = round(50 * 2.55), round(90 * 2.55)
+        self.deck.choose("Automatic")
+        self.hear(12)
+        self.assertEqual(app.active_cue, (1, 0))
+        self.assertEqual(self.lights(), {"Head 0": low, "Head 1": low, "Head 2": high, "Head 3": 0, "Front": 51})      # the nearest group decides
+        self.assertEqual(app.cues[1, 0]["Head 0"]["Dimmer"], 200)                 # the scene itself is not changed
+        self.assertEqual(app.release_overrides(), 0)
+        app.program_attributes({"Dimmer": 255}, ["Head 0"])                      # by hand: above the limit, at once
+        self.assertEqual(self.lights()["Head 0"], 255)
+        app.manual_overrides = {}
+        app.go_cue((1, 0))                                                       # GO by hand: the scene as it was recorded
+        self.assertEqual([app.transition[4][n]["Dimmer"] for n in ("Head 1", "Head 2", "Front")], [200, 200, 200])
+        app.transition = None
+        for mode in ("Hybrid", "Automatic"):                                      # neither rule nor scene reaches a protected light
+            app.go_cue((1, 3))
+            app.advance_transition()
+            app.transition = None
+            app.patch.levels["Front"]["Dimmer"] = 222
+            self.deck.change(own=["Heads", "Front"], protected=["Front"])
+            self.deck.choose(mode)
+            self.hear(30)
+            self.assertEqual((self.lights()["Head 0"], self.lights()["Front"]), (low, 222), mode)
+
+    def test_a_scene_a_person_takes_from_the_proposal_has_the_limits_too(self):
+        self.deck.change(rules={"Front": {"most": 10}}, follow={"on": False})
+        self.deck.choose("Suggest")
+        self.hear(12)
+        self.assertTrue(self.deck.take())
+        self.app.advance_transition()
+        self.assertEqual((self.lights()["Front"], self.lights()["Head 0"]), (26, 200))
+
+    def test_every_group_may_follow_the_music_in_its_own_way(self):
+        app = self.app
+        self.deck.change(follow={"on": True, "groups": ["Heads", "Front"], "depth": .5}, rules={
+            "Heads > Right": {"depth": .1, "shape": "Breathe", "every": "Every bar"}, "Front": {"least": 75, "depth": .6}})
+        for values in app.patch.levels.values():
+            values["Dimmer"] = 200
+        app.audio.stream = Stream()
+        self.deck.choose("Suggest")
+        seen = []
+        for _ in range(200):
+            self.now += .04
+            app.audio.heard = self.now, report()
+            seen.append(self.levels())
+        lowest = {name: min(row[name] for row in seen) for name in seen[0]}
+        self.assertEqual(lowest["Head 0"], lowest["Head 1"])
+        self.assertLess(lowest["Head 0"], 125)
+        self.assertGreaterEqual(lowest["Head 2"], 179)
+        self.assertLess(lowest["Head 2"], 185)
+        self.assertEqual(lowest["Front"], round(75 * 2.55))                       # would go to 80 without its floor
+        self.assertLessEqual(max(max(row.values()) for row in seen), 200)
+        app.patch.levels["Front"]["Dimmer"] = 100                                 # already below: the floor never makes it brighter
+        self.now += .2
+        self.assertEqual(self.levels()["Front"], 100)
+
+    def test_the_lights_that_follow_are_not_counted_anew_for_every_frame(self):
+        self.deck.change(own=["Heads"], protected=["Front"], rules={"Heads > Right": {"depth": .2}})
+        for mode in ("Automatic", "Hybrid"):
+            self.deck.choose(mode)
+            self.assertIs(self.deck.names(), self.deck.names())
+            self.assertIs(self.deck._parts(), self.deck._parts())
+        before = self.deck.names()
+        self.app.patch.fixtures["Head 1"] = dataclasses.replace(self.app.patch.fixtures["Head 1"], group="Elsewhere")
+        self.assertEqual(before - self.deck.names(), {"Head 1"})                   # but at once when the patch changes
+
+    def test_rules_are_checked_and_kept(self):
+        for wrong in (5, {"Heads": 3}, {"Heads": {"least": 60, "most": 50}}, {"Heads": {"most": 101}}, {"Heads": {"depth": .9}}, {"Heads": {"shape": "Strobe"}},
+                      {"Heads": {"every": "Always"}}, {"Heads": {"speed": 1}}, {"": {"most": 5}}, {"Heads": {"least": float("nan")}}):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                self.deck.change(rules=wrong)
+        self.assertEqual(self.deck.settings["rules"], {})
+        self.deck.change(rules={"Heads": {"least": 0, "most": 100}, "Gone": {"most": 40}, "Front": {"shape": "Steps", "least": 5}})
+        kept = {"Gone": {"most": 40.0}, "Front": {"shape": "Steps", "least": 5.0}}                 # a rule that says nothing is none; one for a group that is gone waits for it
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "Show.json")
+            self.app.write_project(path)
+            self.assertEqual(music_deck.load(path, self.app.cues, self.deck.groups())["rules"], kept)
+            with open(path) as file:
+                data = json.load(file)
+            data["music"]["rules"] = {"Front": {"most": "much"}}                                    # damaged: left out, the show opens
+            with open(path, "w") as file:
+                json.dump(data, file)
+            found = music_deck.load(path, self.app.cues, self.deck.groups())
+        self.assertEqual((found["rules"], found["follow"]["groups"]), ({}, ["Heads"]))
 
     def test_switched_off_the_frames_are_the_same_bytes(self):
         """Phase 7 and Phase 8 with the automatic off: every setting filled in, and no byte of the output differs."""
@@ -739,7 +829,7 @@ class Automatic(unittest.TestCase):
             before = frames()
         finally:
             app.music = deck
-        self.deck.change(own=["Heads"], protected=["Front"], lost={"after": 5, "scene": (1, 2)})
+        self.deck.change(own=["Heads"], protected=["Front"], lost={"after": 5, "scene": (1, 2)}, rules={"Heads": {"most": 5, "least": 1, "depth": .6}})
         self.deck.choose("Off")
         self.hear(30)
         self.assertEqual(frames(), before)
@@ -750,6 +840,88 @@ class Automatic(unittest.TestCase):
         while time.monotonic() < end:
             pump(self.root, .05)
             time.sleep(.01)
+
+    def test_the_window_for_groups_and_safety(self):
+        import automation_windows as aw
+        app, page, deck = self.app, self.app.music_page, self.deck
+        app.select_workspace("Music and Automation", "Automation")
+        deck.change(protected=["Gone"], links=[{"words": "Chorus", "of": "Part", "scene": (1, 1)}, {"words": "Peak", "of": "Sound", "scene": (1, 0)}])
+        page.refresh()
+        self.assertFalse(page.modes["Hybrid"].winfo_manager())                     # as in the approved drawing, until a group is Pulse's own
+        window = page.open_groups()
+        self.assertEqual(list(window.lines), ["Front", "Heads", "Heads > Left", "Heads > Right", "Gone"])
+        self.assertEqual((window.lines["Gone"]["who"].get(), window.moments["Peak"].get(), window.moments["Speech"].get()), (aw.PROTECTED, "Fast praise", aw.NOTHING))
+        before = deck.settings
+        window.lines["Front"]["who"].set(aw.PROTECTED)
+        window.lines["Heads > Left"]["who"].set(aw.ITS)
+        window.lines["Heads"]["most"].set("70")
+        window.lines["Heads > Right"]["shape"].set("Breathe")
+        window.lines["Heads > Right"]["depth"].set("15")
+        window.moments["Peak"].set(aw.NOTHING)
+        window.moments["Speech"].set("Talk")
+        window.lost.set("Welcome")
+        window.after.set("8")
+        for what, wrong, words in (("least", "80", "above"), ("least", "x", "not a number"), ("depth", "90", "Depth")):
+            old = window.lines["Heads"][what].get()
+            window.lines["Heads"][what].set(wrong)
+            self.assertFalse(window.keep())
+            self.assertIn(words, window.problem.cget("text"))
+            window.lines["Heads"][what].set(old)
+        with mock.patch.object(app, "command_allowed", lambda *a, **k: False):
+            self.assertFalse(window.keep())
+        self.assertIs(deck.settings, before)
+        self.assertTrue(window.keep())
+        s = deck.settings
+        self.assertEqual((s["own"], s["protected"]), (["Heads > Left"], ["Front", "Gone"]))
+        self.assertEqual(s["rules"], {"Heads": {"most": 70.0}, "Heads > Right": {"shape": "Breathe", "depth": .15}})
+        self.assertEqual(s["links"], [{"words": "Chorus", "of": "Part", "scene": (1, 1)}, {"words": "Speech", "of": "Sound", "scene": (1, 2)}])
+        self.assertEqual(s["lost"], {"after": 8.0, "scene": (1, 3)})
+        page.refresh()
+        self.assertTrue(page.modes["Hybrid"].winfo_manager())
+        again = page.open_groups()                                                 # opened and kept without a change: nothing changes
+        self.assertTrue(again.keep())
+        self.assertEqual({k: s[k] for k in ("own", "rules", "links", "lost")}, {k: deck.settings[k] for k in ("own", "rules", "links", "lost")})
+        import music_workspace
+        programs = music_workspace.ProgramsWindow(app, page)
+        self.assertEqual([line["words"].get() for line in programs.lines], ["Chorus"])
+        self.assertTrue(programs.keep())
+        self.assertEqual(deck.settings["links"], s["links"])                       # the other window does not lose the moments
+        deck.change(protected=[])
+        page.choose("Hybrid")
+        self.assertEqual(deck.auto.mode, "Hybrid")
+        page.refresh()
+        self.assertNotIn("proposes", page.figures["Next change"].detail.cget("text"))
+        last = page.open_groups()
+        last.lines["Heads > Left"]["who"].set(aw.YOURS)
+        self.assertTrue(last.keep())
+        self.assertEqual(deck.auto.mode, "Off")
+
+    def test_what_pulse_hears_and_a_typed_tempo(self):
+        app, page, deck = self.app, self.app.music_page, self.deck
+        window = page.open_hearing()
+        self.assertIn("No sound input", window.now.cget("text"))
+        for wrong, words in (("x", "not a number"), ("20", "between"), ("nan", "between"), ("", "not a number")):
+            window.bpm.set(wrong)
+            window.use()
+            self.assertIn(words, window.said.cget("text"))
+        self.assertIsNone(deck.heard())
+        window.bpm.set("72,5")
+        window.use()
+        self.assertEqual((round(deck.heard()["bpm"], 2), deck.heard()["from"]), (72.5, "tapped"))
+        app.audio.stream = Stream()
+        app.audio.asked.clear()
+        window.use()
+        self.assertEqual(list(app.audio.asked), [("tempo", 72.5)])
+        self.hear(10, bass=.6, middle=.3, high=.1)
+        window.draw()
+        self.assertIn("% sure", window.now.cget("text"))
+        self.assertTrue(window.line.find_all() and window.bars.find_all())
+        for _ in range(1000):
+            window.draw()
+        self.assertLessEqual(len(window.past), window.SECONDS * 4)
+        window.forget()
+        self.assertIsNone(deck.tapped)
+        window.window.destroy()
 
     def test_the_page(self):
         import music_workspace
