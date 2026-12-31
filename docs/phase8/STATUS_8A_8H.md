@@ -262,6 +262,9 @@ At 150 % text on 1536 x 960 nothing is cut any more, in Nocturne and in Midnight
 A click chooses, a double click plays. What was typed and not stored stays with its cue while another is looked at. "Remove" takes a cue out of the show, in the timeline only out of the sequence; Undo brings it back.
 A follow time that is taken away while it runs down does not fire any more. On very small windows the page scrolls, and GO, Hold and Stop are in the bar below instead: there is always one of each in sight.
 
+**Checked** at `f57e3f1`, this Mac, simulated: 124 test files, 1,242 tests, 0 failed, 6 skipped; a copy of the church show; workspaces; integrations 16 of 16; the layout check in Nocturne. Small screens in Nocturne, 26 pages
+each, 0 problems: 100 % at 1280 x 720, 1366 x 768 and 1536 x 960, 150 % at 1536 x 960 and 1920 x 1080, 200 % at 1280 x 720. Not on Windows or Linux, and with no real light.
+
 ## Stage tracking, first part (30 December 2026)
 `stage_tracking.py` has no camera, no recognition and no way to a light: a test holds that it imports nothing of Pulse. With marks set 6 picture points beside their place (1,920 wide, made-up camera), half of the places
 are within 0.15 m and 95 of 100 within 0.5 m. With exactly four marks the fit cannot be checked, and it says so. Two people who came within 0.9 m of each other may have swapped numbers; it says that too.
