@@ -209,7 +209,8 @@ aimed on copies; the check of the church show passed. All simulated. Its setting
 1. **The control mappings were forgotten at every end of Pulse**, unless somebody had exported them. They are kept now.
 2. **While real output was on, everything from outside but blackout was thrown away without a word:** GO from Companion, a MIDI pad, OSC. The lock was meant for safety and stays, but it is told and counted now,
    and a person who may switch the output on can lift it for the session. Then GO, cues, faders, master and tempo work; single lights, the automatic, ending a blackout and switching output on never do.
-   Also: events of a program linked to a cue (`/pulse/pulse-studio/...`, ATEM, WING) were accepted and counted, but no cue ever started. They do now.
+   Events of ATEM, WING and Pulse Studio (`/pulse/pulse-studio/...`) start a cue only when a person linked the address with "Learn". `32e7a99` also let links of old shows do it. That was wrong and is undone:
+   this was removed on purpose on 5 December, and no page shows such links, so a forgotten one could have started a cue. Found by `verify_workspaces.py`, which had not been run on `32e7a99`.
 3. **Looking for MIDI ports could end Pulse at once on macOS**, by chance and only at that moment; every earlier version makes the same call. Found by the loopback check, explained by the crash report, details in
    `COMPATIBILITY.md`. One thread without windows asks the MIDI system now (`midi_system.py`). The versions already delivered are unchanged: look for ports before a service, not in it.
 4. In today's new work, before anybody had it: a damaged profile file could stop Pulse from opening, and "stop" was not always sent when the MIDI port was closed.

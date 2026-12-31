@@ -2047,14 +2047,11 @@ class EnterpriseConsole(FullStudio):
                 continue
             self.run_command(action,args)
     def outside_first(self,action,args):
-        """An event of a program that was linked to a cue (map_integration) is that cue from here on."""
+        """An event of ATEM, WING or Pulse Studio (/pulse/<source>/...) starts no cue by a link from an old show: the page that showed such links is gone
+        since 5 December 2026, so nobody could see or delete one. The same address works with "Learn", where every link stands in a list."""
         if action!="vendor":
             return False
-        target=self.integration_routes.get((args["source"],args["event"]))
-        if target is None:
-            self.commands.log("Output",action,"Not linked to a cue")
-        else:
-            self.run_command("cue",{"bank":target[0],"slot":target[1]})
+        self.commands.log("Output",action,"Not used. Link this address with Learn")
         return True
     def run_command(self,action,args,at_console=False):
         """The one way in for commands. While real output is on, another program may black out; more only after a person allowed it for this session

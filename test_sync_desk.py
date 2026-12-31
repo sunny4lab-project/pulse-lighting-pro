@@ -382,16 +382,29 @@ class Console(unittest.TestCase):
         self.assertFalse(self.desk.outside_live)
         app.set_black(False)
 
-    def test_a_linked_event_of_another_program_is_a_cue(self):
+    def test_an_event_of_another_program_is_a_cue_only_when_it_was_learned(self):
+        """By real packets on this computer. A link kept in an old show, which no page can show, does nothing."""
         app = self.app
         app.integration_routes = {("pulse-studio", "song/2"): (2, 4)}
         self.addCleanup(setattr, app, "integration_routes", {})
-        with mock.patch.object(app, "go") as go:
-            app.commands.submit("vendor", source="pulse-studio", event="song/2")
-            app.commands.submit("vendor", source="pulse-studio", event="song/9")
+        self.addCleanup(app.control_profiles.take, app.control_profiles.payload())
+        port = app.osc_input.start(0)
+        self.addCleanup(app.osc_input.stop)
+
+        def send(address):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as out:
+                out.sendto(signal_output.osc(address), ("127.0.0.1", port))
+            time.sleep(.05)
+            app.osc_input.poll()
             app.process_preview_commands()
-        go.assert_called_once_with(4)
-        self.assertEqual(app.bank.get(), 2)
+        with mock.patch.object(app, "go") as go:
+            send("/pulse/pulse-studio/song/2")
+            go.assert_not_called()
+            app.control_profiles.bind("OSC", "/pulse/pulse-studio/song/2", "cue", {"bank": 2, "slot": 4})
+            send("/pulse/pulse-studio/song/9")
+            go.assert_not_called()
+            send("/pulse/pulse-studio/song/2")
+            go.assert_called_once_with(4)
 
     # ----- signals out -----
     def test_a_cue_is_told_once_and_the_old_note_is_let_go(self):

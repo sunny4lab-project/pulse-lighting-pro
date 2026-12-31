@@ -20,7 +20,7 @@ Four words, never mixed: **real** (with the real program or device), **loopback*
 | Program or device | How it would be connected | Tried |
 |---|---|---|
 | Any music program (Live, Logic, Reaper, Cubase, Pro Tools and others) | MIDI clock and notes over a virtual cable | Not tried with any of them |
-| Pulse Studio | MIDI clock, or OSC `/pulse/pulse-studio/<event>` linked to a cue. Whether Pulse Studio sends either was not checked here | Not tried |
+| Pulse Studio | MIDI clock and timecode, or OSC `/pulse/pulse-studio/<event>` linked to a cue with "Learn". Whether Pulse Studio sends either was not checked here | Not tried |
 | ProPresenter 7, OpenLP 3, FreeShow | Pulse asks which song and part is on | Pretended programs only |
 | Any other presentation program | A MIDI note or OSC message it, or Companion, can send | Not tried |
 | Bitfocus Companion | Generic OSC to port 9010; state back on port 9011 | OSC loopback; not with Companion |
