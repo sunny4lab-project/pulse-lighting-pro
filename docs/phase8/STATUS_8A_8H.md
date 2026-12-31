@@ -1,16 +1,16 @@
 # Phase 8, status by part (30 December 2026)
 
-Measured against the owner's Phase 8 brief. Tasks 28 and 31, branch `phase8/intelligent-automation`, local. **Everything here is simulated.** No real sound input,
+Measured against the owner's Phase 8 brief. Tasks 28 and 31, branch `phase8/intelligent-automation`, published for testing. **Everything here is simulated.** No real sound input,
 real song, camera, other program or light was used, and no DMX was sent.
 
 | Part | State | There | Missing |
 |---|---|---|---|
-| **8A** Listening | Engine mostly built | Tempo, beat, tapping, sensitivity, strength, pauses, voice. **New:** shares of bass, middle and high; speech, music or silence with how sure; build-up and peak; history of 200 lines at most; song files (`song_file.py`) | A picture of it on the page. Real songs. A person's own BPM as a typed number |
-| **8B** Automation | Engine mostly built | Off (manual), Suggest (assisted), Automatic. Hybrid, protected groups, a chosen scene when the sound is lost, scenes linked to a build-up, a peak, speech, music or silence. **New:** presets for every show (fade, depth, how often), four of Pulse and own ones | Controls for the new parts (no drawing). Limits of brightness for each group. Different rules for each group |
-| **8C** Show designer | Engine and page built | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. A whole show in one go, a song file as a reference, cue times, order of service. **New:** usual orders for praise and worship, prayer meeting, choir evening and conference, beside church service, special event, concert and theatre | A drawing of the page. Its look on real lights. A whole show by an AI model (single scenes only) |
-| **8D** Other programs | Built for macOS, tried without any real program | MIDI, clock, MTC, LTC and OSC in; learned signals; ProPresenter 7, OpenLP, FreeShow; Companion by OSC. **New:** linked keys, MIDI out, MIDI clock out, OSC state, profiles, ports that come back, commands while output is on (see below) | Any real program or controller. Pulse Studio's side. MTC and LTC out. Ableton Link. OSC from another computer. Windows and Linux |
+| **8A** Listening | Engine mostly built | Tempo, beat, tapping, sensitivity, strength, pauses, voice. **New:** shares of bass, middle and high; speech, music or silence with how sure; build-up and peak; history of 200 lines at most; song files (`song_file.py`); a picture of the last minute and a typed tempo | Real songs |
+| **8B** Automation | Engine mostly built | Off (manual), Suggest (assisted), Automatic. Hybrid, protected groups, a chosen scene when the sound is lost, scenes linked to a build-up, a peak, speech, music or silence. Presets for every show (fade, depth, how often), four of Pulse and own ones. **New:** lowest and highest brightness and an own way of following the music for each group; a window for all of this | Real lights and a real service. Drawings of the two windows. An own fade time for each group |
+| **8C** Show designer | Engine and page built | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. A whole show in one go, a song file as a reference, cue times, order of service. Usual orders for eight kinds of show. **New:** another version of one part, undo inside the designer, own orders kept by name | A drawing of the page. Its look on real lights. A whole show by an AI model (single scenes only) |
+| **8D** Other programs | Built for macOS, tried without any real program | MIDI, clock, MTC, LTC and OSC in; learned signals; ProPresenter 7, OpenLP, FreeShow; Companion by OSC. Linked keys, MIDI out, MIDI clock out, OSC state, profiles, ports that come back, commands while output is on (see below). **New:** the timeline as MIDI timecode (MTC) out | Any real program or controller. Pulse Studio's side. LTC out. Ableton Link. OSC from another computer. Windows and Linux |
 | **8E** Stage tracking | Geometry and rules only | `stage_tracking.py`: a point in a picture to metres on the floor from four or more marks, people as numbers, lost and found again, "somebody is at the pulpit" | Opening a camera, finding people in its picture, the page, the owner's yes to a camera. No light is moved by it, and it cannot |
-| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces its frame (rail, bar above, bar below) and its Performance and Programming pages as a look of its own in Settings, "Nocturne". The other looks stay | 18 of the 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
+| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces its frame (rail, bar above, bar below) and its Performance and Programming pages as a look of its own in Settings, "Nocturne"; the dialogs "Group levels" and, **new**, "Record a cue". The other looks stay | 18 of the 20 pages in their new arrangement, 11 dialogs, and the drawings listed below |
 | **8G** Speed | Partly | Phase 7 capacity; an hour with music at 1,024 lights met every limit of the program but does not qualify (busy Mac) | The same table with music for 8 to 8,192 lights; 1, 3 and 8 hours; Windows, where hours at `f4f908b` failed |
 | **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, quick start, Codex's check |
 
@@ -41,7 +41,8 @@ Looked at as pictures and by its list of layers; not compared word for word. 20 
 8. Warnings for an output fault, reconnected but dark, and low memory.
 9. A small-screen example for the automation page.
 
-Until then Hybrid, protected groups and the lost-sound scene can be tested but not chosen on the page.
+Since 30 December (night) Hybrid, protected groups, group rules, the lost-sound scene and the links from the music can be chosen in a window of their own, "Groups and safety", made of the cards and keys the
+console has. It waits for a drawing like the others.
 
 ## Windows findings of Codex on `f4f908b` (messages 355, 367)
 | Finding | What is known now |
@@ -189,8 +190,7 @@ And a colour left the separate white lamp as it was: with the white on, as in bo
 Simulated only: no real head was taught or moved. 20 s of dragging with output to a pretended interface: 34, 256 and 1,024 lights, 0 late, longest gap 45.0 ms. There is no drawing for these pads.
 
 **The clipped FLASH keys, Codex's finding on Windows, now seen on the Mac too:** at 1440 x 900 the word was cut to "FLAS". The key had room only if the margin of its style was counted. Corrected, and the small-screen
-check looks for such keys; it reports them on the version before. Whether that settles it on Windows has to be seen there. Still open, and older than this: Nocturne at 150 % text on 1536 x 960 has 7 cut texts, 6 of them
-on the Performance page.
+check looks for such keys; it reports them on the version before. Whether that settles it on Windows has to be seen there. Nocturne at 150 % text on 1536 x 960 still had cut texts; corrected on 30 December, night (below).
 
 ## Trial 10 (30 December 2026)
 macOS, Apple chip, from `21868d2`: 119 test files, 1,171 tests, 0 failed, 6 skipped. The finished app started, drew light, read a song file in its own helper process, and both of the owner's shows opened, were designed for and
@@ -223,9 +223,31 @@ proven. Since then no test hung in one targeted and one full run.
 
 There is no drawing for this window.
 
+## Groups with rules of their own, and more (30 December 2026, night)
+**Rules for a group** (`auto_lights.rules_of`, `scene_part.limited`, `music_deck`; window `automation_windows.GroupsWindow`):
+- **Lowest and highest brightness** hold in scenes the automatic takes, or that a person takes from its proposal. They are written into the light values at that moment, so a fader, a value or a GO by hand is never
+  held back and nothing jumps when a person takes over. A light that is off in the scene stays off. The recorded scene is not changed.
+- **Following the music:** a group may have its own shape, how often and how much. Its lowest brightness holds here too, but never makes a light brighter than its scene.
+- A group inside another may have its own rule; the nearest one counts. A protected group is reached by no rule. A rule for a group that is not in the show now is kept for it.
+- With the automatic off, the frames are the same bytes as without Phase 8, with rules filled in too. Both ways the engine makes frames give the same bytes (20 random mixes).
+- **Limits:** a cue that follows by its own follow time after an automatic scene is the person's running show and has no limits. Effects can only darken a limited light, as before.
+- The key "Hybrid" appears on the page when a group is Pulse's own; without one the page is as drawn.
+
+**What Pulse hears:** strength of the last minute, bass, middle, high, how sure it is, its last moments, and a tempo typed by hand, which is then looked for in the sound. "Let Pulse listen" judges anew.
+
+**Show designer:** "Another version" of one part (three, always the same: these are rules), "Undo this change" (20 steps), own orders by name on this computer. **Two keys never worked** since the page was
+made: "Remove" ended in an error and the list of kinds changed nothing, because the photo steps of the studio have functions of the same names. Corrected; a test now refuses such pairs. Trial 10 has this fault.
+
+**MIDI timecode out** (24, 25 or 30 frames): where the timeline stands, while it plays by its own clock. It says anew where it is after a jump or a held-up computer, and stops with Hold and Stop. Never while Pulse
+follows timecode. Pulse's own receiver reads any timecode 1.75 frames late, since it does not add the time the eight messages take; for the timeline only differences count.
+
+**Nocturne:** "Record a cue" after Figma `42:552`. Different from the drawing: "Stack" is a bank and the number a place from 1 to 10, as cues are kept in a show; the key says "Replace cue" when there is one.
+At 150 % text on 1536 x 960 nothing is cut any more, in Nocturne and in Midnight (keys take shorter words; no text is made smaller).
+
+
 ## Stage tracking, first part (30 December 2026)
 `stage_tracking.py` has no camera, no recognition and no way to a light: a test holds that it imports nothing of Pulse. With marks set 6 picture points beside their place (1,920 wide, made-up camera), half of the places
 are within 0.15 m and 95 of 100 within 0.5 m. With exactly four marks the fit cannot be checked, and it says so. Two people who came within 0.9 m of each other may have swapped numbers; it says that too.
 
 ## Drawings needed, beside the list above
-10. Keys, signals out and profiles. 11. The show designer. 12. Aim and colour. 13. The sign-in window with "Keep me signed in". 14. Joystick. 15. Automation presets.
+10. Keys, signals out and profiles. 11. The show designer. 12. Aim and colour. 13. The sign-in window with "Keep me signed in". 14. Joystick. 15. Automation presets. 16. Groups and safety. 17. What Pulse hears.

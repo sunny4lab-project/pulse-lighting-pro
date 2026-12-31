@@ -202,6 +202,8 @@ class PerformanceDeck:
                                           command=lambda: app.select_workspace("Show Control"))
         for column, button in enumerate((self.stop_button, self.release_button, self.settings_button)):
             button.grid(row=0, column=column, sticky="nsew")
+        # Large text: the two keys a service needs keep their margin, the third gives way.
+        self.settings_button.configure(text="Cue stack settings" if ds.SYSTEM.scale < 1.3 else "Stack settings")
         playback.columnconfigure(0, weight=1)
 
         looks = self.looks_card = card(transport)

@@ -169,7 +169,7 @@ class Frame:
             part.destroy()
         root, before = self.app.r, self.do["body"]
         self.size = self.step()
-        self.rail = tk.Frame(root, background=RAIL, width=ds.SYSTEM.px(112))
+        self.rail = tk.Frame(root, background=RAIL, width=ds.SYSTEM.px(112 if ds.SYSTEM.scale < 1.05 else 116))      # larger text: "Programmer", bold, with its margin
         self.top = tk.Frame(root, background=BASE, height=ds.SYSTEM.px(76 if not self.size[1] else 64))
         self.foot = tk.Frame(root, background=BASE, height=ds.SYSTEM.px(35))
         self.parts = (self.rail, self.top, self.foot)

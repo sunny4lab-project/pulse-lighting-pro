@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import design_system as ds
+from fluid_text import longest_that_fits
 from nocturne_live import ACCENT, BASE, CARD, LINE, MUTED, RAISED, TEXT, WARN, StageMap, say, words
 from workspace_layout import menu_button
 
@@ -325,11 +326,20 @@ class Programming:
         self.message, self.until = text, time.monotonic() + 8
 
     def record_cue(self):
-        before = set(self.app.cues)
-        self.app.store_next_cue()
-        new = set(self.app.cues) - before
-        label = getattr(self.app, "programmer_subtitle", None)
-        self.tell(str(label.cget("text")) if new and label is not None else f"Bank {self.app.bank.get()} is full. Choose a cue and press Update, or use the detailed view" if not new and self.app.command_allowed("record", notify=False) else "")
+        """The dialog of the design (42:552); one at a time."""
+        from nocturne_record import RecordCue
+        if self.recorder is not None and self.recorder.window.winfo_exists():
+            self.recorder.window.lift()
+            return self.recorder
+        if not self.app.command_allowed("record"):
+            return None
+        self.recorder = RecordCue(self.app, self.recorded)
+        return self.recorder
+
+    recorder = None
+
+    def recorded(self, key):
+        self.tell(f"Recorded {self.app.cue_names.get(key, 'the cue')} as cue {key[1] + 1} in bank {key[0]}. Undo takes it back")
         self.refresh()
 
     def update_cue(self):
@@ -402,8 +412,9 @@ class Programming:
             if tool:
                 say(self.tools[tool], style="Active.Compact.TButton")
         say(self.note, text="Select lights on the stage or by group." if chosen else "No light is chosen: a change goes to all of them.")
-        names = ", ".join(targets[:4]) + (f" and {len(targets) - 4} more" if len(targets) > 4 else "")
-        say(self.who, text=f"{names}  /  Shared controls" if len(targets) > 1 else names)
+        def named(most, more="  /  Shared controls"):
+            return ", ".join(targets[:most]) + (f" and {len(targets) - most} more" if len(targets) > most else "") + (more if len(targets) > 1 else "")
+        say(self.who, text=longest_that_fits(self.who, [named(n) for n in (4, 3, 2, 1)] + [named(1, "")]))
         count = sum(len(v) for v in (app.manual_overrides or {}).values())
         say(self.told, text=self.message if self.message and time.monotonic() < self.until else
             f"{count} edit{'s' if count != 1 else ''} not stored in a cue" if count else "Programmer edits are not stored" if self.size == 0 else "")

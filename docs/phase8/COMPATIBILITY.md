@@ -8,7 +8,7 @@ Four words, never mixed: **real** (with the real program or device), **loopback*
 |---|---|---|---|
 | MIDI notes, controls, program changes | Cues, faders, master, bank; anything else after "Learn" | Cue started; own messages for a cue | macOS: loopback through the computer's own MIDI system, 20 s, passed (below). Windows, Linux: made up |
 | MIDI clock, start, stop, song position | Tempo and beat | Tempo, start, stop. Not the position in a song | As above |
-| MIDI Timecode | Yes | No | Made up |
+| MIDI Timecode | Yes | The timeline, 24, 25 or 30 frames | macOS: loopback, both ways at once, 2 ms off (below). Otherwise made up |
 | LTC (SMPTE sound) | Yes | No | Made up |
 | OSC on this computer | Cues, master, blackout, tempo, slide, part of the service, learned addresses | Cue, master, blackout to 127.0.0.1 | Loopback |
 | OSC from another computer | No, on purpose: OSC has no password | No | |
@@ -49,6 +49,9 @@ switch output on. Signals linked on the Automation page and an incoming MIDI clo
 `python verify_midi_loopback.py --seconds 20`, two virtual ports of a second process, Mac mini M4. No controller, no other program, no light. One run.
 A cue came out 68 ms after GO. Clock asked for 128 BPM: 128.02 BPM on average over 1,025 ticks; one tick is off by 3.9 ms on average, longest gap 29.3 ms (exact would be 19.5); from beat
 to beat a listener reads 126.1 to 130.0 BPM. Notes came in, an echo was left out, and ports that disappeared were opened again.
+
+**Again the same night, 10 s, with timecode:** 128.03 BPM, longest gap 24.2 ms, a cue 66 ms after GO. The timeline went out as 30-frame timecode for 4 s, 482 messages; read back by Pulse's receiver, and with the
+1.75 frames the standard takes to say a time added, it was 2 ms beside the timeline. One run; no other program has followed it yet.
 
 ## A crash found by this check, and corrected
 On macOS the list of MIDI ports was asked for on the thread of the windows. The driver (RtMidi) runs waiting window work during that question; when Pulse's own code was part of it, Python ended

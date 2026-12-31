@@ -497,8 +497,17 @@ def build_bank(parent,app,on_rows=lambda rows:None):
         fader.configure(width=1)
         fader.pack(fill="both",expand=True,pady=(4,4))
         faders.append(fader)
+    import design_system as ds
     import responsive
     state={"rows":None,"short":None}
+
+    def fit_flash():
+        """Larger text: the word keeps its size, the key its smaller margin."""
+        style="Tight.Compact.TButton" if ds.SYSTEM.scale>1.05 else "Compact.TButton"
+        for _store,flash,_go in keys:
+            if str(flash.cget("style"))!=style:
+                flash.configure(style=style)
+    ds.SYSTEM.listeners.append(lambda kind: kind=="scale" and parent.winfo_exists() and fit_flash())
 
     def arrange(width):
         """Ten strips side by side; two rows of five where a strip would be narrower than its keys."""
@@ -513,6 +522,7 @@ def build_bank(parent,app,on_rows=lambda rows:None):
         for index in range(len(cards)):
             parent.columnconfigure(index,weight=1 if index<across else 0,uniform="executor" if index<across else "")
         parent.rowconfigure(0,weight=1,uniform="executor rows")
+        fit_flash()
         parent.rowconfigure(1,weight=rows-1,uniform="executor rows" if rows>1 else "")
         on_rows(rows)
     responsive.on_room(parent,arrange)
@@ -572,6 +582,7 @@ def build_deck(parent,app,compact=False):
             word of a cue name: a name wraps between words ("Worship" not "Worshi / p") and the
             strip scrolls sideways instead (1366x768 and smaller windows at 125 % and up)."""
             import tkinter.font as tkfont
+            import design_system as ds
             style=ttk.Style(parent)
             try:
                 words=[]
@@ -581,8 +592,7 @@ def build_deck(parent,app,compact=False):
                             font=tkfont.Font(root=parent,font=style.lookup(child.cget("style") or child.winfo_class(),"font")
                                              or "TkDefaultFont")
                             for word in str(child.cget("text")).split():
-                                words.append(font.measure(word)+(28 if isinstance(child,ttk.Button) else 10))
-                import design_system as ds
+                                words.append(font.measure(word)+(ds.px(28) if isinstance(child,ttk.Button) else 10))
                 # at 100 % the ten strips fit the Figma 1280 frame as drawn; larger text needs room
                 need=max(words,default=0) if ds.SYSTEM.scale>1.05 else 0
                 for index in range(len(app.live_vars)):

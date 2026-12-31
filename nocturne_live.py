@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import design_system as ds
+import fluid_text
 import stage3d
 from stage_plot import MOST, Plot, mix
 from light_colour import LightColour
@@ -275,11 +276,13 @@ class Live:
             key = ttk.Button(head, text=text, style="Compact.TButton", width=0, command=lambda v=value: self.set_view(v))
             key.pack(side="right", padx=(0, px(8)))
             self.keys[value] = key
-        ttk.Button(head, text="Group levels" if small < 2 else "Groups", style="Compact.TButton", width=0, command=self.open_levels).pack(side="right", padx=(0, px(12)))
+        levels = ttk.Button(head, text="Group levels" if small < 2 else "Groups", style="Compact.TButton", width=0, command=self.open_levels)
+        levels.pack(side="right", padx=(0, px(12)))
         title = tk.Frame(head, background=BASE)
         title.pack(side="left", fill="x", expand=True)
         if small < 2:
             words(title, "Performance", "nocturne.page" if small == 0 else "display", anchor="w").pack(fill="x")
+            fluid_text.short_texts(head, {levels: "Groups", focus: "Focus"})            # large text: the keys give way, not the name of the page
         self.note = words(title, "", "body", MUTED, anchor="w", width=1)
         self.note.pack(fill="x")
         self.stage = StageMap(left, self.app)
@@ -300,7 +303,9 @@ class Live:
         self.presets.configure(width=0)
         self.presets.pack(side="right", padx=(0, px(12)))
         self.more = ttk.Button(bar, text="More looks", style="Compact.TButton", width=0, command=self.turn)
-        words(bar, "Quick looks", "nocturne.section" if small < 2 else "section").pack(side="left")
+        looks = words(bar, "Quick looks", "nocturne.section" if small < 2 else "section")
+        looks.pack(side="left")
+        self.fit_bar = fluid_text.short_texts(bar, {self.more: "More"}, {looks: "Looks"})
         self.strip = tk.Frame(self.lower, background=BASE)
         self.strip.pack(fill="x", pady=(px(10), 0))
         self.strip._own_layout = True
@@ -524,3 +529,4 @@ class Live:
             self.more.pack(side="right", padx=(0, px(8)))
         else:
             self.more.pack_forget()
+        self.fit_bar()

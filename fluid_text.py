@@ -614,6 +614,16 @@ def short_texts(container, pairs, *more):
 MOVES = 6             # of a flow() row at one width, one after the other, before it stays as it is
 
 
+def longest_that_fits(label, texts):
+    """The first of ``texts``, from long to short, that the label has room for; the last one when none fits. Nothing is made smaller."""
+    import tkinter.font as tkfont
+    room = label.winfo_width() - 2
+    if room <= 1:                                               # not on the screen yet
+        return texts[0]
+    font = tkfont.Font(root=label, font=label.cget("font"))
+    return next((text for text in texts if font.measure(text) <= room), texts[-1])
+
+
 def flow(row, shown=None):
     """A side-by-side row inside a pane that may be narrower than the row: its controls continue
     on a second line instead of being squeezed, and come back to one line when there is room.

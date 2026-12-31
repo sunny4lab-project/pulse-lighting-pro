@@ -246,8 +246,11 @@ class Pages(unittest.TestCase):
         self.assertEqual(app.cues[1, 1]["Head 1"]["Green"], 99)
         self.assertIn("Undo", page.told.cget("text"))
         page.record.invoke()
+        self.assertNotIn((1, 4), app.cues)                                       # the dialog asks first
+        self.assertIs(page.record_cue(), page.recorder)                           # and there is only one
+        self.assertTrue(page.recorder.record())
         self.assertIn((1, 4), app.cues)
-        self.assertIn("Stored", page.told.cget("text"))
+        self.assertIn("Recorded", page.told.cget("text"))
         app.palettes["Color"] = {"Red wash": {f"Head {n}": {"Red": 255, "Green": 0, "Blue": 0} for n in range(1, 7)}}
         self.addCleanup(app.palettes.__setitem__, "Color", {})
         page.take(["Head 2", "Front 1"])
@@ -256,6 +259,62 @@ class Pages(unittest.TestCase):
         page.choose_with("None")
         page.use_palette("Color", "Red wash")
         self.assertEqual(app.patch.levels["Head 3"]["Red"], 255)
+
+    def test_the_dialog_for_recording_a_cue(self):
+        import nocturne_record
+        app, page = self.app, self.open()
+        for table in (app.cue_names, app.cue_timing, app.cue_effects):
+            self.addCleanup(table.clear)
+        self.addCleanup(app.effects.load, [])
+        app.bank.set(1)
+        app.effects.add("Pulse", ["Head 1"])
+        page.take(["Head 1"])
+        page.commit("Red", 77)
+        dialog = page.record_cue()
+        self.assertEqual((dialog.number.get(), dialog.stack.get(), dialog.follow.get(), dialog.key.cget("text")), ("5", "Bank 1", "None", "Record cue"))
+        before = dict(app.cues)
+        for field, wrong, words in ((dialog.number, "11", "1 to 10"), (dialog.number, "x", "1 to 10"), (dialog.fade_in, "soon", "Fade in"), (dialog.fade_out, "-1", "fade out"),
+                                    (dialog.follow, "9999", "follow"), (dialog.name, "x" * 200, "")):
+            old = field.get()
+            field.set(wrong)
+            self.assertFalse(dialog.record())
+            self.assertIn(words, dialog.note.cget("text"))
+            field.set(old)
+        self.assertEqual(app.cues, before)
+        dialog.name.set("New look")
+        dialog.fade_in.set("3,5 s")
+        dialog.fade_out.set("2")
+        dialog.follow.set("12")
+        dialog.switch.turn()
+        self.assertIn("stops effects", dialog.note.cget("text"))
+        with mock.patch.object(app, "command_allowed", lambda *a, **k: False):
+            self.assertFalse(dialog.record())
+        self.assertTrue(dialog.record())
+        key = 1, 4
+        self.assertEqual((app.cue_names[key], app.cue_timing[key], app.cue_effects[key]), ("New look", {"fade_in": 3.5, "fade_out": 2.0, "delay": 0.0, "follow": 12.0}, []))
+        self.assertEqual(app.cues[key]["Head 1"]["Red"], 77)
+        again = page.record_cue()                                                  # replacing is said before it happens
+        again.number.set("5")
+        self.assertEqual(again.key.cget("text"), "Replace cue")
+        self.assertIn("New look", again.note.cget("text"))
+        page.commit("Red", 11)
+        self.assertTrue(again.record())
+        self.assertEqual((app.cues[key]["Head 1"]["Red"], len(app.cue_effects[key]), key in app.cue_names), (11, 1, False))
+        app.undo_programming()
+        self.assertEqual((app.cues[key]["Head 1"]["Red"], app.cue_names[key]), (77, "New look"))
+        meanwhile = page.record_cue()                                              # a cue comes into the place while the dialog is open
+        meanwhile.number.set("6")
+        app.cues[1, 5] = {n: dict(v) for n, v in app.patch.levels.items()}
+        self.assertFalse(meanwhile.record())
+        self.assertEqual(meanwhile.key.cget("text"), "Replace cue")
+        for slot in range(10):
+            app.cues[1, slot] = app.cues[1, 5]
+        meanwhile.window.destroy()
+        full = page.record_cue()
+        self.assertIn("full", full.note.cget("text"))
+        self.assertEqual((full.banks()[-1], full.stack.get(), full.number.get(), full.key.cget("text")), (2, "Bank 2", "1", "Record cue"))
+        full.window.destroy()
+        self.assertEqual([nocturne_record.seconds(t, "", none=True) for t in ("3 s", "", "none", "0,5")], [3.0, None, None, .5])
 
     def test_the_detailed_page_and_back(self):
         app, page = self.app, self.open()

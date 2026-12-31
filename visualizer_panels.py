@@ -139,14 +139,15 @@ class VisualizerPanels:
         self.layer_vars = []
         screen = ttk.Frame(layers)
         screen.pack(fill="x", pady=(6, 0))
-        ttk.Label(screen, text="LED screen", style="Muted.TLabel").pack(side="left")
+        led = ttk.Label(screen, text="LED screen", style="Muted.TLabel")
+        led.pack(side="left")
         default_button = ttk.Button(screen, text="Default", style="Compact.TButton",
                                     command=self.default_screen)
         default_button.pack(side="right")
         image_button = ttk.Button(screen, text="Screen image…", style="Compact.TButton",
                                   command=self.choose_screen)
         image_button.pack(side="right", padx=(0, 4))
-        fluid_text.short_texts(screen, {image_button: "Image…", default_button: "Default"})
+        fluid_text.short_texts(screen, {image_button: "Image…", default_button: "Default"}, {led: "LED"})
         self.promise = ttk.Label(layers, style="Muted.TLabel", justify="left",
                                  text="DMX comes first: when the picture takes too long it loses sharpness, never the lights their timing.")
         layers.bind("<Configure>", lambda e: str(self.promise.cget("wraplength")) != str(max(80, e.width - 26))
