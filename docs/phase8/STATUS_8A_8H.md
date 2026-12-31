@@ -246,6 +246,8 @@ follows timecode. Pulse's own receiver reads any timecode 1.75 frames late, sinc
 At 150 % text on 1536 x 960 nothing is cut any more, in Nocturne and in Midnight (keys take shorter words; no text is made smaller).
 
 
+**Checked:** `CHECKPOINT_2026-12-30.md`.
+
 ## Stage tracking, first part (30 December 2026)
 `stage_tracking.py` has no camera, no recognition and no way to a light: a test holds that it imports nothing of Pulse. With marks set 6 picture points beside their place (1,920 wide, made-up camera), half of the places
 are within 0.15 m and 95 of 100 within 0.5 m. With exactly four marks the fit cannot be checked, and it says so. Two people who came within 0.9 m of each other may have swapped numbers; it says that too.
