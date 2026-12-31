@@ -13,6 +13,7 @@ from unittest import mock
 
 from enterprise_pool import EnterprisePatch
 from patch_engine import Fixture
+from tk_pump import pump
 
 PAR = {"Dimmer": 1, "Red": 2, "Green": 3, "Blue": 4}
 HEAD = {"Dimmer": 1, "Pan": 2, "Tilt": 3, "Red": 4, "Green": 5, "Blue": 6}
@@ -67,7 +68,7 @@ class PerformanceDeckTests(unittest.TestCase):
             app.cues[(1, slot)] = {fixture: {"Dimmer": level} for fixture in app.patch.fixtures}
             app.cue_names[(1, slot)] = name
         app.select_mode("Live")
-        self.root.update()
+        pump(self.root)
         self.deck = app.performance_deck
 
     def tearDown(self):
@@ -98,7 +99,7 @@ class PerformanceDeckTests(unittest.TestCase):
     def settle(self):
         for _ in range(3):
             self.app.advance_transition()
-            self.root.update()
+            pump(self.root)
 
     def test_cue_stack_shows_every_cue_with_its_fade(self):
         deck = self.deck
@@ -220,7 +221,7 @@ class PerformanceDeckTests(unittest.TestCase):
         app = self.app
         for mode in ("Live", "Program", "Setup"):
             app.select_mode(mode)
-            self.root.update()
+            pump(self.root)
             self.assertTrue(app.output_button.winfo_manager() and app.blackout_button.winfo_manager(), mode)
         app.select_mode("Live")
 
@@ -237,7 +238,7 @@ class PerformanceDeckTests(unittest.TestCase):
             root.geometry(size + "+0+0")
             end = time.monotonic() + 1.5
             while time.monotonic() < end:
-                root.update()
+                pump(root)
                 time.sleep(.02)
             view = deck.scroll.canvas
             top, bottom = view.winfo_rooty(), view.winfo_rooty() + view.winfo_height()
@@ -255,13 +256,13 @@ class PerformanceDeckTests(unittest.TestCase):
     def test_live_panels_can_be_hidden_and_are_remembered(self):
         app, deck = self.app, self.deck
         deck.set_panels(preview=False, looks=False)
-        self.root.update()
+        pump(self.root)
         self.assertFalse(deck.preview_card.winfo_manager() or deck.looks_card.winfo_manager())
         self.assertEqual(app.operator_preferences["live_layout"],
                          {"view": deck.view.get(), "preview": False, "looks": False, "cue_cards": True})
         self.assertEqual(int(deck.stack_card.grid_info()["columnspan"]), 2)
         app.reset_workspace_layout()
-        self.root.update()
+        pump(self.root)
         self.assertTrue(deck.preview_card.winfo_manager() and deck.looks_card.winfo_manager())
         self.assertEqual(app.current_workspace(), "Programmer")
         app.select_mode("Live")
@@ -269,7 +270,7 @@ class PerformanceDeckTests(unittest.TestCase):
     def test_integration_center_reports_live_state_only(self):
         app = self.app
         app.select_workspace("Integration Center", "Integrations")
-        self.root.update()
+        pump(self.root)
         center = app.integration_center
         center.refresh(force=True)
         names = list(center.cards)
@@ -296,7 +297,7 @@ class PerformanceDeckTests(unittest.TestCase):
         from tkinter import ttk
         app, root = self.app, self.root
         app.select_workspace("Integration Center", "Integrations")
-        root.update()
+        pump(root)
         center = app.integration_center
         center.refresh(force=True)
         wanted = {"OSC": ("Start local OSC", "Stop OSC"), "Companion and Stream Deck": ("Start local OSC",),
@@ -304,7 +305,7 @@ class PerformanceDeckTests(unittest.TestCase):
                   "Tempo and sync": ("Apply sync", "Tap tempo"), "Timecode": ("Apply LTC",),
                   "Browser remote": ("Start HTTPS", "Start WebSocket", "Revoke all pairings"),
                   "Audio input": ("Detect inputs", "Start audio input"), "Slides": ("Programs…",)}
-        self.assertEqual(set(center.cards), {*wanted, "Joystick"})
+        self.assertEqual(set(center.cards), {*wanted, "Joystick", "Keys and signals out"})
         self.assertEqual(center.cards["Joystick"]["value"].cget("text"), "Off")
         center.cards["Joystick"]["settings"].invoke()                    # a window of its own, not a page
         self.assertTrue(app.joystick_window.window.winfo_exists())
@@ -323,7 +324,7 @@ class PerformanceDeckTests(unittest.TestCase):
         pages = {}
         for name, labels in wanted.items():
             center.cards[name]["settings"].invoke()
-            root.update()
+            pump(root)
             page = root.nametowidget(app.tabs.select()) if hasattr(app, "tabs") else None
             notebook = next(w for w in root.winfo_children() if isinstance(w, ttk.Notebook))
             page = root.nametowidget(notebook.select())
@@ -345,7 +346,7 @@ class PerformanceDeckTests(unittest.TestCase):
             sender.sendto(raw, ("127.0.0.1", port))
         end = time.monotonic() + 2
         while time.monotonic() < end and app.master.get() != 37:
-            root.update()
+            pump(root)
             app.process_preview_commands()
             time.sleep(.02)
         self.assertEqual(app.master.get(), 37)

@@ -4,6 +4,9 @@ from queue import Queue, Empty, Full
 import time
 
 
+STALE = 1.0                       # seconds after which a pressed key of a controller is no longer meant for now
+
+
 @dataclass(frozen=True)
 class Timecode:
     hour: int
@@ -40,11 +43,14 @@ class MidiInput:
         self.transport_receiver = None
         self.stick_receiver = None                           # joystick.Joystick.midi: the messages of a stick go nowhere else
         self._incoming = None
+        self.echo = None                                     # signal_output: is this what Pulse itself has just sent?
+        self.late_allowed = lambda trigger: False            # what counts however late it comes: a linked blackout
+        self.echoes = self.late = 0
 
     def _backend(self):
         if self.backend is None:
-            import mido
-            self.backend = mido
+            import midi_system
+            self.backend = midi_system.SYSTEM
         return self.backend
 
     def devices(self):
@@ -99,6 +105,13 @@ class MidiInput:
         if channel is not None and self.channel is not None and channel!=self.channel:
             return
         if self.stick_receiver is not None and channel is not None and self.stick_receiver(message):
+            return
+        if self.echo is not None and self.echo(message):
+            self.echoes += 1                                 # sent back by the other program: acting on it would go round for ever
+            return
+        if (stamp is not None and message.type in ("note_on", "program_change") and time.monotonic() - stamp > STALE
+                and not self.late_allowed(f"note:{channel+1}:{message.note}" if message.type == "note_on" else f"pc:{channel+1}:{message.program}")):
+            self.late += 1                                   # Pulse was busy: a GO of long ago must not change the stage now
             return
         if self.event_receiver is not None and channel is not None:
             if message.type == "note_on" and message.velocity:

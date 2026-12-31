@@ -2,11 +2,12 @@ import tkinter as tk
 import ui_kit
 from tkinter import filedialog, messagebox, ttk
 
+from integration_core import TRANSPORT
 from integration_profiles import FIELDS
 
 
 def install_mapping_panel(app, shell):
-    panel = ui_kit.Panel(shell, text="MIDI and OSC mapping profiles")
+    panel = ui_kit.Panel(shell, text="MIDI, OSC and keyboard mappings")
     panel.pack(fill="x", pady=8)
     profile = app.control_profiles
     row = ttk.Frame(panel)
@@ -15,7 +16,7 @@ def install_mapping_panel(app, shell):
     trigger = tk.StringVar()
     action = tk.StringVar(value="cue")
     values = [tk.StringVar() for _ in range(3)]
-    ttk.Combobox(row,textvariable=source,values=("MIDI","OSC"),state="readonly",width=6).pack(side="left")
+    ttk.Combobox(row,textvariable=source,values=("MIDI","OSC","Key"),state="readonly",width=6).pack(side="left")
     ttk.Entry(row,textvariable=trigger,width=24).pack(side="left",padx=3)
     ttk.Combobox(row,textvariable=action,values=tuple(FIELDS),state="readonly",width=12).pack(side="left")
     args_row = ttk.Frame(panel)
@@ -42,7 +43,13 @@ def install_mapping_panel(app, shell):
         for field,var in zip(FIELDS[action.get()],values):
             label={"slot":"Executor (1–10)"}.get(field,field.title())
             ttk.Label(args_row,text=label).pack(side="left")
-            ttk.Entry(args_row,textvariable=var,width=15).pack(side="left",padx=(3,8))
+            choices=TRANSPORT if action.get()=="transport" else tuple(e["name"] for e in getattr(getattr(app,"performance_deck",None),"looks",())) if action.get()=="look" else None
+            if choices is not None:
+                if var.get() not in choices:
+                    var.set(choices[0] if choices else "")
+                ttk.Combobox(args_row,textvariable=var,values=choices,state="readonly",width=15).pack(side="left",padx=(3,8))
+            else:
+                ttk.Entry(args_row,textvariable=var,width=15).pack(side="left",padx=(3,8))
     action.trace_add("write",redraw_args)
     redraw_args()
 
@@ -54,7 +61,10 @@ def install_mapping_panel(app, shell):
     def learn():
         profile.learning=source.get()
         profile.learned=None
-        status.configure(text=f"Waiting for {source.get()} input…")
+        app.sync_desk.keys.refused=""
+        status.configure(text="Press the key…" if source.get()=="Key" else f"Waiting for {source.get()} input…")
+        if source.get()=="Key":
+            panel.focus_set()                                # not in a field: there a key only types
 
     def cancel_learn():
         profile.learning=profile.learned=None
@@ -65,7 +75,7 @@ def install_mapping_panel(app, shell):
             args={}
             for field,var in zip(FIELDS[action.get()],values):
                 raw=var.get().strip()
-                args[field]=int(raw or ("0" if field=="value" and continuous.get() else ""))-(field=="slot") if field in ("bank","slot","value") else raw
+                args[field]=int(raw or ("0" if field=="value" and continuous.get() else ""))-(field=="slot") if field in ("bank","slot","value","number") else raw
             from integration_profiles import validate_trigger
             key=validate_trigger(source.get(),trigger.get().strip())
             scale=None
@@ -76,7 +86,11 @@ def install_mapping_panel(app, shell):
                 return
             profile.bind(*key,action.get(),args,scale=scale,replace=replace)
             profile.learning=None
+            if key[0]=="Key" and not app.sync_desk.keys.on:
+                app.sync_desk.keys.on=True
+                status.configure(text="Linked, and linked keys are switched on.")
             refresh()
+            app.sync_desk.keep()
         except ValueError as exc:
             messagebox.showerror("Mapping",str(exc),parent=app.r)
 
@@ -108,6 +122,7 @@ def install_mapping_panel(app, shell):
             profile.routes.pop(tuple(item[:2]),None)
             profile.scales.pop(tuple(item[:2]),None)
             refresh()
+            app.sync_desk.keep()
 
     def transfer(importing):
         kwargs={"parent":app.r,"filetypes":[("Integration profile","*.json")]}
@@ -119,11 +134,17 @@ def install_mapping_panel(app, shell):
                     profile.load(path)
                     enabled.set(False)
                     refresh()
+                    app.sync_desk.keep()
                 else:
                     profile.save(path)
             except (ValueError,OSError,TypeError) as exc:
                 messagebox.showerror("Integration profile",str(exc),parent=app.r)
 
+    def taken():
+        enabled.set(False)
+        refresh()
+    app.mapping_refresh=taken
+    refresh()
     actions=ttk.Frame(panel)
     actions.pack(fill="x")
     for label,callback in (("Learn",learn),("Cancel learn",cancel_learn),("Save mapping",save_mapping),("Remove",remove),
@@ -144,5 +165,8 @@ def install_mapping_panel(app, shell):
             source.set(protocol)
             trigger.set(address)
             status.configure(text=f"Learned {address}. Choose an action and save the mapping.")
+        elif app.sync_desk.keys.refused:
+            status.configure(text=app.sync_desk.keys.refused)
+            app.sync_desk.keys.refused=""
         app.r.after(200,poll)
     poll()

@@ -11,6 +11,7 @@ from unittest import mock
 import auto_lights
 import music_deck
 from patch_engine import Fixture
+from tk_pump import pump
 
 try:
     import numpy as np
@@ -445,6 +446,40 @@ class Automatic(unittest.TestCase):
         deck.touched("x")
         self.assertEqual(rate(), .6)
 
+    def test_automation_presets_hold_the_way_and_never_the_place(self):
+        import automation_presets as presets
+        app, deck = self.app, self.app.music
+        was, mode = deck.settings, deck.auto.mode
+        self.addCleanup(lambda: setattr(deck.auto, "settings", was))
+        app.palettes.setdefault("Color", {})["Preset blue"] = {}
+        self.addCleanup(app.palettes["Color"].pop, "Preset blue", None)
+        deck.change(protected=["Gone"], follow={**was["follow"], "on": False, "palettes": ["Preset blue"], "timing": .05, "sensitivity": 2.0})
+        before = deck.settings
+        for name in presets.BUILT_IN:
+            presets.take(deck, name, app.palettes["Color"])
+            now = deck.settings
+            self.assertEqual(presets.of(now)["fade"], presets.BUILT_IN[name]["fade"])
+            for kept in ("own", "protected", "scenes", "order", "links", "lost"):
+                self.assertEqual(now[kept], before[kept])
+            for kept in ("on", "groups", "timing", "sensitivity", "palettes"):
+                self.assertEqual(now["follow"][kept], before["follow"][kept])
+            self.assertEqual(deck.auto.mode, mode)
+        deck.change(fade=3.5)
+        presets.save(" My  way ", deck.settings)
+        self.assertNotIn("Gone", presets.path().read_text(encoding="utf-8"))
+        presets.take(deck, "Calm: long fades, light that breathes", {})
+        presets.take(deck, "My way", {})
+        self.assertEqual(deck.settings["fade"], 3.5)
+        with self.assertRaises(ValueError):
+            presets.save("Worship: slow and soft", deck.settings)
+        with self.assertRaises(ValueError):
+            presets.checked({"follow": {"depth": 5}})
+        presets.delete("My way")
+        self.assertEqual(presets.load(), {})
+        presets.path().write_text("[1", encoding="utf-8")
+        self.assertEqual(presets.load(), {})
+        presets.path().unlink()
+
     def test_the_window_for_more_and_the_setlist(self):
         import music_workspace
         app, page, deck = self.app, self.app.music_page, self.deck
@@ -713,7 +748,7 @@ class Automatic(unittest.TestCase):
     def pump(self, seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            self.root.update()
+            pump(self.root, .05)
             time.sleep(.01)
 
     def test_the_page(self):

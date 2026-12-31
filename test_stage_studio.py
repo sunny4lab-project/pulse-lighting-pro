@@ -6,6 +6,7 @@ import tempfile
 import tkinter as tk
 import unittest
 import unittest.mock
+from tk_pump import pump
 
 os.environ.setdefault("XDG_CONFIG_HOME", tempfile.mkdtemp(prefix="pulse-studio-"))
 os.environ.setdefault("LOCALAPPDATA", os.environ["XDG_CONFIG_HOME"])
@@ -841,7 +842,7 @@ class StudioWindowTests(unittest.TestCase):
         end = time.monotonic() + seconds
         while not ready():
             self.assertLess(time.monotonic(), end, "nothing happened: " + self.studio.status.cget("text"))
-            self.root.update()
+            pump(self.root)
             time.sleep(.01)
 
     def fresh(self):
@@ -855,7 +856,7 @@ class StudioWindowTests(unittest.TestCase):
         count = len(self.app.studio_layout["photos"])
         self.studio.add_photo(path)
         self.wait(lambda: len(self.app.studio_layout["photos"]) > count)
-        self.root.update()
+        pump(self.root)
 
     def click(self, point):
         u, v = self.see(point)
@@ -969,7 +970,7 @@ class StudioWindowTests(unittest.TestCase):
         self.wait(lambda: not self.studio.worker.waiting)
         asked = self.studio.worker.next_id
         for _ in range(20):
-            self.root.update()
+            pump(self.root)
             self.studio.draw()
         self.assertEqual(self.studio.worker.next_id, asked)       # a still stage costs nothing
 
@@ -1331,7 +1332,7 @@ class StudioWindowTests(unittest.TestCase):
                     json.dump(data, out)
         self.assertEqual(review.result_of(folder)["photos"], 0)          # the model's own marks do not count as reviewed
         window = review.ReviewWindow(self.studio.window, folder)
-        self.root.update()
+        pump(self.root)
         window.done()
         self.assertIn("name", window.words.cget("text"))
         window.reviewer.set("Tester")
@@ -1438,11 +1439,11 @@ class StudioWindowTests(unittest.TestCase):
             self.studio.select_photo(photo)
             for step in self.studio.step_buttons:
                 self.studio.show_step(step)
-                self.root.update()
+                pump(self.root)
         self.studio.set_cover(True)
         self.studio.new_part()
         self.studio.show_step("Zones")
-        self.root.update()
+        pump(self.root)
 
     def test_a_stopped_picture_process_is_replaced_and_a_broken_one_is_told(self):
         import stage_studio

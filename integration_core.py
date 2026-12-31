@@ -4,6 +4,11 @@ import time
 from collections import deque
 from cue_routes import route_event
 
+TRANSPORT = ("GO", "Previous", "Hold", "Stop", "Release", "Tap tempo")
+# What another program may do while real output is on, once a person has allowed it: play the show, never change lights one by one.
+PLAYING = frozenset(("cue", "bank", "fader", "master", "stack", "tempo", "transport", "look"))
+
+
 def validate_command(action, args):
     if not isinstance(action,str):
         raise ValueError("Invalid action")
@@ -53,8 +58,10 @@ def validate_command(action, args):
             raise ValueError("Invalid continuous lighting target")
         if action == "attribute" and args["attribute"] not in {"Dimmer", "Red", "Green", "Blue", "White", "Amber", "UV", "Pan", "Tilt"}:
             raise ValueError("Unsupported continuous fixture attribute")
-    elif action in ("stack","group","palette","effect","automation"):
-        fields={"stack":(), "group":("name",), "palette":("category","name"),
+    elif action=="transport" and args.get("name") not in TRANSPORT:
+        raise ValueError(f"Transport is one of {', '.join(TRANSPORT)}")
+    elif action in ("stack","group","palette","effect","automation","transport","look"):
+        fields={"stack":(), "group":("name",), "transport":("name",), "look":("name",), "palette":("category","name"),
                 "effect":("name",), "automation":("name",)}[action]
         if set(args)!=set(fields) or any(not isinstance(args[key],str) or not args[key].isprintable()
                                         or not 1<=len(args[key])<=128 for key in fields):

@@ -1,6 +1,6 @@
-# Preview integrations
+# Working with other programs
 
-All controls on this page operate the preview. External controls start stopped and cannot run the isolated USB bench. The console displays a connection only after a port opens or a vendor endpoint responds successfully.
+What was tried, and how: `phase8/COMPATIBILITY.md`. By default the controls on this page operate the preview; while real output is on only blackout works, until a person ticks "Let other programs play my lights" (Connect, Keys and signals out). External controls start stopped and cannot run the isolated USB bench. The console displays a connection only after a port opens or a vendor endpoint responds successfully.
 
 ## Bitfocus Companion and Stream Deck
 

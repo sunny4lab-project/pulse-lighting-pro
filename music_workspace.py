@@ -609,6 +609,8 @@ class FollowWindow:
         ui_kit.slider(box, "Light earlier (+) or later (−) than the beat, thousandths of a second", self.timing, -200, 200, 10)
         self.sensitivity.trace_add("write", lambda *_: self.settle())
         self.timing.trace_add("write", lambda *_: self.settle())
+        self.presets = menu_button(self.sheet.keys, "Presets", self.preset_items, style="Compact.TButton")
+        self.presets.pack(side="left")
         ttk.Button(self.sheet.keys, text="Close", style="Primary.Compact.TButton", command=window.destroy).pack(side="right")
         self.paint()
         self.sheet.fit()
@@ -620,6 +622,40 @@ class FollowWindow:
     def change(self, **more):
         self.page.set_follow(**more)
         self.paint()
+
+    def preset_items(self):
+        import automation_presets as presets
+        own = sorted(presets.load(), key=str.casefold)
+        return [*((name, lambda n=name: self.preset(n)) for name in (*presets.BUILT_IN, *own)), ("Save as a preset…", self.save_preset),
+                *((f"Delete “{name}”", lambda n=name: self.delete_preset(n)) for name in own)]
+
+    def preset(self, name):
+        import automation_presets as presets
+        if self.app.command_allowed("record"):
+            try:
+                presets.take(self.deck, name, self.app.palettes.get("Color", {}))
+                self.page.tell(f"{name} is used. It switches nothing on.")
+            except (ValueError, KeyError) as error:
+                self.page.tell(str(error))
+        self.page.refresh()
+        self.paint()
+
+    def save_preset(self):
+        import automation_presets as presets
+        from tkinter import simpledialog
+        name = simpledialog.askstring("Save as a preset", "Name of the preset", parent=self.window)
+        if name:
+            try:
+                self.page.tell(f"Saved as {presets.save(name, self.deck.settings)}")
+            except (ValueError, OSError) as error:
+                self.page.tell(str(error))
+
+    def delete_preset(self, name):
+        import automation_presets as presets
+        try:
+            presets.delete(name)
+        except OSError as error:
+            self.page.tell(str(error))
 
     def paint(self):
         follow = self.deck.settings["follow"]

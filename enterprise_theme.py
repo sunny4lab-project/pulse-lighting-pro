@@ -1076,6 +1076,9 @@ def install_chrome(app, tabs, programmer, collapse):
         if caption == "Joystick":
             import joystick_window                    # an import the build tool can see: else the window is not in the app
             return joystick_window.open_window(app)
+        if caption == "Sync":
+            import sync_window
+            return sync_window.open_window(app)
         return app.select_workspace(caption, "Integrations")
     build_integration_center(scroll_workspace(tabs, "Integration Center"), app, from_center)
 

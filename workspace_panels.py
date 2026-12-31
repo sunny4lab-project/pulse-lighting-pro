@@ -327,6 +327,10 @@ def install_workspaces(app,tabs):
             app.sync.configure(sync_source.get(),sync_bpm.get(),sync_offset.get())
         except (ValueError,tk.TclError) as exc:
             messagebox.showerror("Synchronization",str(exc),parent=app.r)
+    def show_sync():
+        sync_source.set(app.sync.source)
+        sync_bpm.set(app.sync.internal)
+        sync_offset.set(app.sync.offset)
     ttk.Button(sync_row,text="Apply sync",command=apply_sync).pack(side="left")
     ttk.Button(sync_row,text="Tap tempo",command=app.sync.tap).pack(side="left")
     sync_status=ttk.Label(integrations)
@@ -384,6 +388,8 @@ def install_workspaces(app,tabs):
     app.midi_input.event_receiver=app.outside_signal
     app.midi_input.transport_receiver=app.sync.midi_transport
     app.midi_input.stick_receiver=app.joystick.midi
+    app.midi_input.echo=lambda message:app.sync_desk.out.echo(message)
+    app.midi_input.late_allowed=lambda trigger:app.control_profiles.routes.get(("MIDI",trigger),("",))[0]=="blackout"
     midi_status=tk.StringVar(value="MIDI disconnected")
     midi_device=tk.StringVar()
     midi_channel=tk.StringVar(value="Omni")
@@ -413,7 +419,10 @@ def install_workspaces(app,tabs):
             midi_status.set(f"Port open · {midi_device.get()} · waiting for messages")
         except (ImportError,OSError,RuntimeError,ValueError) as exc:
             midi_status.set(str(exc))
+        else:
+            app.sync_desk.midi_opened(midi_device.get())
     def close_midi():
+        app.sync_desk.midi_opened(None)
         app.midi_input.stop()
         list(app.commands.drain(limit=256))
         midi_status.set("MIDI disconnected")
@@ -441,9 +450,23 @@ def install_workspaces(app,tabs):
     ttk.Label(integrations,textvariable=midi_status).pack(anchor="w")
     ttk.Label(integrations,text="MIDI 36–45: GO · CC 7: master · CC 20–29: faders · Program Change: bank · MTC").pack(anchor="w")
     poll_midi()
+    def fields(port=None,channel=0,osc=None):
+        """A profile was taken: the fields of this page show it."""
+        show_sync()
+        if port:
+            midi_device.set(port)
+        midi_channel.set(str(channel) if channel else "Omni")
+        if osc:
+            osc_port.set(osc)
+    app.sync_page={"fields":fields,"open_midi":open_midi,"close_midi":close_midi,"start_osc":start_osc,"midi_words":midi_status.set,
+                   "values":lambda:(midi_device.get(),midi_channel.get(),osc_port.get())}
+    if app.sync_desk.last:                       # what was chosen last time stands in the fields; nothing is opened
+        fields(app.sync_desk.last["midi_in"],app.sync_desk.last["midi_channel"],app.sync_desk.last["osc_port"])
     app.r.bind("<Destroy>",lambda e:app.midi_input.stop() if e.widget is app.r else None,add="+")
     from mapping_panel import install_mapping_panel
     install_mapping_panel(app,integrations)
+    import sync_window
+    ttk.Button(integrations,text="Keys, signals out and profiles…",command=lambda:sync_window.open_window(app)).pack(anchor="w",pady=4)
     from integration_monitor import open_monitor
     ttk.Button(integrations,text='Open Integration Monitor',command=lambda:open_monitor(app)).pack(anchor='w',pady=4)
     remote=panel("Remote Control",scroll=True)

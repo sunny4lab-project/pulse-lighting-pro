@@ -1,4 +1,4 @@
-# Phase 8, status by part (29 December 2026)
+# Phase 8, status by part (30 December 2026)
 
 Measured against the owner's Phase 8 brief. Tasks 28 and 31, branch `phase8/intelligent-automation`, local. **Everything here is simulated.** No real sound input,
 real song, camera, other program or light was used, and no DMX was sent.
@@ -6,13 +6,13 @@ real song, camera, other program or light was used, and no DMX was sent.
 | Part | State | There | Missing |
 |---|---|---|---|
 | **8A** Listening | Engine mostly built | Tempo, beat, tapping, sensitivity, strength, pauses, voice. **New:** shares of bass, middle and high; speech, music or silence with how sure; build-up and peak; history of 200 lines at most; song files (`song_file.py`) | A picture of it on the page. Real songs. A person's own BPM as a typed number |
-| **8B** Automation | Engine mostly built | Off (manual), Suggest (assisted), Automatic. **New:** Hybrid, protected groups, a chosen scene when the sound is lost, scenes linked to a build-up, a peak, speech, music or silence | Controls for the new parts (no drawing). Limits of brightness for each group. Different rules for each group |
-| **8C** Show designer | Engine and page built, 30 December 2026 | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. **New:** a whole show in one go for a church service, special event, concert or theatre; every part of the brief; light on people apart from colour; lights left alone; colours of a whole show; a song file as a reference; cue times; order of service | A drawing of the page. Its look on real lights. A whole show by an AI model (single scenes only) |
-| **8D** Other programs | Partly | MIDI in, MIDI clock in, MTC in, LTC in, OSC in, learned signals, ProPresenter 7, OpenLP, FreeShow, Companion by OSC | MIDI out, keyboard triggers for any action, profiles that can be saved and shared, Pulse Studio. None tried with the real program |
-| **8E** Stage tracking | Not begun | | All of it. First step: pictures and proposals only, never movement |
+| **8B** Automation | Engine mostly built | Off (manual), Suggest (assisted), Automatic. Hybrid, protected groups, a chosen scene when the sound is lost, scenes linked to a build-up, a peak, speech, music or silence. **New:** presets for every show (fade, depth, how often), four of Pulse and own ones | Controls for the new parts (no drawing). Limits of brightness for each group. Different rules for each group |
+| **8C** Show designer | Engine and page built | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. A whole show in one go, a song file as a reference, cue times, order of service. **New:** usual orders for praise and worship, prayer meeting, choir evening and conference, beside church service, special event, concert and theatre | A drawing of the page. Its look on real lights. A whole show by an AI model (single scenes only) |
+| **8D** Other programs | Built for macOS, tried without any real program | MIDI, clock, MTC, LTC and OSC in; learned signals; ProPresenter 7, OpenLP, FreeShow; Companion by OSC. **New:** linked keys, MIDI out, MIDI clock out, OSC state, profiles, ports that come back, commands while output is on (see below) | Any real program or controller. Pulse Studio's side. MTC and LTC out. Ableton Link. OSC from another computer. Windows and Linux |
+| **8E** Stage tracking | Geometry and rules only | `stage_tracking.py`: a point in a picture to metres on the floor from four or more marks, people as numbers, lost and found again, "somebody is at the pulpit" | Opening a camera, finding people in its picture, the page, the owner's yes to a camera. No light is moved by it, and it cannot |
 | **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces its frame (rail, bar above, bar below) and its Performance and Programming pages as a look of its own in Settings, "Nocturne". The other looks stay | 18 of the 20 pages in their new arrangement, 13 dialogs, and the drawings listed below |
 | **8G** Speed | Partly | Phase 7 capacity; an hour with music at 1,024 lights met every limit of the program but does not qualify (busy Mac) | The same table with music for 8 to 8,192 lights; 1, 3 and 8 hours; Windows, where hours at `f4f908b` failed |
-| **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, compatibility table, quick start, Codex's check |
+| **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, quick start, Codex's check |
 
 ## What the new parts promise, each with a test
 - **Hybrid** changes only the groups it was given. The person's scene, its place in the stack, its follow time and its effects stay. GO, STOP, blackout and masters by hand
@@ -195,3 +195,37 @@ on the Performance page.
 ## Trial 10 (30 December 2026)
 macOS, Apple chip, from `21868d2`: 119 test files, 1,171 tests, 0 failed, 6 skipped. The finished app started, drew light, read a song file in its own helper process, and both of the owner's shows opened, were designed for and
 aimed on copies; the check of the church show passed. All simulated. Its settings and its sign-in, in the Keychain too, are apart from the installed console's. A first build, from `4e620de`, lacked the joystick window, was never installed and is deleted; a test now finds modules the build tool cannot see. No installer for Windows, Ubuntu or Intel Macs was made.
+
+## Keys, signals out and profiles (30 December 2026, Task 31)
+`key_triggers.py`, `signal_output.py`, `sync_desk.py`, `sync_window.py`; Connect, card "Keys and signals out", or the key on Integrations. What was tried and how: `COMPATIBILITY.md`.
+- **Linked keys:** F2 to F10, the number block and the letters Pulse does not use, each also with Shift, for any action a MIDI or OSC link can have. New actions: GO, Previous, Hold, Stop, Release, Tap tempo, a quick
+  look, a part of the service. Nothing happens while somebody types or another window is in front; a key held down is one press. Pulse's own keys cannot be taken.
+- **MIDI out:** which cue started (the same messages Pulse understands), own messages for chosen cues, and Pulse's tempo as MIDI clock. Written by a thread of its own.
+- **OSC state** to this computer: cue, master, blackout.
+- **Profiles:** links, ports, tempo and signals under a name; to a file and from a file, old mapping files too. Taking one opens nothing. Permissions are never in it.
+- **Recovery:** a port that was pulled out is opened again when it is back; an echo starts no circle; a GO that waited more than a second is left out, a blackout never.
+
+**Faults found and corrected**
+1. **The control mappings were forgotten at every end of Pulse**, unless somebody had exported them. They are kept now.
+2. **While real output was on, everything from outside but blackout was thrown away without a word:** GO from Companion, a MIDI pad, OSC. The lock was meant for safety and stays, but it is told and counted now,
+   and a person who may switch the output on can lift it for the session. Then GO, cues, faders, master and tempo work; single lights, the automatic, ending a blackout and switching output on never do.
+   Also: events of a program linked to a cue (`/pulse/pulse-studio/...`, ATEM, WING) were accepted and counted, but no cue ever started. They do now.
+3. **Looking for MIDI ports could end Pulse at once on macOS**, by chance and only at that moment; every earlier version makes the same call. Found by the loopback check, explained by the crash report, details in
+   `COMPATIBILITY.md`. One thread without windows asks the MIDI system now (`midi_system.py`). The versions already delivered are unchanged: look for ports before a service, not in it.
+4. In today's new work, before anybody had it: a damaged profile file could stop Pulse from opening, and "stop" was not always sent when the MIDI port was closed.
+
+**Checked:** all 123 test files, 1,215 tests, 0 failed, 6 skipped; the layout check; the small-screen check in Midnight and Nocturne (1280 x 720 and 1366 x 768, 26 pages each, 0 problems); the integration check, 16 of 16;
+MIDI loopback on macOS. The window was looked at in Midnight, Nocturne (100 and 150 %) and High Contrast (200 %): nothing cut. In High Contrast at 200 % its tick boxes stay small. No real controller, program or light.
+
+**Tests that hung.** Codex's run of 30 December stood still in `test_show_designer`, and a run of ours in a test not named. Tk's `update()` returns only when nothing is due, and with a clock that is due again at once it
+never does. Some tests now use `tk_pump.py`, which always comes back; others still call `update()`. Both runs had many test files in one process, which `run_tests.py` avoids for this reason; whether that was the cause is not
+proven. Since then no test hung in one targeted and one full run.
+
+There is no drawing for this window.
+
+## Stage tracking, first part (30 December 2026)
+`stage_tracking.py` has no camera, no recognition and no way to a light: a test holds that it imports nothing of Pulse. With marks set 6 picture points beside their place (1,920 wide, made-up camera), half of the places
+are within 0.15 m and 95 of 100 within 0.5 m. With exactly four marks the fit cannot be checked, and it says so. Two people who came within 0.9 m of each other may have swapped numbers; it says that too.
+
+## Drawings needed, beside the list above
+10. Keys, signals out and profiles. 11. The show designer. 12. Aim and colour. 13. The sign-in window with "Keep me signed in". 14. Joystick. 15. Automation presets.

@@ -235,6 +235,9 @@ class EnterpriseConsole(FullStudio):
             self.operator_preferences=load_preferences()
         from joystick import Joystick
         self.joystick=Joystick(self)   # aims the chosen lights; off until a person switches it on
+        self.cues_started=0            # so that the same cue taken twice is told twice (signal_output)
+        from sync_desk import SyncDesk
+        self.sync_desk=SyncDesk(self)  # linked keys, signals to other programs, profiles; opens nothing by itself
         self.stage_layers={}           # fixture -> stage layer (Fixtures inspector); unset = "Main stage"
         self.stage_targets={}          # position preset targets: name -> (plan x, plan y, height m)
         self.reviewed_ranges=None      # Installation Output review: name -> attribute -> [low, high]
@@ -404,6 +407,7 @@ class EnterpriseConsole(FullStudio):
         self.master.trace_add("write",lambda *_:self.by_hand("the master was moved"))
         self.r.after(1500,self.music_tick)
         self.r.after(1500,self.joystick_tick)
+        self.r.after(1500,self.sync_tick)
         self.r.after(800,self.offer_unsaved_session)
         self.autosave_seconds.trace_add("write",lambda *_:setattr(self,"autosave_due",0))
         self.r.after(1000,self.autosave_tick)
@@ -1618,6 +1622,7 @@ class EnterpriseConsole(FullStudio):
             if self.patch.dynamic_cues[key]["kind"]=="curve":
                 self.pattern.set("Static")
         self.active_cue=key
+        self.cues_started+=1
         self.fired_by=stack if stack is not None else self.stack_of(key)
         if self.fired_by!="timeline":
             self.stack_positions[self.fired_by]=key
@@ -2026,6 +2031,8 @@ class EnterpriseConsole(FullStudio):
         self.advance_transition()
         self.advance_dynamic()
         for action,args in self.commands.drain():
+            if self.outside_first(action,args):
+                continue
             if action=="slide":
                 self.music.told(args["song"],args["part"])
                 continue
@@ -2034,62 +2041,97 @@ class EnterpriseConsole(FullStudio):
                 self.music.part(args["number"])
                 self.commands.log("Output",action,"Told to the order of service")
                 continue
-            if getattr(self,"installation_active",False):
-                if action=="blackout":
-                    self.set_black(True)
-                continue
-            if self.bench_connected or self.armed:
-                self.commands.log("Output",action,"Blocked by physical-output interlock")
-                continue
-            if action!="blackout" and not self.command_allowed("play",notify=False):
-                self.commands.log("Output",action,"Blocked by local operator policy")
-                continue
-            self.commands.log("Output",action,"Dispatched to preview engine")
-            if action=='blackout': self.set_black(True)
-            elif action=='master': self.master.set(args['value'])
-            elif action=='tempo': self.sync.osc(args['value'])
-            elif action=='bank': self.bank.set(args['value'])
-            elif action=='fader':
-                self.faders[args['bank'],args['slot']]=args['value']
-                try: current=self.bank.get()
-                except tk.TclError: continue
-                if current==args['bank']:
-                    self.live_vars[args['slot']].set(args['value'])
-            elif action=='stack':
-                self.timeline_play()
-            elif action=='group' and args['name'] in self.groups.cget("values"):
-                self.fixture_pool.group(args['name'])
-            elif action=='palette' and args['category'] in ("Color","Position"):
-                values=self.palettes.get(args['category'],{}).get(args['name'])
-                if values is not None:
-                    before=self.programmer_state()
-                    import cue_playback
-                    cue_playback.edit_begins(self)
-                    apply_attributes(self.patch,values,self.programmer_targets())
-                    cue_playback.hold_in_fade(self,self.programmer_targets(),{key for row in values.values() for key in row})
-                    self.history.record(before,self.programmer_state())
-                    self.refresh_table()
-            elif action=='effect' and args['name'] in MOVEMENT_PATTERNS:
-                self.pattern.set(args['name'])
-            elif action=='automation' and args['name'] in ("Manual","Auto","Hybrid"):
-                self.auto_mode.set(args['name'])
-            elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
-            elif action=='group_master' and args['name'] in self.groups.cget("values"):
-                self.group_masters[args['name']]=args['value']
-            elif action=='effect_depth':
-                self.effect_depth.set(round(args['value']*127/100))
-            elif action=='attribute' and args['attribute'] in self.patch.levels.get(args['fixture'],{}):
+            self.run_command(action,args)
+    def outside_first(self,action,args):
+        """An event of a program that was linked to a cue (map_integration) is that cue from here on."""
+        if action!="vendor":
+            return False
+        target=self.integration_routes.get((args["source"],args["event"]))
+        if target is None:
+            self.commands.log("Output",action,"Not linked to a cue")
+        else:
+            self.run_command("cue",{"bank":target[0],"slot":target[1]})
+        return True
+    def run_command(self,action,args,at_console=False):
+        """The one way in for commands. While real output is on, another program may black out; more only after a person allowed it for this session
+        (sync_desk). ``at_console``: a linked key, pressed by the person who sits here. True when it was done."""
+        from integration_core import PLAYING
+        if action=="part":                            # touches no light: the rules of the automatic decide
+            self.music.part(args["number"])
+            return True
+        if getattr(self,"installation_active",False):
+            if action=="blackout":
+                self.set_black(True)
+                return True
+            if action not in PLAYING or not (at_console or self.sync_desk.outside_live):
+                self.commands.log("Output",action,"Blocked: Output is on")
+                self.sync_desk.blocked+=1
+                return False
+        if self.bench_connected or self.armed:
+            self.commands.log("Output",action,"Blocked by physical-output interlock")
+            return False
+        if action!="blackout" and not self.command_allowed("play",notify=False):
+            self.commands.log("Output",action,"Blocked by local operator policy")
+            return False
+        self.commands.log("Output",action,"Done, Output is on" if getattr(self,"installation_active",False) else "Dispatched to preview engine")
+        if action=='blackout': self.set_black(True)
+        elif action=='transport': self.sync_desk.transport(args['name'])
+        elif action=='look': self.sync_desk.look(args['name'])
+        elif action=='master': self.master.set(args['value'])
+        elif action=='tempo': self.sync.osc(args['value'])
+        elif action=='bank': self.bank.set(args['value'])
+        elif action=='fader':
+            self.faders[args['bank'],args['slot']]=args['value']
+            try: current=self.bank.get()
+            except tk.TclError: return True
+            if current==args['bank']:
+                self.live_vars[args['slot']].set(args['value'])
+        elif action=='stack':
+            self.timeline_play()
+        elif action=='group' and args['name'] in self.groups.cget("values"):
+            self.fixture_pool.group(args['name'])
+        elif action=='palette' and args['category'] in ("Color","Position"):
+            values=self.palettes.get(args['category'],{}).get(args['name'])
+            if values is not None:
+                before=self.programmer_state()
                 import cue_playback
                 cue_playback.edit_begins(self)
-                self.patch.set_level([args['fixture']],args['attribute'],args['value'])
-                cue_playback.hold_in_fade(self,[args['fixture']],[args['attribute']])
+                apply_attributes(self.patch,values,self.programmer_targets())
+                cue_playback.hold_in_fade(self,self.programmer_targets(),{key for row in values.values() for key in row})
+                self.history.record(before,self.programmer_state())
                 self.refresh_table()
-            elif action=='intensity' and args['fixture'] in self.patch.fixtures:
-                import cue_playback
-                cue_playback.edit_begins(self)
-                self.patch.set_level([args['fixture']],"Dimmer",args['value'])
-                cue_playback.hold_in_fade(self,[args['fixture']],["Dimmer"])
-                self.refresh_table()
+        elif action=='effect' and args['name'] in MOVEMENT_PATTERNS:
+            self.pattern.set(args['name'])
+        elif action=='automation' and args['name'] in ("Manual","Auto","Hybrid"):
+            self.auto_mode.set(args['name'])
+        elif action=='cue': self.bank.set(args['bank']); self.go(args['slot'])
+        elif action=='group_master' and args['name'] in self.groups.cget("values"):
+            self.group_masters[args['name']]=args['value']
+        elif action=='effect_depth':
+            self.effect_depth.set(round(args['value']*127/100))
+        elif action=='attribute' and args['attribute'] in self.patch.levels.get(args['fixture'],{}):
+            import cue_playback
+            cue_playback.edit_begins(self)
+            self.patch.set_level([args['fixture']],args['attribute'],args['value'])
+            cue_playback.hold_in_fade(self,[args['fixture']],[args['attribute']])
+            self.refresh_table()
+        elif action=='intensity' and args['fixture'] in self.patch.fixtures:
+            import cue_playback
+            cue_playback.edit_begins(self)
+            self.patch.set_level([args['fixture']],"Dimmer",args['value'])
+            cue_playback.hold_in_fade(self,[args['fixture']],["Dimmer"])
+            self.refresh_table()
+        return True
+    def sync_tick(self):
+        """20 times a second: what other programs are told, and MIDI ports that come and go."""
+        try:
+            self.sync_desk.tick()
+        except (ValueError,KeyError,AttributeError,TypeError,OSError,RuntimeError,tk.TclError) as exc:
+            self.commands.log("Output","signals",f"Not sent: {type(exc).__name__}")
+        try:
+            self.r.after(50,self.sync_tick)
+        except tk.TclError:
+            pass
     def clear_integration_events(self):
         list(self.commands.drain(limit=256))
     def external_preview_active(self):

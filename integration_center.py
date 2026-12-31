@@ -17,7 +17,7 @@ of offering a control that cannot work. Ableton Live synchronises through MIDI c
 - Any other program: MIDI notes, controls, program changes and OSC addresses that are linked to scenes there; /pulse/slide names song and part.
 
 Not implemented (listed, never offered as controls): Ableton Link,
-DMX / Art-Net / sACN input for remote triggering, HTTP control API, cloud or multi-console sync.
+DMX / Art-Net / sACN input for remote triggering, MIDI Timecode or LTC sent by Pulse, cloud or multi-console sync.
 Nothing here sends DMX.
 
 No Figma frame draws this page; it uses the Studio Workbench card language (80:1036).
@@ -29,7 +29,7 @@ import design_system as ds
 from workspace_layout import M, card, label, px, ruled, set_colours, set_text
 
 NOT_IMPLEMENTED = ("Ableton Link (Ableton Live's tempo arrives as MIDI clock; its notes fire cues)",
-                   "DMX, Art-Net or sACN input as a control source", "HTTP control API",
+                   "DMX, Art-Net or sACN input as a control source", "MIDI Timecode or LTC sent by Pulse (it follows both)",
                    "Cloud or multi-console synchronisation")
 
 
@@ -78,6 +78,14 @@ def integration_states(app):
         rows.append(("Control mappings", f"{count} mapped" if count else "None", "good" if count else "muted",
                      ("Mapped blackout allowed" if profiles.allow_blackout else "Mapped blackout denied")
                      + " · learn a trigger from MIDI or OSC", "Integrations"))
+    desk = getattr(app, "sync_desk", None)
+    if desk is not None:
+        out, keys = desk.out, sum(source == "Key" for source, _t in app.control_profiles.routes)
+        sending = [w for w, on in (("MIDI out", out.sender is not None), ("OSC state", out.settings["osc"])) if on]
+        rows.append(("Keys and signals out", "Lost" if out.wanted and out.sender is None else " and ".join(sending) if sending else f"{keys} key{'s' if keys != 1 else ''}" if keys and desk.keys.on else "Off",
+                     "warn" if out.wanted and out.sender is None else "good" if sending or keys and desk.keys.on else "muted",
+                     (out.words if out.wanted else "Linked keys, MIDI out, MIDI clock and OSC state, and profiles for all of it")
+                     + (f" · {desk.blocked} commands from outside not done, because Output is on" if desk.blocked else ""), "Sync"))
     stick = getattr(app, "joystick", None)
     if stick is not None:
         on = stick.on

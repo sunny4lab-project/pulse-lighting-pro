@@ -2,6 +2,7 @@
 import unittest
 from types import SimpleNamespace
 from unittest import mock
+from tk_pump import pump
 
 import light_roles
 import scene_suggest
@@ -330,14 +331,14 @@ class PageTests(Console, unittest.TestCase):
         self.assertNotEqual(studio.show_song["worker"].process.pid, os.getpid())
         end = time.monotonic() + 60
         while studio.show_song and time.monotonic() < end:
-            self.root.update()
+            pump(self.root)
             time.sleep(.01)
         self.assertIsNone(studio.show_song)
         self.assertEqual(studio.show_items[4].song, "song.wav", studio.message_text.get())
         self.assertGreater(len(studio.show_items[4].steps), 1)
         studio.read_song(3, path + ".missing")
         while studio.show_song and time.monotonic() < end:
-            self.root.update()
+            pump(self.root)
             time.sleep(.01)
         self.assertIn("no such file", studio.message_text.get())
         self.assertEqual(studio.show_items[3].song, "")
