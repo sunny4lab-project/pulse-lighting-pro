@@ -1,6 +1,6 @@
 # Checkpoint, 30 December 2026, night
 
-**A development state, not for services.** Code `b5d5157342ea7531440b5d6bcdb9bd3e251ad2d6`, tree `355f3f693014eab727b3d8a1e2f8793fa044fed1`, branch `phase8/intelligent-automation`, Tasks 28 and 31. The commit after it changes documents only. The version used in services was not
+**A development state, not for services.** Code `e0939ed244c698a11521acda5ec08998b81a8fbf`, tree `43e68058f68db7d9dbebb649729bcfd9ec153674`, branch `phase8/intelligent-automation`, Tasks 28 and 31. The commit after it changes documents only. The version used in services was not
 touched, there is no merge into main, and no installer was built from this code.
 
 ## Added since `32e7a99`
@@ -23,13 +23,13 @@ touched, there is no merge into main, and no installer was built from this code.
 | `run_tests.py` | 123 files, 1,231 tests, 0 failed, 6 skipped | simulated |
 | Frames with the automatic off, every setting filled in | the same bytes | simulated |
 | Both ways of making frames, with group rules | the same bytes, 20 random mixes | simulated |
-| `verify_service_show.py`, a copy of the church show | passed, 4,558 frames read | simulated interface |
+| `verify_service_show.py`, a copy of the church show | passed, 4,554 frames read | simulated interface |
 | `verify_crash_recovery.py`, `verify_workspaces.py` | passed | simulated |
-| `verify_show_designer.py`, a copy of the second rig (before correction 2) | passed | simulated |
-| `verify_layout_settles.py --quick`, Midnight and Nocturne (before the dialog and correction 2) | passed | windows |
-| `verify_small_screens.py`: Nocturne 100 % (1280 x 720, 1366 x 768) and 150 % (1536 x 960, 1920 x 1080); Midnight 100 % (1280 x 720, 1440 x 900) and 150 % (1536 x 960) | 26 pages each, 0 problems | windows |
+| `verify_show_designer.py`, a copy of the second rig (before the last two code commits) | passed | simulated |
+| `verify_layout_settles.py --quick`, Midnight and Nocturne (before the dialog and the last two code commits) | passed | windows |
+| `verify_small_screens.py`: Nocturne 100 % (1280 x 720, 1366 x 768) and 150 % (1536 x 960, 1920 x 1080), before the last two code commits; Midnight 100 % (1280 x 720, 1366 x 768, 1536 x 960) and 150 % (1536 x 960) | 26 pages each, 0 problems | windows |
 | `verify_integrations.py` | 16 of 16 | loopback |
-| `verify_midi_loopback.py --seconds 10` (before correction 2) | passed; clock 128.03 for 128; timecode 2 ms off | loopback |
+| `verify_midi_loopback.py --seconds 10` | passed; clock 128.01 for 128; timecode 2 ms off | loopback |
 | Time the group rules take in each frame | 0.03 ms at 34 lights, 0.10 ms at 1,024, 1.1 ms at 16,384 (without rules 0.02, 0.06, 0.7) | measured, no output, not a qualifying run |
 
 **Physically verified: nothing.** No light, controller, music or presentation program, real song or camera was used.
