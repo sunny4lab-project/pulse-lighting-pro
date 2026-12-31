@@ -155,7 +155,7 @@ def child(size, scale, theme, out):
             go, hold = getattr(app, "live_keys", None) or (app.performance_deck.go_button, app.performance_deck.hold_button)
             controls += [("GO", go), ("HOLD", hold)]
         elif mode == "Program":
-            controls += list(zip(("GO", "HOLD", "STOP"), app.program_keys))
+            controls += list(zip(("GO", "HOLD", "STOP"), app.nocturne_cues.playback_keys() or app.program_keys))
         for key, wd in controls:
             if wd is None:
                 res[key] = "missing attribute"; continue

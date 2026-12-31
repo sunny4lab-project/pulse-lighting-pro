@@ -10,7 +10,7 @@ real song, camera, other program or light was used, and no DMX was sent.
 | **8C** Show designer | Engine and page built | Stage Studio: photo, suggestions by rules or by an AI the person allows, preview and approval. A whole show in one go, a song file as a reference, cue times, order of service. Usual orders for eight kinds of show. **New:** another version of one part, undo inside the designer, own orders kept by name | A drawing of the page. Its look on real lights. A whole show by an AI model (single scenes only) |
 | **8D** Other programs | Built for macOS, tried without any real program | MIDI, clock, MTC, LTC and OSC in; learned signals; ProPresenter 7, OpenLP, FreeShow; Companion by OSC. Linked keys, MIDI out, MIDI clock out, OSC state, profiles, ports that come back, commands while output is on (see below). **New:** the timeline as MIDI timecode (MTC) out | Any real program or controller. Pulse Studio's side. LTC out. Ableton Link. OSC from another computer. Windows and Linux |
 | **8E** Stage tracking | Geometry and rules only | `stage_tracking.py`: a point in a picture to metres on the floor from four or more marks, people as numbers, lost and found again, "somebody is at the pulpit" | Opening a camera, finding people in its picture, the page, the owner's yes to a camera. No light is moved by it, and it cannot |
-| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces its frame (rail, bar above, bar below) and its Performance and Programming pages as a look of its own in Settings, "Nocturne"; the dialogs "Group levels" and, **new**, "Record a cue". The other looks stay | 18 of the 20 pages in their new arrangement, 11 dialogs, and the drawings listed below |
+| **8F** Nocturne look | Begun; approved by the owner on 29 December 2026 | Its colours, keys, typefaces its frame (rail, bar above, bar below) and its Performance and Programming pages as a look of its own in Settings, "Nocturne"; the dialogs "Group levels" and "Record a cue"; **new:** the page "Show control". The other looks stay | 17 of the 20 pages in their new arrangement, 11 dialogs, and the drawings listed below |
 | **8G** Speed | Partly | Phase 7 capacity; an hour with music at 1,024 lights met every limit of the program but does not qualify (busy Mac) | The same table with music for 8 to 8,192 lights; 1, 3 and 8 hours; Windows, where hours at `f4f908b` failed |
 | **8H** Checks, delivery | Partly | Full suite; the same bytes with the automatic off (`test_switched_off_the_frames_are_the_same_bytes`) | Trial installers, upgrade and rollback, quick start, Codex's check |
 
@@ -247,6 +247,20 @@ At 150 % text on 1536 x 960 nothing is cut any more, in Nocturne and in Midnight
 
 
 **Checked:** `CHECKPOINT_2026-12-30.md`.
+
+## Show control of Nocturne (31 December 2026)
+`nocturne_cues.py` after Figma `36:490`: the cues of a stack with times, effects and state; name and times of the chosen cue; playback. It uses the console's own commands (permission, undo, blackout, GO).
+| Drawing | Here | Why |
+|---|---|---|
+| "Import" | Not there | Pulse cannot take cues from another file. Nothing pretends to |
+| | "Detailed view" and "Simple view" back | The page of the other looks has the output check, the fault notice, universes and overrides |
+| "Update cue" | Stores name and times, never the light, and says so | On the Programming page the same words store the light. To store new light in a cue: Programming, or the detailed view |
+| "Run after previous cue" | Is the follow time of the cue before, 0 s after its fade | That is how cues follow each other in a show. Not for the first cue of a stack, nor in the timeline, which has times of its own |
+| "New stack" | Records its first cue; what GO plays does not change by it | A stack exists when it holds a cue |
+| Lavender wash, Pulpit … | The names of the cue's effects and pixel look, or "—" | A look has no other name in a show |
+
+A click chooses, a double click plays. What was typed and not stored stays with its cue while another is looked at. "Remove" takes a cue out of the show, in the timeline only out of the sequence; Undo brings it back.
+A follow time that is taken away while it runs down does not fire any more. On very small windows the page scrolls, and GO, Hold and Stop are in the bar below instead: there is always one of each in sight.
 
 ## Stage tracking, first part (30 December 2026)
 `stage_tracking.py` has no camera, no recognition and no way to a light: a test holds that it imports nothing of Pulse. With marks set 6 picture points beside their place (1,920 wide, made-up camera), half of the places

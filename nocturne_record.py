@@ -14,8 +14,10 @@ PLACES = 10
 class Switch(tk.Canvas):
     """On or off (Figma 42:575): 50 x 28, also with Space and Enter."""
 
-    def __init__(self, parent, variable):
+    def __init__(self, parent, variable, command=None):
+        """``command``: asked instead of turning the variable, when the answer lies elsewhere."""
         px = ds.SYSTEM.px
+        self.command, self.usable = command, True
         super().__init__(parent, width=px(50), height=px(28), background=CARD, highlightthickness=1, highlightbackground=CARD, highlightcolor=ACCENT, borderwidth=0, takefocus=1, cursor="hand2")
         self.variable = variable
         for sequence in ("<Button-1>", "<space>", "<Return>"):
@@ -25,7 +27,14 @@ class Switch(tk.Canvas):
 
     def turn(self):
         self.focus_set()
-        self.variable.set(not self.variable.get())
+        if self.usable:
+            self.command() if self.command is not None else self.variable.set(not self.variable.get())
+
+    def enable(self, on):
+        if on != self.usable:
+            self.usable = on
+            self.configure(cursor="hand2" if on else "", takefocus=1 if on else 0)
+            self.paint()
 
     def paint(self):
         try:
@@ -36,7 +45,7 @@ class Switch(tk.Canvas):
         wide, high, edge = px(50), px(28), px(3)
         self.create_line(high / 2 + 1, high / 2 + 1, wide - high / 2, high / 2 + 1, width=high - 2, capstyle="round", fill=ACCENT if on else RAISED)
         left = wide - high + edge if on else edge + 1
-        self.create_oval(left, edge + 1, left + high - 2 * edge, high - edge + 1, fill="#04222a" if on else TEXT, outline="")
+        self.create_oval(left, edge + 1, left + high - 2 * edge, high - edge + 1, fill="#04222a" if on else TEXT if self.usable else MUTED, outline="")
 
 
 def seconds(text, what, none=False):
@@ -51,7 +60,7 @@ def seconds(text, what, none=False):
 
 
 class RecordCue:
-    def __init__(self, app, done=lambda key: None):
+    def __init__(self, app, done=lambda key: None, bank=None):
         self.app, self.done = app, done
         px = ds.SYSTEM.px
         window = self.window = tk.Toplevel(app.r)
@@ -63,7 +72,8 @@ class RecordCue:
         words(window, "Record a cue", "display", back=CARD).pack(anchor="w")
         words(window, "Store the programmer values into a cue stack.", "body", MUTED, CARD).pack(anchor="w", pady=(px(6), px(16)))
         tk.Frame(window, background=LINE, height=1).pack(fill="x")
-        full = bank = self.bank_now()
+        self.wanted = bank
+        full = bank = bank or self.bank_now()
         if self.free(bank) is None:                             # never start on a cue that would be replaced
             bank = next((b for b in self.banks() if b > full and self.free(b)), None) or next(b for b in self.banks() if self.free(b))
         free = self.free(bank)
@@ -125,7 +135,7 @@ class RecordCue:
 
     def banks(self):
         """Those with cues, the one that is open, and the first empty one."""
-        used = {bank for bank, _slot in self.app.cues} | {self.bank_now()}
+        used = {bank for bank, _slot in self.app.cues} | {self.bank_now()} | ({self.wanted} if self.wanted else set())
         return sorted(used | {next(b for b in range(1, 10000) if b not in used)})
 
     words_of = staticmethod(lambda bank: f"Bank {bank}")

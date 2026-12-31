@@ -73,6 +73,7 @@ class ShowControl:
         self.stack_signature = None
         actions = workspace_header(page, "Playback / live operations", "Show Control",
                                    "Run the cue stack and monitor output from one workspace.")
+        self.actions = actions                       # "Simple view" of the Nocturne look stands here (nocturne_cues)
         ttk.Button(actions, text="Open Timeline", style="Compact.TButton",
                    command=lambda: app.select_workspace("Timeline")).pack(side="right")
         ttk.Button(actions, text="Open output arming", style="Compact.TButton",

@@ -1096,6 +1096,8 @@ def install_chrome(app, tabs, programmer, collapse):
 
     programming_page = ttk.Frame(tabs, padding=0, style="Page.TFrame")      # the simple Programmer of the Nocturne look
     tabs.add(programming_page, text="Nocturne programming")
+    cues_page = ttk.Frame(tabs, padding=0, style="Page.TFrame")             # the simple Show Control of the Nocturne look
+    tabs.add(cues_page, text="Nocturne show control")
 
     by_caption = {tabs.tab(tab, "text"): tab for tab in tabs.tabs()}
     # Program sidebar (Figma 80:1036 "Workspaces"): every workspace, grouped. "Live" opens the Live
@@ -1215,6 +1217,9 @@ def install_chrome(app, tabs, programmer, collapse):
     live_page = app.nocturne_live = NocturneLive(deck_page, app)
     from nocturne_programming import Programming as NocturneProgramming
     programming = app.nocturne_programming = NocturneProgramming(programming_page, app)
+    from nocturne_cues import Cues as NocturneCues
+    cue_page = app.nocturne_cues = NocturneCues(cues_page, app)
+    simple_pages = {"Programmer": "Enterprise programmer", "Show Control": "Show Control"}      # pages Nocturne has in a simple form too
 
     def dress(_kind=None):
         """The frame that belongs to the look: Nocturne has its own, all others share the older one."""
@@ -1225,13 +1230,15 @@ def install_chrome(app, tabs, programmer, collapse):
             frame.show()
             live_page.show()
             programming.show()
-            if current[0] == "Programmer" and shell["mode"] == "Program":
-                select("Programmer", by_caption["Enterprise programmer"])
+            cue_page.show()
+            if current[0] in simple_pages and shell["mode"] == "Program":
+                select(current[0], by_caption[simple_pages[current[0]]])
         elif frame.on:
-            programming.on = False
-            if current[0] == "Programmer" and shell["mode"] == "Program":
-                select("Programmer", by_caption["Enterprise programmer"])
+            programming.on = cue_page.on = False
+            if current[0] in simple_pages and shell["mode"] == "Program":
+                select(current[0], by_caption[simple_pages[current[0]]])
             programming.hide()
+            cue_page.hide()
             live_page.hide()
             frame.hide()
             header.pack(fill="x", before=body)
@@ -1282,7 +1289,7 @@ def install_chrome(app, tabs, programmer, collapse):
             mode = "Live" if label == "Live" else "Setup" if label == "Guided Setup" else "Program"
         apply_shell(mode)
         collapse(label == "Visualizer")
-        tab = programming.tab(tab, label)
+        tab = cue_page.tab(programming.tab(tab, label), label)
         tabs.select(tab)
         current[0] = label
         if mode == "Program":

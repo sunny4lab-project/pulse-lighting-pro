@@ -389,8 +389,9 @@ class Frame:
             pass
 
     def arrange_foot(self):
-        """GO, Hold and Stop on every page that has none of its own: Live has a deck, Setup plays nothing."""
-        if self.app.current_mode() == "Program":
+        """GO, Hold and Stop on every page that has none of its own: Live has a deck, Show control its keys, Setup plays nothing."""
+        cues = getattr(self.app, "nocturne_cues", None)          # made after this frame
+        if self.app.current_mode() == "Program" and (cues is None or cues.playback_keys() is None):
             if not self.keys.winfo_manager():
                 self.keys.place(relx=.5 if self.size[0] < 2 else .42, rely=.54, anchor="center")
         else:
