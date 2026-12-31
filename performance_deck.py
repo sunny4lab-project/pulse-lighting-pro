@@ -15,6 +15,7 @@ Every control calls the console's existing playback and programmer methods; noth
 the output worker. Blackout, Output and Master stay in the persistent control bar above.
 """
 import tkinter as tk
+import tkinter.font as tkfont
 import ui_kit
 from widget_updates import set_options
 from tkinter import ttk
@@ -193,8 +194,6 @@ class PerformanceDeck:
         actions = tk.Frame(playback, background=M.panel)
         actions.grid(row=2, column=0, sticky="ew")
         self.actions = actions
-        for column, share in enumerate((10, 12, 11)):     # Release programmer is the longest label
-            actions.columnconfigure(column, weight=share)
         self.stop_button = ttk.Button(actions, text="STOP PLAYBACK", style="Bar.TButton", command=self.stop)
         self.release_button = ttk.Button(actions, text="Release programmer", style="Bar.TButton",
                                          command=self.release)
@@ -202,8 +201,6 @@ class PerformanceDeck:
                                           command=lambda: app.select_workspace("Show Control"))
         for column, button in enumerate((self.stop_button, self.release_button, self.settings_button)):
             button.grid(row=0, column=column, sticky="nsew")
-        # Large text: the two keys a service needs keep their margin, the third gives way.
-        self.settings_button.configure(text="Cue stack settings" if ds.SYSTEM.scale < 1.3 else "Stack settings")
         playback.columnconfigure(0, weight=1)
 
         looks = self.looks_card = card(transport)
@@ -536,6 +533,11 @@ class PerformanceDeck:
             self.controls.columnconfigure(column, minsize=px(size))
         for button, column in ((self.previous_button, 0), (self.go_button, 1), (self.hold_button, 2)):
             button.grid_configure(padx=(0 if column == 0 else px(12), 0))
+        # Large text: the two keys a service needs keep their margin, the third takes shorter words. Each gets room by the length of its words.
+        self.settings_button.configure(text="Cue stack settings" if ds.SYSTEM.scale < 1.3 else "Stack settings")
+        font = tkfont.Font(root=self.page, font=ttk.Style(self.page).lookup("Bar.TButton", "font"))
+        for column, button in enumerate((self.stop_button, self.release_button, self.settings_button)):
+            self.actions.columnconfigure(column, weight=font.measure(button.cget("text")) + px(40))
         self.actions.grid_configure(pady=(px(12), 0))
         self.actions.rowconfigure(0, minsize=px(48))
         for button, column in ((self.stop_button, 0), (self.release_button, 1), (self.settings_button, 2)):
